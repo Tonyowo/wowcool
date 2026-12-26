@@ -15,7 +15,7 @@ import { authorFilter } from '@/utility/author-filter.js';
 const { api, post, recent } = vi.hoisted(() => ({ api: vi.fn(), post: vi.fn(), recent: new Set<string>() }));
 vi.mock('@/os.js', () => ({ post }));
 vi.mock('@/i.js', () => ({ $i: { id: 'me' } }));
-vi.mock('@/composables/use-discovery-exposure.js', () => ({ recentDiscovery: () => new Set(recent) }));
+vi.mock('@/composables/use-discovery-exposure.js', () => ({ vExposure: {}, recentDiscovery: () => new Set(recent) }));
 vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: api }));
 vi.mock('@/utility/temporary-hide.js', () => ({ hideList: () => null, matchHiddenNote: () => false }));
 vi.mock('@/composables/use-note.js', () => ({ checkNoteWordMute: (note: { id: string }) => note.id === 'muted' }));

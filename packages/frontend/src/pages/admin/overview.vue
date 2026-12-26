@@ -20,12 +20,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</section>
 
 		<MkFolder :class="$style.full" :canPage="false" @opened="showActivity = true">
-			<template #icon><i class="ti ti-chart-bar" aria-hidden="true"></i></template>
+			<template #icon><i class="ti ti-chart-grid-dots" aria-hidden="true"></i></template>
 			<template #label>{{ i18n.ts._communityPanel.activityMap }}</template>
 			<XHeatmap v-if="showActivity"/>
 		</MkFolder>
 		<MkFolder :class="$style.full" :canPage="false" @opened="showRetention = true">
-			<template #icon><i class="ti ti-calendar" aria-hidden="true"></i></template>
+			<template #icon><i class="ti ti-calendar-repeat" aria-hidden="true"></i></template>
 			<template #label>{{ i18n.ts._communityTools.retention }}</template>
 			<XRetention v-if="showRetention"/>
 		</MkFolder>

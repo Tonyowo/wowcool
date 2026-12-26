@@ -11,10 +11,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</MkProfileHeader>
 	</template>
 	<div :class="frame.body">
-		<div :class="$style.info"><i class="ti ti-shield-check" aria-hidden="true"></i> {{ labels.reportHint }}</div>
+		<div :class="$style.info"><i class="ti ti-report-search" aria-hidden="true"></i> {{ labels.reportHint }}</div>
 		<MkA v-if="reportId" class="_link" to="/my/reports">{{ i18n.ts._discipline.all }}</MkA>
 		<MkPagination :key="reportId" :paginator="reports">
-			<template #empty><MkResult type="empty" emptyIcon="ti-shield-check" :text="labels.noReports"/></template>
+			<template #empty><MkResult type="empty" emptyIcon="ti-report-search" :text="labels.noReports"/></template>
 			<template #default="{ items }">
 				<div>
 					<details v-for="report in items" :key="report.id" :open="report.id === reportId" :class="$style.record">
@@ -117,7 +117,7 @@ useGlobalEvent('abuseReportSubmitted', () => {
 	if (!inactive) refresh();
 });
 
-definePage(() => ({ title: labels.reports, icon: 'ti ti-shield-check' }));
+definePage(() => ({ title: labels.reports, icon: 'ti ti-report-search' }));
 </script>
 
 <style lang="scss" module>

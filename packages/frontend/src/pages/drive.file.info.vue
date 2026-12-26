@@ -10,7 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkMediaList :mediaList="[file]" :user="file.user"/>
 		<div :class="$style.info">
 			<small>{{ file.type.split('/').pop()?.toUpperCase() }} · {{ bytes(file.size) }}</small>
-			<button class="_button" :aria-label="i18n.ts.renameFile" @click="rename">{{ file.name }} <i class="ti ti-pencil"></i></button>
+			<button class="_button" :aria-label="i18n.ts.renameFile" @click="rename">{{ file.name }} <i class="ti ti-edit" aria-hidden="true"></i></button>
 			<MkTime :time="file.createdAt" mode="absolute"/>
 		</div>
 	</div>
@@ -49,7 +49,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<template #key>URL</template>
 				<template #value>{{ file.url }}</template>
 			</MkKeyValue>
-			<button class="_button" :class="ui.row" @click="postThis"><i class="ti ti-pencil"></i>{{ i18n.ts.createNoteFromTheFile }}</button>
+			<button class="_button" :class="ui.row" @click="postThis"><i class="_publishIcon" aria-hidden="true"></i>{{ i18n.ts.createNoteFromTheFile }}</button>
 			<a :class="ui.row" :href="file.url" :download="file.name"><i class="ti ti-download"></i>{{ i18n.ts.download }}</a>
 			<button class="_button" :class="ui.row" @click="deleteFile"><i class="ti ti-trash"></i>{{ i18n.ts.delete }}</button>
 		</div>

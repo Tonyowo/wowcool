@@ -4,15 +4,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<SearchMarker :class="ui.organized" path="/settings/navbar" :label="i18n.ts._simpleSettings.layout" icon="ti ti-list" :keywords="['navbar', 'menu', 'sidebar']">
-	<h2 :class="ui.sectionTitle"><i class="ti ti-devices" aria-hidden="true"></i>{{ labels.gestures }}</h2>
-	<SearchMarker :keywords="['swipe', 'horizontal', 'tab']">
-		<label :class="ui.toggle"><SearchLabel>{{ i18n.ts.enableHorizontalSwipe }}</SearchLabel><input v-model="enableHorizontalSwipe" type="checkbox" role="switch"/></label>
-	</SearchMarker>
-	<SearchMarker :keywords="['swipe', 'pull', 'refresh']">
-		<label :class="ui.toggle"><SearchLabel>{{ i18n.ts._settings.enablePullToRefresh }}</SearchLabel><input v-model="enablePullToRefresh" type="checkbox" role="switch"/></label>
-	</SearchMarker>
-	<details :class="ui.details" :open="desktop">
+<SearchMarker :class="ui.organized" path="/settings/navbar" :label="i18n.ts._simpleSettings.layout" icon="ti ti-layout-sidebar" :keywords="['navbar', 'menu', 'sidebar']">
+	<details v-reveal-search :class="ui.details" :open="desktop">
 		<summary><span :class="ui.sectionTitle"><i class="ti ti-device-desktop" aria-hidden="true"></i>{{ labels.desktopLayout }}</span></summary>
 		<label :class="ui.choice">{{ labels.desktop }}
 			<select v-model="menuDisplay">
@@ -27,15 +20,24 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</select>
 		</label>
 	</details>
-	<p :class="ui.hint">{{ labels.deviceSave }}</p>
-	<details :class="ui.details">
-		<summary>{{ i18n.ts.advancedSettings }}</summary>
-		<label :class="ui.choice">{{ labels.mobile }}
+	<details v-reveal-search :class="ui.details" :open="!desktop">
+		<summary><span :class="ui.sectionTitle"><i class="ti ti-device-mobile" aria-hidden="true"></i>{{ labels.gestures }}</span></summary>
+		<SearchMarker :keywords="['swipe', 'horizontal', 'tab']">
+			<label :class="ui.toggle"><SearchLabel>{{ i18n.ts.enableHorizontalSwipe }}</SearchLabel><input v-model="enableHorizontalSwipe" type="checkbox" role="switch"/></label>
+		</SearchMarker>
+		<SearchMarker :keywords="['swipe', 'pull', 'refresh']">
+			<label :class="ui.toggle"><SearchLabel>{{ i18n.ts._settings.enablePullToRefresh }}</SearchLabel><input v-model="enablePullToRefresh" type="checkbox" role="switch"/></label>
+		</SearchMarker>
+		<label v-if="showClassicMobile || prefer.r.devMode.value" :class="ui.choice">{{ labels.mobile }}
 			<select v-model="communityMobileNavigation">
 				<option :value="true">{{ labels.five }}</option>
 				<option :value="false">{{ labels.classic }}</option>
 			</select>
 		</label>
+	</details>
+	<p :class="ui.hint">{{ labels.deviceSave }}</p>
+	<details v-if="prefer.r.devMode.value || !communityDesktopNavigation || !communitySidebar" :class="ui.details">
+		<summary>{{ i18n.ts.advancedSettings }}</summary>
 		<label :class="ui.toggle">{{ i18n.ts._communityLayout.compact }}<input v-model="communityDesktopNavigation" type="checkbox" role="switch"/></label>
 		<button v-if="openWidgets && !communitySidebar" class="_button" :class="ui.row" @click="openWidgets">
 			<i class="ti ti-apps" aria-hidden="true"></i><span>{{ i18n.ts.widgets }}</span>
@@ -72,7 +74,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</FormSlot>
 			<div class="_buttons">
 				<MkButton @click="addItem"><i class="ti ti-plus"></i> {{ i18n.ts.addItem }}</MkButton>
-				<MkButton danger @click="reset"><i class="ti ti-reload"></i> {{ i18n.ts.default }}</MkButton>
+				<MkButton danger @click="reset"><i class="ti ti-restore"></i> {{ i18n.ts.default }}</MkButton>
 				<MkButton primary class="save" @click="save"><i class="ti ti-device-floppy"></i> {{ i18n.ts.save }}</MkButton>
 			</div>
 
@@ -134,6 +136,8 @@ const itemTypeValues = computed(() => items.value.map(x => x.type));
 const communityDesktopNavigation = prefer.model('communityDesktopNavigation');
 const communitySidebar = prefer.model('communitySidebar');
 const communityMobileNavigation = prefer.model('communityMobileNavigation');
+// Keep the switch available for the whole visit when upgrading a legacy layout.
+const showClassicMobile = !communityMobileNavigation.value;
 const menuDisplay = store.model('menuDisplay');
 const showNavbarSubButtons = prefer.model('showNavbarSubButtons');
 
@@ -196,7 +200,7 @@ const headerTabs = computed(() => []);
 
 definePage(() => ({
 	title: i18n.ts._simpleSettings.layout,
-	icon: 'ti ti-list',
+	icon: 'ti ti-layout-sidebar',
 }));
 </script>
 

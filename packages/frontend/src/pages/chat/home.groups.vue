@@ -9,7 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<button class="_button" :aria-label="labels.backToChats" :title="labels.backToChats" @click="emit('back')"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
 		<button class="_button" :aria-pressed="!showDiscover" @click="emit('focus', null)">{{ labels.groupHub }}</button>
 		<button v-if="canManageGroups" class="_button" :aria-pressed="showDiscover" @click="emit('focus', 'discover')">{{ i18n.ts._community.publicRooms }}</button>
-		<button v-if="canManageGroups" class="_button" :title="i18n.ts._community.newGroup" :aria-label="i18n.ts._community.newGroup" @click="createRoom"><i class="ti ti-plus" aria-hidden="true"></i></button>
+		<button v-if="canManageGroups" class="_button" :title="i18n.ts._community.newGroup" :aria-label="i18n.ts._community.newGroup" @click="createRoom"><i class="ti ti-users-plus" aria-hidden="true"></i></button>
 		<button v-if="canManageGroups" class="_button" :title="i18n.ts._community.joinLink" :aria-label="i18n.ts._community.joinLink" @click="joinByLink"><i class="ti ti-link" aria-hidden="true"></i></button>
 	</div>
 	<MkInfo v-if="!canManageGroups">{{ i18n.ts._chat.chatIsReadOnlyForThisAccountOrServer }}</MkInfo>

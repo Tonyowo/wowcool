@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <section class="_panel" :class="$style.panel">
 	<header>
 		<strong>{{ browse ? topics.findTopics : settings ? labels.topicPreferences : hot.length ? topics.hotTopics : topics.recentTopics }}</strong>
-		<button class="_button" :aria-expanded="settings" :aria-label="labels.topicPreferences" @click="settings = !settings; browse = false"><i class="ti ti-adjustments-horizontal" aria-hidden="true"></i></button>
+		<button class="_button" :aria-expanded="settings" :aria-label="labels.topicPreferences" @click="settings = !settings; browse = false"><i class="ti ti-adjustments" aria-hidden="true"></i></button>
 		<button class="_button" :aria-expanded="browse" :aria-label="topics.topicsSearch" @click="browse = !browse; settings = false"><i :class="browse ? 'ti ti-x' : 'ti ti-list-search'" aria-hidden="true"></i></button>
 	</header>
 	<div v-if="settings" class="_gaps_s" :class="$style.preferences">

@@ -33,6 +33,6 @@ function _fetch_() {
 
 definePage(() => ({
 	title: props.postId ? i18n.ts._creator.work : i18n.ts._creator.publish,
-	icon: 'ti ti-pencil',
+	icon: 'ti ti-edit',
 }));
 </script>

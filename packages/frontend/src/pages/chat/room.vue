@@ -4,217 +4,214 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div ref="frame" :class="$style.frame">
-	<ChatHome v-if="split" side :class="$style.list"/>
-	<div :class="$style.pane">
-		<header :class="$style.bar">
-			<button type="button" class="_button" :class="$style.tool" :aria-label="i18n.ts.goBack" @click="back"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
-			<template v-if="tab === 'chat'">
-				<MkA v-if="user" :class="$style.identity" :to="userProfilePath" :title="userChatScopeLabel ?? i18n.ts._messageCenter.viewProfile">
-					<MkAvatar :class="$style.portrait" :user="user" :preview="false"/>
-					<b class="_nowrap"><MkUserName :user="user"/></b>
-					<MkAcct class="_nowrap" :user="user"/>
-				</MkA>
-				<button v-else-if="room" class="_button" :class="$style.identity" :title="i18n.ts._messageCenter.details" @click="tab = 'details'">
-					<img v-if="room.avatarUrl" :class="$style.portrait" :src="room.avatarUrl" alt="">
-					<b class="_nowrap">{{ room.name }}</b>
-					<i v-if="room.isMuted" class="ti ti-bell-off" role="img" :aria-label="i18n.ts._roomDaily.muted"></i>
-					<span>{{ i18n.tsx._messageCenter.people({ count: room.memberCount }) }}</span>
-				</button>
-				<b v-else :class="$style.identity">{{ i18n.ts._communityContent.chat }}</b>
-				<button v-if="user || room?.isJoined" class="_button" :class="$style.tool" :aria-label="i18n.ts.search" @click="tab = 'search'"><i class="ti ti-search" aria-hidden="true"></i></button>
-				<button v-if="user || room" class="_button" :class="$style.tool" :aria-label="i18n.ts.more" @click="showMenu"><i class="ti ti-dots" aria-hidden="true"></i></button>
-			</template>
-			<b v-else :class="$style.pageTitle">{{ headerTabs.find(t => t.key === tab)?.title }}</b>
-		</header>
-		<div v-if="tab === 'chat' && room?.isJoined && room.announcement && dismissed !== room.id + room.announcement" :class="$style.bulletin">
-			<button class="_button" :aria-label="i18n.ts._roomDaily.readNotice" @click="tab = 'details'">
-				<i class="ti ti-speakerphone" aria-hidden="true"></i>
-				<span class="_nowrap">{{ room.announcement }}</span>
+<div :class="[$style.pane, { [$style.enter]: prefer.s.animation && initialized }]">
+	<header :class="$style.bar">
+		<button type="button" class="_button" :class="$style.tool" :aria-label="i18n.ts.goBack" @click="back"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
+		<template v-if="tab === 'chat'">
+			<MkA v-if="user" :class="$style.identity" :to="userProfilePath" :title="userChatScopeLabel ?? i18n.ts._messageCenter.viewProfile">
+				<MkAvatar :class="$style.portrait" :user="user" :preview="false"/>
+				<b class="_nowrap"><MkUserName :user="user"/></b>
+				<MkAcct class="_nowrap" :user="user"/>
+			</MkA>
+			<button v-else-if="room" class="_button" :class="$style.identity" :title="i18n.ts._messageCenter.details" @click="tab = 'details'">
+				<img v-if="room.avatarUrl" :class="$style.portrait" :src="room.avatarUrl" alt="">
+				<b class="_nowrap">{{ room.name }}</b>
+				<i v-if="room.isMuted" class="ti ti-bell-off" role="img" :aria-label="i18n.ts._roomDaily.muted"></i>
+				<span>{{ i18n.tsx._messageCenter.people({ count: room.memberCount }) }}</span>
 			</button>
-			<button class="_button" :class="$style.tool" :aria-label="i18n.ts.close" @click="dismissed = room.id + room.announcement"><i class="ti ti-x" aria-hidden="true"></i></button>
-		</div>
-		<div :class="$style.scroll">
-			<PageWithHeader :reversed="tab === 'chat'" :class="$style.page">
-				<template #header></template>
-				<div v-if="tab === 'chat'" :class="$style.stream">
-					<div class="_gaps">
-						<div v-if="!initializing && room?.isJoined && pinnedMessage" class="_gaps">
-							<div v-if="pinnedMessage" :class="$style.pinnedBox">
-								<div :class="$style.pinnedTitle"><i class="ti ti-pin"></i> {{ i18n.ts._communityContent.chatPinGroup }}</div>
-								<XMessage
-									:message="pinnedMessage"
-									:canReply="canUseChatForm && !room?.isSpeakMuted"
-									canLocate
-									:allowPin="canUseChatForm && !!room?.canPinMessages"
-									:isPinned="true"
-									@reply="formEl?.replyTo(pinnedMessage)"
-									@locate="ensureMessageVisible" @deleted="onDeleted"
-									@togglePin="togglePinnedMessage"
-									@mentionUser="mentionUser"
-								/>
-							</div>
+			<b v-else :class="$style.identity">{{ i18n.ts._communityContent.chat }}</b>
+			<button v-if="user || room?.isJoined" class="_button" :class="$style.tool" :aria-label="i18n.ts.search" @click="tab = 'search'"><i class="ti ti-search" aria-hidden="true"></i></button>
+			<button v-if="user || room" class="_button" :class="$style.tool" :aria-label="i18n.ts.more" @click="showMenu"><i class="ti ti-dots" aria-hidden="true"></i></button>
+		</template>
+		<b v-else :class="$style.pageTitle">{{ headerTabs.find(t => t.key === tab)?.title }}</b>
+	</header>
+	<div v-if="tab === 'chat' && room?.isJoined && room.announcement && dismissed !== room.id + room.announcement" :class="$style.bulletin">
+		<button class="_button" :aria-label="i18n.ts._roomDaily.readNotice" @click="tab = 'details'">
+			<i class="ti ti-speakerphone" aria-hidden="true"></i>
+			<span class="_nowrap">{{ room.announcement }}</span>
+		</button>
+		<button class="_button" :class="$style.tool" :aria-label="i18n.ts.close" @click="dismissed = room.id + room.announcement"><i class="ti ti-x" aria-hidden="true"></i></button>
+	</div>
+	<div :class="$style.scroll">
+		<PageWithHeader :reversed="tab === 'chat'" :class="$style.page">
+			<template #header></template>
+			<div v-if="tab === 'chat'" :class="$style.stream">
+				<div class="_gaps">
+					<div v-if="!initializing && room?.isJoined && pinnedMessage" class="_gaps">
+						<div v-if="pinnedMessage" :class="$style.pinnedBox">
+							<div :class="$style.pinnedTitle"><i class="ti ti-pin"></i> {{ i18n.ts._communityContent.chatPinGroup }}</div>
+							<XMessage
+								:message="pinnedMessage"
+								:canReply="canUseChatForm && !room?.isSpeakMuted"
+								canLocate
+								:allowPin="canUseChatForm && !!room?.canPinMessages"
+								:isPinned="true"
+								@reply="formEl?.replyTo(pinnedMessage)"
+								@locate="ensureMessageVisible" @deleted="onDeleted"
+								@togglePin="togglePinnedMessage"
+								@mentionUser="mentionUser"
+							/>
 						</div>
+					</div>
 
-						<div v-if="initializing">
-							<MkLoading/>
-						</div>
+					<div v-if="initializing" :class="$style.wait">
+						<MkLoading/>
+					</div>
 
-						<MkError v-else-if="fetchError === 'error'" @retry="initialize()"/>
-						<MkResult v-else-if="fetchError === 'notFound'" type="notFound">
-							<MkA to="/my/messages">{{ i18n.ts._messageCenter.allChats }}</MkA>
-						</MkResult>
-						<div v-else-if="room && !room.isJoined">
-							<div class="_gaps" style="text-align: center;">
-								<div :class="$style.roomHeroAvatar">
-									<img v-if="room.avatarUrl" :src="room.avatarUrl" :class="$style.roomHeroAvatarImage" alt="">
-									<div v-else :class="$style.roomHeroAvatarFallback">
-										<i class="ti ti-users-group"></i>
-									</div>
-								</div>
-								<div>{{ i18n.ts._chat.youAreNotAMemberOfThisRoom }}</div>
-								<div v-if="room.description" :class="$style.roomDescription">{{ room.description }}</div>
-								<MkInfo v-if="inviteError && inviteError !== roomJoinCta.notice" warn>{{ inviteError }}</MkInfo>
-								<MkInfo v-if="requestRejected" warn>{{ i18n.ts._communityContent.requestRejected }}</MkInfo>
-								<MkInfo v-if="roomJoinCta.notice">
-									{{ roomJoinCta.notice }}
-								</MkInfo>
-								<div :class="$style.roomActions">
-									<MkButton
-										v-if="roomJoinCta.action !== 'none'"
-										:primary="roomJoinCta.primary"
-										rounded
-										:disabled="roomJoinCta.disabled || joining"
-										@click="handleRoomJoinCta"
-									>
-										<i :class="roomJoinCta.icon"></i> {{ roomJoinCta.text }}
-									</MkButton>
+					<MkError v-else-if="fetchError === 'error'" @retry="initialize()"/>
+					<MkResult v-else-if="fetchError === 'notFound'" type="notFound">
+						<MkA to="/my/messages">{{ i18n.ts._messageCenter.allChats }}</MkA>
+					</MkResult>
+					<div v-else-if="room && !room.isJoined">
+						<div class="_gaps" style="text-align: center;">
+							<div :class="$style.roomHeroAvatar">
+								<img v-if="room.avatarUrl" :src="room.avatarUrl" :class="$style.roomHeroAvatarImage" alt="">
+								<div v-else :class="$style.roomHeroAvatarFallback">
+									<i class="ti ti-users-group"></i>
 								</div>
 							</div>
-						</div>
-
-						<div v-else-if="messages.length === 0">
-							<div class="_gaps" style="text-align: center;">
-								<div>{{ i18n.ts._chat.noMessagesYet }}</div>
-								<template v-if="room">
-									<div>{{ i18n.ts._chat.inviteUserToChat }}</div>
-								</template>
+							<div>{{ i18n.ts._chat.youAreNotAMemberOfThisRoom }}</div>
+							<div v-if="room.description" :class="$style.roomDescription">{{ room.description }}</div>
+							<MkInfo v-if="inviteError && inviteError !== roomJoinCta.notice" warn>{{ inviteError }}</MkInfo>
+							<MkInfo v-if="requestRejected" warn>{{ i18n.ts._communityContent.requestRejected }}</MkInfo>
+							<MkInfo v-if="roomJoinCta.notice">
+								{{ roomJoinCta.notice }}
+							</MkInfo>
+							<div :class="$style.roomActions">
+								<MkButton
+									v-if="roomJoinCta.action !== 'none'"
+									:primary="roomJoinCta.primary"
+									rounded
+									:disabled="roomJoinCta.disabled || joining"
+									@click="handleRoomJoinCta"
+								>
+									<i :class="roomJoinCta.icon"></i> {{ roomJoinCta.text }}
+								</MkButton>
 							</div>
 						</div>
-
-						<div v-else ref="timelineEl" class="_gaps">
-							<div v-if="!canFetchMore && messages.length" :class="$style.stamp">
-								{{ firstMessageTime }}
-							</div>
-							<div v-if="canFetchMore">
-								<MkButton :class="$style.more" :wait="moreFetching" primary rounded @click="fetchMore">{{ i18n.ts._groupChat.more }}</MkButton>
-							</div>
-
-							<TransitionGroup
-								:enterActiveClass="prefer.s.animation ? $style.transition_x_enterActive : ''"
-								:leaveActiveClass="prefer.s.animation ? $style.transition_x_leaveActive : ''"
-								:enterFromClass="prefer.s.animation ? $style.transition_x_enterFrom : ''"
-								:leaveToClass="prefer.s.animation ? $style.transition_x_leaveTo : ''"
-								:moveClass="prefer.s.animation ? $style.transition_x_move : ''"
-								tag="div" :class="$style.messages"
-							>
-								<template v-for="item in timeline.toReversed()" :key="item.id">
-									<div
-										v-if="item.type === 'item'"
-										:ref="setMessageRef(item.data.id)" :data-message-id="item.data.id"
-										:class="[$style.messageItem, highlightedMessageId === item.data.id ? $style.messageItemHighlighted : null]"
-									>
-										<XMessage
-											:message="item.data" :sources="messageIndex"
-											:canReply="canUseChatForm && !room?.isSpeakMuted"
-											canLocate
-											:ownerId="room?.ownerId"
-											:allowPin="canUseChatForm && !!room?.canPinMessages"
-											:isPinned="room?.pinnedMessageId === item.data.id"
-											@reply="startReply(item.data)"
-											@locate="ensureMessageVisible($event, item.data.id)" @deleted="onDeleted"
-											@togglePin="togglePinnedMessage"
-											@mentionUser="mentionUser"
-										/>
-									</div>
-									<div v-else-if="item.type === 'date'" :class="$style.dateDivider">
-										<span><i class="ti ti-chevron-up"></i> {{ item.nextText }}</span>
-										<span style="height: 1em; width: 1px; background: var(--MI_THEME-divider);"></span>
-										<span>{{ item.prevText }} <i class="ti ti-chevron-down"></i></span>
-									</div>
-								</template>
-							</TransitionGroup>
-						</div>
-
-						<MkInfo v-if="$i.policies.chatAvailability !== 'available'" warn>{{ $i.policies.chatAvailability === 'readonly' ? i18n.ts._chat.chatIsReadOnlyForThisAccountOrServer : i18n.ts._chat.chatNotAvailableForThisAccountOrServer }}</MkInfo>
 					</div>
-				</div>
 
-				<section v-else-if="tab === 'details' && room" :class="$style.details">
-					<div :class="$style.summary">
-						<img v-if="room.avatarUrl" :src="room.avatarUrl" alt="">
-						<div>
-							<b>{{ room.name }}</b>
-							<div>{{ i18n.tsx._messageCenter.people({ count: room.memberCount }) }}</div>
+					<div v-else-if="messages.length === 0">
+						<div class="_gaps" style="text-align: center;">
+							<div>{{ i18n.ts._chat.noMessagesYet }}</div>
+							<template v-if="room">
+								<div>{{ i18n.ts._chat.inviteUserToChat }}</div>
+							</template>
 						</div>
 					</div>
-					<p>{{ i18n.ts._messageCenter.groupOwner }} · <MkUserName :user="room.owner"/><span v-if="room.myRole === 'admin'"> · {{ i18n.ts.you }} · {{ i18n.ts._groupChat.admin }}</span></p>
-					<p v-if="room.description">{{ room.description }}</p>
-					<template v-if="room.isJoined && room.announcement">
-						<b>{{ i18n.ts._messageCenter.bulletin }}</b>
-						<p>{{ room.announcement }}</p>
-					</template>
-					<div v-if="room.isJoined" :class="$style.memberStrip">
-						<MkAvatar v-for="member in members" :key="member.id" :user="member" :class="$style.member" link/>
-						<button v-if="room.canInvite && $i.policies.chatAvailability === 'available'" class="_button" :aria-label="i18n.ts.invite" @click="inviteUser()"><i class="ti ti-plus" aria-hidden="true"></i></button>
-					</div>
-					<button v-if="canMute" role="switch" :aria-checked="!!room.isMuted" :disabled="muting" class="_button" @click="toggleMute">
-						<i class="ti ti-bell-off" aria-hidden="true"></i>{{ i18n.ts._roomDaily.quiet }}<span :class="$style.switch"></span>
-					</button>
-					<small v-if="canMute">{{ i18n.ts._roomDaily.muteHint }}</small>
-					<button v-if="room.canManageJoinRequests && room.pendingRequestCount" class="_button" @click="router.push('/my/messages', { query: { tab: 'groups', focus: 'approvals' } })">
-						<i class="ti ti-shield-check" aria-hidden="true"></i>{{ i18n.ts._community.approvals }} {{ room.pendingRequestCount || '' }}<i class="ti ti-chevron-right" aria-hidden="true"></i>
-					</button>
-					<button v-for="item in headerTabs.filter(t => t.key === 'info' || t.key === 'members')" :key="item.key" class="_button" @click="tab = item.key">
-						<i :class="item.icon" aria-hidden="true"></i>{{ item.title }}<i class="ti ti-chevron-right" aria-hidden="true"></i>
-					</button>
-				</section>
 
-				<div v-if="(tab === 'search' || fromSearch) && (user || room?.isJoined)" v-show="tab === 'search'" class="_spacer" style="--MI_SPACER-w: 700px;">
-					<XSearch :userId="userId" :roomId="roomId" :deletedIds="deletedMessageIds" @deleted="onDeleted" @locate="ensureMessageVisible"/>
-				</div>
+					<div v-else ref="timelineEl" class="_gaps">
+						<div v-if="!canFetchMore && messages.length" :class="$style.stamp">
+							{{ firstMessageTime }}
+						</div>
+						<div v-if="canFetchMore">
+							<MkButton :class="$style.more" :wait="moreFetching" primary rounded @click="fetchMore">{{ i18n.ts._groupChat.more }}</MkButton>
+						</div>
 
-				<div v-if="tab === 'members'" class="_spacer" style="--MI_SPACER-w: 700px;">
-					<XMembers v-if="room != null" :room="room" @inviteUser="inviteUser" @updated="onRoomUpdated"/>
-				</div>
-
-				<div v-else-if="tab === 'info'" class="_spacer" style="--MI_SPACER-w: 700px;">
-					<XInfo v-if="room != null" :room="room" @updated="onRoomUpdated"/>
-				</div>
-
-				<template #footer>
-					<MkInfo v-if="tab === 'chat' && room?.isJoined && room.isPaused" role="status" warn>{{ i18n.ts._roomModeration.paused }}</MkInfo>
-					<MkInfo v-if="tab === 'chat' && user && !canUseChatForm && $i.policies.chatAvailability === 'available'" role="status" warn>{{ userChatScopeLabel ?? i18n.ts._communityContent.chatForbidden }}</MkInfo>
-					<div v-if="tab === 'chat'" :class="$style.footer">
-						<div :class="$style.composer">
-							<Transition name="fade">
-								<div v-show="showIndicator || awayFromLatest || returnStack.length || fromSearch" :class="$style.new">
-									<button v-if="returnStack.length" class="_button" :class="[$style.newButton, $style.returnButton]" @click="returnToReply">
-										{{ i18n.ts._messageCenter.returnToReply }}
-									</button>
-									<button v-else-if="fromSearch" class="_button" :class="[$style.newButton, $style.returnButton]" @click="tab = 'search'; fromSearch = false">{{ i18n.ts._messageCenter.backToResults }}</button>
-									<button v-if="showIndicator || awayFromLatest" class="_buttonPrimary" :class="$style.newButton" @click="onIndicatorClick">
-										<i class="ti ti-arrow-down" aria-hidden="true" :class="$style.newIcon"></i>{{ showIndicator ? i18n.ts._chat.newMessage : i18n.ts._messageCenter.jumpLatest }}
-									</button>
+						<TransitionGroup
+							:enterActiveClass="prefer.s.animation ? $style.transition_x_enterActive : ''"
+							:leaveActiveClass="prefer.s.animation ? $style.transition_x_leaveActive : ''"
+							:enterFromClass="prefer.s.animation ? $style.transition_x_enterFrom : ''"
+							:leaveToClass="prefer.s.animation ? $style.transition_x_leaveTo : ''"
+							:moveClass="prefer.s.animation ? $style.transition_x_move : ''"
+							tag="div" :class="$style.messages"
+						>
+							<template v-for="item in timeline.toReversed()" :key="item.id">
+								<div
+									v-if="item.type === 'item'"
+									:ref="setMessageRef(item.data.id)" :data-message-id="item.data.id"
+									:class="[$style.messageItem, highlightedMessageId === item.data.id ? $style.messageItemHighlighted : null]"
+								>
+									<XMessage
+										:message="item.data" :sources="messageIndex"
+										:canReply="canUseChatForm && !room?.isSpeakMuted"
+										canLocate
+										:ownerId="room?.ownerId"
+										:allowPin="canUseChatForm && !!room?.canPinMessages"
+										:isPinned="room?.pinnedMessageId === item.data.id"
+										@reply="startReply(item.data)"
+										@locate="ensureMessageVisible($event, item.data.id)" @deleted="onDeleted"
+										@togglePin="togglePinnedMessage"
+										@mentionUser="mentionUser"
+									/>
 								</div>
-							</Transition>
-							<MkInfo v-if="room?.isSpeakMuted" role="status" warn>{{ speakMuteNotice }}</MkInfo>
-							<XForm v-if="canUseChatForm && initialized && (user || room)" :key="user ? 'user:' + user.id : 'room:' + room?.id" ref="formEl" :user="user" :room="room" :class="$style.form" @confirmed="onMessage" @permissionChanged="refreshPermission"/>
-						</div>
+								<div v-else-if="item.type === 'date'" :class="$style.dateDivider">
+									<span><i class="ti ti-chevron-up"></i> {{ item.nextText }}</span>
+									<span style="height: 1em; width: 1px; background: var(--MI_THEME-divider);"></span>
+									<span>{{ item.prevText }} <i class="ti ti-chevron-down"></i></span>
+								</div>
+							</template>
+						</TransitionGroup>
 					</div>
+
+					<MkInfo v-if="$i.policies.chatAvailability !== 'available'" warn>{{ $i.policies.chatAvailability === 'readonly' ? i18n.ts._chat.chatIsReadOnlyForThisAccountOrServer : i18n.ts._chat.chatNotAvailableForThisAccountOrServer }}</MkInfo>
+				</div>
+			</div>
+
+			<section v-else-if="tab === 'details' && room" :class="$style.details">
+				<div :class="$style.summary">
+					<img v-if="room.avatarUrl" :src="room.avatarUrl" alt="">
+					<div>
+						<b>{{ room.name }}</b>
+						<div>{{ i18n.tsx._messageCenter.people({ count: room.memberCount }) }}</div>
+					</div>
+				</div>
+				<p>{{ i18n.ts._messageCenter.groupOwner }} · <MkUserName :user="room.owner"/><span v-if="room.myRole === 'admin'"> · {{ i18n.ts.you }} · {{ i18n.ts._groupChat.admin }}</span></p>
+				<p v-if="room.description">{{ room.description }}</p>
+				<template v-if="room.isJoined && room.announcement">
+					<b>{{ i18n.ts._messageCenter.bulletin }}</b>
+					<p>{{ room.announcement }}</p>
 				</template>
-			</PageWithHeader>
-		</div>
+				<div v-if="room.isJoined" :class="$style.memberStrip">
+					<MkAvatar v-for="member in members" :key="member.id" :user="member" :class="$style.member" link/>
+					<button v-if="room.canInvite && $i.policies.chatAvailability === 'available'" class="_button" :aria-label="i18n.ts.invite" @click="inviteUser()"><i class="ti ti-plus" aria-hidden="true"></i></button>
+				</div>
+				<button v-if="canMute" role="switch" :aria-checked="!!room.isMuted" :disabled="muting" class="_button" @click="toggleMute">
+					<i class="ti ti-bell-off" aria-hidden="true"></i>{{ i18n.ts._roomDaily.quiet }}<span :class="$style.switch"></span>
+				</button>
+				<small v-if="canMute">{{ i18n.ts._roomDaily.muteHint }}</small>
+				<button v-if="room.canManageJoinRequests && room.pendingRequestCount" class="_button" @click="router.push('/my/messages', { query: { tab: 'groups', focus: 'approvals' } })">
+					<i class="ti ti-shield-check" aria-hidden="true"></i>{{ i18n.ts._community.approvals }} {{ room.pendingRequestCount || '' }}<i class="ti ti-chevron-right" aria-hidden="true"></i>
+				</button>
+				<button v-for="item in headerTabs.filter(t => t.key === 'info' || t.key === 'members')" :key="item.key" class="_button" @click="tab = item.key">
+					<i :class="item.icon" aria-hidden="true"></i>{{ item.title }}<i class="ti ti-chevron-right" aria-hidden="true"></i>
+				</button>
+			</section>
+
+			<div v-if="(tab === 'search' || fromSearch) && (user || room?.isJoined)" v-show="tab === 'search'" class="_spacer" style="--MI_SPACER-w: 700px;">
+				<XSearch :userId="userId" :roomId="roomId" :deletedIds="deletedMessageIds" @deleted="onDeleted" @locate="ensureMessageVisible"/>
+			</div>
+
+			<div v-if="tab === 'members'" class="_spacer" style="--MI_SPACER-w: 700px;">
+				<XMembers v-if="room != null" :room="room" @inviteUser="inviteUser" @updated="onRoomUpdated"/>
+			</div>
+
+			<div v-else-if="tab === 'info'" class="_spacer" style="--MI_SPACER-w: 700px;">
+				<XInfo v-if="room != null" :room="room" @updated="onRoomUpdated"/>
+			</div>
+
+			<template #footer>
+				<MkInfo v-if="tab === 'chat' && room?.isJoined && room.isPaused" role="status" warn>{{ i18n.ts._roomModeration.paused }}</MkInfo>
+				<MkInfo v-if="tab === 'chat' && user && !canUseChatForm && $i.policies.chatAvailability === 'available'" role="status" warn>{{ userChatScopeLabel ?? i18n.ts._communityContent.chatForbidden }}</MkInfo>
+				<div v-if="tab === 'chat'" :class="$style.footer">
+					<div :class="$style.composer">
+						<Transition name="fade">
+							<div v-show="showIndicator || awayFromLatest || returnStack.length || fromSearch" :class="$style.new">
+								<button v-if="returnStack.length" class="_button" :class="[$style.newButton, $style.returnButton]" @click="returnToReply">
+									{{ i18n.ts._messageCenter.returnToReply }}
+								</button>
+								<button v-else-if="fromSearch" class="_button" :class="[$style.newButton, $style.returnButton]" @click="tab = 'search'; fromSearch = false">{{ i18n.ts._messageCenter.backToResults }}</button>
+								<button v-if="showIndicator || awayFromLatest" class="_buttonPrimary" :class="$style.newButton" @click="onIndicatorClick">
+									<i class="ti ti-arrow-down" aria-hidden="true" :class="$style.newIcon"></i>{{ showIndicator ? i18n.ts._chat.newMessage : i18n.ts._messageCenter.jumpLatest }}
+								</button>
+							</div>
+						</Transition>
+						<MkInfo v-if="room?.isSpeakMuted" role="status" warn>{{ speakMuteNotice }}</MkInfo>
+						<XForm v-if="canUseChatForm && initialized && (user || room)" :key="user ? 'user:' + user.id : 'room:' + room?.id" ref="formEl" :user="user" :room="room" :class="$style.form" @confirmed="onMessage" @permissionChanged="refreshPermission"/>
+					</div>
+				</div>
+			</template>
+		</PageWithHeader>
 	</div>
 </div>
 </template>
@@ -237,7 +234,6 @@ import {
 } from './state.js';
 import type { ComponentPublicInstance } from 'vue';
 import type { MenuItem } from '@/types/menu.js';
-import ChatHome from './home.vue';
 import * as os from '@/os.js';
 import { useInterval } from '@@/js/use-interval.js';
 import { useStream } from '@/stream.js';
@@ -260,6 +256,7 @@ import { getRoomJoinCta } from './room-join-cta.js';
 const $i = ensureSignin();
 const router = useRouter();
 
+const emit = defineEmits<{ returnToInbox: [] }>();
 const props = defineProps<{
 	userId?: string;
 	roomId?: string;
@@ -1120,25 +1117,11 @@ useGlobalEvent('chatRoomUpdated', ({ roomId, patch }) => {
 	};
 });
 
-const frame = useTemplateRef('frame');
-const split = ref(false);
-onMounted(() => {
-	const desktop = window.matchMedia('(min-width: 961px)');
-	const update = () => { split.value = desktop.matches && (frame.value?.clientWidth ?? 0) >= 720; };
-	const observer = new ResizeObserver(update);
-	observer.observe(frame.value!);
-	desktop.addEventListener('change', update);
-	onBeforeUnmount(() => {
-		observer.disconnect();
-		desktop.removeEventListener('change', update);
-	});
-});
-
 function back() {
 	if (tab.value === 'members' || tab.value === 'info') tab.value = 'details';
 	else if (tab.value !== 'chat') tab.value = 'chat';
 	else if (router === mainRouter && window.history.state?.fromConversationList) window.history.back();
-	else router.replace('/my/messages');
+	else emit('returnToInbox');
 }
 
 function showMenu(ev: MouseEvent) {
@@ -1325,37 +1308,31 @@ definePage(computed(() => {
 	position: absolute;
 }
 
-.frame {
-	height: 100%;
-	display: flex;
-	min-height: 0;
-	width: 100%;
-	max-width: var(--home-chat-width, 1020px);
-	margin-inline: auto;
-	box-sizing: border-box;
-	background: var(--MI_THEME-bg);
-	overflow: clip;
-	@media (min-width: 961px) {
-		height: calc(100% - 16px);
-		margin-block-end: 16px;
-		border: 1px solid var(--MI_THEME-divider);
-		border-top: 0;
-		border-radius: 0 0 var(--MI-radius) var(--MI-radius);
-		box-shadow: var(--home-shadow);
-	}
-}
-
-.list {
-	flex: 0 0 clamp(284px, 32%, 360px);
-	border-inline-end: 1px solid var(--MI_THEME-divider);
-}
-
 .pane {
 	display: flex;
 	flex-direction: column;
 	min-width: 0;
 	flex: 1;
 	container: chat-pane / size;
+}
+
+// Keep the header, scrollbar and input anchored. Only reveal loaded messages.
+.enter .stream {
+	animation: reveal 150ms ease-out;
+}
+
+@keyframes reveal {
+	from { opacity: 0; }
+	to { opacity: 1; }
+}
+
+.wait {
+	animation: delayed 180ms step-end;
+}
+
+@keyframes delayed {
+	from { opacity: 0; }
+	to { opacity: 1; }
 }
 
 .scroll {

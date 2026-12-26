@@ -39,3 +39,15 @@ export function selectDiscussions(candidates: entities.Note[], list: entities.No
 		canRemember(post) && !authorFilter.excludes(post.userId) && allowed(post));
 	return discussionPicks(eligible, { displayed: list, hidden: excluded, limit: 2 });
 }
+
+// A reply may belong to a previously read post. Respect explicit exclusions
+// without discarding it just because the original post was viewed.
+export function discussionToResume(rows: entities.NotesDiscussionUpdatesResponse, prefs: ReturnType<typeof discussionPreferences>, published: string) {
+	if (!$i || !prefs.personalize || !rows.length) return null;
+	const feedback = recommendationFeedback($i.id).items.value;
+	const excluded = new Set([...prefs.hidden, ...feedback.flatMap(item => item.tag ? [item.tag] : [])]);
+	return rows.find(({ participated, note }) => participated && note.id !== published &&
+		!note.privateAudience && canRemember(note) && !authorFilter.excludes(note.userId) &&
+		!feedback.some(item => item.post === note.id) &&
+		!note.tags?.some(tag => parseEpisode(tag) || excluded.has(tag.normalize('NFKC').toLowerCase()))) ?? null;
+}

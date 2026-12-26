@@ -1,0 +1,9 @@
+<!--
+SPDX-FileCopyrightText: syuilo and misskey-project
+SPDX-License-Identifier: AGPL-3.0-only
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+	<path d="M9 17H8l-5 4V7a4 4 0 0 1 4-4h9a4 4 0 0 1 4 4v1"/>
+	<path d="M14.5 14v-1.5a2.5 2.5 0 0 1 5 0V14"/>
+	<rect x="12.5" y="14" width="9" height="7" rx="1.7"/>
+</svg>

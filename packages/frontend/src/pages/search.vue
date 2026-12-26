@@ -106,7 +106,7 @@ const headerActions = computed(() => [{
 const headerTabs = computed(() => [{
 	key: 'note',
 	title: i18n.ts.notes,
-	icon: 'ti ti-pencil',
+	icon: 'ti ti-notes',
 }, {
 	key: 'user',
 	title: i18n.ts.users,

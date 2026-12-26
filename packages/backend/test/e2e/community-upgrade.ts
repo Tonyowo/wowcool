@@ -276,6 +276,41 @@ describe('community upgrade', () => {
 		expect(await updates()).toEqual([]);
 	});
 
+	test('returning readers can continue a direct conversation without tags, even when another branch is active', async () => {
+		const writer = await signup();
+		const viewer = await signup();
+		const visitor = await signup();
+		const thread = await post(writer, { text: '昨天去老街拍的落日' });
+		const mine = await post(viewer, { replyId: thread.id, text: '用的哪支镜头？' });
+		const nested = await post(writer, { replyId: mine.id, text: '用了定焦镜头' });
+		const other = await post(visitor, { replyId: thread.id, text: '另一个分支' });
+		await post(viewer, { replyId: other.id, text: '另有交流，不应覆盖前一条回复' });
+		await post(visitor, { replyId: mine.id, text: '私密消息', visibility: 'followers' });
+		const updates = async () => (await api('notes/discussion-updates', { tags: [], participating: true }, viewer)).body;
+		await vi.waitFor(async () => expect(await updates()).toMatchObject([{
+			note: { id: thread.id }, threadId: mine.id, commentId: nested.id, participated: true,
+		}]));
+		expect((await api('notes/discussion-updates', { tags: [] }, viewer)).body).toEqual([]);
+		expect((await api('notes/discussion-updates', { tags: [], participating: true }, visitor)).body).toMatchObject([{ threadId: other.id }]);
+		expect((await api('notes/visit-discussion', { noteId: thread.id, commentId: nested.id }, viewer)).status).toBe(204);
+		expect(await updates()).toEqual([]);
+		const own = await post(viewer, { text: '分享一段旅行见闻' });
+		const answer = await post(writer, { replyId: own.id, text: '这是在大理吗？' });
+		await vi.waitFor(async () => expect(await updates()).toMatchObject([{
+			note: { id: own.id }, threadId: answer.id, commentId: answer.id, participated: true,
+		}]));
+		await post(viewer, { replyId: answer.id, text: '是的' });
+		expect(await updates()).toEqual([]);
+		const newer = await post(writer, { replyId: mine.id, text: '傍晚六点钟拍的' });
+		await vi.waitFor(async () => expect((await updates())[0]?.commentId).toBe(newer.id));
+		expect((await api('notes/thread-muting/create', { noteId: thread.id }, viewer)).status).toBe(204);
+		expect(await updates()).toEqual([]);
+		expect((await api('notes/thread-muting/delete', { noteId: thread.id }, viewer)).status).toBe(204);
+		expect((await updates())[0]?.commentId).toBe(newer.id);
+		expect((await api('mute/create', { userId: writer.id }, viewer)).status).toBe(204);
+		expect(await updates()).toEqual([]);
+	});
+
 	test('bucket inventory counts all pages and rejects partial totals', async () => {
 		const read = vi.fn(async (token?: string) => ({
 			$metadata: {}, IsTruncated: !token, NextContinuationToken: token ? undefined : 'next',
@@ -793,12 +828,14 @@ describe('community upgrade', () => {
 			return result.body.filter(n => n.userId === author.id).map(n => n.id);
 		};
 		const first = await post(author, { text: '大家最喜欢哪款独立游戏？' });
-		await post(author, { text: '今年的春季动画里有哪些特别的作品？' });
+		const second = await post(author, { text: '今年的春季动画里有哪些特别的作品？' });
 		await post(author, { text: '我想讨论一个秘密话题？', visibility: 'followers' });
 		await post(author, { text: '我想讨论一个秘密话题？', cw: 'spoiler' });
 		await post(author, { text: 'https://example.org/123456789012345678901234567890123456' });
 		expect((await api('notes/featured', params)).status).not.toBe(200);
 		expect(await list()).toEqual([first.id]);
+		expect((await api('notes/thread-muting/create', { noteId: first.id }, reader)).status).toBe(204);
+		expect(await list()).toEqual([second.id]);
 		await api('blocking/create', { userId: author.id }, reader);
 		expect(await list()).toEqual([]);
 	});

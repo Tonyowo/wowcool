@@ -12,7 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<template #prefix><i class="ti ti-search" aria-hidden="true"></i></template>
 				</MkInput>
 				<button type="button" class="_button" :class="$style.toggle" :aria-expanded="expanded" @click="expanded = !expanded">
-					<i class="ti ti-adjustments-horizontal" aria-hidden="true"></i>{{ i18n.ts.filter }}
+					<i class="ti ti-filter" aria-hidden="true"></i>{{ i18n.ts.filter }}
 				</button>
 			</div>
 			<div v-if="expanded" class="_panel _gaps_s" :class="$style.options">
@@ -182,7 +182,7 @@ function resetQuery() {
 
 const headerActions = computed(() => iAmAdmin ? [{
 	asFullButton: true,
-	icon: 'ti ti-user-plus',
+	icon: 'ti ti-user-square-rounded',
 	text: i18n.ts.addUser,
 	handler: addUser,
 }] : []);
@@ -198,8 +198,8 @@ watchEffect(() => {
 });
 
 definePage(() => ({
-	title: i18n.ts.users,
-	icon: 'ti ti-users',
+	title: i18n.ts._communityPanel.peopleAdmin,
+	icon: 'ti ti-user-cog',
 }));
 </script>
 

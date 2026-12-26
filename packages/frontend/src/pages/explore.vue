@@ -29,13 +29,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<button type="button" class="_button" :aria-pressed="section === 'topics'" @click="tab = 'topics'">{{ labels.findTopics }}</button>
 				<button v-if="$i" type="button" class="_button" :aria-pressed="section === 'subscriptions'" @click="tab = 'subscriptions'">{{ i18n.ts._community.followingTopic }}</button>
 				<button v-if="$i" type="button" class="_button" :class="$style.launch" :aria-expanded="creating" @click="creating = !creating">
-					<i :class="creating ? 'ti ti-x' : 'ti ti-circle-plus'" aria-hidden="true"></i> {{ creating ? i18n.ts.close : labels.topicLaunch }}
+					<i :class="creating ? 'ti ti-x' : 'ti ti-circle-plus'" aria-hidden="true"></i>
+					<span :class="$style.launchLabel">
+						<span :aria-hidden="creating">{{ labels.topicLaunch }}</span>
+						<span :aria-hidden="!creating">{{ i18n.ts.close }}</span>
+					</span>
 				</button>
 			</div>
 			<div :class="$style.tools">
 				<template v-if="tab === 'hot'">
-					<button type="button" class="_button" :aria-label="growth.rankingRule" :aria-expanded="showRule" @click="showRule = !showRule">
-						<i class="ti ti-info-circle" :class="$style.info" aria-hidden="true"></i>
+					<button type="button" class="_button" :aria-label="growth.rankingRule" :aria-expanded="showRule" @click="toggleRule">
+						<i class="ti ti-adjustments-spark" :class="$style.info" aria-hidden="true"></i>
 						<span>{{ growth.rankingRule }}</span>
 						<i class="ti" :class="showRule ? 'ti-chevron-up' : 'ti-chevron-down'" aria-hidden="true"></i>
 					</button>
@@ -47,7 +51,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div v-if="tab === 'hot' && showRule" :class="$style.rule">
 			<div>{{ growth.rank }}</div>
 			<button v-if="headerTabs.length" type="button" class="_textButton" :disabled="busy" @click="reload"><i class="ti ti-refresh" aria-hidden="true"></i> {{ i18n.ts.reload }}</button>
-			<button v-if="$i" type="button" class="_textButton" @click="resetFeedback">{{ growth.resetPicks }}</button>
+			<button v-if="canReset" type="button" class="_textButton" @click="resetFeedback">{{ growth.resetPicks }}</button>
 			<MkSwitch v-if="$i" :modelValue="personal" :ariaLabel="growth.topicPersonal" @update:modelValue="togglePersonal">{{ growth.topicPersonal }}</MkSwitch>
 		</div>
 	</template>
@@ -79,7 +83,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						{{ i18n.tsx._community.publicPosts({ n: count }) }} · {{ labels.topicExisting }} <i class="ti ti-chevron-right" aria-hidden="true"></i>
 					</MkA>
 					<strong v-else class="_nowrap">#{{ tag }}</strong>
-					<MkButton rounded primary small :disabled="writing || checking" @click="write"><i class="ti ti-pencil" aria-hidden="true"></i> {{ count ? labels.topicPost : labels.topicWrite }}</MkButton>
+					<MkButton rounded primary small :disabled="writing || checking" @click="write"><i class="_publishIcon" aria-hidden="true"></i> {{ count ? labels.topicPost : labels.topicWrite }}</MkButton>
 				</div>
 			</div>
 		</div>
@@ -98,10 +102,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import XFeatured from './explore.featured.vue';
-import { computed, defineAsyncComponent, inject, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, inject, provide, ref, watch } from 'vue';
 import { prefer } from '@/preferences.js';
 import MkSwitch from '@/components/MkSwitch.vue';
-import { recommendationFeedback } from '@/utility/recommendation-feedback.js';
+import { feedFeedback, recommendationFeedback } from '@/utility/recommendation-feedback.js';
 import { discussionPreferences } from '@/utility/discussion-selection.js';
 import { miLocalStorage } from '@/local-storage.js';
 import MkInput from '@/components/MkInput.vue';
@@ -128,11 +132,19 @@ const router = useRouter();
 const openSearch = inject('openCommunitySearch', () => router.push('/search'));
 const sidebarSearch = inject('communitySidebarSearch', ref(false));
 const personal = ref(discussionPreferences().personalize);
+const feedback = recommendationFeedback($i?.id ?? 'guest');
+provide(feedFeedback, feedback);
+const canReset = computed(() => !!$i && feedback.items.value.length > 0);
+
+function toggleRule() {
+	showRule.value = !showRule.value;
+	if (showRule.value) feedback.refresh();
+}
 
 function resetFeedback() {
 	if (!$i) return;
 	try {
-		recommendationFeedback($i.id).reset();
+		feedback.reset();
 		reload();
 	} catch { os.toast(i18n.ts._communitySearch.storageError); }
 }
@@ -152,10 +164,10 @@ function togglePersonal(value: boolean) {
 
 const headerActions = computed(() => [
 	...(tab.value === 'hot' && headerTabs.value.length ? [{
-		icon: 'ti ti-adjustments-horizontal',
+		icon: 'ti ti-adjustments-spark',
 		text: growth.rankingRule,
 		highlighted: showRule.value,
-		handler: () => { showRule.value = !showRule.value; },
+		handler: toggleRule,
 	}] : []),
 	...(sidebarSearch.value ? [] : [{ icon: 'ti ti-search', text: i18n.ts.search, handler: search }]),
 ]);
@@ -309,7 +321,7 @@ function back() {
 
 function peerMenu(ev: PointerEvent) {
 	os.popupMenu([
-		{ text: expanded.value ? i18n.ts._communityGrowth.people : i18n.ts._community.explorePeople, icon: 'ti ti-users', action: () => {
+		{ text: expanded.value ? i18n.ts._communityGrowth.people : i18n.ts._community.explorePeople, icon: 'ti ti-user-search', action: () => {
 			expanded.value = !expanded.value;
 			tab.value = 'users';
 		} },
@@ -411,6 +423,11 @@ definePage(() => ({
 		font-size: .93em;
 		margin-left: 6px;
 	}
+}
+.launchLabel {
+	display: inline-grid;
+	> span { grid-area: 1 / 1; text-align: center; }
+	> [aria-hidden="true"] { visibility: hidden; }
 }
 .create {
 	padding: 16px;

@@ -22,7 +22,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<XFace v-if="role" :class="$style.portrait" :role="role" variant="portrait"/>
 				<img v-else-if="overview?.cover && !prefer.s.dataSaver.media && broken !== overview.cover" :class="feed.cover" :src="overview.cover" alt="" @error="broken = overview.cover"/>
 				<MkA v-else-if="work?.cover" :to="'/works/' + work.id" :aria-label="work.title"><XCover :work="work" :class="$style.poster"/></MkA>
-				<XDiscoveryCover v-else :src="image === broken ? null : image" :class="feed.cover" :icon="match ? categoryIcon(match.category.icon) : 'ti ti-hash'"/>
+				<XDiscoveryCover v-else :src="image === broken ? null : image" :class="feed.cover" :icon="match ? directoryIcon(match.category, instance.interestCategories ?? []) : 'ti ti-hash'"/>
 				<div :class="$style.name">
 					<template v-if="role">
 						<div :class="$style.roleHeading">
@@ -127,7 +127,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<i :class="followed ? 'ti ti-check' : 'ti ti-plus'" aria-hidden="true"></i>
 					{{ followed ? i18n.ts._community.followingTopic : i18n.ts._community.subscriptions }}
 				</button>
-				<MkButton primary rounded @click="post"><i class="ti ti-pencil" aria-hidden="true"></i> {{ labels.topicPost }}</MkButton>
+				<MkButton primary rounded @click="post"><i class="_publishIcon" aria-hidden="true"></i> {{ labels.topicPost }}</MkButton>
 			</div>
 		</section>
 		<XManage v-if="managing && iAmAdmin && overview" :key="overview.canonical" :data="overview" @close="managing = false" @saved="changed"/>
@@ -189,7 +189,7 @@ import XCreditSource from './kuping-credit-source.vue';
 import { isVerifiedVoiceEdition, voiceEditionLabels } from './kuping-voice.js';
 import { instance } from '@/instance.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { catalogueName, categoryIcon, discussionWorks, findWork } from '@/utility/interest-directory.js';
+import { catalogueName, directoryIcon, discussionWorks, findWork } from '@/utility/interest-directory.js';
 import MkPagination from '@/components/MkPagination.vue';
 import MkGalleryPostPreview from '@/components/MkGalleryPostPreview.vue';
 import MkCreatorRow from '@/components/MkCreatorRow.vue';

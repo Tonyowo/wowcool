@@ -49,7 +49,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div :class="$style.heading">
 				<h2>{{ labels.queue }}</h2>
 				<button type="button" class="_button" :class="$style.toggle" :aria-expanded="expanded" @click="expanded = !expanded">
-					<i class="ti ti-adjustments-horizontal" aria-hidden="true"></i>{{ i18n.ts.filter }}
+					<i class="ti ti-filter" aria-hidden="true"></i>{{ i18n.ts.filter }}
 				</button>
 			</div>
 			<small v-if="!expanded && selectedFilters.length" :class="$style.filters">{{ selectedFilters.join(' · ') }}</small>

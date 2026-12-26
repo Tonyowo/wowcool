@@ -22,8 +22,12 @@ export const meta = {
 			properties: {
 				start: text, end: text, version: text,
 				covered: { type: 'boolean', nullable: false, optional: false },
+				coverageDays: value, periodDays: value, visitors: value, repeatVisitors: value,
 				signups: value, mature: value, activated: value, first: value, answered: value,
 				eligible: value, opened: value, read: value, posted: value,
+				eligible3: value, opened3: value, eligible7: value, opened7: value,
+				originals: value, responded: value,
+				viewers: value, memberImpressions: value, officialImpressions: value,
 				impressions: value, overlaps: value, hides: value, reports: value, batches: value, authors: value,
 				entries: value, shown: value, withdrawn: value, disputes: value,
 				filed: value, resolved: value, reviewed: value, changed: value, rated: value, helpful: value,

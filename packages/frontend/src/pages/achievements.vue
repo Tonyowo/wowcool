@@ -107,12 +107,13 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import * as os from '@/os.js';
 import feed from './community-feed.module.scss';
 
+const props = defineProps<{ initialTab?: string }>();
 const $i = ensureSignin();
 const h = i18n.ts._honors;
 const titles = i18n.ts._achievements._types;
 const tabs = ['summary', 'achievements', 'display'] as const;
 const labels = { summary: h.summary, display: h.manage, achievements: i18n.ts.achievements };
-const tab = ref<typeof tabs[number]>('summary');
+const tab = ref<typeof tabs[number]>(props.initialTab === 'display' ? 'display' : 'summary');
 const account = shallowRef<entities.MeDetailed>();
 const saving = ref(false);
 const failed = ref(false);
@@ -211,7 +212,10 @@ onMounted(() => {
 	start();
 });
 onActivated(() => {
-	if (returning) void load();
+	if (returning) {
+		if (props.initialTab === 'display') tab.value = 'display';
+		void load();
+	}
 	returning = false;
 	start();
 });

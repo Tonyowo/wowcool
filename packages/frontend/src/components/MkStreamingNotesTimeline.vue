@@ -57,15 +57,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div :class="$style.date">
 						{{ getDateText(new Date(note.createdAt)) }}
 					</div>
-					<MkTimelineItem :class="$style.note" :note="note" :visitorPreview="visitorPreview" :homeCard="homeCard" :withHardMute="true" :groupReplies="groupReplies" :discussion="discussions.get(note.id)"/>
+					<MkTimelineItem :class="$style.note" :note="note" :visitorPreview="visitorPreview" :homeCard="homeCard" :withHardMute="true" :groupReplies="groupReplies" :discussion="discussions.get(note.id)" :discussionLink="discussionLinks?.get(note.id)"/>
 				</div>
 				<div v-else-if="note._shouldInsertAd_" :data-scroll-anchor="note.id">
-					<MkTimelineItem :class="$style.note" :note="note" :visitorPreview="visitorPreview" :homeCard="homeCard" :withHardMute="true" :groupReplies="groupReplies" :discussion="discussions.get(note.id)"/>
+					<MkTimelineItem :class="$style.note" :note="note" :visitorPreview="visitorPreview" :homeCard="homeCard" :withHardMute="true" :groupReplies="groupReplies" :discussion="discussions.get(note.id)" :discussionLink="discussionLinks?.get(note.id)"/>
 					<div :class="$style.ad">
 						<MkAd :preferForms="['horizontal', 'horizontal-big']"/>
 					</div>
 				</div>
-				<MkTimelineItem v-else :class="$style.note" :note="note" :visitorPreview="visitorPreview" :homeCard="homeCard" :withHardMute="true" :groupReplies="groupReplies" :discussion="discussions.get(note.id)" :data-scroll-anchor="note.id"/>
+				<MkTimelineItem v-else :class="$style.note" :note="note" :visitorPreview="visitorPreview" :homeCard="homeCard" :withHardMute="true" :groupReplies="groupReplies" :discussion="discussions.get(note.id)" :discussionLink="discussionLinks?.get(note.id)" :data-scroll-anchor="note.id"/>
 				<slot v-if="i === 0" name="afterFirst" :notes="visibleNotes"/>
 			</template>
 		</component>
@@ -123,6 +123,7 @@ const props = withDefaults(defineProps<{
 	withRenotes?: boolean;
 	withReplies?: boolean;
 	groupReplies?: boolean;
+	discussionLinks?: ReadonlyMap<string, string>;
 	smartUpdates?: boolean;
 	visitorPreview?: boolean;
 	homeCard?: boolean;

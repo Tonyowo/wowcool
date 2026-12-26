@@ -17,7 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<input v-model.number="masterVolume" type="range" min="0" max="1" step="0.05" :disabled="!enabled"/>
 		</label>
 	</SearchMarker>
-	<h2 :class="ui.sectionTitle"><i class="ti ti-bell" aria-hidden="true"></i>{{ labels.toneEvents }}</h2>
+	<h2 :class="ui.sectionTitle"><i class="ti ti-bell-ringing" aria-hidden="true"></i>{{ labels.toneEvents }}</h2>
 	<details v-for="type in soundOrder" :key="type" :class="ui.details" @toggle="onToggle($event, type)">
 		<summary>{{ type === 'chatMessage' ? labels.newMessage : i18n.ts._sfx[type] }}<span :class="$style.tone" class="_nowrap">{{ getSoundTypeName(sounds[type].type) }}</span></summary>
 		<Suspense v-if="opened.has(type)">
@@ -31,7 +31,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkPreferenceContainer k="sound.useSoundOnlyWhenActive" :menuLabel="labels.active">{{ labels.active }}</MkPreferenceContainer>
 		<MkPreferenceContainer k="sound.masterVolume" :menuLabel="i18n.ts.masterVolume">{{ i18n.ts.masterVolume }}</MkPreferenceContainer>
 	</details>
-	<button class="_button" :class="ui.row" @click="reset"><i class="ti ti-reload" aria-hidden="true"></i>{{ labels.resetTones }}</button>
+	<button class="_button" :class="ui.row" @click="reset"><i class="ti ti-restore" aria-hidden="true"></i>{{ labels.resetTones }}</button>
 </SearchMarker>
 </template>
 

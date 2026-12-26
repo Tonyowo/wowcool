@@ -36,9 +36,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</MkA>
 	<section v-if="embedded || pending || loading || error || authors.length" class="_panel" :class="$style.panel">
 		<header>
-			<i class="ti ti-users" aria-hidden="true"></i>
+			<i class="_peopleSuggestionIcon" aria-hidden="true"></i>
 			<strong>{{ i18n.ts._communityGrowth.people }}</strong>
-			<button v-if="authors.length > 3" class="_button" type="button" @click="nextBatch">{{ i18n.ts._communityGrowth.next }} <i class="ti ti-chevron-right" aria-hidden="true"></i></button>
+			<button v-if="authors.length > 3" class="_button" type="button" @click="nextBatch">{{ i18n.ts._communityGrowth.next }} <i class="ti ti-arrows-shuffle" aria-hidden="true"></i></button>
 			<button v-else-if="embedded" class="_button" type="button" @click="emit('expand')">{{ i18n.ts.more }} <i class="ti ti-chevron-right" aria-hidden="true"></i></button>
 			<MkA v-else to="/explore#users">{{ i18n.ts.more }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 		</header>
@@ -49,14 +49,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<small v-else-if="embedded && interests.length && authors.length && !authors.some(item => item.tag)">{{ i18n.ts._communityGrowth.noMatches }}</small>
 			<MkCreatorRow v-for="(item, index) in authors" v-show="index >= offset && index < offset + 3" :key="item.user.id + (item.note?.id ?? '')" :item="item" compact/>
 			<div v-if="embedded" :class="$style.creatorLinks">
-				<button type="button" class="_button" @click="emit('expand')"><i class="ti ti-adjustments-horizontal" aria-hidden="true"></i> {{ i18n.ts._communityGrowth.editInterests }}</button>
-				<MkA to="/works/peers"><i class="ti ti-users" aria-hidden="true"></i> {{ i18n.ts._communityGrowth.reviewPeers }}</MkA>
+				<button type="button" class="_button" @click="emit('expand')"><i class="ti ti-adjustments-star" aria-hidden="true"></i> {{ i18n.ts._communityGrowth.editInterests }}</button>
+				<MkA to="/works/peers"><i class="ti ti-user-heart" aria-hidden="true"></i> {{ i18n.ts._communityGrowth.reviewPeers }}</MkA>
 			</div>
 		</template>
 	</section>
 	<section v-if="roomsEnabled && rooms.length" class="_panel" :class="$style.panel">
 		<header>
-			<i class="ti ti-messages" aria-hidden="true"></i>
+			<i class="ti ti-heart-handshake" aria-hidden="true"></i>
 			<strong>{{ i18n.ts._community.publicRooms }}</strong>
 			<MkA to="/explore#groups">{{ i18n.ts.more }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 		</header>
@@ -205,6 +205,13 @@ watch(authors, list => { if (offset.value >= list.length) offset.value = 0; });
 	header a, header button, small {
 		color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 		font-size: .9rem;
+	}
+
+	header a, header button {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		min-height: 40px;
 	}
 
 	header button:hover, header a:hover {

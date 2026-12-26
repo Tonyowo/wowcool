@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <div class="_panel" :class="$style.tools">
 	<MkA to="/search" :class="$style.search"><i class="ti ti-search" aria-hidden="true"></i>{{ i18n.ts.search }}</MkA>
 	<div v-if="widgetProps.showLinks" :class="$style.links">
-		<MkA to="/explore#users"><i class="ti ti-user-plus" aria-hidden="true"></i>{{ i18n.ts._community.explorePeople }}</MkA>
+		<MkA to="/explore#users"><i class="ti ti-user-search" aria-hidden="true"></i>{{ i18n.ts._community.explorePeople }}</MkA>
 		<MkA to="/explore#topics"><i class="ti ti-hash" aria-hidden="true"></i>{{ i18n.ts._community.topic }}</MkA>
 	</div>
 </div>

@@ -230,7 +230,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</select>
 						<i class="ti ti-chevron-down" aria-hidden="true"></i>
 					</label>
-					<button class="_button" :aria-pressed="authorOnly" @click="authorOnly = !authorOnly"><i class="ti ti-user" aria-hidden="true"></i> {{ i18n.ts._community.authorOnly }}</button>
+					<button class="_button" :aria-pressed="authorOnly" @click="authorOnly = !authorOnly"><i class="ti ti-user-star" aria-hidden="true"></i> {{ i18n.ts._community.authorOnly }}</button>
 				</div>
 			</div>
 			<div>
@@ -262,7 +262,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</template>
 					</MkPagination>
 					<div v-if="!standalone && !archived" :class="$style.quickComment">
-						<button class="_button" @click="reply()"><i class="ti ti-pencil" aria-hidden="true"></i> {{ i18n.ts._community.writeComment }}</button>
+						<button class="_button" @click="reply()"><i class="ti ti-message-circle" aria-hidden="true"></i> {{ i18n.ts._community.writeComment }}</button>
 					</div>
 				</div>
 				<div v-else-if="tab === 'renotes'" :class="$style.tab_renotes">

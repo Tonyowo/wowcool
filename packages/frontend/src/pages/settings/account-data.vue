@@ -4,163 +4,86 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<SearchMarker path="/settings/account-data" :label="i18n.ts._settings.accountData" :keywords="['import', 'export', 'data', 'archive']" icon="ti ti-package">
-	<div class="_gaps_m">
-		<p class="_caption">
-			<SearchText>{{ i18n.ts._settings.accountDataBanner }}</SearchText>
-		</p>
-
-		<div class="_gaps_s">
-			<SearchMarker :keywords="['notes']">
-				<MkFolder>
-					<template #icon><i class="ti ti-pencil"></i></template>
-					<template #label><SearchLabel>{{ i18n.ts._exportOrImport.allNotes }}</SearchLabel></template>
-					<MkFolder :defaultOpen="true">
-						<template #label>{{ i18n.ts.export }}</template>
-						<template #icon><i class="ti ti-download"></i></template>
-						<MkButton primary :class="$style.button" inline @click="exportNotes()"><i class="ti ti-download"></i> {{ i18n.ts.export }}</MkButton>
-					</MkFolder>
-				</MkFolder>
-			</SearchMarker>
-
-			<SearchMarker :keywords="['favorite', 'notes']">
-				<MkFolder>
-					<template #icon><i class="ti ti-bookmark"></i></template>
-					<template #label><SearchLabel>{{ i18n.ts._exportOrImport.favoritedNotes }}</SearchLabel></template>
-					<MkFolder :defaultOpen="true">
-						<template #label>{{ i18n.ts.export }}</template>
-						<template #icon><i class="ti ti-download"></i></template>
-						<MkButton primary :class="$style.button" inline @click="exportFavorites()"><i class="ti ti-download"></i> {{ i18n.ts.export }}</MkButton>
-					</MkFolder>
-				</MkFolder>
-			</SearchMarker>
-
-			<SearchMarker :keywords="['clip', 'notes']">
-				<MkFolder>
-					<template #icon><i class="ti ti-folder-heart"></i></template>
-					<template #label><SearchLabel>{{ i18n.ts._exportOrImport.clips }}</SearchLabel></template>
-					<MkFolder :defaultOpen="true">
-						<template #label>{{ i18n.ts.export }}</template>
-						<template #icon><i class="ti ti-download"></i></template>
-						<MkButton primary :class="$style.button" inline @click="exportClips()"><i class="ti ti-download"></i> {{ i18n.ts.export }}</MkButton>
-					</MkFolder>
-				</MkFolder>
-			</SearchMarker>
-
-			<SearchMarker :keywords="['following', 'users']">
-				<MkFolder>
-					<template #icon><i class="ti ti-users"></i></template>
-					<template #label><SearchLabel>{{ i18n.ts._exportOrImport.followingList }}</SearchLabel></template>
-					<div class="_gaps_s">
-						<MkFolder :defaultOpen="true">
-							<template #label>{{ i18n.ts.export }}</template>
-							<template #icon><i class="ti ti-download"></i></template>
-							<div class="_gaps_s">
-								<MkSwitch v-model="excludeMutingUsers">
-									{{ i18n.ts._exportOrImport.excludeMutingUsers }}
-								</MkSwitch>
-								<MkSwitch v-model="excludeInactiveUsers">
-									{{ i18n.ts._exportOrImport.excludeInactiveUsers }}
-								</MkSwitch>
-								<MkButton primary :class="$style.button" inline @click="exportFollowing()"><i class="ti ti-download"></i> {{ i18n.ts.export }}</MkButton>
-							</div>
-						</MkFolder>
-						<MkFolder v-if="$i && !$i.movedTo && $i.policies.canImportFollowing" :defaultOpen="true">
-							<template #label>{{ i18n.ts.import }}</template>
-							<template #icon><i class="ti ti-upload"></i></template>
-							<MkSwitch v-model="withReplies">
-								{{ i18n.ts._exportOrImport.withReplies }}
-							</MkSwitch>
-							<MkButton primary :class="$style.button" inline @click="importFollowing($event)"><i class="ti ti-upload"></i> {{ i18n.ts.import }}</MkButton>
-						</MkFolder>
-					</div>
-				</MkFolder>
-			</SearchMarker>
-
-			<SearchMarker :keywords="['user', 'lists']">
-				<MkFolder>
-					<template #icon><i class="ti ti-users"></i></template>
-					<template #label><SearchLabel>{{ i18n.ts._exportOrImport.userLists }}</SearchLabel></template>
-					<div class="_gaps_s">
-						<MkFolder :defaultOpen="true">
-							<template #label>{{ i18n.ts.export }}</template>
-							<template #icon><i class="ti ti-download"></i></template>
-							<MkButton primary :class="$style.button" inline @click="exportUserLists()"><i class="ti ti-download"></i> {{ i18n.ts.export }}</MkButton>
-						</MkFolder>
-						<MkFolder v-if="$i && !$i.movedTo && $i.policies.canImportUserLists" :defaultOpen="true">
-							<template #label>{{ i18n.ts.import }}</template>
-							<template #icon><i class="ti ti-upload"></i></template>
-							<MkButton primary :class="$style.button" inline @click="importUserLists($event)"><i class="ti ti-upload"></i> {{ i18n.ts.import }}</MkButton>
-						</MkFolder>
-					</div>
-				</MkFolder>
-			</SearchMarker>
-
-			<SearchMarker :keywords="['mute', 'users']">
-				<MkFolder>
-					<template #icon><i class="ti ti-user-off"></i></template>
-					<template #label><SearchLabel>{{ i18n.ts._exportOrImport.muteList }}</SearchLabel></template>
-					<div class="_gaps_s">
-						<MkFolder :defaultOpen="true">
-							<template #label>{{ i18n.ts.export }}</template>
-							<template #icon><i class="ti ti-download"></i></template>
-							<MkButton primary :class="$style.button" inline @click="exportMuting()"><i class="ti ti-download"></i> {{ i18n.ts.export }}</MkButton>
-						</MkFolder>
-						<MkFolder v-if="$i && !$i.movedTo && $i.policies.canImportMuting" :defaultOpen="true">
-							<template #label>{{ i18n.ts.import }}</template>
-							<template #icon><i class="ti ti-upload"></i></template>
-							<MkButton primary :class="$style.button" inline @click="importMuting($event)"><i class="ti ti-upload"></i> {{ i18n.ts.import }}</MkButton>
-						</MkFolder>
-					</div>
-				</MkFolder>
-			</SearchMarker>
-
-			<SearchMarker :keywords="['block', 'users']">
-				<MkFolder>
-					<template #icon><i class="ti ti-user-off"></i></template>
-					<template #label><SearchLabel>{{ i18n.ts._exportOrImport.blockingList }}</SearchLabel></template>
-					<div class="_gaps_s">
-						<MkFolder :defaultOpen="true">
-							<template #label>{{ i18n.ts.export }}</template>
-							<template #icon><i class="ti ti-download"></i></template>
-							<MkButton primary :class="$style.button" inline @click="exportBlocking()"><i class="ti ti-download"></i> {{ i18n.ts.export }}</MkButton>
-						</MkFolder>
-						<MkFolder v-if="$i && !$i.movedTo && $i.policies.canImportBlocking" :defaultOpen="true">
-							<template #label>{{ i18n.ts.import }}</template>
-							<template #icon><i class="ti ti-upload"></i></template>
-							<MkButton primary :class="$style.button" inline @click="importBlocking($event)"><i class="ti ti-upload"></i> {{ i18n.ts.import }}</MkButton>
-						</MkFolder>
-					</div>
-				</MkFolder>
-			</SearchMarker>
-
-			<SearchMarker :keywords="['antennas']">
-				<MkFolder>
-					<template #icon><i class="ti ti-antenna"></i></template>
-					<template #label><SearchLabel>{{ i18n.ts.antennas }}</SearchLabel></template>
-					<div class="_gaps_s">
-						<MkFolder :defaultOpen="true">
-							<template #label>{{ i18n.ts.export }}</template>
-							<template #icon><i class="ti ti-download"></i></template>
-							<MkButton primary :class="$style.button" inline @click="exportAntennas()"><i class="ti ti-download"></i> {{ i18n.ts.export }}</MkButton>
-						</MkFolder>
-						<MkFolder v-if="$i && !$i.movedTo && $i.policies.canImportAntennas" :defaultOpen="true">
-							<template #label>{{ i18n.ts.import }}</template>
-							<template #icon><i class="ti ti-upload"></i></template>
-							<MkButton primary :class="$style.button" inline @click="importAntennas($event)"><i class="ti ti-upload"></i> {{ i18n.ts.import }}</MkButton>
-						</MkFolder>
-					</div>
-				</MkFolder>
-			</SearchMarker>
+<SearchMarker :class="ui.organized" path="/settings/account-data" :label="i18n.ts._communityPreferences.dataArchive" :keywords="['import', 'export', 'data', 'archive']" icon="ti ti-package">
+	<p :class="ui.hint">{{ labels.dataHelp }}</p>
+	<SearchMarker :keywords="['notes']" icon="ti ti-note">
+		<div :class="$style.line">
+			<i class="ti ti-note" aria-hidden="true"></i>
+			<strong><SearchLabel>{{ i18n.ts._exportOrImport.allNotes }}</SearchLabel></strong>
+			<button type="button" class="_textButton" :aria-label="i18n.ts.export + ' ' + i18n.ts._exportOrImport.allNotes" :disabled="busy" @click="request(exportNotes)">
+				<i class="ti ti-download" aria-hidden="true"></i> {{ i18n.ts.export }}
+			</button>
 		</div>
-	</div>
+	</SearchMarker>
+	<SearchMarker :keywords="['favorite', 'notes']" icon="ti ti-bookmark">
+		<div :class="$style.line">
+			<i class="ti ti-bookmark" aria-hidden="true"></i>
+			<strong><SearchLabel>{{ i18n.ts._exportOrImport.favoritedNotes }}</SearchLabel></strong>
+			<button type="button" class="_textButton" :aria-label="i18n.ts.export + ' ' + i18n.ts._exportOrImport.favoritedNotes" :disabled="busy" @click="request(exportFavorites)">
+				<i class="ti ti-download" aria-hidden="true"></i> {{ i18n.ts.export }}
+			</button>
+		</div>
+	</SearchMarker>
+	<SearchMarker :keywords="['clip', 'notes']" icon="ti ti-folder-heart">
+		<div :class="$style.line">
+			<i class="ti ti-folder-heart" aria-hidden="true"></i>
+			<strong><SearchLabel>{{ i18n.ts.clips }}</SearchLabel></strong>
+			<button type="button" class="_textButton" :aria-label="i18n.ts.export + ' ' + i18n.ts.clips" :disabled="busy" @click="request(exportClips)">
+				<i class="ti ti-download" aria-hidden="true"></i> {{ i18n.ts.export }}
+			</button>
+		</div>
+	</SearchMarker>
+	<details v-reveal-search :class="ui.details">
+		<summary><SearchMarker :keywords="['following', 'users']" icon="ti ti-user-check"><SearchLabel>{{ i18n.ts._communityAccount.following }}</SearchLabel></SearchMarker></summary>
+		<div class="_gaps_m">
+			<MkSwitch v-model="excludeMutingUsers">{{ i18n.ts._exportOrImport.excludeMutingUsers }}</MkSwitch>
+			<MkSwitch v-model="excludeInactiveUsers">{{ i18n.ts._exportOrImport.excludeInactiveUsers }}</MkSwitch>
+			<MkButton :disabled="busy" @click="request(exportFollowing)"><i class="ti ti-download"></i> {{ i18n.ts.export }}</MkButton>
+			<template v-if="$i && !$i.movedTo && $i.policies.canImportFollowing">
+				<MkSwitch v-model="withReplies">{{ i18n.ts._exportOrImport.withReplies }}</MkSwitch>
+				<MkButton :disabled="busy" @click="importFollowing($event)"><i class="ti ti-upload"></i> {{ i18n.ts.import }}</MkButton>
+			</template>
+		</div>
+	</details>
+	<details v-reveal-search :class="ui.details">
+		<summary><SearchMarker :keywords="['mute', 'users']" icon="ti ti-volume-off"><SearchLabel>{{ i18n.ts._communityProtection.muted }}</SearchLabel></SearchMarker></summary>
+		<div :class="$style.actions">
+			<MkButton :disabled="busy" @click="request(exportMuting)"><i class="ti ti-download"></i> {{ i18n.ts.export }}</MkButton>
+			<MkButton v-if="$i && !$i.movedTo && $i.policies.canImportMuting" :disabled="busy" @click="importMuting($event)"><i class="ti ti-upload"></i> {{ i18n.ts.import }}</MkButton>
+		</div>
+	</details>
+	<details v-reveal-search :class="ui.details">
+		<summary><SearchMarker :keywords="['block', 'users']" icon="ti ti-ban"><SearchLabel>{{ i18n.ts._communityProtection.blocked }}</SearchLabel></SearchMarker></summary>
+		<div :class="$style.actions">
+			<MkButton :disabled="busy" @click="request(exportBlocking)"><i class="ti ti-download"></i> {{ i18n.ts.export }}</MkButton>
+			<MkButton v-if="$i && !$i.movedTo && $i.policies.canImportBlocking" :disabled="busy" @click="importBlocking($event)"><i class="ti ti-upload"></i> {{ i18n.ts.import }}</MkButton>
+		</div>
+	</details>
+	<details v-reveal-search :class="ui.details">
+		<summary>{{ labels.legacyData }}</summary>
+		<SearchMarker :keywords="['user', 'lists']" icon="ti ti-list">
+			<div :class="$style.line">
+				<strong><SearchLabel>{{ i18n.ts.lists }}</SearchLabel></strong>
+				<button type="button" class="_textButton" :aria-label="i18n.ts.export + ' ' + i18n.ts.lists" :disabled="busy" @click="request(exportUserLists)"><i class="ti ti-download"></i> {{ i18n.ts.export }}</button>
+				<button v-if="$i && !$i.movedTo && $i.policies.canImportUserLists" type="button" class="_textButton" :aria-label="i18n.ts.import + ' ' + i18n.ts.lists" :disabled="busy" @click="importUserLists($event)"><i class="ti ti-upload"></i> {{ i18n.ts.import }}</button>
+			</div>
+		</SearchMarker>
+		<SearchMarker :keywords="['antennas']" icon="ti ti-antenna">
+			<div :class="$style.line">
+				<strong><SearchLabel>{{ i18n.ts.antennas }}</SearchLabel></strong>
+				<button type="button" class="_textButton" :aria-label="i18n.ts.export + ' ' + i18n.ts.antennas" :disabled="busy" @click="request(exportAntennas)"><i class="ti ti-download"></i> {{ i18n.ts.export }}</button>
+				<button v-if="$i && !$i.movedTo && $i.policies.canImportAntennas" type="button" class="_textButton" :aria-label="i18n.ts.import + ' ' + i18n.ts.antennas" :disabled="busy" @click="importAntennas($event)"><i class="ti ti-upload"></i> {{ i18n.ts.import }}</button>
+			</div>
+		</SearchMarker>
+	</details>
 </SearchMarker>
 </template>
 
 <script lang="ts" setup>
-import { ref, computed } from 'vue';
+import { ref } from 'vue';
+import ui from './account.module.scss';
+import { useRevealSearch } from './reveal-search.js';
 import MkButton from '@/components/MkButton.vue';
-import MkFolder from '@/components/MkFolder.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -169,6 +92,20 @@ import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { $i } from '@/i.js';
 import { prefer } from '@/preferences.js';
+
+const labels = i18n.ts._communityPreferences;
+const vRevealSearch = useRevealSearch();
+const busy = ref(false);
+
+async function request(task: () => Promise<unknown>) {
+	if (busy.value) return;
+	busy.value = true;
+	try {
+		await task();
+	} finally {
+		busy.value = false;
+	}
+}
 
 const excludeMutingUsers = ref(false);
 const excludeInactiveUsers = ref(false);
@@ -196,19 +133,19 @@ const onError = (ev: Error) => {
 };
 
 const exportNotes = () => {
-	misskeyApi('i/export-notes', {}).then(onExportSuccess).catch(onError);
+	return misskeyApi('i/export-notes', {}).then(onExportSuccess).catch(onError);
 };
 
 const exportFavorites = () => {
-	misskeyApi('i/export-favorites', {}).then(onExportSuccess).catch(onError);
+	return misskeyApi('i/export-favorites', {}).then(onExportSuccess).catch(onError);
 };
 
 const exportClips = () => {
-	misskeyApi('i/export-clips', {}).then(onExportSuccess).catch(onError);
+	return misskeyApi('i/export-clips', {}).then(onExportSuccess).catch(onError);
 };
 
 const exportFollowing = () => {
-	misskeyApi('i/export-following', {
+	return misskeyApi('i/export-following', {
 		excludeMuting: excludeMutingUsers.value,
 		excludeInactive: excludeInactiveUsers.value,
 	})
@@ -216,19 +153,19 @@ const exportFollowing = () => {
 };
 
 const exportBlocking = () => {
-	misskeyApi('i/export-blocking', {}).then(onExportSuccess).catch(onError);
+	return misskeyApi('i/export-blocking', {}).then(onExportSuccess).catch(onError);
 };
 
 const exportUserLists = () => {
-	misskeyApi('i/export-user-lists', {}).then(onExportSuccess).catch(onError);
+	return misskeyApi('i/export-user-lists', {}).then(onExportSuccess).catch(onError);
 };
 
 const exportMuting = () => {
-	misskeyApi('i/export-mute', {}).then(onExportSuccess).catch(onError);
+	return misskeyApi('i/export-mute', {}).then(onExportSuccess).catch(onError);
 };
 
 const exportAntennas = () => {
-	misskeyApi('i/export-antennas', {}).then(onExportSuccess).catch(onError);
+	return misskeyApi('i/export-antennas', {}).then(onExportSuccess).catch(onError);
 };
 
 function chooseImport(ev: PointerEvent, json = false): Promise<{ fileId?: string; contents?: string } | null> {
@@ -240,6 +177,7 @@ function chooseImport(ev: PointerEvent, json = false): Promise<{ fileId?: string
 				const input = window.document.createElement('input');
 				input.type = 'file';
 				input.accept = json ? '.json' : '.csv';
+				input.oncancel = () => resolve(null);
 				input.onchange = async () => {
 					try {
 						const file = input.files?.[0];
@@ -267,45 +205,52 @@ function chooseImport(ev: PointerEvent, json = false): Promise<{ fileId?: string
 const importFollowing = async (ev: PointerEvent) => {
 	const source = await chooseImport(ev);
 	if (!source) return;
-	misskeyApi('i/import-following', { ...source, withReplies: withReplies.value }).then(onImportSuccess).catch(onError);
+	await request(() => misskeyApi('i/import-following', { ...source, withReplies: withReplies.value }).then(onImportSuccess).catch(onError));
 };
 
 const importUserLists = async (ev: PointerEvent) => {
 	const source = await chooseImport(ev);
 	if (!source) return;
-	misskeyApi('i/import-user-lists', source).then(onImportSuccess).catch(onError);
+	await request(() => misskeyApi('i/import-user-lists', source).then(onImportSuccess).catch(onError));
 };
 
 const importMuting = async (ev: PointerEvent) => {
 	const source = await chooseImport(ev);
 	if (!source) return;
-	misskeyApi('i/import-muting', source).then(onImportSuccess).catch(onError);
+	await request(() => misskeyApi('i/import-muting', source).then(onImportSuccess).catch(onError));
 };
 
 const importBlocking = async (ev: PointerEvent) => {
 	const source = await chooseImport(ev);
 	if (!source) return;
-	misskeyApi('i/import-blocking', source).then(onImportSuccess).catch(onError);
+	await request(() => misskeyApi('i/import-blocking', source).then(onImportSuccess).catch(onError));
 };
 
 const importAntennas = async (ev: PointerEvent) => {
 	const source = await chooseImport(ev, true);
 	if (!source) return;
-	misskeyApi('i/import-antennas', source).then(onImportSuccess).catch(onError);
+	await request(() => misskeyApi('i/import-antennas', source).then(onImportSuccess).catch(onError));
 };
 
-const headerActions = computed(() => []);
-
-const headerTabs = computed(() => []);
-
 definePage(() => ({
-	title: i18n.ts._settings.accountData,
+	title: labels.dataArchive,
 	icon: 'ti ti-package',
 }));
 </script>
 
-<style module>
-.button {
-	margin-right: 16px;
+<style lang="scss" module>
+.line, .actions {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 12px;
+}
+
+.line {
+	min-height: 56px;
+	border-bottom: 1px solid var(--MI_THEME-divider);
+	> i { color: var(--MI_THEME-accent); font-size: 18px; }
+	> strong { flex: 1; font-weight: 500; }
+	> button { min-height: 44px; }
 }
 </style>

@@ -6,8 +6,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <SearchMarker markerId="botProtection" :keywords="['bot', 'protection', 'captcha', 'hcaptcha', 'mcaptcha', 'recaptcha', 'turnstile']">
 	<MkFolder>
-		<template #icon><SearchIcon><i class="ti ti-shield"></i></SearchIcon></template>
-		<template #label><SearchLabel>{{ i18n.ts.botProtection }}</SearchLabel></template>
+		<template #icon><SearchIcon><i class="ti ti-robot-off"></i></SearchIcon></template>
+		<template #label><SearchLabel>{{ i18n.ts._communityPanel.antiBot }}</SearchLabel></template>
 		<template v-if="botProtectionForm.savedState.provider === 'hcaptcha'" #suffix>hCaptcha</template>
 		<template v-else-if="botProtectionForm.savedState.provider === 'mcaptcha'" #suffix>mCaptcha</template>
 		<template v-else-if="botProtectionForm.savedState.provider === 'recaptcha'" #suffix>reCAPTCHA</template>

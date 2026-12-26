@@ -226,7 +226,7 @@ onActivated(() => {
 });
 void load(true);
 onUnmounted(() => session++);
-definePage(() => ({ title: labels.title, icon: 'ti ti-circle-check' }));
+definePage(() => ({ title: labels.title, icon: 'ti ti-rosette-discount-check' }));
 </script>
 
 <style lang="scss" module>

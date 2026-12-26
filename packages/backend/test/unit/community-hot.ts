@@ -51,3 +51,12 @@ test('makes room for unanswered short observations without promoting padding, li
 	expect(discussionOrder(rows, id => id === '1' ? 160 : 32)).toEqual(['0', '1']);
 	expect(discussionOrder([{ ...rows[0], id: 'a', affinity: 0.5 }, { ...rows[0], id: 'b' }], () => 5)).toEqual(['a']);
 });
+
+test('short original observations qualify without admitting filler, self promotion or expired posts', () => {
+	const rows = ['河边晚霞真美', '湖面的云在流动', '新人来报到啦', '非常感谢大佬', '打卡打卡打卡', '河边晚霞真美 https://example.test', '＠小猫 河边晚霞真美', '风起时好看', '今天加群领红包', '新番追更群号12345', '谢谢各位支持'].map((text, i) => ({
+		id: String(i), userId: String(i), first: false, media: false, poll: false, interactions: 0, text,
+	}));
+	expect(discussionOrder(rows, () => 3)).toEqual(['1', '0']);
+	expect(discussionOrder(rows, () => 168)).toEqual([]);
+	expect(discussionOrder(rows.map(row => ({ ...row, interactions: 4 })), () => 3)).toEqual([]);
+});

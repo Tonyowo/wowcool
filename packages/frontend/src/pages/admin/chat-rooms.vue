@@ -169,7 +169,7 @@ async function dissolve(row: Row) {
 }
 
 if (iAmModerator) search();
-definePage(() => ({ title: t.title, icon: 'ti ti-messages' }));
+definePage(() => ({ title: t.title, icon: 'ti ti-message-cog' }));
 </script>
 
 <style lang="scss" module>

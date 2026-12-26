@@ -31,7 +31,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div>
 						<small>{{ labels.icon }}</small>
 						<div :class="$style.icons">
-							<button v-for="icon in categoryIcons" :key="icon" class="_button" type="button" :aria-label="icon" :aria-pressed="draft.icon === icon" @click="draft.icon = icon"><i :class="categoryIcon(icon)" aria-hidden="true"></i></button>
+							<button v-for="icon in categoryIcons" :key="icon" class="_button" type="button" :aria-label="iconName(icon)" :title="iconName(icon)" :aria-pressed="draft.icon === icon" @click="draft.icon = icon"><i :class="categoryIcon(icon)" aria-hidden="true"></i></button>
 						</div>
 					</div>
 					<MkInput v-model="draft.cover" type="url" :maxLength="1024"><template #label>{{ labels.cover }}</template></MkInput>
@@ -63,13 +63,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<section v-else-if="!showAll" class="_panel" :class="$style.panel">
 					<p :class="$style.usage">{{ labels.usage }}</p>
 					<button v-for="item in mainRows" :key="item.row.id" class="_button" :class="$style.main" :disabled="busy" @click="edit(item.row)">
-						<i :class="categoryIcon(item.row.icon)" aria-hidden="true"></i>
+						<i :class="directoryIcon(item.row, rows)" aria-hidden="true"></i>
 						<span>
 							<strong>{{ item.name }}</strong><template v-if="item.row.name !== item.name"> · {{ item.row.name }}</template>
 							<small v-if="item.row.topics.length">{{ item.row.topics.slice(0, 3).map(tag => '#' + tag).join('  ') }}</small>
 						</span>
 						<i v-if="item.hidden" class="ti ti-eye-off" :title="i18n.ts.hide" :aria-label="i18n.ts.hide"></i>
-						<i class="ti ti-pencil" :aria-label="i18n.ts.edit"></i>
+						<i class="ti ti-edit" :aria-label="i18n.ts.edit"></i>
 					</button>
 				</section>
 				<template v-else>
@@ -81,10 +81,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<section v-for="{ root, items } in groups" :key="root.id" class="_panel" :class="$style.panel">
 						<div v-for="row in items" :key="row.id" :class="[$style.row, { [$style.child]: row.parent }]">
 							<button type="button" class="_button" :class="$style.name" :disabled="busy" :title="row.name" @click="edit(row)">
-								<i :class="categoryIcon(row.icon)" aria-hidden="true"></i>
+								<i :class="directoryIcon(row, rows)" aria-hidden="true"></i>
 								<span class="_nowrap">{{ row.name }}</span>
 								<i v-if="row.hidden || root.hidden" class="ti ti-eye-off" :aria-label="i18n.ts.hide"></i>
-								<i class="ti ti-pencil" :aria-label="i18n.ts.edit"></i>
+								<i class="ti ti-edit" :aria-label="i18n.ts.edit"></i>
 							</button>
 							<button type="button" class="_button" :aria-label="labels.up" :disabled="busy || !!filterText.trim() || !neighbor(row, -1)" @click="move(row, -1)"><i class="ti ti-arrow-up" aria-hidden="true"></i></button>
 							<button type="button" class="_button" :aria-label="labels.down" :disabled="busy || !!filterText.trim() || !neighbor(row, 1)" @click="move(row, 1)"><i class="ti ti-arrow-down" aria-hidden="true"></i></button>
@@ -102,7 +102,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, ref } from 'vue';
 import type { Category, Work } from '@/utility/interest-directory.js';
 import { parseEpisode } from '@/utility/watchlist.js';
-import { catalogueIds, catalogueName, workCategories, workTags, categoryIcons, categoryIcon, validWorks, mergeCategories, starterCategories } from '@/utility/interest-directory.js';
+import { catalogueIds, catalogueName, workCategories, workTags, categoryIcons, categoryIcon, directoryIcon, validWorks, mergeCategories, starterCategories } from '@/utility/interest-directory.js';
 import { topicNames, topicName } from '@/utility/community-topics.js';
 import { i18n } from '@/i18n.js';
 import { fetchInstance } from '@/instance.js';
@@ -130,6 +130,17 @@ function entry(work?: Work) {
 const entries = ref<ReturnType<typeof entry>[]>([]);
 const labels = i18n.ts._interestDirectory;
 const defaults = starterCategories();
+const iconNames = new Map(defaults.map(item => [item.icon, item.name]));
+iconNames.set('category', i18n.ts.category);
+iconNames.set('sparkles', i18n.ts._starterInterest.jp);
+iconNames.set('palette', i18n.ts._starterInterest.drawing);
+iconNames.set('book', i18n.ts._starterInterest.book);
+iconNames.set('messages', i18n.ts._starterInterest.talk);
+
+function iconName(icon: string) {
+	return iconNames.get(icon) ?? i18n.ts.icon;
+}
+
 const meta = await misskeyApi('admin/meta');
 const rows = ref<Category[]>(meta.interestCategories ?? defaults);
 const roots = computed(() => rows.value.filter(row => !row.parent));

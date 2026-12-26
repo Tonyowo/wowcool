@@ -31,11 +31,20 @@ function unseenHint(account: Account, hint: Hint) {
 	}
 }
 
+function isOwnPost(account: Account, note: entities.Note | undefined): note is entities.Note {
+	return !!note?.id && note.userId === account.id && !note.isHidden && !note.deletedAt &&
+		!note.replyId && !note.renoteId && !note.channelId && !note.user?.isBot && note.user?.verification?.kind !== 'official';
+}
+
+// A repeat post gets a short confirmation, without replaying the first-week guide.
+export function confirmPublicPost(account: Account, note: entities.Note | undefined) {
+	return isOwnPost(account, note) && note.visibility === 'public' && !note.privateAudience;
+}
+
 // notesCount includes comments. In the first week, only an actual standalone
 // post consumes the acknowledgement. A late first post still qualifies.
 export function postReceipt(account: Account, count: number, note: entities.Note | undefined) {
-	if (!note?.id || note.userId !== account.id || note.isHidden || note.deletedAt ||
-		note.replyId || note.renoteId || note.channelId || note.user?.isBot || note.user?.verification?.kind === 'official') return;
+	if (!isOwnPost(account, note)) return;
 	if (weekDay(account) < 0 && !(count === 0 && Date.parse(account.createdAt) <= Date.now())) return;
 	if (!unseenHint(account, 'published')) return;
 	finishGuide(account, 'published');

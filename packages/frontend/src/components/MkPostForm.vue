@@ -176,43 +176,43 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</MkInfo>
 	</div>
 	<footer v-show="!showUploads" ref="footerEl" :class="$style.footer">
-		<small v-if="dialogMode || textLength" data-testid="post-form-count" :title="i18n.ts.textCount" :class="[$style.textCount, { [$style.nearLimit]: textLength >= maxTextLength * 0.9, [$style.textOver]: textLength > maxTextLength }]">{{ number(textLength) }} / {{ number(maxTextLength) }}</small>
+		<div v-if="dialogMode || textLength" :class="$style.editorMeta">
+			<span v-if="dialogMode" role="status">
+				<template v-if="draftSaved && !offline && !uploader.items.value.length">{{ labels.saved }}</template>
+			</span>
+			<small data-testid="post-form-count" :title="i18n.ts.textCount" :class="[$style.textCount, { [$style.nearLimit]: textLength >= maxTextLength * 0.9, [$style.textOver]: textLength > maxTextLength }]">{{ number(textLength) }} / {{ number(maxTextLength) }}</small>
+		</div>
 		<div :class="[$style.footerLeft, { [$style.conversationTools]: isConversation }]" :inert="submitting">
-			<button class="_button" :class="$style.footerButton" :aria-label="i18n.ts._community.media" @click="chooseFileFromPc"><i class="ti ti-photo-plus" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._community.media }}</span></button>
+			<button class="_button" :class="$style.footerButton" :aria-label="i18n.ts._community.media" @click="chooseFileFromPc"><i class="ti ti-photo-plus" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._communityLayout.mediaTool }}</span></button>
 			<button class="_button" :class="$style.footerButton" data-emoji-toggle :disabled="emojiDisabled" :aria-expanded="emojiOpen" :aria-label="emojiOpen ? i18n.ts.text : i18n.ts.emoji" @pointerdown.prevent="preserveTextSelection" @click="toggleEmoji"><i :class="emojiOpen ? 'ti ti-keyboard' : 'ti ti-mood-happy'" aria-hidden="true"></i><span class="_nowrap">{{ emojiOpen ? i18n.ts.text : i18n.ts.emoji }}</span></button>
 			<button v-if="!isConversation || withHashtags" class="_button" :class="[$style.footerButton, { [$style.footerButtonActive]: withHashtags }]" :aria-label="i18n.ts._community.topic" :aria-pressed="withHashtags" @click="toggleTopics"><i class="ti ti-hash" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._community.topic }}</span></button>
-			<button v-if="!isConversation" v-tooltip="i18n.ts._kuping.insertWork" class="_button" :class="$style.footerButton" :aria-label="i18n.ts._kuping.insertWork" @pointerdown.prevent="preserveTextSelection" @click="insertWork"><i class="ti ti-star" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._kuping.name }}</span></button>
-			<button class="_button" :class="$style.footerButton" :aria-label="i18n.ts.mention" @pointerdown.prevent="preserveTextSelection" @click="insertMention"><i class="ti ti-at" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts.mention }}</span></button>
+			<button v-if="!isConversation" class="_button" :class="$style.footerButton" :aria-label="i18n.ts._communityLayout.matchWork" @pointerdown.prevent="preserveTextSelection" @click="insertWork"><i :class="postIcons.matchWork" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._communityLayout.workTool }}</span></button>
+			<button class="_button" :class="$style.footerButton" :aria-label="i18n.ts.mention" @pointerdown.prevent="preserveTextSelection" @click="insertMention"><i class="ti ti-at" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._communityLayout.mentionTool }}</span></button>
 			<button v-if="quick" class="_button" :class="[$style.footerButton, { [$style.footerButtonActive]: poll }]" :aria-label="i18n.ts.poll" :aria-pressed="!!poll" @click="togglePoll"><i class="ti ti-chart-bar" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts.poll }}</span></button>
-			<button v-if="dialogMode" ref="otherSettingsButton" v-tooltip="i18n.ts.more" :aria-label="i18n.ts.more" class="_button" :class="$style.footerButton" :disabled="submitting || restoringDraft" @pointerdown.prevent="preserveTextSelection" @click="showOtherSettings"><i class="ti ti-dots" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts.more }}</span></button>
-			<button v-else class="_button" :class="[$style.footerButton, { [$style.footerButtonActive]: showingOptions }]" :aria-expanded="showingOptions" @pointerdown.prevent="preserveTextSelection" @click="showingOptions = !showingOptions"><i class="ti ti-adjustments" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts.more }}</span></button>
+			<button v-if="dialogMode" ref="otherSettingsButton" :aria-label="i18n.ts._communityLayout.moreTool" class="_button" :class="$style.footerButton" :disabled="submitting || restoringDraft" @pointerdown.prevent="preserveTextSelection" @click="showOtherSettings"><i class="ti ti-dots" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._communityLayout.moreTool }}</span></button>
+			<button v-else class="_button" :class="[$style.footerButton, { [$style.footerButtonActive]: showingOptions }]" :aria-expanded="showingOptions" @pointerdown.prevent="preserveTextSelection" @click="showingOptions = !showingOptions"><i class="ti ti-dots" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._communityLayout.moreTool }}</span></button>
 		</div>
 		<div v-if="showingOptions" :class="$style.options" role="group" :aria-label="i18n.ts._community.advanced">
 			<button class="_button" @click="chooseFileFromDrive"><i class="ti ti-cloud-download" aria-hidden="true"></i> {{ i18n.ts.fromDrive }}</button>
 			<button v-if="!quick" class="_button" :aria-pressed="poll != null" :disabled="isEditing" @click="togglePoll"><i class="ti ti-chart-arrows" aria-hidden="true"></i> {{ i18n.ts.poll }}</button>
 			<button v-if="!isEditing && !retiredDestination && $i.policies.scheduledNoteLimit > 0" class="_button" @click="schedule"><i class="ti ti-calendar-time" aria-hidden="true"></i> {{ i18n.ts.schedulePost }}</button>
-			<button v-if="!workEssay" class="_button" :aria-pressed="useCw" @click="useCw = !useCw"><i class="ti ti-eye-off" aria-hidden="true"></i> {{ i18n.ts.useCw }}</button>
-			<button v-if="canAddReplyVisible" class="_button" @pointerdown.prevent="preserveTextSelection" @click="insertReplyVisible"><i class="ti ti-lock" aria-hidden="true"></i> {{ i18n.ts.replyVisible }}</button>
+			<button v-if="!workEssay" class="_button" :aria-pressed="useCw" @click="useCw = !useCw"><i class="ti ti-text-caption" aria-hidden="true"></i> {{ i18n.ts.useCw }}</button>
+			<button v-if="canAddReplyVisible" class="_button" @pointerdown.prevent="preserveTextSelection" @click="insertReplyVisible"><i :class="postIcons.commentGate" aria-hidden="true"></i> {{ i18n.ts.replyVisible }}</button>
 			<button v-if="showAddMfmFunction" class="_button" @pointerdown.prevent="preserveTextSelection" @click="insertMfmFunction"><i class="ti ti-palette" aria-hidden="true"></i> {{ i18n.ts.addMfmFunction }}</button>
 			<button v-if="postFormActions.length > 0" class="_button" @click="showActions"><i class="ti ti-plug" aria-hidden="true"></i> {{ i18n.ts.plugins }}</button>
 		</div>
 		<ComposerEmojiPicker v-if="emojiOpen && !emojiDisabled" embedded :class="$style.emojiPanel" :pinnedEmojis="pinnedEmojis" @chosen="chooseEmoji" @esc="dismissEmoji"/>
-		<div :class="$style.feedback">
+		<div v-if="draftStatus === 'failed' || offline || uploader.items.value.length || (!dialogMode && draftSaved)" :class="$style.feedback">
 			<span role="status">
 				<button v-if="dialogMode && uploader.uploading.value" class="_button" @click="uploadsCollapsed = false">{{ i18n.ts.uploading }} {{ uploadProgress }}% <i class="ti ti-chevron-right" aria-hidden="true"></i></button>
 				<button v-else-if="draftStatus === 'failed'" class="_button" :disabled="submitting" @click="saveDraft">{{ labels.failed }} · {{ i18n.ts.retry }}</button>
 				<template v-else-if="offline"><i class="ti ti-wifi-off" aria-hidden="true"></i> {{ i18n.ts._communityRecovery.offline }}<template v-if="draftStatus === 'saved' && hasDraftContent"> · {{ labels.saved }}</template></template>
-				<span v-else-if="canOpenCreator" :class="$style.creatorLinks">
-					<button class="_button" @click="openCreator('/gallery/new')"><i class="ti ti-photo" aria-hidden="true"></i> {{ i18n.ts._creator.publish }}</button>
-					<button class="_button" @click="openCreator('/pages/new')"><i class="ti ti-writing" aria-hidden="true"></i> {{ i18n.ts._creator.write }}</button>
-				</span>
 				<template v-else-if="uploader.uploading.value">{{ i18n.ts.uploading }} {{ uploadProgress }}%</template>
 				<button v-else-if="uploadDetails" class="_button" @click="uploadsCollapsed = false">{{ i18n.ts.failedToUpload }} · {{ i18n.ts._communityViewing.uploadRetry }}</button>
 				<template v-else-if="uploader.items.value.some(item => item.preprocessing)">{{ i18n.ts.processing }}<MkEllipsis/></template>
 				<button v-else-if="uploader.items.value.length" class="_button" :class="$style.uploadAction" :disabled="mock || submitting || restoringDraft || restoreFailed || !uploader.readyForUpload.value" @click="retryUpload"><i class="ti ti-cloud-upload" aria-hidden="true"></i> {{ instant ? i18n.tsx.uploadNFiles({ n: uploader.items.value.length }) : i18n.tsx._communityContent.uploadPending({ count: uploader.items.value.length }) }}</button>
-				<template v-else-if="draftStatus === 'saved' && (composedText.trim() || files.length || poll || cw || quoteId)"><i class="ti ti-device-floppy" aria-hidden="true"></i> {{ labels.saved }}</template>
+				<template v-else-if="!dialogMode && draftSaved"><i class="ti ti-device-floppy" aria-hidden="true"></i> {{ labels.saved }}</template>
 			</span>
-			<button v-if="canOpenCreator" class="_button" @click="openDraftBox"><i class="ti ti-file-pencil" aria-hidden="true"></i> {{ i18n.ts._communityViewing.draftBox }} <i class="ti ti-chevron-right" aria-hidden="true"></i></button>
 		</div>
 	</footer>
 	<datalist id="hashtags">
@@ -223,6 +223,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { host } from '@@/js/config.js';
+import postIcons from './icons/post-tools.module.scss';
 import { watch, nextTick, onMounted, defineAsyncComponent, provide, shallowRef, ref, computed, useTemplateRef, onUnmounted, onBeforeUnmount } from 'vue';
 import * as mfm from 'mfm-js';
 import * as Misskey from 'misskey-js';
@@ -259,7 +260,7 @@ import MkPostFormReplyVisibleDialog from '@/components/MkPostFormReplyVisibleDia
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
 import { ensureSignin, notesCount, incNotesCount } from '@/i.js';
-import { postReceipt } from '@/utility/first-week.js';
+import { confirmPublicPost, postReceipt } from '@/utility/first-week.js';
 import { getAccounts, getAccountMenu } from '@/accounts.js';
 import { deepClone } from '@/utility/clone.js';
 import MkRippleEffect from '@/components/MkRippleEffect.vue';
@@ -321,6 +322,7 @@ const hashtagsInputEl = useTemplateRef('hashtagsInputEl');
 const visibilityButton = useTemplateRef('visibilityButton');
 const otherSettingsButton = useTemplateRef('otherSettingsButton');
 const accountMenuEl = useTemplateRef('accountMenuEl');
+const router = useRouter();
 const footerEl = useTemplateRef('footerEl');
 const submitButtonEl = useTemplateRef('submitButtonEl');
 
@@ -470,15 +472,7 @@ const placeholder = computed((): string => {
 	} else if (targetChannel.value) {
 		return i18n.ts._postForm.channelPlaceholder;
 	} else {
-		const xs = [
-			i18n.ts._postForm._placeholders.a,
-			i18n.ts._postForm._placeholders.b,
-			i18n.ts._postForm._placeholders.c,
-			i18n.ts._postForm._placeholders.d,
-			i18n.ts._postForm._placeholders.e,
-			i18n.ts._postForm._placeholders.f,
-		];
-		return xs[Math.floor(Math.random() * xs.length)];
+		return i18n.ts._communityLayout.writePost;
 	}
 });
 
@@ -516,6 +510,7 @@ const labels = i18n.ts._communityContent;
 const draftStatus = ref<'saved' | 'failed' | null>(null);
 const draftText = computed(() => withEssayFooter(authoredText.value, props.workEssay?.footer));
 const composedText = computed(() => appendTopics(draftText.value, withHashtags.value ? hashtags.value : ''));
+const draftSaved = computed(() => draftStatus.value === 'saved' && !!(composedText.value.trim() || files.value.length || poll.value || cw.value || quoteId.value));
 const uploadDetails = computed(() => props.dialogMode && uploader.items.value.some(item => item.uploading || item.uploadFailed));
 const uploadsCollapsed = ref(false);
 const showUploads = computed(() => uploadDetails.value && !uploadsCollapsed.value);
@@ -997,11 +992,11 @@ function showOtherSettings() {
 	if (props.dialogMode) {
 		if (isConversation.value) {
 			if (!withHashtags.value) menuItems.push({ icon: 'ti ti-hash', text: i18n.ts._community.topic, action: toggleTopics });
-			menuItems.push({ icon: 'ti ti-star', text: i18n.ts._kuping.insertWork, action: insertWork });
+			menuItems.push({ icon: postIcons.matchWork, text: i18n.ts._communityLayout.matchWork, action: insertWork });
 		}
-		if (!props.workEssay) menuItems.push({ icon: 'ti ti-eye-off', text: useCw.value ? i18n.ts.remove + ' · ' + i18n.ts.useCw : i18n.ts.useCw, action: () => { useCw.value = !useCw.value; } });
+		if (!props.workEssay) menuItems.push({ icon: 'ti ti-text-caption', text: useCw.value ? i18n.ts._communityLayout.contentRemove : i18n.ts._communityLayout.contentHint, action: () => { useCw.value = !useCw.value; } });
 		if (!isEditing.value) menuItems.push({ icon: 'ti ti-chart-bar', text: poll.value ? i18n.ts.remove + ' · ' + i18n.ts.poll : i18n.ts.poll, action: togglePoll });
-		if (canAddReplyVisible.value) menuItems.push({ icon: 'ti ti-lock', text: i18n.ts.replyVisible, action: insertReplyVisible });
+		if (canAddReplyVisible.value) menuItems.push({ icon: postIcons.commentGate, text: i18n.ts._communityLayout.commentGate, action: insertReplyVisible });
 		menuItems.push({ icon: 'ti ti-cloud-download', text: i18n.ts.fromDrive, action: chooseFileFromDrive });
 		if (showAddMfmFunction.value) menuItems.push({ icon: 'ti ti-palette', text: i18n.ts.addMfmFunction, action: insertMfmFunction });
 		if (postFormActions.length) menuItems.push({ icon: 'ti ti-plug', text: i18n.ts.plugins, action: showActions });
@@ -1077,11 +1072,13 @@ function showOtherSettings() {
 			},
 		});
 	}
-	if (props.dialogMode && !canOpenCreator.value && !props.instant && !props.mock && !restoreFailed.value) {
+	if (props.dialogMode && !props.instant && !props.mock && !restoreFailed.value) {
 		menuItems.push({ icon: 'ti ti-file-pencil', text: i18n.ts._communityViewing.draftBox, action: openDraftBox });
 	}
 	if (menuItems.length > toolsEnd) menuItems.push({ type: 'divider' });
-	menuItems.push({
+	const settingsStart = menuItems.length;
+	// New posts use the account preference. Keep overrides editable on older posts and drafts.
+	if (!props.dialogMode || prefer.s.devMode || isEditing.value || reactionAcceptance.value !== store.s.reactionAcceptance) menuItems.push({
 		icon: reactionAcceptanceIcon,
 		text: i18n.ts.reactionAcceptance,
 		caption: reactionAcceptanceCaption,
@@ -1089,7 +1086,7 @@ function showOtherSettings() {
 	});
 	if (!isEditing.value && !targetChannel.value && audienceLimit.value !== 'specified' && !props.specified) {
 		menuItems.push({
-			icon: 'ti ti-mail',
+			icon: 'ti ti-mail-share',
 			text: i18n.ts._visibility.specified,
 			action: addVisibleUser,
 		});
@@ -1102,6 +1099,7 @@ function showOtherSettings() {
 			});
 		}
 	}
+	if (props.dialogMode && menuItems.length === settingsStart) menuItems.pop();
 	if (!props.dialogMode) menuItems.push({ type: 'divider' }, {
 		icon: 'ti ti-trash',
 		text: i18n.ts.reset,
@@ -1621,11 +1619,11 @@ async function post(ev?: PointerEvent) {
 
 				const receipt = postReceipt($i, notesCount, createdNote);
 				globalEvents.emit('notePosted', createdNote!, receipt);
-				if (receipt && !receipt.inline && createdNote) {
+				if (createdNote && !receipt?.inline && (receipt || confirmPublicPost($i, createdNote))) {
 					const noteId = createdNote.id;
 					os.toast(i18n.ts._communityLayout.published, {
 						label: i18n.ts._communityLayout.openPost,
-						run: () => creatorRouter.push('/notes/:noteId/:initialTab?', { params: { noteId } }),
+						run: () => router.push('/notes/:noteId/:initialTab?', { params: { noteId } }),
 					}, 'post-receipt');
 				}
 				if (createdNote?.visibility === 'public' && !createdNote.renoteId && !createdNote.channelId) props.workEssay?.onPublished(createdNote.text ?? '');
@@ -1725,18 +1723,6 @@ async function confirmPublishChecked() {
 		publishUnknown.value = false;
 		saveDraft();
 	}
-}
-
-const creatorRouter = useRouter();
-const canOpenCreator = computed(() => props.dialogMode && !props.instant && !props.mock && !isEditing.value &&
-	!props.workEssay && !serverDraftId.value && !scheduledAt.value && audience.value === 'public' && !replyTargetNote.value && !renoteTargetNote.value && !targetChannel.value && !postAccount.value &&
-	!restoringDraft.value && !restoreFailed.value && !submitting.value && !composedText.value && !files.value.length &&
-	!poll.value && !useCw.value && !quoteId.value && !uploader.items.value.length);
-
-function openCreator(path: '/gallery/new' | '/pages/new') {
-	if (!canOpenCreator.value) return;
-	cancel();
-	creatorRouter.push(path);
 }
 
 function cancel() {
@@ -2237,6 +2223,7 @@ defineExpose({
 </script>
 
 <style lang="scss" module>
+
 .unknown { margin: 12px var(--compose-pad, 0px); }
 .checkPost {
 	display: flex;
@@ -2370,17 +2357,6 @@ defineExpose({
 		flex: none;
 		min-height: 40px;
 		color: var(--MI_THEME-accent);
-	}
-}
-
-.feedback {
-	justify-content: space-between;
-
-	button[aria-pressed=true] {
-		font-weight: bold;
-		background: var(--MI_THEME-accentedBg);
-		border-radius: 16px;
-		padding-inline: 10px;
 	}
 }
 
@@ -2554,13 +2530,21 @@ defineExpose({
 	overflow: auto;
 }
 
-.textCount {
-	display: block;
+.editorMeta {
+	display: flex;
+	align-items: center;
+	gap: 8px;
 	padding: 0 var(--compose-pad, 0) 6px;
 	font-size: 12px;
-	font-variant-numeric: tabular-nums;
 	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
-	text-align: end;
+	overflow-wrap: anywhere;
+}
+
+.textCount {
+	margin-inline-start: auto;
+	font-size: inherit;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
 
 	&.nearLimit { color: var(--MI_THEME-warn); }
 	&.textOver { color: var(--MI_THEME-error); font-weight: bold; }
@@ -2811,7 +2795,7 @@ defineExpose({
 		color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 		button { max-width: 100%; white-space: normal; }
 	}
-	.footer { flex: none; padding: 0; }
+	.footer { flex: none; padding: 0 0 env(safe-area-inset-bottom, 0px); }
 	.footerLeft {
 		padding: 0 12px;
 		grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -2827,11 +2811,15 @@ defineExpose({
 	.footerButton {
 		min-height: 44px;
 		font-size: 15px;
-		span { display: none; }
+		span { display: block; min-width: 0; }
+		@container (max-width: 539px) {
+			gap: 3px;
+			span { font-size: 11px; }
+		}
 		@container (min-width: 540px) {
 			flex-direction: row;
 			gap: 6px;
-			span { display: block; min-width: 0; font-size: 13px; }
+			span { font-size: 13px; }
 		}
 	}
 	@media (hover: none) {
@@ -2842,22 +2830,16 @@ defineExpose({
 		grid-auto-flow: column;
 		grid-auto-columns: minmax(0, 1fr);
 	}
-	.creatorLinks { display: flex; gap: 14px; flex-wrap: wrap; }
 	.feedback {
 		flex-wrap: wrap;
 		button { min-height: 44px; }
 		border-top: 1px solid var(--MI_THEME-divider);
 		background: var(--MI_THEME-bg);
-		padding: 0 var(--compose-pad) env(safe-area-inset-bottom, 0px);
+		padding: 0 var(--compose-pad);
 		min-height: 44px;
 		color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 		font-size: 12px;
 		span { overflow-wrap: anywhere; }
-		&:has(> :only-child:empty) {
-			min-height: 0;
-			border-top: 0;
-			background: transparent;
-		}
 	}
 
 	@media (max-width: 600px), (max-height: 500px) and (pointer: coarse) {

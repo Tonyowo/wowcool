@@ -26,6 +26,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<span>{{ labels[verdict] }}</span>
 				<MkA v-if="verdict === 'warning'" to="/admin/abuses" class="_link">{{ i18n.ts.abuseReports }}</MkA>
 			</div>
+			<small v-if="columns.some(item => item.coverageDays != null && item.periodDays != null && item.coverageDays < item.periodDays)">{{ labels.coverageHint }}</small>
 			<section v-for="group in groups" :key="group.title" class="_panel" :class="$style.panel">
 				<div :class="$style.heading">
 					<h3><i :class="group.icon"></i> {{ group.title }}</h3>
@@ -48,11 +49,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</section>
 			<details class="_panel" :class="$style.panel">
 				<summary>{{ labels.rules }} · v{{ columns[0].version }}</summary>
+				<p>{{ labels.rule4 }}</p><p>{{ labels.rule5 }}</p><p>{{ labels.rule6 }}</p>
 				<p>{{ labels.rule1 }}</p><p>{{ labels.rule2 }}</p><p>{{ labels.rule3 }}</p>
 			</details>
 			<small>{{ labels.privacy }}</small>
-			<section v-if="view === 'weekly'" class="_panel _gaps" :class="$style.panel">
-				<h3><i class="ti ti-notes"></i> {{ labels.record }} · {{ rows[week].start }}</h3>
+			<details v-if="view === 'weekly'" class="_panel _gaps" :class="$style.panel">
+				<summary><i class="ti ti-notes" aria-hidden="true"></i> {{ labels.record }} · {{ rows[week].start }}</summary>
 				<div :class="$style.fields">
 					<MkInput v-model="minutes" :disabled="saving" type="number" :min="0"><template #label>{{ labels.cost }}</template></MkInput>
 					<MkInput v-model="sampled" :disabled="saving" type="number" :min="0"><template #label>{{ labels.sampled }}</template></MkInput>
@@ -64,7 +66,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkTextarea v-model="memo" :disabled="saving" :maxlength="500"><template #label>{{ labels.memo }}</template></MkTextarea>
 				<p v-if="saveError" role="alert">{{ labels.saveError }}</p>
 				<MkButton primary rounded :disabled="saving || !canSave" @click="save">{{ i18n.ts.save }}</MkButton>
-			</section>
+			</details>
 		</template>
 	</div>
 </PageWithHeader>
@@ -111,33 +113,50 @@ function row(label: string, get: (period: Period) => ReturnType<typeof metric>) 
 	return { label, cells: columns.value.map(get) };
 }
 
+function classified(r: Period) {
+	return r.memberImpressions == null || r.officialImpressions == null ? null : r.memberImpressions + r.officialImpressions;
+}
+
 const groups = computed(() => [{
-	title: labels.newcomers, icon: 'ti ti-users', items: [
+	title: labels.participation, icon: 'ti ti-calendar-stats', items: [
+		row(labels.coverage, r => metric(r.coverageDays, r.periodDays)),
+		row(labels.visitors, r => metric(r.visitors)),
+		row(labels.repeatVisitors, r => metric(r.repeatVisitors, r.visitors)),
+		row(labels.responded, r => metric(r.responded, r.originals)),
+		row(labels.opened, r => metric(r.opened, r.eligible)),
+		row(labels.opened3, r => metric(r.opened3, r.eligible3)),
+		row(labels.opened7, r => metric(r.opened7, r.eligible7)),
+	],
+}, {
+	title: labels.newcomers, icon: 'ti ti-user-up', items: [
 		row(labels.activation, r => metric(r.activated, r.mature)),
 		row(labels.answer, r => metric(r.answered, r.first)),
 		row(labels.reading, r => metric(r.read, r.eligible)),
-		row(labels.opened, r => metric(r.opened, r.eligible)),
 		row(labels.posted, r => metric(r.posted, r.eligible)),
 		row(labels.quiet, r => metric(r.first != null && r.answered != null ? r.first - r.answered : null)),
 		row(labels.signups, r => metric(r.signups)),
 	],
 }, {
-	title: labels.quality, icon: 'ti ti-chart-line', items: [
+	title: labels.quality, icon: 'ti ti-chart-histogram', items: [
+		row(labels.viewers, r => metric(r.viewers)),
 		row(labels.reach, r => metric(r.impressions)),
+		row(labels.classified, r => metric(classified(r), r.impressions)),
+		row(labels.memberShare, r => metric(r.memberImpressions, classified(r))),
+		row(labels.officialShare, r => metric(r.officialImpressions, classified(r))),
 		row(labels.diversity, r => metric(r.authors, r.batches, 1)),
 		row(labels.overlap, r => metric(r.overlaps, r.impressions)),
 		row(labels.hides, r => metric(r.hides, r.impressions, 1000)),
 		row(labels.reports, r => metric(r.reports, r.impressions, 1000)),
 	],
 }, {
-	title: labels.events, icon: 'ti ti-palette', to: '/admin/announcements', link: i18n.ts.announcements, items: [
+	title: labels.events, icon: 'ti ti-calendar-star', to: '/admin/announcements', link: i18n.ts.announcements, items: [
 		row(labels.entries, r => metric(r.entries)),
 		row(labels.shown, r => metric(r.shown)),
 		row(labels.withdrawn, r => metric(r.withdrawn)),
 		row(labels.disputes, r => metric(r.disputes)),
 	],
 }, {
-	title: labels.safety, icon: 'ti ti-shield-check',
+	title: labels.safety, icon: 'ti ti-shield-exclamation',
 	to: view.value === 'compare' && verdict.value === 'warning' ? undefined : '/admin/abuses',
 	link: i18n.ts.abuseReports, items: [
 		row(labels.received, r => metric(r.filed)),
@@ -189,6 +208,7 @@ async function reload(fresh = false) {
 		const result = await loadPulse(fresh);
 		// The first two rows are comparison periods. Week indices shift every Monday.
 		failed.value = result.length > 0 && result.length < 3;
+		if (!selected && result[2]?.version === '2' && (!result[0].covered || !result[1].covered)) view.value = 'weekly';
 		rows.value = failed.value ? [] : result;
 		week.value = Math.max(2, result.findIndex((item, index) => index >= 2 && item.start === selected));
 	} catch {

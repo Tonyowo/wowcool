@@ -23,6 +23,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<button v-if="sortable" class="_button" :class="$style.sort" :title="i18n.ts.sort" :aria-label="i18n.ts.sort" :aria-expanded="sorting" @click="sorting = !sorting">
 					<i class="ti ti-arrows-sort" aria-hidden="true"></i>
 				</button>
+				<span v-else-if="local" :class="$style.sort" aria-hidden="true"></span>
 			</div>
 		</template>
 		<XTimeline v-if="local && (tab === 'replies' || tab === 'featured')" ref="subTimeline" :key="tab" :withControl="timelineControls" :user="user" :view="tab"/>
@@ -30,7 +31,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<template v-else-if="tab === 'files' || tab === 'gallery'">
 			<div v-if="!local && user.host == null" :class="feed.tabs">
 				<button type="button" class="_button" :aria-pressed="tab === 'gallery'" @click="tab = 'gallery'">{{ i18n.ts._portfolio.gallery }}</button>
-				<button type="button" class="_button" :aria-pressed="tab === 'files'" @click="tab = 'files'">{{ i18n.ts._portfolio.media }}</button>
+				<button type="button" class="_button" :aria-pressed="tab === 'files'" @click="tab = 'files'">{{ i18n.ts._communityLayout.mediaTab }}</button>
 			</div>
 			<XGallery v-if="tab === 'gallery'" :user="user"/>
 			<XFiles v-else :user="user" :withControl="showSort"/>
@@ -194,9 +195,9 @@ const allTabs = computed(() => user.value ? [{
 	title: labels.posts,
 	icon: 'ti ti-home',
 }, local.value ? { key: 'replies', title: i18n.ts.replies, icon: 'ti ti-message-circle' }
-		: { key: 'notes', title: i18n.ts.notes, icon: 'ti ti-pencil' }, {
+		: { key: 'notes', title: i18n.ts.notes, icon: 'ti ti-notes' }, {
 	key: 'files',
-	title: local.value ? i18n.ts._portfolio.media : labels.works,
+	title: local.value ? i18n.ts._communityLayout.mediaTab : labels.works,
 	icon: 'ti ti-photo',
 }, ...(local.value ? [{
 	key: 'featured',
@@ -303,7 +304,7 @@ div.staff {
 	min-height: 44px;
 }
 
-button.sort.sort {
+.sort.sort {
 	flex: 0 0 44px;
 	padding: 0;
 	&[aria-expanded=true] { color: var(--MI_THEME-accent); }

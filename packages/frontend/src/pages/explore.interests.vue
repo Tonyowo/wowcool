@@ -64,7 +64,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<i class="ti ti-refresh" aria-hidden="true"></i> {{ labels.next }}
 		</button>
 		<div v-if="step && $i?.notesCount === 0" :class="$style.first">
-			<button type="button" class="_button" data-testid="setup-first-post" @click="emit('compose')"><i class="ti ti-pencil" aria-hidden="true"></i> {{ setup.firstPost }}</button>
+			<button type="button" class="_button" data-testid="setup-first-post" @click="emit('compose')"><i class="_publishIcon" aria-hidden="true"></i> {{ setup.firstPost }}</button>
 			<small>{{ setup.firstHint }}</small>
 			<div v-if="topics.length" :class="$style.tags">
 				<button v-for="tag in postTopics" :key="tag" type="button" class="_button _nowrap" :aria-label="setup.firstPost + ' #' + tag" @click="emit('compose', tag)">#{{ tag }}</button>

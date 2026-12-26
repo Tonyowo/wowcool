@@ -10,6 +10,7 @@ import type { MenuItem } from '@/types/menu.js';
 import { miLocalStorage } from '@/local-storage.js';
 
 export const pickMenu: InjectionKey<(note: entities.Note) => MenuItem[]> = Symbol('pickMenu');
+export const feedFeedback: InjectionKey<ReturnType<typeof recommendationFeedback>> = Symbol('feedFeedback');
 type Feedback = { post: string; tag?: string; until: number };
 
 export function recommendationFeedback(account: string) {

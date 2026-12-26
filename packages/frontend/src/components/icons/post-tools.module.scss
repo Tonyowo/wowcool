@@ -1,0 +1,15 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+.matchWork, .commentGate {
+	display: inline-block;
+	width: 1.2em;
+	height: 1.2em;
+	vertical-align: -0.125em;
+	background: currentColor;
+	mask: var(--post-icon) center / contain no-repeat;
+}
+.matchWork { --post-icon: url('./match-work.svg'); }
+.commentGate { --post-icon: url('./comment-gate.svg'); }

@@ -65,6 +65,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, ref, useTemplateRef } from 'vue';
 import { lang, instanceName } from '@@/js/config.js';
 import MkModal from '@/components/MkModal.vue';
+import { communityLanguages as languages } from '@/utility/community-languages.js';
 import { miLocalStorage } from '@/local-storage.js';
 import MkButton from '@/components/MkButton.vue';
 import MkStreamingNotesTimeline from '@/components/MkStreamingNotesTimeline.vue';
@@ -77,12 +78,6 @@ defineProps<{ entrance?: boolean; split?: boolean }>();
 const labels = i18n.ts._communityLayout;
 const showTimeline = computed(() => instance.policies.ltlAvailable && instance.clientOptions.showTimelineForVisitor !== false);
 const iconFailed = ref(false);
-const languages = [
-	['zh-CN', '简体中文'],
-	['zh-TW', '繁體中文'],
-	['en-US', 'English'],
-	['ja-JP', '日本語'],
-] as const;
 
 const languageName = languages.find(([code]) => code === lang)?.[1] ?? lang;
 const languageOpen = ref(false);

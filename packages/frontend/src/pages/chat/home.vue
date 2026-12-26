@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div :class="[$style.shell, { [$style.side]: side }]">
+<div :class="[$style.shell, { [$style.side]: side || embedded }]">
 	<PageWithHeader v-model:tab="primaryTab" :class="$style.page" :actions="headerActions" :tabs="prefer.s.showPageTabBarBottom ? [] : headerTabs" :swipable="true">
 		<template #header>
 			<div ref="bar" :class="$style.bar">
@@ -33,7 +33,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 			<div v-if="tab === 'notifications'" :class="$style.links">
 				<MkA to="/announcements"><i class="ti ti-speakerphone" aria-hidden="true"></i> {{ i18n.ts._communityGuide.news }} <span v-if="$i?.hasUnreadAnnouncement" :class="$style.unseen" :aria-label="i18n.ts.youHaveUnreadAnnouncements">{{ i18n.ts.unread }}</span></MkA>
-				<MkA to="/my/reports"><i class="ti ti-shield-check" aria-hidden="true"></i> {{ i18n.ts._communityGrowth.reports }}</MkA>
+				<MkA to="/my/reports"><i class="ti ti-report-search" aria-hidden="true"></i> {{ i18n.ts._communityGrowth.reports }}</MkA>
 			</div>
 			<XWorkAlerts v-if="$i" v-show="tab === 'notifications' && systemCategory === 'system'" ref="workAlerts" @count="workCount = $event"/>
 			<XSeriesUpdates v-if="$i" v-show="tab === 'notifications' && systemCategory === 'system'" ref="seriesUpdates" @count="seriesCount = $event"/>
@@ -49,8 +49,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				@update:query="q = $event"
 			>
 				<template #tools>
-					<button v-if="$i?.policies.chatAvailability === 'available'" type="button" class="_button" :class="$style.tool" :title="i18n.ts._community.startChat" :aria-label="i18n.ts._community.startChat" @click="startChat"><i class="ti ti-message-plus" aria-hidden="true"></i></button>
-					<button type="button" class="_button" :class="$style.tool" :title="i18n.ts._messageCenter.groupHub" :aria-label="i18n.ts._messageCenter.groupHub" @click="openGroups(null)"><i class="ti ti-users-group" aria-hidden="true"></i></button>
+					<button v-if="$i?.policies.chatAvailability === 'available'" type="button" class="_button" :class="$style.tool" :title="i18n.ts._community.startChat" @click="startChat"><i class="ti ti-message-plus" aria-hidden="true"></i><span>{{ i18n.ts._communityLayout.newChat }}</span></button>
+					<button type="button" class="_button" :class="$style.tool" :title="i18n.ts._messageCenter.groupHub" @click="openGroups(null)"><i class="ti ti-users-group" aria-hidden="true"></i><span>{{ i18n.ts._communityLayout.chatGroups }}</span></button>
 				</template>
 				<div v-if="tasks.length" :class="$style.tasks">
 					<button v-for="item in tasks" :key="item.target" type="button" class="_button" @click="openGroups(item.target)">
@@ -61,7 +61,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<XGroups v-else-if="chatAvailable && tab === 'groups'" :key="taskTarget ?? 'all'" :focusTarget="taskTarget" :discover="groupsFocusTarget === 'discover'" :tasks="tasks" :summaryFailed="summaryFailed" @back="tab = 'conversation'" @focus="openGroups"/>
 			<div v-else-if="tab === 'interactions' || tab === 'notifications'" class="_gaps">
 				<MkA v-if="tab === 'interactions' && (category === 'followers' || category === 'interactions') && $i?.hasPendingReceivedFollowRequest" :class="$style.shortcuts" to="/my/follow-requests">{{ i18n.ts.followRequests }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
-				<MkStreamingNotificationsTimeline ref="activity" :key="tab + (tab === 'notifications' ? systemCategory : category)" inbox :class="$style.notifications" :excludeTypes="excludeTypes"/>
+				<MkStreamingNotificationsTimeline ref="activity" :key="tab + (tab === 'notifications' ? systemCategory : category)" inbox :class="$style.notifications" :excludeTypes="excludeTypes">
+					<template v-if="tab === 'interactions'" #empty>
+						<MkResult type="empty" emptyIcon="ti-message-heart" :text="i18n.ts._messageCenter.emptyInteractions"/>
+					</template>
+				</MkStreamingNotificationsTimeline>
 			</div>
 			<div v-else-if="tab === 'directNotes'" class="_gaps">
 				<MkInfo>{{ i18n.ts._community.directedInfo }}</MkInfo>
@@ -113,6 +117,7 @@ type GroupFocusTarget = ChatHomeFocusTarget | null;
 
 const props = defineProps<{
 	side?: boolean;
+	embedded?: boolean;
 	tab?: ChatHomeTab;
 	filter?: ChatConversationFilter;
 	q?: string;
@@ -292,6 +297,14 @@ function navigateToInbox(target: ChatHomeTab) {
 	router.push('/my/messages', { query: homeQuery(target) });
 }
 
+// Returning after several switches has no adjacent inbox history entry.
+// Keep any filters or search term edited while the room was open.
+function returnToInbox() {
+	router.replace('/my/messages', { query: homeQuery(tab.value) });
+}
+
+defineExpose({ returnToInbox });
+
 function syncRoute() {
 	if (syncingRoute || !active) return;
 	if (props.side) {
@@ -350,7 +363,7 @@ function activate() {
 
 // Match the history fallback when the stream is unavailable or disabled.
 useInterval(() => {
-	if (active && !window.document.hidden) void fetchCounts();
+	if (active && !window.document.hidden && (!props.side || bar.value?.getClientRects().length)) void fetchCounts();
 }, 30000, { immediate: false, afterMounted: true });
 
 function onVisible() {
@@ -401,11 +414,15 @@ watch(() => props.category, value => {
 	category.value = parseCategory(value);
 });
 
+watch(() => props.side, (side, wasSide) => {
+	if (wasSide && !side) syncRoute();
+}, { flush: 'post' });
+
 watch([tab, filter, q, groupsFocusTarget, category], () => {
 	syncRoute();
 });
 
-if (!props.side) definePage(() => ({
+if (!props.side && !props.embedded) definePage(() => ({
 	title: i18n.ts._community.messages,
 	icon: 'ti ti-messages',
 }));
@@ -474,6 +491,9 @@ if (!props.side) definePage(() => ({
 }
 
 .bar {
+	box-sizing: border-box;
+	width: var(--inbox-rail, 100%);
+	max-width: 100%;
 	position: relative;
 	background: var(--MI_THEME-panel);
 	display: flex;
@@ -536,9 +556,16 @@ if (!props.side) definePage(() => ({
 .body { padding: 6px clamp(14px, 3cqi, 18px) 18px; }
 
 .tool {
-	width: 44px;
-	height: 44px;
-	border-radius: 50%;
+	display: inline-flex;
+	flex: none;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 2px;
+	min-width: 44px;
+	min-height: 44px;
+	border-radius: 12px;
+	span { font-size: 11px; line-height: 1.2; }
 	color: var(--MI_THEME-accent);
 	font-size: 20px;
 	&:hover, &:focus-visible { background: var(--MI_THEME-accentedBg); }

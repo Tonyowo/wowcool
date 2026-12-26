@@ -13,7 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 	<small v-if="!work">{{ kp.essayLead }}</small>
 	<div v-if="open" :class="$style.actions">
-		<button v-if="discussion && work" class="_button" :class="feed.pill" :disabled="writing" @click="write()"><i class="ti ti-pencil" aria-hidden="true"></i> {{ i18n.ts._community.topicPost }}</button>
+		<button v-if="discussion && work" class="_button" :class="feed.pill" :disabled="writing" @click="write()"><i class="_publishIcon" aria-hidden="true"></i> {{ i18n.ts._community.topicPost }}</button>
 		<button v-for="mode in (notes.length || busy || failed || more ? modes : [])" :key="mode" class="_button" :class="$style.sort" :aria-pressed="sort === mode" @click="changeSort(mode)">{{ mode === 'latest' ? kp.recentReviews : kp.popularReviews }}</button>
 	</div>
 	<small v-if="discussion">{{ kp.discussionHint }}</small>

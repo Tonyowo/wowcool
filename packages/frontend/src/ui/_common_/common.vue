@@ -67,6 +67,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	v-if="activeToast"
 	:key="activeToast.id"
 	:toastId="activeToast.id"
+	:compact="activeToast.key === 'post-receipt'"
 	:message="activeToast.message"
 	:action="activeToast.action"
 	:paused="feedbackPaused"

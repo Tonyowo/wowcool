@@ -47,3 +47,19 @@ test('generic confirmations neither replace specific feedback nor queue behind u
 	dismissToast(activeToast.value.id);
 	expect(activeToast.value).toBeUndefined();
 });
+
+test('a new post replaces the previous receipt while preserving an unrelated undo', () => {
+	const opened: number[] = [];
+	toast('removed', { label: 'undo', run: () => {} });
+	const undo = activeToast.value.id;
+	for (const post of [1, 2]) {
+		toast('published', { label: 'view', run: () => opened.push(post) }, 'post-receipt');
+	}
+	expect(activeToast.value.id).toBe(undo);
+	dismissToast(undo);
+	expect(activeToast.value.key).toBe('post-receipt');
+	activeToast.value.action?.run();
+	expect(opened).toEqual([2]);
+	dismissToast(activeToast.value.id);
+	expect(activeToast.value).toBeUndefined();
+});

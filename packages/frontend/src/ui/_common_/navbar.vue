@@ -58,7 +58,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<i class="ti ti-apps ti-fw"></i>
 			</button>
 			<button v-if="!withFooter" v-tooltip.noDelay.right="community && !iconOnly ? null : i18n.ts._community.publish" :aria-label="i18n.ts._community.publish" class="_button" :class="[$style.post]" data-testid="open-post-form" @click="() => { os.post(); }">
-				<i class="ti ti-pencil ti-fw" :class="$style.postIcon"></i><span :class="$style.postText">{{ i18n.ts._community.publish }}</span>
+				<i :class="[$style.postIcon, navbarItemDef.publish.icon]" aria-hidden="true"></i><span :class="$style.postText">{{ i18n.ts._community.publish }}</span>
 			</button>
 			<button v-if="$i != null" v-tooltip.noDelay.right="i18n.ts.switchAccount" type="button" :aria-label="`${i18n.ts.account}: @${$i.username}`" aria-haspopup="menu" class="_button" :class="[$style.account]" @click="openAccountMenu">
 				<MkAvatar :user="$i" :class="$style.avatar" style="view-transition-name: navbar-avatar;"/>
@@ -816,9 +816,18 @@ async function more(ev: MouseEvent) {
 }
 
 .root.community .post {
+	display: flex;
+	justify-content: center;
+	align-items: center;
+	gap: 8px;
+	line-height: 1;
 	color: var(--MI_THEME-primaryButtonFg, var(--MI_THEME-fgOnAccent));
 
 	.postIcon {
+		flex: none;
+		width: 24px;
+		height: 24px;
+		margin: 0;
 		color: inherit;
 	}
 
@@ -889,13 +898,13 @@ async function more(ev: MouseEvent) {
 	.post {
 		height: 49px;
 		font-size: 1.14rem;
-		text-align: center;
-	}
+		// Account for the whitespace around the mark in its viewBox.
+		padding-inline-end: 1px;
 
-	.postIcon {
-		margin-left: 0;
-		font-size: 17px;
-		vertical-align: middle;
+		.postIcon {
+			width: 21px;
+			height: 21px;
+		}
 	}
 
 	.bottom {
@@ -1004,7 +1013,14 @@ async function more(ev: MouseEvent) {
 		.item { min-height: 42px; margin-top: 2px; }
 		.divider { margin-block: 9px; }
 		.bottom { padding-block: 10px; row-gap: 6px; }
-		.post { height: 44px; }
+		.post {
+			height: 44px;
+
+			.postIcon {
+				width: 20px;
+				height: 20px;
+			}
+		}
 	}
 }
 </style>

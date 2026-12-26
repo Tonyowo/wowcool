@@ -116,7 +116,7 @@ const headerTabs = computed(() => []);
 
 definePage(() => ({
 	title: i18n.ts.moderationLogs,
-	icon: 'ti ti-list-search',
+	icon: 'ti ti-clipboard-list',
 }));
 </script>
 

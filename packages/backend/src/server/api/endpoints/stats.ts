@@ -4,7 +4,9 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common';
-import type { InstancesRepository, NoteReactionsRepository } from '@/models/_.js';
+import { IsNull } from 'typeorm';
+import { RoleService } from '@/core/RoleService.js';
+import type { InstancesRepository, NoteReactionsRepository, NotesRepository, UsersRepository } from '@/models/_.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { DI } from '@/di-symbols.js';
 import NotesChart from '@/core/chart/charts/notes.js';
@@ -74,17 +76,34 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		@Inject(DI.noteReactionsRepository)
 		private noteReactionsRepository: NoteReactionsRepository,
 
+		@Inject(DI.usersRepository)
+		private users: UsersRepository,
+
+		@Inject(DI.notesRepository)
+		private notes: NotesRepository,
+
+		private roles: RoleService,
 		private notesChart: NotesChart,
 		private usersChart: UsersChart,
 	) {
-		super(meta, paramDef, async () => {
-			const notesChart = await this.notesChart.getChart('hour', 1, null);
-			const notesCount = notesChart.local.total[0] + notesChart.remote.total[0];
-			const originalNotesCount = notesChart.local.total[0];
+		super(meta, paramDef, async (_ps, me) => {
+			const [notesChart, usersChart] = await Promise.all([
+				this.notesChart.getChart('hour', 1, null),
+				this.usersChart.getChart('hour', 1, null),
+			]);
+			let originalNotesCount = notesChart.local.total[0];
+			let originalUsersCount = usersChart.local.total[0];
 
-			const usersChart = await this.usersChart.getChart('hour', 1, null);
-			const usersCount = usersChart.local.total[0] + usersChart.remote.total[0];
-			const originalUsersCount = usersChart.local.total[0];
+			// Before the first chart tick, the dashboard can show zero accounts to
+			// a signed-in moderator. Use the same local-only scope as tickMajor.
+			if ((!originalUsersCount || !originalNotesCount) && me && await this.roles.isModerator(me)) {
+				[originalUsersCount, originalNotesCount] = await Promise.all([
+					this.users.count({ where: { host: IsNull() }, cache: 60000 }),
+					this.notes.count({ where: { userHost: IsNull() }, cache: 60000 }),
+				]);
+			}
+			const notesCount = originalNotesCount + notesChart.remote.total[0];
+			const usersCount = originalUsersCount + usersChart.remote.total[0];
 
 			const [
 				reactionsCount,

@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<SearchMarker path="/settings/accounts" :label="i18n.ts._communityAccount.accounts" :keywords="['accounts', i18n.ts.accounts]" icon="ti ti-users">
+<SearchMarker path="/settings/accounts" :label="i18n.ts._communityAccount.accounts" :keywords="['accounts', i18n.ts.accounts]" icon="ti ti-user-share">
 	<AccountPanel :title="labels.accounts">
 		<button v-for="x in accounts" :key="x.host + '/' + x.id" type="button" class="_button" :class="[ui.row, $style.account]" @click="showMenu(x.host, x.id, $event)">
 			<MkAvatar v-if="x.user" :user="x.user" :link="false" :preview="false" :class="$style.avatar"/>
@@ -90,7 +90,7 @@ function createAccount() {
 	});
 }
 
-definePage(() => ({ title: labels.accounts, icon: 'ti ti-users' }));
+definePage(() => ({ title: labels.accounts, icon: 'ti ti-user-share' }));
 </script>
 
 <style lang="scss" module>

@@ -21,7 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div v-else :class="tools.page">
 		<div class="_gaps_m" style="text-align: center;">
 			<div v-if="resetCycle && inviteLimit">{{ i18n.tsx.inviteLimitResetCycle({ time: resetCycle, limit: inviteLimit }) }}</div>
-			<MkButton inline primary rounded :class="tools.primary" :disabled="creating || currentInviteLimit !== null && currentInviteLimit <= 0" @click="create"><i class="ti ti-user-plus"></i> {{ i18n.ts.createInviteCode }}</MkButton>
+			<MkButton inline primary rounded :class="tools.primary" :disabled="creating || currentInviteLimit !== null && currentInviteLimit <= 0" @click="create"><i class="ti ti-mail-forward"></i> {{ i18n.ts.createInviteCode }}</MkButton>
 			<div v-if="currentInviteLimit !== null">{{ i18n.tsx.createLimitRemaining({ limit: currentInviteLimit }) }}</div>
 
 			<MkPagination :paginator="paginator">
@@ -108,6 +108,6 @@ watch([canInvite, () => instance.disableRegistration, inviteLimit, inviteLimitCy
 
 definePage(() => ({
 	title: i18n.ts._toolbox.inviteFriends,
-	icon: 'ti ti-user-plus',
+	icon: 'ti ti-mail-forward',
 }));
 </script>

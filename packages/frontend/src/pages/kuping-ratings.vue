@@ -36,7 +36,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<template v-if="summary && !failed">
 		<XDistribution v-if="inlineScore && expanded && summary.count" :ratings="summary"/>
 		<button v-if="$i && summary.followingReviews" class="_button" :class="$style.friends" :disabled="busy || loading" @click="showFriends">
-			<i class="ti ti-users" aria-hidden="true"></i>
+			<i class="ti ti-friends" aria-hidden="true"></i>
 			<span>{{ i18n.tsx._kuping.friendsTotal({ n: summary.followingReviews }) }}</span>
 			<span v-if="summary.followingVotes">{{ i18n.tsx._kuping.friendsMean({ n: summary.followingVotes }) }} <b>★ {{ summary.followingAverage.toFixed(1) }}</b></span>
 			<i class="ti ti-chevron-right" aria-hidden="true"></i>
@@ -50,7 +50,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<template v-if="editing || (!libraryLoading && !libraryFailed)">
 		<div :class="$style.actions">
 			<button v-for="(state, i) in states" :key="state" class="_button" :disabled="locked" :aria-pressed="entry.status === state" @click="mark(state)">
-				<i class="ti" :class="entry.status === state ? 'ti-check' : ['ti-bookmark', 'ti-player-play', 'ti-eye'][i]" aria-hidden="true"></i>{{ labels[i] }}
+				<i class="ti" :class="entry.status === state ? 'ti-check' : ['ti-playlist-add', 'ti-player-play', 'ti-progress-check'][i]" aria-hidden="true"></i>{{ labels[i] }}
 			</button>
 			<button class="_button" :aria-label="entry.score ? kp.editScore + ' ' + entry.score.toFixed(1) : undefined" :disabled="locked" :aria-expanded="editing" @click="edit">
 				<i class="ti ti-star" aria-hidden="true"></i>{{ entry.score ? entry.score.toFixed(1) : entry.review ? i18n.ts.edit : kp.rate }}
@@ -114,7 +114,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</template>
 	<div v-if="$i" :class="$style.tools">
 		<button v-if="!libraryLoading && !libraryFailed && entry.version && !editing" class="_textButton" :class="$style.record" :disabled="locked" @click="openJournal(workId, load)">
-			<i class="ti ti-pencil" aria-hidden="true"></i> {{ kp.journal }}<template v-if="entry.status === 'paused' || entry.status === 'dropped'"> · {{ kp[entry.status] }}</template>
+			<i class="ti ti-notebook" aria-hidden="true"></i> {{ kp.journal }}<template v-if="entry.status === 'paused' || entry.status === 'dropped'"> · {{ kp[entry.status] }}</template>
 		</button>
 		<slot name="alerts"/>
 	</div>
@@ -136,7 +136,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<section v-if="summary" class="_panel" :class="$style.panel">
 			<MkError v-if="failed" @retry="loadReviews(true)"/>
 			<div :class="[$style.line, $style.reviewActions]">
-				<button class="_button" :class="feed.pill" :disabled="locked" @click="writeReview"><i class="ti ti-pencil" aria-hidden="true"></i> {{ kp.writeShortReview }}</button>
+				<button class="_button" :class="feed.pill" :disabled="locked" @click="writeReview"><i class="ti ti-writing-sign" aria-hidden="true"></i> {{ kp.writeShortReview }}</button>
 				<button v-for="key in visibleSorts" :key="key" class="_button" :class="$style.sort" :aria-pressed="sort === key" :disabled="busy || loading" @click="changeSort(key)">{{ sortLabels[key] }}</button>
 			</div>
 			<div v-if="sort === 'following'" :class="$style.hint">

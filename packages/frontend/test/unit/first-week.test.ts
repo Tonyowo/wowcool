@@ -5,7 +5,7 @@
 
 import { expect, test } from 'vitest';
 import type { entities } from 'misskey-js';
-import { canGuide, dailyTopics, finishGuide, postReceipt, receiptInteraction, receiptTopic, interactionKind, weekDay } from '@/utility/first-week.js';
+import { canGuide, confirmPublicPost, dailyTopics, finishGuide, postReceipt, receiptInteraction, receiptTopic, interactionKind, weekDay } from '@/utility/first-week.js';
 
 test('seven days from signup, with no guest, future or malformed dates', () => {
 	const account = { id: 'a', createdAt: new Date(1000).toISOString() };
@@ -92,5 +92,20 @@ test('a public receipt links one clear topic, never private or sensitive context
 	expect(receiptTopic(note, ['摄影'])).toBeNull();
 	for (const changes of [{ tags: [] }, { tags: ['摄影', '风景'] }, { tags: ['作品_ep1'] }, { cw: '' }, { hasReplyVisibleContent: true }, { visibility: 'followers' }, { visibility: 'specified' }, { privateAudience: 'self' }, { files: [{ isSensitive: true }] }]) {
 		expect(receiptTopic({ ...note, ...changes } as entities.Note, [])).toBeNull();
+	}
+});
+
+test('post confirmations are limited to one’s own public standalone posts, including repeat posts', () => {
+	const account = { id: 'returning', createdAt: new Date(0).toISOString() };
+	const note = { id: 'public', userId: account.id, visibility: 'public', user: {} } as entities.Note;
+	expect(confirmPublicPost(account, note)).toBe(true);
+	expect(confirmPublicPost(account, { ...note, id: 'next' })).toBe(true);
+	expect(confirmPublicPost(account, undefined)).toBe(false);
+	for (const patch of [
+		{ userId: 'other' }, { replyId: 'a' }, { renoteId: 'b' }, { channelId: 'c' }, { visibility: 'followers' },
+		{ privateAudience: 'self' }, { isHidden: true }, { deletedAt: '2026-01-01' },
+		{ user: { isBot: true } }, { user: { verification: { kind: 'official' } } },
+	]) {
+		expect(confirmPublicPost(account, { ...note, ...patch } as entities.Note)).toBe(false);
 	}
 });

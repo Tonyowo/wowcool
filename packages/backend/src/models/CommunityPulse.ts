@@ -27,6 +27,13 @@ export class MiCommunityPulse {
 	@Column('integer', { default: 0 })
 	public impressions: number;
 
+	// Classified counters are a subset. Prior clients and other kinds of cards remain unclassified.
+	@Column('integer', { default: 0 })
+	public memberImpressions: number;
+
+	@Column('integer', { default: 0 })
+	public officialImpressions: number;
+
 	@Column('integer', { default: 0 })
 	public overlaps: number;
 

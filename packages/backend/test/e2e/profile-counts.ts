@@ -12,14 +12,17 @@ import { api, post, signup } from '../utils.js';
 
 const { db } = loadConfig();
 const client = new pg.Client({ host: db.host, port: db.port, database: db.db, user: db.user, password: db.pass });
+let viewer: Awaited<ReturnType<typeof signup>>;
 beforeAll(async () => {
 	await client.connect();
 	await signup({ username: 'root' });
+	viewer = await signup();
 });
 afterAll(async () => { await client.end(); });
 
 async function counts(id: string) {
-	const { body } = await api('users/show', { userId: id });
+	const { body, status } = await api('users/show', { userId: id }, viewer);
+	expect(status).toBe(200);
 	return [body.notesCount, body.followingCount, body.followersCount];
 }
 

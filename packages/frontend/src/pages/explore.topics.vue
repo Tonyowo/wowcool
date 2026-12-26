@@ -15,7 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<section v-if="topics.length" class="_panel" :class="$style.panel">
 				<header :class="$style.manage">
 					<h2 :class="$style.title">{{ i18n.ts._community.myTopics }} <small>{{ topics.length }}</small></h2>
-					<button type="button" class="_textButton" :aria-expanded="managing" @click="managing = !managing"><i class="ti" :class="managing ? 'ti-check' : 'ti-adjustments-horizontal'" aria-hidden="true"></i> {{ managing ? i18n.ts.done : i18n.ts._community.topicManagement }}</button>
+					<button type="button" class="_textButton" :aria-expanded="managing" @click="managing = !managing"><i class="ti" :class="managing ? 'ti-check' : 'ti-list-check'" aria-hidden="true"></i> {{ managing ? i18n.ts.done : i18n.ts._community.topicManagement }}</button>
 				</header>
 				<template v-if="managing">
 					<div v-for="tag in topics" :key="tag" :class="$style.row">
@@ -76,7 +76,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 				<MkLoading v-if="searching"/>
 				<MkError v-else-if="searchFailed" @retry="search"/>
-				<MkResult v-else-if="!results.length" type="empty" :text="i18n.ts._community.topicsEmpty"/>
+				<MkResult v-else-if="!results.length" type="empty" :text="term ? i18n.ts._communitySearch.empty : i18n.ts._community.topicsEmpty"/>
 			</template>
 		</section>
 	</template>

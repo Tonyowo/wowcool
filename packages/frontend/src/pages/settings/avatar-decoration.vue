@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<SearchMarker path="/settings/avatar-decoration" :label="i18n.ts._communityPreferences.decorate" :keywords="['avatar', 'icon', 'decoration']" icon="ti ti-sparkles">
+<SearchMarker path="/settings/avatar-decoration" :label="i18n.ts._communityPreferences.decorate" :keywords="['avatar', 'icon', 'decoration']" icon="ti ti-photo-edit">
 	<div>
 		<div v-if="!loading && !failed" class="_gaps">
 			<MkAvatar :class="$style.avatar" :user="$i" :link="false" :preview="false" forceShowDecoration/>
@@ -157,7 +157,7 @@ const headerTabs = computed(() => []);
 
 definePage(() => ({
 	title: i18n.ts._communityPreferences.decorate,
-	icon: 'ti ti-sparkles',
+	icon: 'ti ti-photo-edit',
 }));
 </script>
 

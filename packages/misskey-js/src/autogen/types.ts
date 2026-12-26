@@ -8905,6 +8905,10 @@ export interface operations {
                         end: string;
                         version: string;
                         covered: boolean;
+                        coverageDays: number | null;
+                        periodDays: number | null;
+                        visitors: number | null;
+                        repeatVisitors: number | null;
                         signups: number | null;
                         mature: number | null;
                         activated: number | null;
@@ -8914,6 +8918,15 @@ export interface operations {
                         opened: number | null;
                         read: number | null;
                         posted: number | null;
+                        eligible3: number | null;
+                        opened3: number | null;
+                        eligible7: number | null;
+                        opened7: number | null;
+                        originals: number | null;
+                        responded: number | null;
+                        viewers: number | null;
+                        memberImpressions: number | null;
+                        officialImpressions: number | null;
                         impressions: number | null;
                         overlaps: number | null;
                         hides: number | null;
@@ -12390,6 +12403,8 @@ export interface operations {
                     /** @enum {string} */
                     queue: 'system' | 'endedPollNotification' | 'postScheduledNote' | 'deliver' | 'inbox' | 'db' | 'relationship' | 'objectStorage' | 'userWebhookDeliver' | 'systemWebhookDeliver';
                     jobId: string;
+                    /** @enum {string} */
+                    expectedState?: 'failed' | 'delayed';
                 };
             };
         };
@@ -30842,6 +30857,10 @@ export interface operations {
                     /** @default 0 */
                     impressions?: number;
                     /** @default 0 */
+                    memberImpressions?: number;
+                    /** @default 0 */
+                    officialImpressions?: number;
+                    /** @default 0 */
                     overlaps?: number;
                     /** @default 0 */
                     hides?: number;
@@ -35653,6 +35672,8 @@ export interface operations {
             content: {
                 'application/json': {
                     tags: string[];
+                    /** @default false */
+                    participating?: boolean;
                 };
             };
         };
@@ -35700,6 +35721,15 @@ export interface operations {
             };
             /** @description I'm Ai */
             418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

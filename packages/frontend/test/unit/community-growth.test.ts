@@ -4,7 +4,7 @@
  */
 
 import { expect, test } from 'vitest';
-import { categoryHash, categoryIcon, categoryTopics, findWork, validWorks, mergeCategories, starterCategories, starterWorks } from '@/utility/interest-directory.js';
+import { categoryHash, categoryIcon, directoryIcon, categoryTopics, findWork, validWorks, mergeCategories, starterCategories, starterWorks } from '@/utility/interest-directory.js';
 import { topicMix, balanceRecommendations, canTune, hasHotSample, recentDiscussions, discoveryTopics, eventTopic, isCommunityEvent, rankPosts, reportStatus, seasonHighlights, startOfPeriod } from '@/utility/community-growth.js';
 
 test('activity discussion uses the first real hashtag, not a URL fragment', () => {
@@ -212,4 +212,18 @@ test('starter works mix categories and keep only the first choice for a shared t
 	expect(items.map(work => work.tag)).toEqual(['电影a', '剧集', '动漫', '游戏', '电影b']);
 	expect(items[0].title).toBe('电影A');
 	expect(starterWorks([])).toEqual([]);
+});
+
+test('old shared film icons resolve to the four catalogue categories without changing the saved settings', () => {
+	const rows = ['game', 'film', 'tv', 'anime'].map(id => ({ id, icon: 'movie' }));
+	expect(rows.map(row => directoryIcon(row, rows))).toEqual([
+		'ti ti-device-gamepad', 'ti ti-movie', 'ti ti-device-tv', '_animeIcon',
+	]);
+	expect(rows.every(row => row.icon === 'movie')).toBe(true);
+	const mixed = [{ id: 'game', icon: 'mood-kid' }, ...rows.slice(1)];
+	expect(new Set(mixed.map(row => directoryIcon(row, mixed))).size).toBe(4);
+	const custom = { id: 'anime', icon: 'camera' };
+	expect(directoryIcon(custom, [...rows.slice(0, 3), custom])).toBe('ti ti-camera');
+	expect(directoryIcon({ id: 'game', icon: 'unknown' }, [])).toBe('ti ti-device-gamepad');
+	expect(directoryIcon({ id: 'custom', icon: 'bad class' }, [])).toBe('ti ti-category');
 });

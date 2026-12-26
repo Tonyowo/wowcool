@@ -4,12 +4,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<SearchMarker :class="ui.organized" path="/settings/preferences" :label="i18n.ts._communityPreferences.reading" :keywords="['general', 'preferences']" icon="ti ti-adjustments">
+<SearchMarker :class="ui.organized" path="/settings/preferences" :label="i18n.ts._communityPreferences.reading" :keywords="['general', 'preferences']" icon="ti ti-typography">
 	<h2 :class="ui.sectionTitle"><i class="ti ti-book" aria-hidden="true"></i>{{ labels.readingDisplay }}</h2>
 	<SearchMarker :keywords="['language', i18n.ts.language]">
 		<label :class="ui.choice"><SearchLabel>{{ i18n.ts._communityPreferences.deviceLanguage }}</SearchLabel>
 			<select v-model="lang">
-				<option v-for="entry in langs" :key="entry[0]" :value="entry[0]">{{ entry[1] }}</option>
+				<option v-for="entry in languageChoices" :key="entry[0]" :value="entry[0]">{{ entry[1] }}</option>
 			</select>
 		</label>
 	</SearchMarker>
@@ -24,7 +24,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<SearchMarker :keywords="['auto', 'load', 'more', 'scroll']">
 		<label :class="ui.toggle"><SearchLabel>{{ i18n.ts.enableInfiniteScroll }}</SearchLabel><input v-model="enableInfiniteScroll" type="checkbox" role="switch"/></label>
 	</SearchMarker>
-	<h2 :class="ui.sectionTitle"><i class="ti ti-photo" aria-hidden="true"></i>{{ labels.mediaMotion }}</h2>
+	<h2 :class="ui.sectionTitle"><i class="ti ti-photo-video" aria-hidden="true"></i>{{ labels.mediaMotion }}</h2>
 	<SearchMarker :keywords="['url', 'preview', 'autoplay', 'player', 'embed']">
 		<label :class="ui.toggle"><SearchLabel>{{ i18n.ts._communityPreferences.autoplay }}</SearchLabel><input v-model="autoplayEmbededPlayerOfUrlPreview" :disabled="!instance.enableUrlPreview || dataSaver.disableUrlPreview" type="checkbox" role="switch"/></label>
 	</SearchMarker>
@@ -721,6 +721,7 @@ import ui from './account.module.scss';
 import { useRevealSearch } from './reveal-search.js';
 import { computed, ref, watch } from 'vue';
 import { lang as currentLang, langs } from '@@/js/config.js';
+import { interfaceLanguages } from '@/utility/community-languages.js';
 import MkSwitch from '@/components/MkSwitch.vue';
 import MkSelect from '@/components/MkSelect.vue';
 import MkRadios from '@/components/MkRadios.vue';
@@ -743,6 +744,7 @@ import { ensureSignin } from '@/i.js';
 import { suggestReload } from '@/utility/reload-suggest.js';
 
 const vRevealSearch = useRevealSearch();
+const languageChoices = interfaceLanguages(currentLang, langs);
 const labels = i18n.ts._communityPreferences;
 
 const $i = ensureSignin();
@@ -955,6 +957,6 @@ const headerTabs = computed(() => []);
 
 definePage(() => ({
 	title: labels.reading,
-	icon: 'ti ti-adjustments',
+	icon: 'ti ti-typography',
 }));
 </script>

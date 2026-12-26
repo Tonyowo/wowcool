@@ -23,10 +23,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span v-if="full" :class="$style.text">{{ isFollowed ? i18n.ts._communityRelations.mutual : relation ? i18n.ts._communityRelations.followed : i18n.ts.youFollowing }}</span><i v-if="!relation" class="ti ti-minus"></i><i v-else-if="isFollowed" class="ti ti-arrows-exchange" aria-hidden="true"></i>
 		</template>
 		<template v-else-if="!isFollowing && user.isLocked">
-			<span v-if="full" :class="$style.text">{{ i18n.ts.followRequest }}</span><i class="ti" :class="suggested && !full ? 'ti-user-plus' : 'ti-plus'"></i>
+			<span v-if="full" :class="$style.text">{{ i18n.ts.followRequest }}</span><i class="ti ti-user-plus" aria-hidden="true"></i>
 		</template>
 		<template v-else-if="!isFollowing && !user.isLocked">
-			<span v-if="full" :class="$style.text">{{ followLabel }}</span><i class="ti" :class="suggested && !full ? 'ti-user-plus' : 'ti-plus'"></i>
+			<span v-if="full" :class="$style.text">{{ followLabel }}</span><i class="ti ti-user-plus" aria-hidden="true"></i>
 		</template>
 	</template>
 	<template v-else>

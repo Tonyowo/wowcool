@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <div :class="[feed.feed, $style.honors]">
 	<header :class="$style.heading">
 		<strong>{{ i18n.ts.achievements }}</strong>
-		<MkA v-if="$i?.id === user.id" to="/my/achievements" class="_link">{{ i18n.ts._honors.manage }}</MkA>
+		<MkA v-if="$i?.id === user.id" to="/my/achievements?tab=display" class="_link">{{ i18n.ts._honors.manage }}</MkA>
 	</header>
 	<MkAchievements :user="user" :withLocked="false" :withDescription="true" :records="publicRecords"/>
 </div>

@@ -132,7 +132,7 @@ const headerTabs = computed(() => []);
 
 definePage(() => ({
 	title: i18n.ts.invite,
-	icon: 'ti ti-user-plus',
+	icon: 'ti ti-ticket',
 }));
 </script>
 

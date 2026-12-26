@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <div :class="$style.welcome">
 	<section class="_panel" :class="$style.panel">
 		<header>
-			<i class="ti ti-users" aria-hidden="true"></i>
+			<i class="_peopleSuggestionIcon" aria-hidden="true"></i>
 			<strong>{{ labels.findPeers }}</strong>
 			<MkA to="/explore#users">{{ i18n.ts._communityGrowth.start }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 		</header>

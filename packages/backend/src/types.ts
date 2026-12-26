@@ -214,7 +214,7 @@ export type ModerationLogPayloads = {
 		roleId: string;
 		role: any;
 	};
-	clearQueue: Record<string, never>;
+	clearQueue: { queue?: string; state?: string; incomplete?: boolean };
 	promoteQueue: Record<string, never>;
 	pauseQueue: Record<string, never>;
 	resumeQueue: Record<string, never>;

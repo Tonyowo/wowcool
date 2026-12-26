@@ -5,7 +5,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
-import { MetricsTime, type JobType } from 'bullmq';
+import { ErrorCode, MetricsTime, type JobType } from 'bullmq';
 import type { IActivity } from '@/core/activitypub/type.js';
 import type { MiDriveFile } from '@/models/DriveFile.js';
 import type { MiAnnouncement } from '@/models/Announcement.js';
@@ -830,16 +830,29 @@ export class QueueService {
 	}
 
 	@bindThis
-	public async queueRetryJob(queueType: typeof QUEUE_TYPES[number], jobId: string) {
-		const queue = this.getQueue(queueType);
-		const job = await queue.getJob(jobId);
-		if (job != null) {
-			if (job.finishedOn != null) {
-				await job.retry();
-			} else {
+	public async queueRetryJob(queueType: typeof QUEUE_TYPES[number], jobId: string, expectedState?: 'failed' | 'delayed'): Promise<boolean> {
+		const job = await this.getQueue(queueType).getJob(jobId);
+		if (job == null) return false;
+
+		// A delayed job may already have run while the confirmation was open.
+		// Never turn a promotion into a retry (or vice versa).
+		const state = await job.getState();
+		if (expectedState != null && state !== expectedState) return false;
+		try {
+			if (state === 'failed') {
+				await job.retry('failed');
+			} else if (state === 'delayed') {
 				await job.promote();
+			} else {
+				return false;
 			}
+		} catch (error) {
+			// BullMQ rechecks the state atomically. A worker can win the race after getState().
+			if (error instanceof Error && 'code' in error &&
+				(error.code === ErrorCode.JobNotInState || error.code === ErrorCode.JobNotExist)) return false;
+			throw error;
 		}
+		return true;
 	}
 
 	@bindThis

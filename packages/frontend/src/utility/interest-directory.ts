@@ -59,27 +59,27 @@ export function starterCategories(): Category[] {
 		});
 	}
 
-	add('anime', i18n.ts._starterInterest.anime, 'ti-movie', '动漫 番剧讨论 动画');
-	add('season', i18n.ts._starterInterest.season, 'ti-calendar', '新番 新番讨论 追番', 'anime');
+	add('anime', i18n.ts._starterInterest.anime, 'ti-mood-kid', '动漫 番剧讨论 动画');
+	add('season', i18n.ts._starterInterest.season, 'ti-calendar-time', '新番 新番讨论 追番', 'anime');
 	add('cn', i18n.ts._starterInterest.cn, 'ti-brush', '国漫 国产动画', 'anime');
-	add('jp', i18n.ts._starterInterest.jp, 'ti-sparkles', '日漫 日本动画', 'anime');
-	add('animated', i18n.ts._starterInterest.animated, 'ti-movie', '动画电影 剧场版', 'anime');
+	add('jp', i18n.ts._starterInterest.jp, 'ti-stars', '日漫 日本动画', 'anime');
+	add('animated', i18n.ts._starterInterest.animated, 'ti-device-tv-old', '动画电影 剧场版', 'anime');
 	add('game', i18n.ts._starterInterest.game, 'ti-device-gamepad', '游戏 游戏安利 游戏攻略 游戏联机');
 	add('mobile', i18n.ts._starterInterest.mobile, 'ti-device-mobile', '手游 手机游戏', 'game');
-	add('console', i18n.ts._starterInterest.console, 'ti-device-gamepad', '主机游戏 主机 单机游戏', 'game');
+	add('console', i18n.ts._starterInterest.console, 'ti-device-gamepad-2', '主机游戏 主机 单机游戏', 'game');
 	add('indie', i18n.ts._starterInterest.indie, 'ti-puzzle', '独立游戏', 'game');
 	add('esports', i18n.ts._starterInterest.esports, 'ti-trophy', '电竞 电子竞技', 'game');
 	add('screen', i18n.ts._starterInterest.screen, 'ti-video', '影视 影视讨论');
 	add('film', i18n.ts._starterInterest.film, 'ti-movie', '电影 影评 新片推荐 动画电影 科幻电影', 'screen');
 	add('tv', i18n.ts._starterInterest.tv, 'ti-device-tv', '电视剧 追剧 日剧 韩剧 美剧 国产剧', 'screen');
 	add('toku', i18n.ts._starterInterest.toku, 'ti-mask', '特摄 假面骑士 奥特曼', 'screen');
-	add('documentary', i18n.ts._starterInterest.documentary, 'ti-video', '纪录片', 'screen');
-	add('creation', i18n.ts._starterInterest.creation, 'ti-palette', '创作 原创作品 OC');
-	add('drawing', i18n.ts._starterInterest.drawing, 'ti-brush', '绘画 插画 原创绘画 原创插画 手绘 板绘', 'creation');
+	add('documentary', i18n.ts._starterInterest.documentary, 'ti-video-plus', '纪录片', 'screen');
+	add('creation', i18n.ts._starterInterest.creation, 'ti-color-swatch', '创作 原创作品 OC');
+	add('drawing', i18n.ts._starterInterest.drawing, 'ti-pencil', '绘画 插画 原创绘画 原创插画 手绘 板绘', 'creation');
 	add('art', i18n.ts._starterInterest.art, 'ti-heart', '同人 同人作品 同人创作 同人绘画 同人图 同人文', 'creation');
-	add('cos', i18n.ts._starterInterest.cos, 'ti-camera', 'COS Cosplay 返图 妆造', 'creation');
-	add('manga', i18n.ts._starterInterest.manga, 'ti-books', '漫画 条漫 原创漫画');
-	add('novel', i18n.ts._starterInterest.novel, 'ti-book', '小说 轻小说 网络小说 同人小说');
+	add('cos', i18n.ts._starterInterest.cos, 'ti-masks-theater', 'COS Cosplay 返图 妆造', 'creation');
+	add('manga', i18n.ts._starterInterest.manga, 'ti-book-2', '漫画 条漫 原创漫画');
+	add('novel', i18n.ts._starterInterest.novel, 'ti-notebook', '小说 轻小说 网络小说 同人小说');
 	add('book', i18n.ts._starterInterest.book, 'ti-books', '图书 阅读 读书笔记');
 	add('music', i18n.ts._starterInterest.music, 'ti-music', '音乐 动漫音乐 翻唱 VOCALOID');
 	add('virtual', i18n.ts._starterInterest.virtual, 'ti-microphone', '虚拟主播 VTuber 虚拟偶像 虚拟歌姬');
@@ -88,8 +88,8 @@ export function starterCategories(): Category[] {
 	add('fashion', i18n.ts._starterInterest.fashion, 'ti-shirt', '穿搭 汉服 JK Lolita');
 	add('tech', i18n.ts._starterInterest.tech, 'ti-device-desktop', '数码 科技 装机 编程 AI');
 	add('life', i18n.ts._starterInterest.life, 'ti-coffee', '日常 美食 旅行 宠物 校园');
-	add('talk', i18n.ts._starterInterest.talk, 'ti-messages', '闲聊 找同好 扩列 吐槽 树洞');
-	add('meet', i18n.ts._starterInterest.meet, 'ti-calendar', '活动 漫展 同人展 演唱会');
+	add('talk', i18n.ts._starterInterest.talk, 'ti-bubble-text', '闲聊 找同好 扩列 吐槽 树洞');
+	add('meet', i18n.ts._starterInterest.meet, 'ti-confetti', '活动 漫展 同人展 演唱会');
 	return rows;
 }
 
@@ -110,10 +110,23 @@ export const workCategories: Record<'bangumi' | 'neodb', string[]> = {
 	neodb: [...catalogueIds],
 };
 
-export const categoryIcons = [...new Set(['category', ...starterCategories().map(item => item.icon)])];
+const categoryDefaults = new Map(starterCategories().map(item => [item.id, item.icon]));
+// Include old choices even when their default has changed.
+export const categoryIcons = [...new Set(['category', ...categoryDefaults.values(), 'sparkles', 'palette', 'book', 'messages'])];
 
 export function categoryIcon(icon: string) {
+	if (icon === 'mood-kid') return '_animeIcon';
 	return categoryIcons.includes(icon) ? 'ti ti-' + icon : 'ti ti-category';
+}
+
+// Shared fallback for legacy directories that assigned a single icon to every category.
+// A deliberately chosen unique icon is preserved. This does not change the saved record.
+export function directoryIcon(item: Pick<Category, 'id' | 'icon'>, rows: readonly Pick<Category, 'id' | 'icon'>[]) {
+	const conflict = rows.some(other => other.id !== item.id && (
+		other.icon === item.icon || (catalogueCategory(other.id) && categoryDefaults.get(other.id) === item.icon)
+	));
+	if (!conflict && item.icon !== 'category' && categoryIcons.includes(item.icon)) return categoryIcon(item.icon);
+	return categoryIcon(categoryDefaults.get(item.id) ?? item.icon);
 }
 
 export function categoryHash(id: string) {

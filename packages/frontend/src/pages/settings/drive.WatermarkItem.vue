@@ -5,11 +5,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <MkFolder :defaultOpen="false" :canPage="false">
-	<template #icon><i class="ti ti-pencil"></i></template>
+	<template #icon><i class="ti ti-droplet"></i></template>
 	<template #label>{{ i18n.ts.preset }}: {{ preset.name === '' ? '(' + i18n.ts.noName + ')' : preset.name }}</template>
 	<template #footer>
 		<div class="_buttons">
-			<MkButton @click="edit"><i class="ti ti-pencil"></i> {{ i18n.ts.edit }}</MkButton>
+			<MkButton @click="edit"><i class="ti ti-edit"></i> {{ i18n.ts.edit }}</MkButton>
 			<MkButton danger iconOnly style="margin-left: auto;" @click="del"><i class="ti ti-trash"></i></MkButton>
 		</div>
 	</template>

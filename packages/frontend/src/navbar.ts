@@ -31,7 +31,7 @@ export const navbarItemDef = reactive<{
 		show: computed(() => $i != null),
 		indicated: computed(() => Boolean($i?.hasUnreadNotification || ($i?.policies.chatAvailability !== 'unavailable' && $i?.hasUnreadChatMessages))),
 	},
-	publish: { title: i18n.ts._community.publish, icon: 'ti ti-pencil', action: () => { os.post(); } },
+	publish: { title: i18n.ts._community.publish, icon: '_publishIcon', action: () => { os.post(); } },
 	profile: {
 		title: i18n.ts._community.myProfile, icon: 'ti ti-user',
 		to: '/my',

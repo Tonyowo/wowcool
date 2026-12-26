@@ -12,7 +12,7 @@ let opened = false;
 let read = false;
 const seen = new Map<string, Set<string>>();
 let batch: string[] = [];
-const counters = { impressions: 0, overlaps: 0, hides: 0, reports: 0, authors: 0 };
+const counters = { impressions: 0, memberImpressions: 0, officialImpressions: 0, overlaps: 0, hides: 0, reports: 0, authors: 0 };
 let timer: number | undefined;
 
 export function pulseDay() {
@@ -35,6 +35,7 @@ function ready() {
 function reset() {
 	window.clearTimeout(timer);
 	timer = undefined;
+	counters.memberImpressions = counters.officialImpressions = 0;
 	counters.impressions = counters.overlaps = counters.hides = counters.reports = counters.authors = 0;
 }
 
@@ -42,7 +43,7 @@ function flush() {
 	if (!ready()) return;
 	const data = { ...counters, read };
 	reset();
-	void Promise.resolve().then(() => misskeyApi('i/community-pulse', data, undefined, AbortSignal.timeout?.(10000))).catch(() => {});
+	void misskeyApi('i/community-pulse', data, undefined, AbortSignal.timeout?.(10000)).catch(() => {});
 }
 
 export function recordVisit(detail = false) {
@@ -52,12 +53,14 @@ export function recordVisit(detail = false) {
 	flush();
 }
 
-export function recordExposure(id: string, author: string, matches: boolean) {
+export function recordExposure(id: string, author: string, matches: boolean, source?: 'member' | 'official') {
 	if (!ready() || seen.has(id)) return;
 	seen.set(id, new Set());
 	if (seen.size > 5000) seen.delete(seen.keys().next().value!);
 	batch.push(author);
 	counters.impressions++;
+	if (source === 'member') counters.memberImpressions++;
+	if (source === 'official') counters.officialImpressions++;
 	if (matches) recordSignal(id, 'overlaps');
 	if (batch.length === 20) {
 		counters.authors = new Set(batch).size;

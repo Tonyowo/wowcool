@@ -28,7 +28,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button v-if="tab !== 'topics'" class="_textButton" @click="tab = 'topics'">{{ i18n.ts._communityContent.searchTopics }}</button>
 		</MkInfo>
 		<div v-if="suggestions.length" :class="$style.chips">
-			<button v-for="word in suggestions" :key="word" class="_button _nowrap" @click="submit(word)"><i class="ti ti-history" aria-hidden="true"></i> {{ word }}</button>
+			<button v-for="word in suggestions" :key="word" class="_button _nowrap" @click="submit(word)"><i class="ti ti-clock-search" aria-hidden="true"></i> {{ word }}</button>
 		</div>
 		<MkInfo v-if="failed" warn>{{ labels.storageError }}</MkInfo>
 		<details v-if="canRefine" ref="options" class="_panel" :class="$style.options">
@@ -72,7 +72,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<template v-if="!typing && !query">
 			<section v-if="$i" class="_panel _gaps_s" :class="$style.panel">
 				<div :class="$style.row">
-					<strong :class="$style.grow"><i class="ti ti-history" aria-hidden="true"></i> {{ labels.recent }}</strong>
+					<strong :class="$style.grow"><i class="ti ti-clock-search" aria-hidden="true"></i> {{ labels.recent }}</strong>
 					<button v-if="items.length || failed" class="_textButton" @click="clear(labels.clearSearches)">{{ i18n.ts.clear }}</button>
 				</div>
 				<div v-if="enabled && !failed && items.length" :class="$style.chips">

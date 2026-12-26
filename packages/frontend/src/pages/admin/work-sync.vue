@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <MkFolder>
-	<template #icon><i class="ti ti-refresh" aria-hidden="true"></i></template>
+	<template #icon><i class="ti ti-arrows-exchange-2" aria-hidden="true"></i></template>
 	<template #label>{{ kp.sync }}</template>
 	<div class="_gaps">
 		<MkInfo>{{ kp.notice }}</MkInfo>

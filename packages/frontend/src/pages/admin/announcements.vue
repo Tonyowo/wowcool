@@ -9,7 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div class="_gaps">
 			<div class="_panel" :class="$style.tabs" role="group" :aria-label="i18n.ts.filter">
 				<button v-for="status in statuses" :key="status" class="_button" :disabled="!recipient && (loading || loadingMore || saving)" :aria-pressed="activeStatus === status" @click="switchList(status)">{{ status === 'active' ? i18n.ts.enabled : i18n.ts.archived }}</button>
-				<button v-if="iAmModerator" class="_button" :class="$style.choose" :disabled="saving" :title="i18n.ts._visibility.specifiedDescription" @click="chooseRecipient"><i class="ti ti-user-search" aria-hidden="true"></i> {{ i18n.ts._visibility.specified }}</button>
+				<button v-if="iAmModerator" class="_button" :class="$style.choose" :disabled="saving" :title="i18n.ts._visibility.specifiedDescription" @click="chooseRecipient"><i class="ti ti-mail-share" aria-hidden="true"></i> {{ i18n.ts._visibility.specified }}</button>
 			</div>
 			<MkInfo v-if="!recipient && announcementsStatus === 'active' && announcements.length > 5" warn>{{ i18n.ts._announcement.tooManyActiveAnnouncementDescription }}</MkInfo>
 

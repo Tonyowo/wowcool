@@ -54,7 +54,7 @@ function pageKey(reuseOnQueryChange = false) {
 	return reuseOnQueryChange ? path.split('?', 1)[0] : path;
 }
 
-const key = ref(pageKey(current.route.reuseOnQueryChange));
+const key = ref(current.route.viewKey ?? pageKey(current.route.reuseOnQueryChange));
 
 router.useListener('change', ({ resolved }) => {
 	if (resolved == null || 'redirect' in resolved.route) return;
@@ -62,7 +62,7 @@ router.useListener('change', ({ resolved }) => {
 
 	currentPageComponent.value = resolved.route.component;
 	currentPageProps.value = resolved.props;
-	key.value = pageKey(resolved.route.reuseOnQueryChange);
+	key.value = resolved.route.viewKey ?? pageKey(resolved.route.reuseOnQueryChange);
 	currentRoutePath = resolved.route.path;
 });
 </script>

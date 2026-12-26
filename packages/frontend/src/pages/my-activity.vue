@@ -86,7 +86,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<MkNote :note="entry.note" withHardMute homeCard/>
 						</div>
 						<XEntry v-else :note="entry.note" :time="entry.time">
-							<button v-if="!manage" class="_button" :class="$style.action" :aria-label="library.removeOne" :title="library.removeOne" @click="remove(entry.id)"><i class="ti ti-x" aria-hidden="true"></i></button>
+							<button v-if="!manage" class="_button" :class="$style.action" :aria-label="library.removeOne" :title="library.removeOne" @click="remove(entry.id)"><i class="ti ti-trash" aria-hidden="true"></i></button>
 						</XEntry>
 					</template>
 					<div v-else :class="layout.row">

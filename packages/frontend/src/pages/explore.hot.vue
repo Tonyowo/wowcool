@@ -21,7 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import XArt from './gallery/discovery.vue';
-import { computed, provide, onActivated, onUnmounted, ref, shallowRef, watch } from 'vue';
+import { computed, inject, provide, onActivated, onUnmounted, ref, shallowRef, watch } from 'vue';
 import type { entities } from 'misskey-js';
 import MkNote from '@/components/MkNote.vue';
 import { discussionPreferences } from '@/utility/discussion-selection.js';
@@ -34,7 +34,7 @@ import { recentDiscovery } from '@/composables/use-discovery-exposure.js';
 import { useEventVisibility } from '@/composables/use-event-visibility.js';
 import { authorFilter } from '@/utility/author-filter.js';
 import { topicNames, topicQuery } from '@/utility/community-topics.js';
-import { pickMenu, recommendationFeedback } from '@/utility/recommendation-feedback.js';
+import { feedFeedback, pickMenu, recommendationFeedback } from '@/utility/recommendation-feedback.js';
 import * as os from '@/os.js';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
@@ -47,7 +47,7 @@ const error = ref(false);
 const posts = shallowRef<entities.Note[]>([]);
 const interests = shallowRef<string[]>([]);
 const allowed = useEventVisibility();
-const feedback = recommendationFeedback($i?.id ?? 'guest');
+const feedback = inject(feedFeedback, () => recommendationFeedback($i?.id ?? 'guest'), true);
 const visible = computed(() => {
 	const skipped = new Set(feedback.items.value.map(item => item.post));
 	return posts.value.filter(post => !skipped.has(post.id) && allowed(post) && !authorFilter.excludes(post.userId));

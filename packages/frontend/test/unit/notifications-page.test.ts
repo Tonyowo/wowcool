@@ -17,6 +17,7 @@ vi.mock('@/page.js', () => ({ definePage: vi.fn() }));
 vi.mock('@/utility/paginator.js', () => ({ Paginator: class {} }));
 vi.mock('@/components/MkStreamingNotificationsTimeline.vue', () => ({ default: { props: ['excludeTypes'], template: '<div data-testid="notification-stream" :data-excluded="JSON.stringify(excludeTypes)"/>' } }));
 vi.mock('@/components/MkNotesTimeline.vue', () => ({ default: { template: '<div data-testid="notes-timeline"/>' } }));
+vi.mock('@/pages/chat/room.vue', () => ({ default: { props: ['userId', 'roomId', 'messageId', 'inviteCode'], template: '<div data-testid="room" :data-user="userId" :data-room="roomId" :data-message="messageId" :data-code="inviteCode"/>' } }));
 vi.mock('@/pages/chat/home.vue', () => ({ default: { props: ['tab', 'filter', 'q', 'focus'], template: '<div data-testid="chat-home" :data-tab="tab" :data-focus="focus"/>' } }));
 
 const PageHeader = defineComponent({
@@ -83,5 +84,24 @@ describe('notification and message page boundaries', () => {
 		const view = render(Messages, { props: { tab: 'groups', focus: 'approvals' } });
 		expect(view.getByTestId('chat-home').getAttribute('data-focus')).toBe('approvals');
 		expect(view.queryByTestId('notification-stream')).toBeNull();
+	});
+	test('keeps the inbox mounted and isolates conversations and message jumps', async () => {
+		const view = render(Messages, { props: { tab: 'groups', focus: 'approvals' } });
+		const inbox = view.getByTestId('chat-home');
+		await view.rerender({ roomId: 'room-1', tab: undefined, focus: undefined });
+		const room = view.getByTestId('room');
+		expect(inbox.getAttribute('data-focus')).toBe('approvals');
+		expect(room.getAttribute('data-room')).toBe('room-1');
+		await view.rerender({ roomId: undefined, userId: 'one' });
+		const direct = view.getByTestId('room');
+		expect(direct).not.toBe(room);
+		expect(direct.getAttribute('data-user')).toBe('one');
+		await view.rerender({ messageId: 'target' });
+		expect(view.getByTestId('room')).not.toBe(direct);
+		expect(view.getByTestId('room').getAttribute('data-message')).toBe('target');
+		await view.rerender({ userId: undefined, messageId: undefined, tab: 'conversation' });
+		expect(view.queryByTestId('room')).toBeNull();
+		expect(view.getByTestId('chat-home')).toBe(inbox);
+		expect(inbox.getAttribute('data-tab')).toBe('conversation');
 	});
 });

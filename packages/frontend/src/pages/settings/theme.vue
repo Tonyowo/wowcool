@@ -18,21 +18,23 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<label :class="ui.toggle">{{ labels.system }}<input v-model="syncDeviceDarkMode" type="checkbox" role="switch"/></label>
 		<MkInfo v-if="isSafeMode" warn>{{ i18n.ts.themeIsDefaultBecauseSafeMode }}</MkInfo>
 		<template v-else>
-			<h2 :class="ui.sectionTitle"><i class="ti ti-palette" aria-hidden="true"></i>{{ labels.appearance }}</h2>
-			<SearchMarker :keywords="['light', 'theme']">
-				<label :class="ui.choice"><SearchLabel>{{ i18n.ts._communityPreferences.light }}</SearchLabel>
-					<select v-model="lightThemeId">
-						<option v-for="t in lightChoices" :key="t.id" :value="t.id">{{ themeName(t) }}</option>
-					</select>
-				</label>
-			</SearchMarker>
-			<SearchMarker :keywords="['dark', 'theme']">
-				<label :class="ui.choice"><SearchLabel>{{ i18n.ts._communityPreferences.dark }}</SearchLabel>
-					<select v-model="darkThemeId">
-						<option v-for="t in darkChoices" :key="t.id" :value="t.id">{{ themeName(t) }}</option>
-					</select>
-				</label>
-			</SearchMarker>
+			<details v-reveal-search :class="ui.details" @toggle="loadChoices">
+				<summary>{{ labels.otherThemes }}</summary>
+				<SearchMarker :keywords="['light', 'theme']">
+					<label :class="ui.choice"><SearchLabel>{{ i18n.ts._communityPreferences.light }}</SearchLabel>
+						<select v-model="lightThemeId">
+							<option v-for="t in lightChoices" :key="t.id" :value="t.id">{{ themeName(t) }}</option>
+						</select>
+					</label>
+				</SearchMarker>
+				<SearchMarker :keywords="['dark', 'theme']">
+					<label :class="ui.choice"><SearchLabel>{{ i18n.ts._communityPreferences.dark }}</SearchLabel>
+						<select v-model="darkThemeId">
+							<option v-for="t in darkChoices" :key="t.id" :value="t.id">{{ themeName(t) }}</option>
+						</select>
+					</label>
+				</SearchMarker>
+			</details>
 		</template>
 	</div>
 	<p :class="ui.hint">{{ labels.instant }}</p>
@@ -83,9 +85,11 @@ const labels = i18n.ts._communityPreferences;
 
 const installedThemes = prefer.r.themes;
 const builtinThemes = ref<Theme[]>([]);
-getBuiltinThemes().then(themes => {
-	builtinThemes.value = themes;
-});
+
+async function loadChoices(event: Event) {
+	if (!(event.currentTarget as HTMLDetailsElement).open || builtinThemes.value.length) return;
+	builtinThemes.value = await getBuiltinThemes();
+}
 
 const instanceDarkTheme = computed<Theme | null>(() => instance.defaultDarkTheme ? JSON5.parse(instance.defaultDarkTheme) : null);
 const instanceLightTheme = computed<Theme | null>(() => instance.defaultLightTheme ? JSON5.parse(instance.defaultLightTheme) : null);

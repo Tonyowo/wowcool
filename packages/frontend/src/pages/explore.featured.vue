@@ -12,7 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<button type="button" class="_button" :aria-pressed="!interest" @click="choose()"><i class="ti ti-category" aria-hidden="true"></i>{{ i18n.ts.all }}</button>
 				<button v-for="item in expanded ? roots : shortcuts" :key="item.id" class="_button" type="button" :aria-pressed="root?.id === item.id" :title="item.name" @click="choose(item)">
 					<img v-if="item.cover && !failedCovers.has(item.cover)" :src="item.cover" alt="" referrerpolicy="no-referrer" loading="lazy" @error="failedCovers.add(item.cover)"/>
-					<i v-else :class="directoryIcon(item)" aria-hidden="true"></i>
+					<i v-else :class="directoryIcon(item, directory)" aria-hidden="true"></i>
 					<span class="_nowrap">{{ item.name }}</span>
 				</button>
 				<button v-if="roots.length > shortcuts.length" class="_button" type="button" :aria-expanded="expanded" @click="expanded = !expanded">
@@ -94,7 +94,7 @@ import { misskeyApiGet } from '@/utility/misskey-api.js';
 import { useRouter } from '@/router.js';
 import type { Interest } from '@/utility/community-growth.js';
 import type { Category } from '@/utility/interest-directory.js';
-import { categoryHash, categoryIcon, categoryTopics, workTags, starterCategories } from '@/utility/interest-directory.js';
+import { categoryHash, directoryIcon, categoryTopics, workTags, starterCategories } from '@/utility/interest-directory.js';
 import { instance } from '@/instance.js';
 import { useReadingPosition } from '@/composables/use-reading-position.js';
 import { Paginator } from '@/utility/paginator.js';
@@ -121,13 +121,6 @@ const root = computed(() => roots.value.find(item => item.id === (interest.value
 const children = computed(() => root.value ? directory.value.filter(item => item.parent === root.value?.id) : []);
 const expanded = ref(false);
 const failedCovers = ref(new Set<string>());
-const defaults = starterCategories();
-
-function directoryIcon(item: Category) {
-	const duplicate = roots.value.some(other => other !== item && other.icon === item.icon);
-	if (duplicate && item.id === 'anime') return 'ti ti-sparkles';
-	return categoryIcon((duplicate && defaults.find(row => row.id === item.id)?.icon) || item.icon);
-}
 
 const shortcuts = computed(() => {
 	if (roots.value.length <= 7) return roots.value;

@@ -130,7 +130,7 @@ export function getDriveFileMenu(file: Misskey.entities.DriveFile, moveAction = 
 
 	menuItems.push({ type: 'divider' }, {
 		text: i18n.ts.createNoteFromTheFile,
-		icon: 'ti ti-pencil',
+		icon: '_publishIcon',
 		action: () => os.post({
 			initialFiles: [file],
 			instant: true,

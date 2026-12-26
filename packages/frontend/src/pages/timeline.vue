@@ -26,7 +26,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span>{{ i18n.ts._communityLayout.interactionTip }}</span>
 			<button type="button" class="_button" :aria-label="i18n.ts.close" @click="dismissTip"><i class="ti ti-x" aria-hidden="true"></i></button>
 		</div>
-		<div v-else-if="communityHome && src === 'local' && !featured && recentTopics.length" class="_panel" :class="$style.tip">
+		<div v-else-if="communityHome && src === 'local' && !featured && !continuation && recentTopics.length" class="_panel" :class="$style.tip">
 			<i class="ti ti-hash" aria-hidden="true"></i>
 			<div :class="$style.daily">
 				<strong>{{ weekLabels.yourTopics }}</strong>
@@ -41,7 +41,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkPostForm v-if="!communityHome && showFixedPostForm && desktopVisited && $i" v-show="!mobileLayout" :autofocus="false" :class="$style.postForm" class="_panel" fixed style="margin-bottom: var(--MI-margin);"/>
 		<div v-if="featured && homeInterests.length" :class="$style.interests">
 			<MkA v-for="item in homeInterests" :key="item.id" class="_nowrap" :to="topicPath(item.tag)">
-				<i :class="categoryIcon(item.icon)" aria-hidden="true"></i> {{ item.name }}
+				<i :class="directoryIcon(item, instance.interestCategories ?? [])" aria-hidden="true"></i> {{ item.name }}
 			</MkA>
 		</div>
 		<div v-if="featured" :class="$style.basis">
@@ -78,6 +78,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			v-else
 			ref="tlComponent"
 			:key="src + withRenotes + withReplies + onlyFiles + withSensitive"
+			:discussionLinks="discussionLinks"
 			:smartUpdates="src === 'home' || src === 'local'"
 			:homeCard="communityHome"
 			:class="$style.tl"
@@ -92,7 +93,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 		>
 			<template v-if="communityHome && src === 'local' && !onlyFiles" #afterFirst="{ notes }">
 				<XArt :notes="notes"/>
-				<XPlazaDiscussion v-if="$i && editorialRun(notes)" :notes="notes"/>
+				<XPlazaDiscussion
+					v-if="$i && (continuation || editorialRun(notes))"
+					:notes="notes"
+					:suggest="editorialRun(notes)"
+					:continuation="continuation"
+					:topics="choices.personalize ? subscriptions.topics.value : []"
+				/>
 			</template>
 			<template v-if="suggestPeople" #empty><XWelcome/></template>
 			<template v-else-if="src === 'home' && $i?.followingCount === 0" #empty>
@@ -104,10 +111,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</template>
 			<template v-else-if="communityHome && src === 'home'" #empty>
-				<MkResult type="empty" :text="i18n.ts.noNotes">
-					<MkA class="_link" to="/explore#users">{{ i18n.ts._communityGrowth.start }}</MkA> ·
-					<MkA class="_link" to="/explore">{{ i18n.ts._community.recommended }}</MkA>
-				</MkResult>
+				<div class="_panel" :class="$style.welcome">
+					<p>{{ i18n.ts._communityLayout.followingQuiet }}</p>
+					<MkA to="/explore"><i class="ti ti-compass" aria-hidden="true"></i> {{ i18n.ts._communityLayout.continueFeed }}</MkA>
+					<MkA to="/explore#users">{{ i18n.ts._communityGrowth.start }}</MkA>
+				</div>
 			</template>
 		</MkStreamingNotesTimeline>
 		<div v-if="featured && fewPosts" :class="$style.fewPosts">
@@ -138,11 +146,12 @@ import MkPostForm from '@/components/MkPostForm.vue';
 import * as os from '@/os.js';
 import { store } from '@/store.js';
 import { instance } from '@/instance.js';
-import { categoryIcon } from '@/utility/interest-directory.js';
+import { directoryIcon } from '@/utility/interest-directory.js';
 import { i18n } from '@/i18n.js';
 import { notePage } from '@@/js/note.js';
 import { canGuide, dailyTopics, finishGuide, receiptInteraction, receiptTopic, weekDay } from '@/utility/first-week.js';
-import { discussionPreferences } from '@/utility/discussion-selection.js';
+import { discussionLocation, useDiscussionUpdates } from '@/composables/use-discussion-updates.js';
+import { discussionPreferences, discussionToResume } from '@/utility/discussion-selection.js';
 import { topicName, topicPath } from '@/utility/community-topics.js';
 import { $i } from '@/i.js';
 import { definePage } from '@/page.js';
@@ -265,7 +274,14 @@ const showBasis = ref(false);
 const personal = ref(false);
 const changing = ref(false);
 const tuned = ref(false);
-const subscriptions = useTopicSubscriptions(() => featured.value ? personal.value : communityHome.value && day.value >= 0 && showTopics.value && choices.value.personalize);
+const personalPlaza = computed(() => communityHome.value && src.value === 'local' && !featured.value && choices.value.personalize);
+const subscriptions = useTopicSubscriptions(() => featured.value ? personal.value : personalPlaza.value);
+const { rows: replies } = useDiscussionUpdates(() => personalPlaza.value && $i &&
+	!$i.isBot && $i.verification?.kind !== 'official' && ($i.notificationRecieveConfig?.reply?.type ?? 'all') === 'all'
+	? { tags: [], participating: true } : null);
+const continuation = computed(() => discussionToResume(replies.value, choices.value, published.value));
+const discussionLinks = computed(() => new Map(continuation.value
+	? [[continuation.value.note.id, discussionLocation(continuation.value)]] : []));
 
 class Recommendations extends Paginator<'notes/featured'> {
 	public override pushItems(items: Parameters<Paginator<'notes/featured'>['pushItems']>[0]) {

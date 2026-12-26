@@ -32,7 +32,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<strong><MkUserName :user="row.user"/></strong>
 						<small><span aria-live="polite">{{ label(entry.episode) }} · {{ entry.version }}</span> · <MkTime :time="entry.date"/></small>
 					</div>
-					<MkA v-if="row.user.id === $i?.id && $i?.canPublishSubtitles" :to="'/works/subtitles/edit/' + row.id + '?episode=' + episode" :class="$style.link"><i class="ti ti-pencil" aria-hidden="true"></i> {{ i18n.ts.edit }}</MkA>
+					<MkA v-if="row.user.id === $i?.id && $i?.canPublishSubtitles" :to="'/works/subtitles/edit/' + row.id + '?episode=' + episode" :class="$style.link"><i class="ti ti-edit" aria-hidden="true"></i> {{ i18n.ts.edit }}</MkA>
 				</div>
 				<div :class="$style.tags"><span v-for="(tag, index) in editionTags" :key="index">{{ tag }}</span></div>
 				<strong v-if="sorted.length > 1">{{ l.episode }}</strong>

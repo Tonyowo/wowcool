@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<SearchMarker :class="ui.organized" path="/settings/notifications" :label="i18n.ts._communityPreferences.notify" :keywords="['notifications']" icon="ti ti-bell">
+<SearchMarker :class="ui.organized" path="/settings/notifications" :label="i18n.ts._communityPreferences.noticeSounds" :keywords="['notifications']" icon="ti ti-bell">
 	<form @submit.prevent="savePreferences">
 		<component :is="index === 0 ? 'div' : 'details'" v-for="(group, index) in groups" :key="group.title" :class="index === 0 ? undefined : ui.details">
 			<h2 v-if="index === 0" :class="ui.sectionTitle"><i :class="group.icon" aria-hidden="true"></i>{{ group.title }}</h2>
@@ -19,7 +19,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</label>
 		</component>
 		<details :class="ui.details">
-			<summary><span :class="ui.sectionTitle"><i class="ti ti-bell" aria-hidden="true"></i>{{ labels.moreAlerts }}</span></summary>
+			<summary><span :class="ui.sectionTitle"><i class="ti ti-bell-cog" aria-hidden="true"></i>{{ labels.moreAlerts }}</span></summary>
 			<label v-for="type in additionalTypes" :key="type" :class="ui.choice">
 				{{ i18n.ts._notification._types[type] }}
 				<select v-model="draft[type]" :disabled="saving">
@@ -31,6 +31,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button type="submit" class="_buttonPrimary" :class="ui.save" :disabled="saving">{{ i18n.ts._communityAccount.save }}</button>
 		</div>
 	</form>
+	<MkA v-if="!edited.length" to="/settings/sounds" :class="ui.row">
+		<i class="ti ti-music" aria-hidden="true"></i><span>{{ i18n.ts.sounds }}</span><i class="ti ti-chevron-right" aria-hidden="true"></i>
+	</MkA>
+	<div v-else :class="ui.row" aria-disabled="true">
+		<i class="ti ti-music" aria-hidden="true"></i><span>{{ i18n.ts.sounds }}</span><i class="ti ti-chevron-right" aria-hidden="true"></i>
+	</div>
 	<SearchMarker v-slot="section" :label="i18n.ts._communityPreferences.alertDisplay">
 		<details :class="ui.details" :open="section.isParentOfTarget">
 			<summary>{{ labels.alertDisplay }}</summary>
@@ -258,14 +264,14 @@ const headerActions = computed(() => []);
 const headerTabs = computed(() => []);
 
 definePage(() => ({
-	title: labels.notify,
+	title: labels.noticeSounds,
 	icon: 'ti ti-bell',
 }));
 
 type AlertType = typeof configurableNotificationTypes[number];
 const groups: { title: string; icon: string; types: AlertType[] }[] = [
-	{ title: labels.socialAlerts, icon: 'ti ti-message-circle', types: ['reply', 'mention', 'reaction', 'renote', 'quote'] },
-	{ title: labels.relationAlerts, icon: 'ti ti-users', types: $i.policies.chatAvailability === 'unavailable' ? ['follow', 'receiveFollowRequest'] : ['follow', 'receiveFollowRequest', 'chatRoomInvitationReceived'] },
+	{ title: labels.socialAlerts, icon: 'ti ti-message-heart', types: ['reply', 'mention', 'reaction', 'renote', 'quote'] },
+	{ title: labels.relationAlerts, icon: 'ti ti-friends', types: $i.policies.chatAvailability === 'unavailable' ? ['follow', 'receiveFollowRequest'] : ['follow', 'receiveFollowRequest', 'chatRoomInvitationReceived'] },
 	{ title: i18n.ts._kuping.name, icon: 'ti ti-star', types: ['workReply', 'workLike'] },
 ];
 

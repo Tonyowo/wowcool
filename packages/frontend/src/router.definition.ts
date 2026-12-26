@@ -22,6 +22,9 @@ function chatPage(...args: Parameters<typeof page>) {
 	return $i?.policies.chatAvailability !== 'unavailable' ? page(...args) : page(() => import('@/pages/not-found.vue'));
 }
 
+const inbox = page(() => import('@/pages/messages.vue'));
+const conversation = $i?.policies.chatAvailability === 'unavailable' ? page(() => import('@/pages/not-found.vue')) : inbox;
+
 export const ROUTE_DEF = [{
 	name: 'index',
 	path: '/',
@@ -62,8 +65,8 @@ export const ROUTE_DEF = [{
 	component: page(() => import('@/pages/clip.vue')),
 }, {
 	path: '/chat',
-	reuseOnQueryChange: true,
-	component: page(() => import('@/pages/chat/home.vue')),
+	viewKey: 'messages',
+	component: inbox,
 	loginRequired: true,
 	query: {
 		tab: 'tab',
@@ -74,14 +77,16 @@ export const ROUTE_DEF = [{
 	},
 }, {
 	path: '/chat/user/:userId',
-	component: chatPage(() => import('@/pages/chat/room.vue')),
+	viewKey: conversation === inbox ? 'messages' : undefined,
+	component: conversation,
 	loginRequired: true,
 	query: {
 		messageId: 'messageId',
 	},
 }, {
 	path: '/chat/room/:roomId',
-	component: chatPage(() => import('@/pages/chat/room.vue')),
+	viewKey: conversation === inbox ? 'messages' : undefined,
+	component: conversation,
 	loginRequired: true,
 	query: {
 		inviteCode: 'inviteCode',
@@ -657,8 +662,8 @@ export const ROUTE_DEF = [{
 	loginRequired: true,
 }, {
 	path: '/my/messages',
-	reuseOnQueryChange: true,
-	component: page(() => import('@/pages/messages.vue')),
+	viewKey: 'messages',
+	component: inbox,
 	loginRequired: true,
 	query: { tab: 'tab', filter: 'filter', q: 'q', focus: 'focus', category: 'category' },
 }, {
@@ -673,6 +678,7 @@ export const ROUTE_DEF = [{
 	loginRequired: true,
 }, {
 	path: '/my/achievements',
+	query: { tab: 'initialTab' },
 	component: page(() => import('@/pages/achievements.vue')),
 	loginRequired: true,
 }, {

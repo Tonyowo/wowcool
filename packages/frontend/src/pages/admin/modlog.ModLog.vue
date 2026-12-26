@@ -49,7 +49,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</template>
 	<template #caption>
 		<div :class="$style.context">
-			<span v-if="log.type === 'discipline'">
+			<span v-if="log.type === 'clearQueue' && log.info.queue">
+				{{ log.info.queue }} · {{ log.info.state === '*' ? i18n.ts.all : log.info.state }}
+				<template v-if="log.info.incomplete"> · {{ i18n.ts._communityQueue.failed }}</template>
+			</span>
+			<span v-else-if="log.type === 'discipline'">
 				{{ log.info.action === 'issue' ? t[log.info.kind === 'mute' ? 'mute' : log.info.kind === 'freeze' ? 'freeze' : 'warn'] : t[log.info.action] }}
 				· #{{ log.info.userId }}
 			</span>
@@ -96,14 +100,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</template>
 	<template #icon>
 		<i v-if="log.type === 'updateServerSettings'" class="ti ti-settings"></i>
-		<i v-else-if="log.type === 'updateUserNote' || log.type === 'updateVerification'" class="ti ti-pencil"></i>
+		<i v-else-if="log.type === 'clearQueue'" class="ti ti-trash"></i>
+		<i v-else-if="log.type === 'updateUserNote'" class="ti ti-note"></i>
+		<i v-else-if="log.type === 'updateVerification'" class="ti ti-rosette-discount-check"></i>
 		<i v-else-if="log.type === 'discipline'" class="ti ti-checklist"></i>
 		<i v-else-if="log.type === 'resolveAbuseReport' || log.type === 'reviewAbuseReport'" class="ti ti-clipboard-check"></i>
 		<i v-else-if="log.type === 'suspend'" class="ti ti-user-x"></i>
 		<i v-else-if="log.type === 'unsuspend'" class="ti ti-user-check"></i>
 		<i v-else-if="log.type === 'resetPassword'" class="ti ti-key"></i>
-		<i v-else-if="log.type === 'assignRole'" class="ti ti-user-plus"></i>
-		<i v-else-if="log.type === 'unassignRole'" class="ti ti-user-minus"></i>
+		<i v-else-if="log.type === 'assignRole'" class="ti ti-shield-plus"></i>
+		<i v-else-if="log.type === 'unassignRole'" class="ti ti-shield-minus"></i>
 		<i v-else-if="log.type === 'createRole'" class="ti ti-plus"></i>
 		<i v-else-if="log.type === 'updateRole'" class="ti ti-pencil"></i>
 		<i v-else-if="log.type === 'deleteRole'" class="ti ti-trash"></i>

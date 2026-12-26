@@ -14,7 +14,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<header :class="$style.row">
 					<strong><MkVerification kind="staff" aria-hidden="true"/> {{ i18n.ts.members }} · {{ members.size }}</strong>
 					<MkButton rounded :primary="!selected" :disabled="busy" @click="choose">
-						<i class="ti ti-user-plus" aria-hidden="true"></i> {{ selected ? t.select : t.add }}
+						<i class="ti ti-shield-star" aria-hidden="true"></i> {{ selected ? t.select : t.add }}
 					</MkButton>
 				</header>
 				<small>{{ t.help }}</small>
@@ -244,7 +244,7 @@ async function remove(member: Member, role: entities.Role) {
 }
 
 void load();
-definePage(() => ({ title: t.title, icon: 'ti ti-shield-check' }));
+definePage(() => ({ title: t.title, icon: 'ti ti-user-shield' }));
 </script>
 
 <style lang="scss" module>

@@ -6,12 +6,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <section v-if="failed || result?.categories.length" class="_panel _gaps_s" :class="$style.panel" :aria-busy="busy">
 	<header>
-		<h2><i class="ti ti-sparkles" aria-hidden="true"></i> {{ result?.cold ? kp.startHere : kp.forYou }}</h2>
+		<h2><i class="ti ti-cards" aria-hidden="true"></i> {{ result?.cold ? kp.startHere : kp.forYou }}</h2>
 		<button v-if="!failed && result && distinct.length > size" class="_button" :disabled="busy" @click="next">
-			<i class="ti ti-refresh" aria-hidden="true"></i> {{ kp.nextBatch }}
+			<i class="ti ti-arrows-shuffle" aria-hidden="true"></i> {{ kp.nextBatch }}
 		</button>
 		<button v-if="result && !failed" class="_button" :aria-label="kp.tune" :title="kp.tune" :aria-expanded="editing" @click="editing = !editing">
-			<i class="ti ti-adjustments" aria-hidden="true"></i>
+			<i class="ti ti-adjustments" aria-hidden="true"></i> {{ kp.tune }}
 		</button>
 	</header>
 	<div v-if="feedback" role="status" :class="$style.restore">
@@ -21,7 +21,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<MkError v-if="failed" @retry="load()"/>
 	<template v-else-if="result">
 		<div v-if="editing" class="_gaps_s" :class="$style.settings">
-			<strong>{{ kp.tune }}</strong>
 			<small>{{ kp.pickHint }}</small>
 			<div v-for="row in result.categories" :key="row.id" role="group" :aria-label="catalogueName(row.id, row.name)" :class="$style.choice">
 				<span>{{ catalogueName(row.id, row.name) }}</span>
@@ -36,14 +35,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<button v-if="result.hiddenMore" class="_button _link" :disabled="busy" @click="loadMoreHidden">{{ i18n.ts.showMore }}</button>
 			</details>
 		</div>
-		<template v-else-if="starter">
-			<small>{{ kp.chooseKinds }}</small>
-			<div :class="$style.chips">
-				<button v-for="row in result.categories" :key="row.id" class="_button" :disabled="busy" :aria-pressed="row.preference === 'prefer'" @click="setCategory(row, row.preference === 'prefer' ? 'normal' : 'prefer')">
-					<i class="ti" :class="row.preference === 'prefer' ? 'ti-check' : 'ti-plus'" aria-hidden="true"></i> {{ catalogueName(row.id, row.name) }}
-				</button>
-			</div>
-		</template>
 		<div v-if="shown.length" :class="$style.grid">
 			<div v-for="item in shown" :key="item.id" :class="$style.tile" :data-scroll-anchor="'pick-' + item.id">
 				<MkA :to="'/works/' + item.id">
@@ -98,7 +89,6 @@ watch(distinct, items => {
 });
 const feedback = shallowRef<{ message: string; undo?: Change }>();
 const editing = ref(false);
-const starter = ref(false);
 const busy = ref(false);
 const failed = ref(false);
 let returning = false;
@@ -125,7 +115,6 @@ async function load() {
 	busy.value = true;
 	try {
 		const data = await misskeyApi('works/recommendations', {}, undefined, AbortSignal.timeout?.(15000));
-		if (!result.value) starter.value = data.cold;
 		result.value = data;
 		offset.value = Math.min(offset.value, Math.max(0, Math.floor((distinct.value.length - 1) / size) * size));
 		failed.value = false;
@@ -209,16 +198,30 @@ onActivated(() => {
 	}
 	h2 { margin-block: 0; font-size: 1.14rem; }
 	header i { color: var(--MI_THEME-accent); }
-	header button:last-child { font-size: 19px; min-width: 38px; }
+	header, .choice { flex-wrap: wrap; }
+	header button:last-child {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		color: var(--MI_THEME-accent);
+		font-size: 13px;
+		i { font-size: 17px; }
+	}
+	@container (max-width: 335px) {
+		header { gap: 3px; }
+		header button { padding-inline: 2px; font-size: 13px; }
+		h2 { font-size: 1rem; }
+		.choice > span { flex-basis: 100%; }
+		.choice > button { flex: auto; white-space: normal; }
+	}
 	small { display: block; font-size: 13px; line-height: 1.55; }
 }
 .settings { padding-bottom: 10px; border-bottom: 1px solid var(--MI_THEME-divider); }
-.choice, .chips {
+.choice {
 	button { padding: 6px 12px; min-height: 36px; font-size: 14px; border-radius: 20px; background: var(--MI_THEME-bg); }
 	button[aria-pressed=true] { background: var(--MI_THEME-accentedBg); color: var(--MI_THEME-accent); font-weight: 600; }
 }
 .choice span { overflow-wrap: anywhere; font-size: 14px; }
-.chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: thin; button { flex: none; } }
 .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .tile {
 	display: flex;

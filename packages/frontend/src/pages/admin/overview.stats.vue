@@ -62,10 +62,10 @@ const cards = computed(() => {
 	const row = week.value;
 	if (!row) return [];
 	return [
-		{ title: labels.signups, icon: 'ti ti-user-plus', data: metric(row.signups) },
-		{ title: labels.activation, icon: 'ti ti-user-check', data: metric(row.activated, row.mature) },
-		{ title: labels.answer, icon: 'ti ti-messages', data: metric(row.answered, row.first) },
-		{ title: labels.reading, icon: 'ti ti-eye', data: metric(row.read, row.eligible) },
+		{ title: labels.signups, icon: 'ti ti-address-book', data: metric(row.signups) },
+		{ title: labels.activation, icon: 'ti ti-user-bolt', data: metric(row.activated, row.mature) },
+		{ title: labels.answer, icon: 'ti ti-message-check', data: metric(row.answered, row.first) },
+		{ title: labels.reading, icon: 'ti ti-calendar-check', data: metric(row.read, row.eligible) },
 	];
 });
 

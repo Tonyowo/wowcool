@@ -4,8 +4,10 @@
  */
 
 import { pulseDay, recordExposure, recordSignal } from '@/utility/community-pulse.js';
-import { computed, inject, provide, ref, watch } from 'vue';
-import type { InjectionKey, Ref } from 'vue';
+import { computed, inject, onActivated, onDeactivated, provide, ref, watch } from 'vue';
+import type { entities } from 'misskey-js';
+import { visibleModals } from '@/utility/feedback.js';
+import type { InjectionKey, ObjectDirective, Ref } from 'vue';
 
 type Surface = 'home' | 'explore' | 'plaza' | 'topics';
 
@@ -45,31 +47,97 @@ export function provideDiscovery(surfaceFor: (id: string) => Surface | null) {
 	});
 }
 
-export function observeDiscovery(element: Readonly<Ref<Element | null>>, note: { id: string; userId: string }, hidden: Readonly<Ref<unknown>>) {
+// A prefetch, a glimpse while scrolling or time behind a dialog is not a view.
+export function observeVisibleCard(el: Element, read: () => void) {
+	let timer: number | undefined;
+	let finished = false;
+
+	function reset() {
+		window.clearTimeout(timer);
+		timer = undefined;
+	}
+
+	function resume() {
+		reset();
+		observer.disconnect();
+		if (!finished && !window.document.hidden && !visibleModals.value) observer.observe(el);
+	}
+
+	function stop() {
+		finished = true;
+		reset();
+		unwatch();
+		observer.disconnect();
+		window.document.removeEventListener('visibilitychange', resume);
+	}
+
+	const observer = new IntersectionObserver(entries => {
+		for (const entry of entries) {
+			if (!entry.isIntersecting || entry.intersectionRatio < 0.25 || window.document.hidden || visibleModals.value || finished) {
+				reset();
+				continue;
+			}
+			timer ??= window.setTimeout(() => {
+				timer = undefined;
+				if (window.document.hidden || visibleModals.value || !el.isConnected || finished) return;
+				stop();
+				read();
+			}, 800);
+		}
+	}, { threshold: 0.25 });
+	const unwatch = watch(visibleModals, resume, { flush: 'sync' });
+	window.document.addEventListener('visibilitychange', resume);
+	resume();
+	return stop;
+}
+
+function countCard(note: entities.Note) {
+	const original = note.visibility === 'public' && !note.user.host && !note.user.isBot &&
+		!note.replyId && !note.renoteId && !note.channelId && !note.privateAudience;
+	const source = original ? note.user.verification?.kind === 'official' ? 'official' : 'member' : undefined;
+	recordExposure(note.id, note.userId, explored.value.has(note.id), source);
+}
+
+// Compact plaza suggestions have no MkNote. Count the visible summary once,
+// using the same in-memory ID set as a full card further down the timeline.
+const observed = new WeakMap<HTMLElement, () => void>();
+
+function trackSummary(el: HTMLElement, note: entities.Note) {
+	observed.get(el)?.();
+	if (typeof IntersectionObserver === 'undefined') return;
+	observed.set(el, observeVisibleCard(el, () => {
+		ensureDay();
+		countCard(note);
+	}));
+}
+
+export const vExposure: ObjectDirective<HTMLElement, entities.Note> = {
+	mounted(el, { value }) {
+		trackSummary(el, value);
+	},
+	updated(el, { value, oldValue }) {
+		if (value.id !== oldValue?.id) trackSummary(el, value);
+	},
+	beforeUnmount(el) {
+		observed.get(el)?.();
+		observed.delete(el);
+	},
+};
+
+export function observeDiscovery(element: Readonly<Ref<Element | null>>, note: entities.Note, hidden: Readonly<Ref<unknown>>) {
 	const surfaceFor = inject(surface, null);
 	if (!surfaceFor?.(note.id) || typeof IntersectionObserver === 'undefined') return;
-	watch(element, (el, _, cleanup) => {
-		if (!el) return;
-
-		function resume() {
-			if (!window.document.hidden && el) {
-				observer.unobserve(el);
-				observer.observe(el);
-			}
-		}
-
-		function stop() {
-			observer.disconnect();
-			window.document.removeEventListener('visibilitychange', resume);
-		}
-
-		const observer = new IntersectionObserver(entries => {
-			if (!entries.some(entry => entry.isIntersecting) || window.document.hidden) return;
+	const active = ref(true);
+	onActivated(() => { active.value = true; });
+	onDeactivated(() => { active.value = false; });
+	let counted = false;
+	watch([element, hidden, active], ([el, blocked, enabled], _, cleanup) => {
+		if (!el || blocked || !enabled || counted) return;
+		cleanup(observeVisibleCard(el, () => {
 			const location = surfaceFor(note.id);
-			if (!location) return;
-			stop();
+			if (!location || hidden.value) return;
+			counted = true;
 			ensureDay();
-			if (hidden.value) return;
 			recent.delete(note.id);
 			recent.add(note.id);
 			if (recent.size > 150) recent.delete(recent.values().next().value!);
@@ -80,14 +148,11 @@ export function observeDiscovery(element: Readonly<Ref<Element | null>>, note: {
 				explored.value.add(note.id);
 				if (explored.value.size > 100) explored.value.delete([...explored.value][0]);
 			} else if (!impressions.value.some(item => item.id === note.id)) {
-				recordExposure(note.id, note.userId, explored.value.has(note.id));
+				countCard(note);
 				impressions.value.push({ id: note.id, author: note.userId, hidden: false });
 				if (impressions.value.length > 20) impressions.value.shift();
 			}
-		});
-		observer.observe(el);
-		window.document.addEventListener('visibilitychange', resume);
-		cleanup(stop);
+		}));
 	}, { immediate: true, flush: 'post' });
 	watch(hidden, rule => {
 		ensureDay();

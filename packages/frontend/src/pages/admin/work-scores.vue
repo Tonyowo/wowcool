@@ -163,7 +163,7 @@ async function save(row: Row) {
 }
 
 void load();
-definePage(() => ({ title: kp.scoreAudit, icon: 'ti ti-star' }));
+definePage(() => ({ title: kp.scoreAudit, icon: 'ti ti-file-star' }));
 </script>
 
 <style lang="scss" module>

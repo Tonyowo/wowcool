@@ -11998,7 +11998,7 @@ export interface Locale extends ILocale {
          */
         "publish": string;
         /**
-         * 投稿ボタンから文章や画像を投稿できます。作品をまとめて紹介するには、作品投稿を選んでください。
+         * 文章や写真、動画は「投稿」から。表紙を選んで画像をまとめたり、段落の間に画像を入れたりする場合は、下の専用エディターを使えます。
          */
         "creation": string;
         /**
@@ -12006,7 +12006,7 @@ export interface Locale extends ILocale {
          */
         "find": string;
         /**
-         * マイページからお気に入りや下書きを開けます。端末に保存した下書きは元の端末で確認してください。
+         * お気に入りと下書きはマイページから開けます。投稿画面の「その他」からも下書きを開けます。端末に保存した下書きは同じ端末とブラウザーでご確認ください。
          */
         "records": string;
         /**
@@ -14062,6 +14062,10 @@ export interface Locale extends ILocale {
          * 下書きはありません
          */
         "noDrafts": string;
+        /**
+         * 予約投稿はありません
+         */
+        "noScheduledPosts": string;
         /**
          * {user}への返信
          */
@@ -17473,9 +17477,53 @@ export interface Locale extends ILocale {
          */
         "reportsPending": string;
         /**
+         * コミュニティ運営
+         */
+        "workspace": string;
+        /**
+         * サイト設定
+         */
+        "panelSettings": string;
+        /**
+         * ユーザー管理
+         */
+        "peopleAdmin": string;
+        /**
+         * ファイル管理
+         */
+        "itemsAdmin": string;
+        /**
+         * メンバーと認証
+         */
+        "teamAdmin": string;
+        /**
+         * 登録とセキュリティ
+         */
+        "siteSafety": string;
+        /**
+         * 登録時の認証
+         */
+        "antiBot": string;
+        /**
+         * システムWebhook
+         */
+        "webhooks": string;
+        /**
+         * サイト情報
+         */
+        "siteBasics": string;
+        /**
+         * 管理機能を検索
+         */
+        "adminSearch": string;
+        /**
          * アクティビティマップ
          */
         "activityMap": string;
+        /**
+         * ソースコードと法的表示
+         */
+        "legalLinks": string;
         /**
          * 連合の稼働状況
          */
@@ -18211,9 +18259,69 @@ export interface Locale extends ILocale {
          */
         "deviceTools": string;
         /**
+         * 通知とサウンド
+         */
+        "noticeSounds": string;
+        /**
+         * 表示と外観
+         */
+        "lookAndRead": string;
+        /**
+         * メディアと絵文字
+         */
+        "assets": string;
+        /**
+         * データとキャッシュ
+         */
+        "dataTools": string;
+        /**
+         * インポート・エクスポート
+         */
+        "dataArchive": string;
+        /**
+         * 投稿、お気に入り、フォローなどをエクスポートできます。インポート前にファイルの入手元をご確認ください。
+         */
+        "dataHelp": string;
+        /**
+         * その他のデータ
+         */
+        "legacyData": string;
+        /**
+         * その他のプロフィール情報
+         */
+        "aboutMe": string;
+        /**
+         * プロフィールの言語
+         */
+        "aboutLang": string;
+        /**
+         * 投稿で受け付けるリアクションの初期設定
+         */
+        "aboutReactions": string;
+        /**
+         * ログアウト
+         */
+        "exitAccount": string;
+        /**
+         * その他の配色
+         */
+        "otherThemes": string;
+        /**
+         * アカウントとヘルプ
+         */
+        "equipment": string;
+        /**
          * 設定のバックアップと復元
          */
         "backupSettings": string;
+        /**
+         * オフにすると、アップロード時にランダムなファイル名が付きます。
+         */
+        "fileNames": string;
+        /**
+         * 画像と動画のセンシティブな内容を自動判定します。オフでもコミュニティの設定によりマークされる場合があります。
+         */
+        "detectMedia": string;
         /**
          * 木琴
          */
@@ -18239,7 +18347,7 @@ export interface Locale extends ILocale {
          */
         "mediaMotion": string;
         /**
-         * タッチ操作
+         * スマホのレイアウトとジェスチャー
          */
         "gestures": string;
         /**
@@ -18355,7 +18463,7 @@ export interface Locale extends ILocale {
          */
         "appearance": string;
         /**
-         * 閲覧と端末
+         * 言語と閲覧
          */
         "reading": string;
         /**
@@ -19137,6 +19245,110 @@ export interface Locale extends ILocale {
          */
         "openReplies": string;
         /**
+         * 投稿に新しい返信があります
+         */
+        "resumePost": string;
+        /**
+         * コメントに返信が届きました
+         */
+        "resumeComment": string;
+        /**
+         * 最近のことや作品をシェアしよう…
+         */
+        "writePost": string;
+        /**
+         * 作品集を投稿
+         */
+        "mediaPost": string;
+        /**
+         * 画像・動画
+         */
+        "mediaHint": string;
+        /**
+         * 作品を関連付ける
+         */
+        "matchWork": string;
+        /**
+         * メディア
+         */
+        "mediaTool": string;
+        /**
+         * 関連作品
+         */
+        "workTool": string;
+        /**
+         * @指定
+         */
+        "mentionTool": string;
+        /**
+         * その他
+         */
+        "moreTool": string;
+        /**
+         * 内容の注意書きを追加
+         */
+        "contentHint": string;
+        /**
+         * 内容の注意書きを削除
+         */
+        "contentRemove": string;
+        /**
+         * 返信後に表示する部分を挿入
+         */
+        "commentGate": string;
+        /**
+         * みんなの話題を見る
+         */
+        "continueFeed": string;
+        /**
+         * フォロー中のユーザーに最近の投稿はありません
+         */
+        "followingQuiet": string;
+        /**
+         * 好きな作品をレビューするか、トピックで仲間を探してみましょう。
+         */
+        "peerFallback": string;
+        /**
+         * 個別
+         */
+        "newChat": string;
+        /**
+         * グループ
+         */
+        "chatGroups": string;
+        /**
+         * 画像・動画
+         */
+        "mediaTab": string;
+        /**
+         * 気になる人にメッセージを送ったり、グループに参加できます。
+         */
+        "quietChat": string;
+        /**
+         * 会話を続ける
+         */
+        "resumeDiscussion": string;
+        /**
+         * 同じ趣味の人を見つけるには？
+         */
+        "findPeersQuestion": string;
+        /**
+         * トピックから会話に参加し、気になるトピックを購読しましょう。「購読中」から新しい投稿や返信を確認できます。
+         */
+        "findPeersGuide": string;
+        /**
+         * 視聴・プレイした作品を記録するには？
+         */
+        "trackQuestion": string;
+        /**
+         * レビューから作品を開き、視聴・プレイ状況を記録すると、ライブラリで確認できます。字幕はシーズンと話数を確認して選んでください。
+         */
+        "trackGuide": string;
+        /**
+         * フォロー中
+         */
+        "topicMatch": string;
+        /**
          * 話題の更新
          */
         "threadUpdates": string;
@@ -19665,6 +19877,10 @@ export interface Locale extends ILocale {
     };
     "_messageCenter": {
         /**
+         * まだ反応はありません
+         */
+        "emptyInteractions": string;
+        /**
          * 返信の流れ
          */
         "replyChain": string;
@@ -20051,9 +20267,227 @@ export interface Locale extends ILocale {
          */
         "reportFailed": string;
     };
+    "_communityQueue": {
+        /**
+         * バックグラウンド処理
+         */
+        "heading": string;
+        /**
+         * システム保守
+         */
+        "system": string;
+        /**
+         * 投票終了通知
+         */
+        "endedPollNotification": string;
+        /**
+         * 予約投稿
+         */
+        "postScheduledNote": string;
+        /**
+         * 連合への配送
+         */
+        "deliver": string;
+        /**
+         * 連合からの受信
+         */
+        "inbox": string;
+        /**
+         * データベース処理
+         */
+        "db": string;
+        /**
+         * ユーザー間の関係
+         */
+        "relationship": string;
+        /**
+         * オブジェクトストレージ
+         */
+        "objectStorage": string;
+        /**
+         * ユーザー Webhook
+         */
+        "userWebhookDeliver": string;
+        /**
+         * システム Webhook
+         */
+        "systemWebhookDeliver": string;
+        /**
+         * キュー一覧
+         */
+        "list": string;
+        /**
+         * 処理中
+         */
+        "active": string;
+        /**
+         * 停止中
+         */
+        "paused": string;
+        /**
+         * 実行待ち
+         */
+        "delayed": string;
+        /**
+         * 完了
+         */
+        "completed": string;
+        /**
+         * 失敗
+         */
+        "failed": string;
+        /**
+         * 技術情報
+         */
+        "technical": string;
+        /**
+         * キューの操作
+         */
+        "actions": string;
+        /**
+         * 遅延ジョブをすべて今すぐ実行
+         */
+        "promoteAll": string;
+        /**
+         * 予約または遅延ジョブが予定より早く処理される場合があります。
+         */
+        "promoteWarning": string;
+        /**
+         * キューを停止
+         */
+        "pause": string;
+        /**
+         * 再開するまで新しいジョブは処理されません。
+         */
+        "pauseWarning": string;
+        /**
+         * キューを再開
+         */
+        "resume": string;
+        /**
+         * キューをすべて消去
+         */
+        "empty": string;
+        /**
+         * この状態のジョブを消去
+         */
+        "remove": string;
+        /**
+         * 未実行のジョブも含めて消去します。元に戻せません。
+         */
+        "allWarning": string;
+        /**
+         * 一覧にないものも含め、この状態のジョブをすべて消去します。元に戻せません。
+         */
+        "stateWarning": string;
+        /**
+         * 接続中のクライアント
+         */
+        "connected": string;
+        /**
+         * 待機中のクライアント
+         */
+        "blocked": string;
+        /**
+         * 最大メモリ使用量
+         */
+        "peak": string;
+        /**
+         * 合計メモリ
+         */
+        "total": string;
+        /**
+         * メモリ使用量
+         */
+        "used": string;
+        /**
+         * 稼働時間（秒）
+         */
+        "uptime": string;
+        /**
+         * ジョブ一覧
+         */
+        "jobs": string;
+        /**
+         * 最近終了
+         */
+        "latest": string;
+        /**
+         * 定期実行
+         */
+        "repeat": string;
+        /**
+         * 実行履歴
+         */
+        "timeline": string;
+        /**
+         * ジョブデータ
+         */
+        "data": string;
+        /**
+         * 実行結果
+         */
+        "result": string;
+        /**
+         * ジョブデータをコピー
+         */
+        "copy": string;
+        /**
+         * 今すぐ実行
+         */
+        "promote": string;
+        /**
+         * 開始日時
+         */
+        "started": string;
+        /**
+         * 終了日時
+         */
+        "finished": string;
+        /**
+         * 処理時間
+         */
+        "spent": string;
+        /**
+         * 失敗理由
+         */
+        "reason": string;
+        /**
+         * 試行回数
+         */
+        "tries": string;
+        /**
+         * 進捗
+         */
+        "progress": string;
+        /**
+         * ジョブ設定
+         */
+        "options": string;
+        /**
+         * ログを読み込む
+         */
+        "load": string;
+        /**
+         * ジョブを再試行
+         */
+        "again": string;
+        /**
+         * ジョブの状態が変わったため実行しませんでした。更新された一覧を確認してください。
+         */
+        "stateChanged": string;
+        /**
+         * ジョブを削除
+         */
+        "deleteJob": string;
+        /**
+         * ログがありません
+         */
+        "noLogs": string;
+    };
     "_communityPulse": {
         /**
-         * 運営評価
+         * 運営データ
          */
         "title": string;
         /**
@@ -20080,6 +20514,66 @@ export interface Locale extends ILocale {
          * 今週の途中経過
          */
         "live": string;
+        /**
+         * 参加と再訪問
+         */
+        "participation": string;
+        /**
+         * 訪問記録のある日数
+         */
+        "coverage": string;
+        /**
+         * 訪問者数
+         */
+        "visitors": string;
+        /**
+         * 複数日に訪問した割合
+         */
+        "repeatVisitors": string;
+        /**
+         * 24時間以内の反応率
+         */
+        "responded": string;
+        /**
+         * 登録3日後の再訪問
+         */
+        "opened3": string;
+        /**
+         * 登録7日後の再訪問
+         */
+        "opened7": string;
+        /**
+         * ホーム閲覧者数
+         */
+        "viewers": string;
+        /**
+         * 一般ユーザーの表示割合
+         */
+        "memberShare": string;
+        /**
+         * 公式アカウントの表示割合
+         */
+        "officialShare": string;
+        /**
+         * 投稿元を区別できる表示
+         */
+        "classified": string;
+        /**
+         * 記録がある日のみを集計します。観測期間や件数が不足する場合は「—」と表示します。
+         */
+        "coverageHint": string;
+        /**
+         * 複数日訪問は期間内に2日以上の訪問。登録後の再訪問は上海時間で終了した日のみ対象です。対象日の記録が欠ける場合は算出しません。未ログイン、収集停止、他クライアントでの利用は含まれない場合があります。
+         */
+        "rule4": string;
+        /**
+         * 一般ユーザーの公開オリジナル投稿のうち、投稿から24時間経過し、24時間以内に他のローカルユーザー（Bot以外）から公開の直接返信かリアクションがあった割合です。初投稿の有効な返信は別に集計します。
+         */
+        "rule5": string;
+        /**
+         * 新しいクライアントではホームで0.8秒間連続して表示されたものを集計します。投稿元の割合は分類できるローカルの公開オリジナル投稿のみが対象で、旧版、リノート、不明な表示は分母に含めません。
+         */
+        "rule6": string;
         /**
          * 新規ユーザーの定着
          */
@@ -20469,7 +20963,7 @@ export interface Locale extends ILocale {
          */
         "resetPicks": string;
         /**
-         * 並び順について
+         * おすすめ設定
          */
         "rankingRule": string;
         /**

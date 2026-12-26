@@ -27,7 +27,7 @@ vi.mock('@/pages/chat/state.js', () => ({ emitChatHomeInvalidated: vi.fn() }));
 vi.mock('@/events.js', () => ({ useGlobalEvent: vi.fn(), globalEvents: { emit: vi.fn() } }));
 vi.mock('@/accounts.js', () => ({ updateCurrentAccount: vi.fn() }));
 vi.mock('@/components/MkStreamingNotificationsTimeline.vue', () => ({
-	default: { props: ['excludeTypes'], template: '<div data-testid="activity" :data-excluded="excludeTypes?.join()"/>' },
+	default: { props: ['excludeTypes'], template: '<div data-testid="activity" :data-excluded="excludeTypes?.join()"><slot name="empty"/></div>' },
 }));
 vi.mock('@/page.js', () => ({ definePage: vi.fn() }));
 vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: vi.fn().mockResolvedValue({ invitations: 0, myRequests: 0, pendingRequests: 0 }) }));
@@ -40,10 +40,20 @@ const PageHeader = {
 	props: ['tab', 'tabs', 'actions'],
 	template: '<section class="_pageScrollable"><slot name="header"/><slot/></section>',
 };
-const options = { global: { stubs: { XSeriesUpdates: true, XWorkAlerts: true, PageWithHeader: PageHeader, MkInfo: true, MkA: true } } };
+const options = { global: { stubs: {
+	XSeriesUpdates: true, XWorkAlerts: true, PageWithHeader: PageHeader, MkInfo: true, MkA: true,
+	MkResult: { props: ['text', 'emptyIcon'], template: '<span :data-icon="emptyIcon">{{ text }}</span>' },
+} } };
 afterEach(() => { cleanup(); vi.clearAllMocks(); $i!.hasUnreadNotification = false; $i!.policies.chatAvailability = 'available'; });
 
 describe('message destination', () => {
+	test('only interactions override the default notification empty state', async () => {
+		const view = render(ChatHome, { ...options, props: { tab: 'interactions' } });
+		expect(view.getByText(i18n.ts._messageCenter.emptyInteractions).getAttribute('data-icon')).toBe('ti-message-heart');
+		await fireEvent.click(view.getByRole('button', { name: i18n.ts.notifications }));
+		expect(view.queryByText(i18n.ts._messageCenter.emptyInteractions)).toBeNull();
+	});
+
 	test('only a complete unread snapshot splits badges and a reply mentioning the viewer counts once', async () => {
 		vi.useFakeTimers();
 		$i!.policies.chatAvailability = 'unavailable';
@@ -133,7 +143,7 @@ describe('message destination', () => {
 		const list = view.getByTestId('conversations');
 		await fireEvent.click(view.getByRole('button', { name: i18n.ts._community.interactions }));
 		expect(useRouter().push).toHaveBeenCalledWith('/my/messages', { query: { tab: 'interactions', filter: 'direct' } });
-		await fireEvent.click(view.getByRole('button', { name: i18n.ts._messageCenter.groupHub }));
+		await fireEvent.click(view.getByRole('button', { name: i18n.ts._communityLayout.chatGroups }));
 		expect(useRouter().push).toHaveBeenCalledWith('/my/messages', { query: { tab: 'groups', filter: 'direct' } });
 		expect(view.getByTestId('conversations')).toBe(list);
 		expect(useRouter().replace).not.toHaveBeenCalled();
@@ -143,7 +153,7 @@ describe('message destination', () => {
 		const view = render(ChatHome, options);
 		expect(view.getByTestId('conversations')).toBeTruthy();
 		expect(view.queryByRole('button', { name: i18n.ts._communityContent.direct })).toBeNull();
-		await fireEvent.click(view.getByRole('button', { name: i18n.ts._messageCenter.groupHub }));
+		await fireEvent.click(view.getByRole('button', { name: i18n.ts._communityLayout.chatGroups }));
 		expect(view.getByTestId('groups')).toBeTruthy();
 		expect(useRouter().replace).toHaveBeenCalledWith('/my/messages', { query: { tab: 'groups' } });
 		await fireEvent.click(view.getByRole('button', { name: i18n.ts.notifications }));
@@ -200,7 +210,7 @@ describe('message destination', () => {
 		vi.mocked(misskeyApi).mockResolvedValueOnce({ unreadConversations: 1 } as never);
 		vi.mocked(os.confirm).mockResolvedValue({ canceled: false });
 		const view = render(ChatHome, options);
-		expect(view.queryByRole('button', { name: i18n.ts._community.startChat })).toBeNull();
+		expect(view.queryByRole('button', { name: i18n.ts._communityLayout.newChat })).toBeNull();
 		expect(view.queryByText(i18n.ts._community.approvals)).toBeNull();
 		const read = await view.findByRole('button', { name: i18n.ts._community.readChats });
 		read.click();

@@ -47,7 +47,7 @@ export function rankPosts<T extends RankedPost>(items: readonly T[], since: numb
 }
 
 export const seasonCategories = [
-	{ key: 'anime', prefix: '【活动】【番剧】', icon: 'ti ti-movie' },
+	{ key: 'anime', prefix: '【活动】【番剧】', icon: '_animeIcon' },
 	{ key: 'art', prefix: '【活动】【同人】', icon: 'ti ti-palette' },
 	{ key: 'game', prefix: '【活动】【游戏】', icon: 'ti ti-device-gamepad' },
 ] as const;

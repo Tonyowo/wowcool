@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<SearchMarker :class="ui.organized" path="/settings/privacy" :label="i18n.ts._communityAccount.privacyTitle" :keywords="['privacy']" icon="ti ti-lock">
+<SearchMarker :class="ui.organized" path="/settings/privacy" :label="i18n.ts._communityAccount.privacyTitle" :keywords="['privacy']" icon="ti ti-lock-access">
 	<AccountPanel :title="i18n.ts._communityAccount.privacyTitle">
 		<form @submit.prevent="saveMain">
 			<h2 :class="ui.sectionTitle"><i class="ti ti-user-check" aria-hidden="true"></i>{{ labels.followAccess }}</h2>
@@ -38,7 +38,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</label>
 			</SearchMarker>
 			<p :class="ui.hint">{{ i18n.ts._communityRelations.scopeHint }}</p>
-			<h2 :class="ui.sectionTitle"><i class="ti ti-shield-lock" aria-hidden="true"></i>{{ labels.contactPrivacy }}</h2>
+			<h2 :class="ui.sectionTitle"><i class="ti ti-message-user" aria-hidden="true"></i>{{ labels.contactPrivacy }}</h2>
 			<SearchMarker :keywords="['chat', i18n.ts._chat.chatAllowedUsers]">
 				<MkInfo v-if="$i.policies.chatAvailability === 'unavailable'">{{ i18n.ts._chat.chatNotAvailableForThisAccountOrServer }}</MkInfo>
 				<label v-else :class="ui.choice">
@@ -591,6 +591,6 @@ async function save() {
 
 definePage(() => ({
 	title: i18n.ts._communityAccount.privacyTitle,
-	icon: 'ti ti-lock',
+	icon: 'ti ti-lock-access',
 }));
 </script>

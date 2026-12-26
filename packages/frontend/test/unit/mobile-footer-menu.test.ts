@@ -22,6 +22,7 @@ vi.mock('@/navbar.js', async () => {
 	const { reactive, computed } = await import('vue');
 	const { $i } = await import('@/i.js');
 	return { navbarItemDef: reactive({
+		publish: { icon: '_publishIcon' },
 		messages: { indicated: computed(() => $i!.hasUnreadNotification || $i!.hasUnreadChatMessages) },
 		chat: { indicated: computed(() => $i!.hasUnreadChatMessages) },
 	}) };
@@ -47,6 +48,7 @@ describe('mobile community navigation', () => {
 		expect(buttons.map(button => button.textContent?.trim())).toEqual([
 			labels.home, labels.discover, labels.publish, labels.messages, labels.myProfile,
 		]);
+		expect(buttons[2].querySelector('._publishIcon[aria-hidden="true"]')).not.toBeNull();
 		for (const button of buttons) await fireEvent.click(button);
 		expect(mainRouter.push).toHaveBeenCalledWith('/');
 		expect(mainRouter.push).toHaveBeenCalledWith('/explore');

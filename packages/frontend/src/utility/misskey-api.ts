@@ -33,6 +33,8 @@ export function misskeyApi<
 		window.fetch(`${apiUrl}/${endpoint}`, {
 			method: 'POST',
 			body: JSON.stringify(payload),
+			// WebKit can discard the final small metrics batch as the document unloads.
+			keepalive: endpoint === 'i/community-pulse',
 			// Only same-origin authentication flows use the browser recognition cookie.
 			credentials: ['signin-flow', 'signin-with-passkey', 'signup-pending'].includes(endpoint) ? 'same-origin' : 'omit',
 			cache: 'no-cache',

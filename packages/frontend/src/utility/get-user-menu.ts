@@ -296,7 +296,7 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 
 	if ($i && meId !== user.id) {
 		menuItems.push({ type: 'divider' }, {
-			icon: 'ti ti-pencil',
+			icon: 'ti ti-note',
 			text: i18n.ts.editMemo,
 			action: editMemo,
 		});
@@ -450,7 +450,7 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 
 	if ($i && meId === user.id && !profile) {
 		menuItems.push({ type: 'divider' }, {
-			icon: 'ti ti-pencil',
+			icon: 'ti ti-user-edit',
 			text: i18n.ts.editProfile,
 			action: () => {
 				router.push('/settings/profile');

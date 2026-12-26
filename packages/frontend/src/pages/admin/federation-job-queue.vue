@@ -10,7 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<XQueue v-else-if="tab === 'inbox'" domain="inbox"/>
 		<br>
 		<div class="_buttons">
-			<MkButton @click="promoteAllQueues"><i class="ti ti-reload"></i> {{ i18n.ts.retryAllQueuesNow }}</MkButton>
+			<MkButton @click="promoteAllQueues"><i class="ti ti-player-track-next"></i> {{ i18n.ts.retryAllQueuesNow }}</MkButton>
 			<MkButton danger @click="clear"><i class="ti ti-trash"></i> {{ i18n.ts.clearQueue }}</MkButton>
 		</div>
 	</div>
@@ -68,6 +68,6 @@ const headerTabs = computed(() => [{
 
 definePage(() => ({
 	title: i18n.ts.federationJobs,
-	icon: 'ti ti-list-check',
+	icon: 'ti ti-network',
 }));
 </script>

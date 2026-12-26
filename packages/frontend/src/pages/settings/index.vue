@@ -34,7 +34,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</MkA>
 					</MkProfileHeader>
 					<div style="container-type: inline-size;">
-						<AccountPanel v-if="preferencePanel" :title="childInfo?.title ?? i18n.ts.settings" preferences :securityChild="currentPage?.route.path === '/apps'">
+						<AccountPanel v-if="preferencePanel" :title="childInfo?.title ?? i18n.ts.settings" preferences :securityChild="currentPage?.route.path === '/apps'" :parentPath="parentPath">
 							<NestedRouterView/>
 						</AccountPanel>
 						<NestedRouterView v-else/>
@@ -77,9 +77,7 @@ const allSettings = await import('search-index:settings').then(({ searchIndexes 
 			.map(item => ({ ...item, keywords: item.keywords.filter(term => !remoteTerms.has(term)) }));
 	}
 	if (!$i?.isAdmin) return filterSearchIndexes(items, item => !item.keywords.includes('drive-upload-folder'));
-	return items.map(item => item.path === '/settings/drive'
-		? { ...item, label: i18n.ts.drive, icon: 'ti ti-cloud', texts: [i18n.ts._settings.driveBanner] }
-		: item);
+	return items;
 });
 
 const searchIndex = computed(() => visibleSettings(allSettings, prefer.r.devMode.value, prefer.r.communityDesktopNavigation.value, instance.enableEmail, $i?.policies));
@@ -109,6 +107,14 @@ const menuSection = computed(() => {
 	return route?.name ?? '';
 });
 
+const parentPath = computed(() => {
+	switch (currentPage.value?.route.name) {
+		case 'sounds': return '/settings/notifications';
+		case 'profiles':
+		case 'account-data': return '/settings/other';
+		default: return '/settings';
+	}
+});
 const preferencePanel = computed(() => ['notifications', 'sounds', 'theme', 'preferences', 'navbar', 'emoji-palette', 'avatarDecoration', 'other', 'drive', 'statusbar', 'plugin', 'account-data', 'connect', 'deck', 'profiles'].includes(currentPage.value?.route.name ?? ''));
 const panelPage = computed(() => preferencePanel.value || ['mute-block', 'security', 'privacy', 'accounts', 'email'].includes(currentPage.value?.route.name ?? ''));
 
@@ -124,7 +130,7 @@ const prefs = i18n.ts._communityPreferences;
 const menuDef = computed<SuperMenuDef[]>(() => [{
 	title: labels.account,
 	items: [{
-		icon: 'ti ti-user',
+		icon: 'ti ti-user-edit',
 		text: i18n.ts.profile,
 		to: '/settings/profile',
 		active: ['profile', 'avatarDecoration'].includes(currentPage.value?.route.name ?? ''),
@@ -134,7 +140,7 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 		to: '/settings/security',
 		active: ['security', 'email'].includes(menuSection.value),
 	}, {
-		icon: 'ti ti-lock',
+		icon: 'ti ti-lock-access',
 		text: i18n.ts._communityAccount.privacyTitle,
 		to: '/settings/privacy',
 		active: currentPage.value?.route.name === 'privacy',
@@ -143,27 +149,14 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 		text: i18n.ts._communityProtection.title,
 		to: '/settings/mute-block',
 		active: currentPage.value?.route.name === 'mute-block',
-	}],
-}, {
-	title: prefs.messages,
-	items: [{
+	}, {
 		icon: 'ti ti-bell',
-		text: prefs.notify,
+		text: prefs.noticeSounds,
 		to: '/settings/notifications',
-		active: currentPage.value?.route.name === 'notifications',
-	}, {
-		icon: 'ti ti-volume',
-		text: i18n.ts.sounds,
-		to: '/settings/sounds',
-		active: currentPage.value?.route.name === 'sounds',
-	}, {
-		icon: $i?.isAdmin ? 'ti ti-cloud' : 'ti ti-photo',
-		text: $i?.isAdmin ? i18n.ts.drive : i18n.ts._mediaManager.media,
-		to: '/settings/drive',
-		active: currentPage.value?.route.name === 'drive',
+		active: ['notifications', 'sounds'].includes(currentPage.value?.route.name ?? ''),
 	}],
 }, {
-	title: prefs.display,
+	title: prefs.lookAndRead,
 	items: [{
 		icon: 'ti ti-palette',
 		text: prefs.appearance,
@@ -179,26 +172,34 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 		text: i18n.ts._simpleSettings.layout,
 		to: '/settings/navbar',
 		active: ['navbar', 'deck', 'statusbar'].includes(currentPage.value?.route.name ?? ''),
+	}],
+}, {
+	title: prefs.assets,
+	items: [{
+		icon: 'ti ti-photo-cog',
+		text: i18n.ts._mediaManager.media,
+		to: '/settings/drive',
+		active: currentPage.value?.route.name === 'drive',
 	}, {
-		icon: 'ti ti-mood-happy',
+		icon: 'ti ti-mood-cog',
 		text: prefs.emoji,
 		to: '/settings/emoji-palette',
 		active: currentPage.value?.route.name === 'emoji-palette',
 	}],
 }, {
-	title: i18n.ts._communityAccount.deviceGroup,
+	title: prefs.equipment,
 	items: [{
-		icon: 'ti ti-users',
+		icon: 'ti ti-user-share',
 		text: i18n.ts._communityAccount.accounts,
 		to: '/settings/accounts',
 		active: currentPage.value?.route.name === 'accounts',
 	}, {
-		icon: 'ti ti-settings',
-		text: prefs.advanced,
+		icon: 'ti ti-folder-cog',
+		text: prefs.dataTools,
 		to: '/settings/other',
 		active: ['other', 'plugin', 'connect', 'account-data', 'profiles'].includes(menuSection.value),
 	}, ...($i && (!instance.disableRegistration || $i.policies.canInvite) ? [{
-		icon: 'ti ti-user-plus',
+		icon: 'ti ti-mail-forward',
 		text: i18n.ts._toolbox.inviteFriends,
 		to: '/invite',
 	}] : []), {
@@ -208,7 +209,7 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 	}, {
 		type: 'button',
 		icon: 'ti ti-power',
-		text: i18n.ts.logout,
+		text: prefs.exitAccount,
 		action: async () => {
 			const { canceled } = await os.confirm({
 				type: 'warning',

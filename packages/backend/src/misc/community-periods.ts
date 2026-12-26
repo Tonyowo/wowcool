@@ -10,9 +10,10 @@ import { MiCommunityReview } from '@/models/CommunityPulse.js';
 import { dayMs, excludedAccounts, monday, shanghaiDay, weekMs } from './community-pulse.js';
 
 type Fact = { user: string; id: string };
-type Pulse = { user: string; day: string; read: boolean; impressions: number; overlaps: number; reports: number; hides: number; batches: number; authors: number };
+type Pulse = { user: string; day: string; read: boolean; impressions: number; memberImpressions: number; officialImpressions: number; overlaps: number; reports: number; hides: number; batches: number; authors: number };
 const threshold = 5;
 const local = 'u.host IS NULL AND NOT u."isBot" AND NOT u."isDeleted" AND u.id <> ALL($1::varchar[])';
+const member = `${local} AND NOT u."isSuspended" AND u.verification->>'kind' IS DISTINCT FROM 'official'`;
 const original = (alias: string) => `${alias}.visibility = 'public' AND ${alias}."replyId" IS NULL AND ${alias}."renoteId" IS NULL AND ${alias}."channelId" IS NULL`;
 
 // Fixed windows, no caller-controlled filters or per-account drill-down.
@@ -22,38 +23,50 @@ export async function communityPeriods(db: DataSource, ids: IdService, now: numb
 	const excluded = excludedAccounts();
 	const params = [excluded, ids.gen(since)];
 	const date = (id: string) => ids.parse(id).date.getTime();
-	const [people, actions, first, pulses, reports, entries, reviews] = await Promise.all([
-		db.query<{ id: string }[]>(`SELECT id FROM "user" u WHERE ${local} AND id >= $2`, params),
+	const [people, actions, posts, pulses, reports, entries, reviews] = await Promise.all([
+		db.query<{ id: string }[]>(`SELECT id FROM "user" u WHERE ${member} AND id >= $2`, params),
 		db.query<(Fact & { kind: string })[]>(`
-			WITH cohort AS (SELECT id FROM "user" u WHERE ${local} AND id >= $2)
+			WITH cohort AS (SELECT id FROM "user" u WHERE ${member} AND id >= $2)
 			SELECT c.id AS "user", f.id, 'join' AS kind FROM cohort c JOIN following f ON f."followerId" = c.id
 			UNION ALL SELECT c.id, r.id, 'join' FROM cohort c JOIN registry_item r ON r."userId" = c.id
 				WHERE r.domain IS NULL AND r.scope = ARRAY['client','community','topics']::varchar[] AND jsonb_typeof(r.value) = 'string'
 			UNION ALL SELECT c.id, r.id, 'act' FROM cohort c JOIN note_reaction r ON r."userId" = c.id
-				JOIN note n ON n.id = r."noteId" AND n."userId" <> c.id AND n.visibility = 'public'
-			UNION ALL SELECT c.id, n.id, CASE WHEN n."replyId" IS NOT NULL AND n."replyUserId" <> c.id
-				AND jsonb_array_length(p."replyVisibleContents") = 0 THEN 'reply' ELSE 'post' END
+				JOIN note n ON n.id = r."noteId" AND n."userId" <> c.id AND n.visibility = 'public' AND n."channelId" IS NULL
+			UNION ALL SELECT c.id, n.id, CASE
+					WHEN p."userId" <> c.id AND p.visibility = 'public' AND p."channelId" IS NULL
+						AND jsonb_array_length(p."replyVisibleContents") = 0 THEN 'reply'
+					ELSE 'post' END
 				FROM cohort c JOIN note n ON n."userId" = c.id LEFT JOIN note p ON p.id = n."replyId"
-				WHERE n.visibility = 'public' AND n."renoteId" IS NULL`, params),
+				WHERE n.visibility = 'public' AND n."renoteId" IS NULL AND n."channelId" IS NULL`, params),
 		// Only return IDs. Compare normalized text in SQL, never copy it to telemetry.
-		db.query<(Fact & { response: string | null })[]>(`
+		db.query<(Fact & { first: boolean; response: string | null; feedback: string | null })[]>(`
 			WITH roots AS (
-				SELECT n.id, n."userId" FROM note n JOIN "user" u ON u.id = n."userId"
-				WHERE ${local} AND n.id >= $2 AND ${original('n')}
-					AND NOT EXISTS (SELECT 1 FROM note prev WHERE prev."userId" = n."userId" AND prev.id < n.id AND ${original('prev')})
+				SELECT n.id, n."userId", NOT EXISTS (SELECT 1 FROM note prev WHERE prev."userId" = n."userId"
+					AND prev.id < n.id AND ${original('prev')}) AS first
+				FROM note n JOIN "user" u ON u.id = n."userId"
+				WHERE ${member} AND n.id >= $2 AND ${original('n')}
 			), replies AS (
 				SELECT r.id, r."replyId", r."userId", lower(regexp_replace(coalesce(r.text,''), '[[:space:][:punct:]]+', '', 'g')) AS body
 				FROM note r JOIN "user" u ON u.id = r."userId"
-				WHERE ${local} AND r.id >= $2 AND r.visibility = 'public' AND r."replyId" IS NOT NULL AND r."renoteId" IS NULL
+				WHERE ${local} AND NOT u."isSuspended" AND r.id >= $2 AND r.visibility = 'public'
+					AND r."channelId" IS NULL AND r."replyId" IS NOT NULL AND r."renoteId" IS NULL
 			), candidates AS (
 				SELECT *, row_number() OVER (PARTITION BY "userId", body ORDER BY id) AS seq FROM replies
 				WHERE length(body) >= 3 AND body !~ '^(解锁|看看|支持|路过|求资源|打卡|签到|回复可见|评论可见|[0-9]+|(.)(\\2)+)$'
+			), feedback AS (
+				SELECT r."replyId" AS root, r.id FROM replies r JOIN roots n ON n.id = r."replyId" AND n."userId" <> r."userId"
+				UNION ALL
+				SELECT r."noteId", r.id FROM note_reaction r JOIN roots n ON n.id = r."noteId" AND n."userId" <> r."userId"
+					JOIN "user" u ON u.id = r."userId" WHERE ${local} AND NOT u."isSuspended" AND r.id >= $2
+			), answers AS (
+				SELECT n.id, min(r.id) AS response FROM roots n JOIN candidates r
+					ON r."replyId" = n.id AND r."userId" <> n."userId" AND r.seq = 1 WHERE n.first GROUP BY n.id
 			)
-			SELECT n.id, n."userId" AS "user", min(r.id) AS response FROM roots n
-			LEFT JOIN candidates r ON r."replyId" = n.id AND r."userId" <> n."userId" AND r.seq = 1
-			GROUP BY n.id, n."userId"`, params),
-		db.query<Pulse[]>(`SELECT u.id AS "user", day::text, read, impressions, "overlaps", hides, reports, batches, authors
-			FROM community_pulse p JOIN "user" u ON u.id = p."userId" WHERE ${local} AND day >= $2`, [excluded, shanghaiDay(since - dayMs)]),
+			SELECT n.id, n."userId" AS "user", n.first, a.response, f.feedback FROM roots n
+			LEFT JOIN answers a ON a.id = n.id
+			LEFT JOIN (SELECT root, min(id) AS feedback FROM feedback GROUP BY root) f ON f.root = n.id`, params),
+		db.query<Pulse[]>(`SELECT u.id AS "user", day::text, read, impressions, "memberImpressions", "officialImpressions", "overlaps", hides, reports, batches, authors
+			FROM community_pulse p JOIN "user" u ON u.id = p."userId" WHERE ${member} AND day >= $2`, [excluded, shanghaiDay(since - dayMs)]),
 		db.query<(Fact & { resolved: boolean; reviewed: boolean; changed: boolean; helpful: boolean | null })[]>(`
 			SELECT r.id, u.id AS "user", resolved, "reviewedAt" IS NOT NULL AS reviewed,
 				"reviewedAt" IS NOT NULL AND "initialResolvedAs" IS DISTINCT FROM "resolvedAs" AS changed, helpful
@@ -89,14 +102,32 @@ export async function communityPeriods(db: DataSource, ids: IdService, now: numb
 		const count = (n: number) => n >= threshold ? n : null;
 		const cohort = people.filter(p => includes(date(p.id)));
 		const mature = cohort.filter(p => date(p.id) + dayMs <= now);
-		const eligible = cohort.map(p => ({ id: p.id, day: shanghaiDay(date(p.id) + dayMs) })).filter(p => p.day < shanghaiDay(now));
-		const visits = (set: Set<string>) => eligible.length >= threshold && eligible.every(p => days.has(p.day))
-			? eligible.filter(p => set.has(p.id + ':' + p.day)).length : null;
-		const roots = first.filter(n => includes(date(n.id)) && date(n.id) + dayMs <= now);
-		const exposures = pulses.filter(p => p.day >= start && p.day <= end && p.impressions > 0);
+
+		// D+n is the complete Shanghai calendar day, not a rolling n × 24 h window.
+		// A gap in visit collection must never count as a missed visit.
+		function retention(offset: number) {
+			const eligible = cohort.map(p => ({ id: p.id, day: shanghaiDay(date(p.id) + offset * dayMs) }))
+				.filter(p => p.day < shanghaiDay(now));
+			const covered = eligible.length >= threshold && eligible.every(p => days.has(p.day));
+			const visits = (set: Set<string>) => covered ? eligible.filter(p => set.has(p.id + ':' + p.day)).length : null;
+			return { eligible: count(eligible.length), opened: visits(opened), read: visits(reads), posted: visits(posted) };
+		}
+
+		const next = retention(1);
+		const third = retention(3);
+		const seventh = retention(7);
 		const enough = (rows: { user: string }[]) => new Set(rows.map(p => p.user)).size >= threshold;
+		const maturePosts = posts.filter(n => includes(date(n.id)) && date(n.id) + dayMs <= now);
+		const roots = maturePosts.filter(n => n.first);
+		const visits = pulses.filter(p => p.day >= start && p.day <= end);
+		const visitDays = new Map<string, number>();
+		for (const p of visits) visitDays.set(p.user, (visitDays.get(p.user) ?? 0) + 1);
+		const coverageDays = new Set(visits.map(p => p.day)).size;
+		const periodDays = Math.ceil((until - from) / dayMs);
+		const exposures = visits.filter(p => p.impressions > 0);
 		const visible = enough(exposures);
-		const sum = (key: 'impressions' | 'overlaps' | 'hides' | 'reports' | 'batches' | 'authors') =>
+		const classified = enough(exposures.filter(p => p.memberImpressions + p.officialImpressions > 0));
+		const sum = (key: 'impressions' | 'memberImpressions' | 'officialImpressions' | 'overlaps' | 'hides' | 'reports' | 'batches' | 'authors') =>
 			visible ? exposures.reduce((total, p) => total + p[key], 0) : null;
 		const cases = reports.filter(r => includes(date(r.id)));
 		const ratings = cases.filter(r => r.helpful != null);
@@ -105,12 +136,19 @@ export async function communityPeriods(db: DataSource, ids: IdService, now: numb
 		const logs = reviews.filter(r => r.week >= start && r.week <= end);
 		const review = weeks === 1 ? logs[0] : undefined;
 		return {
-			start, end, version: '1', covered: weeks === 1 ? false : Array.from({ length: weeks * 7 }, (_, i) => days.has(shanghaiDay(from + i * dayMs))).every(Boolean),
+			start, end, version: '2', covered: coverageDays === weeks * 7 && end < shanghaiDay(now),
+			coverageDays, periodDays, visitors: count(visitDays.size),
+			repeatVisitors: visitDays.size >= threshold && coverageDays > 1 ? [...visitDays.values()].filter(n => n > 1).length : null,
 			signups: count(cohort.length), mature: count(mature.length),
 			activated: mature.length >= threshold ? mature.filter(p => joined.has(p.id) && acted.has(p.id)).length : null,
-			eligible: count(eligible.length), opened: visits(opened), read: visits(reads), posted: visits(posted),
+			...next, eligible3: third.eligible, opened3: third.opened, eligible7: seventh.eligible, opened7: seventh.opened,
+			originals: enough(maturePosts) ? maturePosts.length : null,
+			responded: enough(maturePosts) ? maturePosts.filter(n => n.feedback && date(n.feedback) < date(n.id) + dayMs).length : null,
 			first: count(roots.length),
 			answered: roots.length >= threshold ? roots.filter(n => n.response && date(n.response) < date(n.id) + dayMs).length : null,
+			memberImpressions: classified ? sum('memberImpressions') : null,
+			officialImpressions: classified ? sum('officialImpressions') : null,
+			viewers: count(new Set(exposures.map(p => p.user)).size),
 			impressions: sum('impressions'), overlaps: sum('overlaps'), reports: sum('reports'), hides: sum('hides'),
 			batches: sum('batches'), authors: sum('authors'),
 			entries: authors('pending'), shown: authors('shown'), withdrawn: authors('withdrawn'), disputes: authors('disputed'),

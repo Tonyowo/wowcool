@@ -55,7 +55,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<SearchMarker :keywords="['signin', 'login', 'history', 'log', i18n.ts.signinHistory]">
 			<div :class="$style.log">
 				<header :class="$style.history">
-					<h2 :class="ui.sectionTitle"><i class="ti ti-history" aria-hidden="true"></i><SearchLabel>{{ i18n.ts._communityAccount.history }}</SearchLabel></h2>
+					<h2 :class="ui.sectionTitle"><i class="ti ti-login-2" aria-hidden="true"></i><SearchLabel>{{ i18n.ts._communityAccount.history }}</SearchLabel></h2>
 					<button v-if="hasHistory || showIp" class="_button" :aria-label="showIp ? safety.hideIp : safety.showIp" :title="showIp ? safety.hideIp : safety.showIp" :aria-pressed="showIp" @click="showIp = !showIp"><i class="ti" :class="showIp ? 'ti-eye-off' : 'ti-eye'" aria-hidden="true"></i></button>
 					<button v-if="hasHistory || filters" class="_button" :aria-label="i18n.ts.filter" :title="i18n.ts.filter" :aria-expanded="filters" @click="filters = !filters"><i class="ti ti-filter" aria-hidden="true"></i></button>
 				</header>

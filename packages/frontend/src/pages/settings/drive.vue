@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<SearchMarker :class="ui.organized" path="/settings/drive" :label="i18n.ts._mediaManager.media" :keywords="['drive', 'media']" icon="ti ti-photo">
+<SearchMarker :class="ui.organized" path="/settings/drive" :label="i18n.ts._mediaManager.media" :keywords="['drive', 'media']" icon="ti ti-photo-cog">
 	<SearchMarker :keywords="['capacity', 'usage']">
 		<h2 :class="ui.sectionTitle"><i class="ti ti-cloud" aria-hidden="true"></i><SearchLabel>{{ i18n.ts._mediaManager.storage }}</SearchLabel></h2>
 		<MkLoading v-if="fetching"/>
@@ -33,7 +33,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<h2 :class="ui.sectionTitle"><i class="ti ti-upload" aria-hidden="true"></i>{{ labels.uploadPrefs }}</h2>
 	<SearchMarker :keywords="['keep', 'original', 'filename']">
 		<label :class="ui.toggle"><SearchLabel>{{ i18n.ts.keepOriginalFilename }}</SearchLabel><input v-model="keepOriginalFilename" type="checkbox" role="switch"/></label>
-		<div class="_caption">{{ i18n.ts.keepOriginalFilenameDescription }}</div>
+		<div class="_caption">{{ i18n.ts._communityPreferences.fileNames }}</div>
 	</SearchMarker>
 	<SearchMarker :keywords="['always', 'mark', 'nsfw', 'sensitive']">
 		<label :class="ui.toggle"><SearchLabel>{{ i18n.ts.alwaysMarkSensitive }}</SearchLabel><input :checked="$i.policies.alwaysMarkNsfw || flags.alwaysMarkNsfw" :disabled="saving || $i.policies.alwaysMarkNsfw" type="checkbox" role="switch" @change="saveProfile('alwaysMarkNsfw', $event)"/></label>
@@ -41,7 +41,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</SearchMarker>
 	<SearchMarker :keywords="['auto', 'sensitive']">
 		<label :class="ui.toggle"><SearchLabel>{{ i18n.ts._communityPreferences.autoMark }}</SearchLabel><input :checked="flags.autoSensitive" :disabled="saving" type="checkbox" role="switch" @change="saveProfile('autoSensitive', $event)"/></label>
-		<div class="_caption">{{ i18n.ts.enableAutoSensitiveDescription }}</div>
+		<div class="_caption">{{ i18n.ts._communityPreferences.detectMedia }}</div>
 	</SearchMarker>
 	<SearchMarker :label="i18n.ts.advancedSettings">
 		<details v-reveal-search :class="ui.details">
@@ -331,8 +331,8 @@ async function saveProfile(key: keyof typeof flags, event: Event) {
 }
 
 definePage(() => ({
-	title: $i.isAdmin ? i18n.ts._toolbox.drive : i18n.ts._mediaManager.media,
-	icon: 'ti ti-cloud',
+	title: i18n.ts._mediaManager.media,
+	icon: 'ti ti-photo-cog',
 }));
 </script>
 

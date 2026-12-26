@@ -38,7 +38,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<i class="ti ti-chevron-right" aria-hidden="true"></i>
 		</MkA>
 		<div v-if="!workId && row.state === 'public'" :class="$style.tools">
-			<MkA :to="editionPath(row, true)"><i class="ti ti-pencil" aria-hidden="true"></i> {{ l.edit }}</MkA>
+			<MkA :to="editionPath(row, true)"><i class="ti ti-edit" aria-hidden="true"></i> {{ l.edit }}</MkA>
 			<button class="_button" :disabled="busy" @click="hide(row)"><i class="ti ti-eye-off" aria-hidden="true"></i> {{ l.hide }}</button>
 		</div>
 	</article>

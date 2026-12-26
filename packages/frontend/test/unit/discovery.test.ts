@@ -8,6 +8,7 @@ import { cleanup, render, fireEvent } from '@testing-library/vue';
 import { defineComponent, h, ref } from 'vue';
 import Explore from '@/pages/explore.vue';
 import { i18n } from '@/i18n.js';
+import { recommendationFeedback } from '@/utility/recommendation-feedback.js';
 
 vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: vi.fn(async () => ({})), misskeyApiGet: vi.fn(async () => []) }));
 vi.mock('@/os.js', () => ({ popupMenu: vi.fn() }));
@@ -28,7 +29,8 @@ vi.mock('@/pages/explore.topics.vue', () => ({ default: { props: ['subscriptions
 const PageHeader = defineComponent({
 	props: ['tabs', 'tab'],
 	emits: ['update:tab'],
-	setup(props, { slots, emit }) {
+	setup(props, { slots, emit, expose }) {
+		expose({ scrollToTop: vi.fn() });
 		return () => h('section', [
 			...props.tabs.map((tab: { key: string; title: string; onClick?: (event: MouseEvent) => void }) => h('button', { onClick: tab.onClick ?? (() => emit('update:tab', tab.key)) }, tab.title)),
 			slots.header?.(),
@@ -140,6 +142,23 @@ test('desktop keeps recommendations and ranking help without a duplicate title r
 	expect(view.queryByText(i18n.ts._communityGrowth.rank)).toBeNull();
 	expect(view.getByText(i18n.ts._community.topicLaunch)).toBeTruthy();
 	expect(view.queryByTestId('discovery-tabs')).toBeNull();
+});
+
+test('only offers to reset recommendation feedback when there is something to clear', async () => {
+	const feedback = recommendationFeedback('alice');
+	feedback.reset();
+	const view = open('hot', true);
+	const settings = view.getByRole('button', { name: i18n.ts._communityGrowth.rankingRule });
+	const reset = () => view.queryByRole('button', { name: i18n.ts._communityGrowth.resetPicks });
+	await fireEvent.click(settings);
+	expect(reset()).toBeNull();
+	await fireEvent.click(settings);
+	feedback.add('post');
+	await fireEvent.click(settings);
+	await fireEvent.click(reset()!);
+	expect(reset()).toBeNull();
+	feedback.refresh();
+	expect(feedback.items.value).toEqual([]);
 });
 
 test('mobile keeps the primary navigation above the active controls', async () => {

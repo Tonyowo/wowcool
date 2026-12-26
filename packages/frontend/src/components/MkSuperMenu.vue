@@ -10,8 +10,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		ref="searchField"
 		v-model="searchQuery"
 		class="searchField"
-		:placeholder="settingsList ? i18n.ts._communityPanel.hint : i18n.ts.search"
-		:ariaLabel="settingsList ? i18n.ts._communityPanel.hint : i18n.ts.search"
+		:placeholder="searchLabel ?? (settingsList ? i18n.ts._communityPanel.hint : i18n.ts.search)"
+		:ariaLabel="searchLabel ?? (settingsList ? i18n.ts._communityPanel.hint : i18n.ts.search)"
 		type="search"
 		@keydown="searchOnKeyDown"
 	>
@@ -115,6 +115,7 @@ import type { SearchIndexItem } from '@/utility/inapp-search.js';
 import MkInput from '@/components/MkInput.vue';
 import { i18n } from '@/i18n.js';
 import { useRouter } from '@/router.js';
+import { matchesMenuLabel } from '@/utility/menu-search.js';
 import { initIntlString, compareStringIncludes } from '@/utility/intl-string.js';
 
 const props = defineProps<{
@@ -122,6 +123,7 @@ const props = defineProps<{
 	grid?: boolean;
 	settingsList?: 'desktop' | 'mobile';
 	searchIndex?: SearchIndexItem[];
+	searchLabel?: string;
 }>();
 
 type SearchResultItem = {
@@ -185,7 +187,7 @@ function execSearch(value: string) {
 	for (const group of props.def) {
 		for (const item of group.items) {
 			if (newResult.length >= maxSearchResult) break;
-			if (!('to' in item) || menuPaths.has(item.to) || !compareStringIncludes(item.text, value)) continue;
+			if (!('to' in item) || menuPaths.has(item.to) || !matchesMenuLabel(item.to, item.text, value)) continue;
 			menuPaths.add(item.to);
 			newResult.push({ path: item.to, label: item.text, icon: item.icon, parentLabels: [], isRoot: true });
 		}
@@ -225,7 +227,7 @@ function execSearch(value: string) {
 		for (const item of items) {
 			if (newResult.length >= maxSearchResult) break;
 			if (matchedIds.has(item.id)) continue;
-			if (compareStringIncludes(item.label, value)) {
+			if (matchesMenuLabel(item.path, item.label, value)) {
 				addSearchResult(item);
 				matchedIds.add(item.id);
 			}

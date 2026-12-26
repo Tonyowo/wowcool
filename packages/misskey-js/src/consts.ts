@@ -352,7 +352,7 @@ export type ModerationLogPayloads = {
 		roleId: string;
 		role: Role;
 	};
-	clearQueue: Record<string, never>;
+	clearQueue: { queue?: string; state?: string; incomplete?: boolean };
 	promoteQueue: Record<string, never>;
 	deleteDriveFile: {
 		fileId: string;

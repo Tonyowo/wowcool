@@ -19,7 +19,8 @@ export const paramDef = {
 	type: 'object',
 	properties: {
 		read: { type: 'boolean', default: false },
-		impressions: count, overlaps: count, hides: count, reports: count,
+		impressions: count, memberImpressions: count, officialImpressions: count,
+		overlaps: count, hides: count, reports: count,
 		authors: { type: 'integer', minimum: 0, maximum: 20, default: 0 },
 	},
 	required: [],
@@ -30,20 +31,26 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 	constructor(@Inject(DI.db) db: DataSource) {
 		super(meta, paramDef, async (ps, me) => {
 			if (me.isBot || me.isSuspended || excludedAccounts().includes(me.id)) return;
+			// Ignore a contradictory split, but keep the original visit/read signal.
+			const classified = ps.memberImpressions + ps.officialImpressions <= ps.impressions;
 			// Clamp client counters to observed volume. Never accept another account or date.
 			await db.query(`
-				INSERT INTO community_pulse AS p ("userId", day, read, impressions, "overlaps", hides, reports, batches, authors)
-				VALUES ($1, $2, $3, $4::int, LEAST($4::int, $5::int), LEAST($4::int, $6::int), LEAST($4::int, $7::int), CASE WHEN $4 >= 20 THEN $8::int ELSE 0 END, CASE WHEN $4 >= 20 THEN $9::int ELSE 0 END)
+				INSERT INTO community_pulse AS p ("userId", day, read, impressions, "overlaps", hides, reports, batches, authors, "memberImpressions", "officialImpressions")
+				VALUES ($1, $2, $3, $4::int, LEAST($4::int, $5::int), LEAST($4::int, $6::int), LEAST($4::int, $7::int),
+					CASE WHEN $4 >= 20 THEN $8::int ELSE 0 END, CASE WHEN $4 >= 20 THEN $9::int ELSE 0 END, $10, $11)
 				ON CONFLICT ("userId", day) DO UPDATE SET
 				read = p.read OR EXCLUDED.read,
 				impressions = LEAST(5000, p.impressions + $4),
+				"memberImpressions" = p."memberImpressions" + CASE WHEN p.impressions + $4 <= 5000 THEN EXCLUDED."memberImpressions" ELSE 0 END,
+				"officialImpressions" = p."officialImpressions" + CASE WHEN p.impressions + $4 <= 5000 THEN EXCLUDED."officialImpressions" ELSE 0 END,
 				"overlaps" = LEAST(p.impressions + $4, 5000, p."overlaps" + $5),
 				hides = LEAST(p.impressions + $4, 5000, p.hides + $6),
 				reports = LEAST(p.impressions + $4, 5000, p.reports + $7),
 				batches = p.batches + CASE WHEN (p.batches + 1) * 20 <= LEAST(5000, p.impressions + $4) THEN $8 ELSE 0 END,
 				authors = p.authors + CASE WHEN (p.batches + 1) * 20 <= LEAST(5000, p.impressions + $4) THEN $9 ELSE 0 END
 				WHERE p.impressions < 5000 OR EXCLUDED.read
-			`, [me.id, shanghaiDay(Date.now()), ps.read, ps.impressions, ps.overlaps, ps.hides, ps.reports, Number(ps.authors > 0), ps.authors]);
+			`, [me.id, shanghaiDay(Date.now()), ps.read, ps.impressions, ps.overlaps, ps.hides, ps.reports, Number(ps.authors > 0), ps.authors,
+				classified ? ps.memberImpressions : 0, classified ? ps.officialImpressions : 0]);
 		});
 	}
 }

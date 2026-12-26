@@ -13,7 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 	</template>
 	<div ref="rootEl" :class="feed.feed">
-		<section class="_panel" :class="$style.banner">
+		<section v-if="peers.length" class="_panel" :class="$style.banner">
 			<strong><i class="ti ti-user-heart" aria-hidden="true"></i> {{ kp.peersLead }}</strong>
 			<p>{{ kp.peerRule }}</p>
 		</section>
@@ -21,10 +21,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkError v-else-if="failed" @retry="load"/>
 		<section v-else-if="!peers.length" class="_panel" :class="$style.empty">
 			<strong>{{ kp.peerEmpty }}</strong>
-			<p>{{ kp.peerNext }}</p>
+			<p>{{ i18n.ts._communityLayout.peerFallback }}</p>
 			<div class="_buttons">
-				<MkA class="_link" to="/works/library">{{ kp.library }}</MkA>
-				<MkA class="_link" to="/works/ranking">{{ kp.ranking }}</MkA>
+				<MkA class="_link" to="/explore#topics">{{ i18n.ts._community.findTopics }}</MkA>
+				<MkA class="_link" to="/works">{{ kp.explore }}</MkA>
 			</div>
 		</section>
 		<article v-for="peer in peers" v-else :key="peer.user.id" :data-scroll-anchor="peer.user.id" class="_panel" :class="$style.card">

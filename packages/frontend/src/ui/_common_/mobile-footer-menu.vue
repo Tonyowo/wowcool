@@ -43,7 +43,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 	<button :class="[$style.item, $style.post]" class="_button" :aria-label="i18n.ts._community.publish" @click="publish">
 		<div :class="$style.itemInner">
-			<i :class="$style.itemIcon" class="ti ti-pencil"></i>
+			<i :class="[$style.itemIcon, navbarItemDef.publish.icon]" aria-hidden="true"></i>
 		</div>
 	</button>
 </div>
@@ -78,7 +78,7 @@ function goHome() {
 const primaryItems = [
 	{ key: 'home', label: i18n.ts._community.home, icon: 'ti ti-home', action: goHome },
 	{ key: 'discover', label: i18n.ts._community.discover, icon: 'ti ti-compass', action: () => mainRouter.push('/explore') },
-	{ key: 'publish', label: i18n.ts._community.publish, icon: 'ti ti-plus', action: publish },
+	{ key: 'publish', label: i18n.ts._community.publish, icon: navbarItemDef.publish.icon, action: publish },
 	{ key: 'messages', label: i18n.ts._community.messages, icon: 'ti ti-messages', action: () => mainRouter.push('/my/messages') },
 	{ key: 'profile', label: i18n.ts._community.myProfile, icon: 'ti ti-user', action: () => mainRouter.push('/my') },
 ];
@@ -223,7 +223,8 @@ watch(rootEl, (el, _, onCleanup) => {
 			color: var(--MI_THEME-primaryButtonFg, var(--MI_THEME-fgOnAccent));
 
 			.itemIcon {
-				font-size: 23px;
+				width: 24px;
+				height: 24px;
 			}
 		}
 

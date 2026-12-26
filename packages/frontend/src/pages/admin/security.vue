@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <PageWithHeader :actions="headerActions" :tabs="headerTabs">
 	<div class="_spacer" style="--MI_SPACER-w: 700px; --MI_SPACER-min: 16px; --MI_SPACER-max: 32px;">
-		<SearchMarker path="/admin/security" :label="i18n.ts.security" :keywords="['security']" icon="ti ti-lock" :inlining="['botProtection']">
+		<SearchMarker path="/admin/security" :label="i18n.ts._communityPanel.siteSafety" :keywords="['security']" icon="ti ti-shield-cog" :inlining="['botProtection']">
 			<div class="_gaps_m">
 				<XBotProtection/>
 
@@ -287,7 +287,7 @@ const headerActions = computed(() => []);
 const headerTabs = computed(() => []);
 
 definePage(() => ({
-	title: i18n.ts.security,
-	icon: 'ti ti-lock',
+	title: i18n.ts._communityPanel.siteSafety,
+	icon: 'ti ti-shield-cog',
 }));
 </script>

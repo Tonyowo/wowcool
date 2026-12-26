@@ -12,7 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<i class="ti" :class="expanded ? 'ti-chevron-up' : 'ti-chevron-down'" aria-hidden="true"></i>
 		</button>
 		<button v-if="items.length > 1" type="button" class="_button" :aria-label="i18n.ts.next + ' ' + (index + 1) + '/' + items.length" @click="next">{{ index + 1 }}/{{ items.length }} <i class="ti ti-chevron-right" aria-hidden="true"></i></button>
-		<button type="button" class="_button" :disabled="pendingAnnouncementReads.has(item.id)" :aria-label="i18n.ts._communityGuide.markRead" :title="i18n.ts._communityGuide.markRead" @click="acknowledgeAnnouncement(item)"><i class="ti ti-x" aria-hidden="true"></i></button>
+		<button type="button" class="_button" :disabled="pendingAnnouncementReads.has(item.id)" :aria-label="i18n.ts._communityGuide.markRead" :title="i18n.ts._communityGuide.markRead" @click="acknowledgeAnnouncement(item)"><i class="ti ti-check" aria-hidden="true"></i></button>
 	</div>
 	<div v-if="expanded" :class="$style.body">
 		<Mfm :text="item.text" class="_selectable"/>

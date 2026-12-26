@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div class="_spacer" style="--MI_SPACER-w: 700px;">
 	<div class="_buttons" :class="$style.actions">
-		<MkA v-if="user.id === $i?.id" class="_link" to="/gallery/new"><i class="ti ti-plus" aria-hidden="true"></i> {{ i18n.ts._creator.publish }}</MkA>
+		<MkA v-if="user.id === $i?.id" class="_link" to="/gallery/new"><i class="_publishIcon" aria-hidden="true"></i> {{ i18n.ts._creator.publish }}</MkA>
 		<MkA class="_link" to="/gallery">{{ i18n.ts._portfolio.open }}</MkA>
 	</div>
 	<XKinds v-model="kind"/>
@@ -15,7 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div v-for="post in items" :key="post.id" :class="$style.item">
 				<MkGalleryPostPreview :post="post" compact hideAuthor portfolio/>
 				<MkA v-if="user.id === $i?.id" :class="$style.edit" :to="'/gallery/' + post.id + '/edit'" :aria-label="i18n.ts.edit + ' · ' + post.title">
-					<i class="ti ti-pencil" aria-hidden="true"></i>
+					<i class="ti ti-edit" aria-hidden="true"></i>
 				</MkA>
 			</div>
 		</div>

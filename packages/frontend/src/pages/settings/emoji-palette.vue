@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<SearchMarker :class="ui.organized" path="/settings/emoji-palette" :label="i18n.ts._communityPreferences.emoji" :keywords="['emoji', 'palette']" icon="ti ti-mood-happy">
+<SearchMarker :class="ui.organized" path="/settings/emoji-palette" :label="i18n.ts._communityPreferences.emoji" :keywords="['emoji', 'palette']" icon="ti ti-mood-cog">
 	<button class="_button" :style="{ '--sample-size': (16 + emojiPickerScale * 3) + 'px' }" :class="ui.sample" :aria-label="i18n.ts.preview" @click="previewPicker">
 		<template v-for="(emoji, index) in sample" :key="index">
 			<MkCustomEmoji v-if="emoji.startsWith(':')" :name="emoji" normal fallbackToImage/>
@@ -234,7 +234,7 @@ function previewPicker(ev: PointerEvent) {
 
 definePage(() => ({
 	title: labels.emoji,
-	icon: 'ti ti-mood-happy',
+	icon: 'ti ti-mood-cog',
 }));
 const showRecent = prefer.model('showRecentEmoji');
 const unavailable = ref(new Set<string>());

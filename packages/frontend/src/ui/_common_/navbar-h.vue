@@ -38,7 +38,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</button>
 			<div :class="$style.post" @click="os.post()">
 				<MkButton :aria-label="i18n.ts._community.publish" :class="$style.postButton" gradate rounded>
-					<i class="ti ti-pencil ti-fw"></i>
+					<i :class="navbarItemDef.publish.icon" aria-hidden="true"></i>
 				</MkButton>
 			</div>
 		</div>

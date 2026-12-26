@@ -51,7 +51,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkA v-if="!hub" :to="category ? '/works?category=' + encodeURIComponent(category) : '/works'" :class="$style.heading"><i class="ti ti-star" aria-hidden="true"></i><strong>{{ kp.name }}</strong></MkA>
 		<MkA v-if="$i && path !== '/works/peers'" to="/works/peers" :class="$style.heading"><i class="ti ti-user-heart" aria-hidden="true"></i>{{ kp.peersTitle }}</MkA>
 		<MkA v-if="path !== '/works/ranking' && !ranked.length" :to="rankingPath()" :class="$style.heading"><i class="ti ti-podium" aria-hidden="true"></i>{{ kp.ranking }}</MkA>
-		<MkA v-if="featured && !router.currentRef.value.props.get('featured')" to="/works?featured=1" :class="$style.heading"><i class="ti ti-sparkles" aria-hidden="true"></i>{{ kp.featured }}</MkA>
+		<MkA v-if="featured && !router.currentRef.value.props.get('featured')" to="/works?featured=1" :class="$style.heading"><i class="ti ti-stars" aria-hidden="true"></i>{{ kp.featured }}</MkA>
 		<MkA to="/explore#topics" :class="$style.heading"><i class="ti ti-hash" aria-hidden="true"></i>{{ i18n.ts._community.findTopics }}</MkA>
 	</section>
 </div>

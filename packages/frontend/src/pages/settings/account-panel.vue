@@ -20,12 +20,12 @@ import { i18n } from '@/i18n.js';
 import { mainRouter, useRouter } from '@/router.js';
 import feed from '@/pages/community-feed.module.scss';
 
-const props = defineProps<{ title: string; securityChild?: boolean; preferences?: boolean }>();
+const props = defineProps<{ title: string; securityChild?: boolean; parentPath?: '/settings' | '/settings/notifications' | '/settings/other'; preferences?: boolean }>();
 const router = useRouter();
 
 function back() {
 	if (router === mainRouter && window.history.state?.fromSettingsEntry) window.history.back();
-	else router.replace(props.securityChild ? '/settings/security' : '/settings');
+	else router.replace(props.securityChild ? '/settings/security' : props.parentPath ?? '/settings');
 }
 </script>
 

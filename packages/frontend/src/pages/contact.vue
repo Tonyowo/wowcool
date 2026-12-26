@@ -7,12 +7,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 <PageWithHeader>
 	<div :class="tools.page">
 		<div class="_gaps_m">
-			<MkButton v-if="$i" @click="launchTutorial">{{ i18n.ts._initialTutorial.launchTutorial }}</MkButton>
 			<section :class="$style.guide">
 				<details v-for="item in questions" :key="item.title">
-					<summary>{{ item.title }}</summary>
+					<summary>{{ item.title }}<i class="ti ti-chevron-down" aria-hidden="true"></i></summary>
 					<p>{{ item.answer }}</p>
 					<div v-if="$i && item.links.length" :class="$style.links">
+						<button v-if="item.title === guide.publish" class="_button _link" @click="os.post()">{{ i18n.ts._community.publish }}</button>
 						<MkA v-for="link in item.links" :key="link.to" class="_link" :to="link.to">{{ link.title }}</MkA>
 					</div>
 				</details>
@@ -37,9 +37,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<template #icon><i class="ti ti-message"></i></template>
 				{{ i18n.ts._communityLayout.siteFeedback }}
 			</FormLink>
-			<MkInfo v-if="!contact.email && !contact.inquiry && !contact.feedback">{{ i18n.ts._toolbox.noContact }}</MkInfo>
 			<MkFolder @opened="onOpened">
-				<template #icon><i class="ti ti-report-search"></i></template>
+				<template #icon><i class="ti ti-devices-search" aria-hidden="true"></i></template>
 				<template #label>{{ i18n.ts.deviceInfo }}</template>
 				<template #caption>{{ i18n.ts.deviceInfoDescription }}</template>
 				<MkLoading v-if="userEnv == null" />
@@ -59,25 +58,30 @@ import { definePage } from '@/page.js';
 import { getUserEnvironment } from '@/utility/get-user-environment.js';
 import type { UserEnvironment } from '@/utility/get-user-environment.js';
 import MkKeyValue from '@/components/MkKeyValue.vue';
-import MkInfo from '@/components/MkInfo.vue';
 import MkFolder from '@/components/MkFolder.vue';
 import FormLink from '@/components/form/link.vue';
 import { communityContact } from '@/utility/community-contact.js';
 import { $i } from '@/i.js';
 import MkCode from '@/components/MkCode.vue';
-import MkButton from '@/components/MkButton.vue';
 import * as os from '@/os.js';
-
-async function launchTutorial() {
-	const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkTutorialDialog.vue').then(x => x.default), {}, {
-		closed: () => dispose(),
-	});
-}
 
 const guide = i18n.ts._communityGuide;
 const contact = computed(() => communityContact(instance));
+const layout = i18n.ts._communityLayout;
 const questions = [
-	{ title: guide.publish, answer: guide.creation, links: [] },
+	{ title: guide.publish, answer: guide.creation, links: [
+		{ title: layout.mediaPost, to: '/gallery/new' },
+		{ title: i18n.ts._creator.write, to: '/pages/new' },
+	] },
+	{ title: layout.findPeersQuestion, answer: layout.findPeersGuide, links: [
+		{ title: layout.peers, to: '/explore#users' },
+		{ title: i18n.ts._community.followingTopic, to: '/explore#subscriptions' },
+	] },
+	{ title: layout.trackQuestion, answer: layout.trackGuide, links: [
+		{ title: i18n.ts._kuping.explore, to: '/works' },
+		{ title: i18n.ts._kuping.library, to: '/works/library' },
+		...($i?.canPublishSubtitles ? [{ title: i18n.ts._subtitles.manage, to: '/works/subtitles/manage' }] : []),
+	] },
 	{ title: guide.find, answer: guide.records, links: [
 		{ title: i18n.ts._communityProfile.saved, to: '/my/favorites' },
 		{ title: i18n.ts._communityProfile.drafts, to: '/my/drafts' },
@@ -109,8 +113,19 @@ definePage(() => ({
 	overflow-wrap: anywhere;
 
 	details + details { border-top: 1px solid var(--MI_THEME-divider); }
-	summary { cursor: pointer; padding: 16px 0; font-weight: 600; }
-	summary::marker { color: var(--MI_THEME-accent); }
+	summary {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: 8px;
+		cursor: pointer;
+		padding: 16px 0;
+		font-weight: 600;
+		list-style: none;
+		i { color: var(--MI_THEME-fgTransparentWeak); }
+	}
+	summary::-webkit-details-marker { display: none; }
+	details[open] summary i { transform: rotate(180deg); }
 	p { margin: 0; padding-bottom: 12px; line-height: 1.75; }
 }
 
@@ -120,6 +135,6 @@ definePage(() => ({
 	column-gap: 18px;
 	padding-bottom: 8px;
 
-	a { display: inline-flex; align-items: center; min-height: 44px; }
+	a, button { display: inline-flex; align-items: center; min-height: 44px; }
 }
 </style>

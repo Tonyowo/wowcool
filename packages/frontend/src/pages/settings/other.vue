@@ -4,8 +4,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<SearchMarker :class="ui.organized" path="/settings/other" :label="i18n.ts._communityPreferences.advanced" :keywords="['other']" icon="ti ti-dots">
-	<h2 :class="ui.sectionTitle"><i class="ti ti-database" aria-hidden="true"></i>{{ labels.accountDataGroup }}</h2>
+<SearchMarker :class="ui.organized" path="/settings/other" :label="i18n.ts._communityPreferences.dataTools" :keywords="['other']" icon="ti ti-folder-cog">
+	<h2 :class="ui.sectionTitle"><i class="ti ti-file-database" aria-hidden="true"></i>{{ labels.accountDataGroup }}</h2>
 	<MkA v-for="item in links" :key="item.to" :class="ui.row" :to="item.to">
 		<i class="ti" :class="item.icon" aria-hidden="true"></i><span>{{ item.title }}</span><i class="ti ti-chevron-right" aria-hidden="true"></i>
 	</MkA>
@@ -232,16 +232,16 @@ const headerActions = computed(() => []);
 const headerTabs = computed(() => []);
 
 definePage(() => ({
-	title: labels.advanced,
-	icon: 'ti ti-dots',
+	title: labels.dataTools,
+	icon: 'ti ti-folder-cog',
 }));
 const links = [
-	{ title: i18n.ts._settings.accountData, to: '/settings/account-data', icon: 'ti-folder' },
-	{ title: labels.backupSettings, to: '/settings/profiles', icon: 'ti-device-mobile' },
+	{ title: labels.dataArchive, to: '/settings/account-data', icon: 'ti-package' },
+	{ title: labels.backupSettings, to: '/settings/profiles', icon: 'ti-settings-cog' },
 ];
 const toolLinks = [
 	{ title: i18n.ts.plugins, to: '/settings/plugin', icon: 'ti-plug' },
-	{ title: i18n.ts.customCss, to: '/settings/custom-css', icon: 'ti-edit' },
+	{ title: i18n.ts.customCss, to: '/settings/custom-css', icon: 'ti-code' },
 ];
 
 </script>

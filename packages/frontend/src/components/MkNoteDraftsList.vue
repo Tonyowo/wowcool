@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <MkPagination :paginator="paginator" :withControl="showControls">
 	<template #empty>
-		<MkResult type="empty" :emptyIcon="scheduled ? 'ti-calendar-clock' : 'ti-file-pencil'" :text="scheduled ? i18n.ts.noNotes : i18n.ts._drafts.noDrafts"/>
+		<MkResult type="empty" :emptyIcon="scheduled ? 'ti-calendar-clock' : 'ti-file-pencil'" :text="scheduled ? i18n.ts._drafts.noScheduledPosts : i18n.ts._drafts.noDrafts"/>
 	</template>
 
 	<template #default="{ items }">

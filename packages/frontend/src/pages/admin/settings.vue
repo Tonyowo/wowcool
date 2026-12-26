@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <PageWithHeader :tabs="headerTabs">
 	<div class="_spacer" style="--MI_SPACER-w: 700px; --MI_SPACER-min: 16px; --MI_SPACER-max: 32px;">
-		<SearchMarker path="/admin/settings" :label="i18n.ts.general" :keywords="['general', 'settings']" icon="ti ti-settings">
+		<SearchMarker path="/admin/settings" :label="i18n.ts._communityPanel.siteBasics" :keywords="['general', 'settings']" icon="ti ti-world-cog">
 			<div class="_gaps_m">
 				<SearchMarker v-slot="slotProps" :keywords="['information', 'meta']">
 					<MkFolder :defaultOpen="slotProps.isParentOfTarget || !meta.name || !meta.maintainerEmail">
@@ -74,32 +74,37 @@ SPDX-License-Identifier: AGPL-3.0-only
 								</MkInput>
 							</SearchMarker>
 
-							<SearchMarker :keywords="['repository', 'url']">
-								<MkInput v-model="infoForm.state.repositoryUrl" type="url">
-									<template #label><SearchLabel>{{ i18n.ts.repositoryUrl }}</SearchLabel><span v-if="infoForm.modifiedStates.repositoryUrl" class="_modified">{{ i18n.ts.modified }}</span></template>
-									<template #caption><SearchText>{{ i18n.ts.repositoryUrlDescription }}</SearchText></template>
-									<template #prefix><i class="ti ti-link"></i></template>
-								</MkInput>
-							</SearchMarker>
-
 							<MkInfo v-if="!instance.providesTarball && !infoForm.state.repositoryUrl" warn>
 								{{ i18n.ts.repositoryUrlOrTarballRequired }}
 							</MkInfo>
 
-							<SearchMarker :keywords="['impressum', 'legalNotice']">
-								<MkInput v-model="infoForm.state.impressumUrl" type="url">
-									<template #label><SearchLabel>{{ i18n.ts.impressumUrl }}</SearchLabel><span v-if="infoForm.modifiedStates.impressumUrl" class="_modified">{{ i18n.ts.modified }}</span></template>
-									<template #caption><SearchText>{{ i18n.ts.impressumDescription }}</SearchText></template>
-									<template #prefix><i class="ti ti-link"></i></template>
-								</MkInput>
-							</SearchMarker>
+							<details v-reveal-search :class="$style.legal">
+								<summary>{{ i18n.ts._communityPanel.legalLinks }}</summary>
+								<div class="_gaps_m">
+									<SearchMarker :keywords="['repository', 'url']">
+										<MkInput v-model="infoForm.state.repositoryUrl" type="url">
+											<template #label><SearchLabel>{{ i18n.ts.repositoryUrl }}</SearchLabel><span v-if="infoForm.modifiedStates.repositoryUrl" class="_modified">{{ i18n.ts.modified }}</span></template>
+											<template #caption><SearchText>{{ i18n.ts.repositoryUrlDescription }}</SearchText></template>
+											<template #prefix><i class="ti ti-link"></i></template>
+										</MkInput>
+									</SearchMarker>
+
+									<SearchMarker :keywords="['impressum', 'legalNotice']">
+										<MkInput v-model="infoForm.state.impressumUrl" type="url">
+											<template #label><SearchLabel>{{ i18n.ts.impressumUrl }}</SearchLabel><span v-if="infoForm.modifiedStates.impressumUrl" class="_modified">{{ i18n.ts.modified }}</span></template>
+											<template #caption><SearchText>{{ i18n.ts.impressumDescription }}</SearchText></template>
+											<template #prefix><i class="ti ti-link"></i></template>
+										</MkInput>
+									</SearchMarker>
+								</div>
+							</details>
 						</div>
 					</MkFolder>
 				</SearchMarker>
 
 				<SearchMarker v-slot="slotProps" :keywords="['pinned', 'users']">
 					<MkFolder :defaultOpen="slotProps.isParentOfTarget">
-						<template #icon><SearchIcon><i class="ti ti-user-star"></i></SearchIcon></template>
+						<template #icon><SearchIcon><i class="ti ti-user-pin"></i></SearchIcon></template>
 						<template #label><SearchLabel>{{ i18n.ts.pinnedUsers }}</SearchLabel></template>
 						<template v-if="pinnedUsersForm.modified.value" #footer>
 							<MkFormFooter :form="pinnedUsersForm"/>
@@ -114,7 +119,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 				<SearchMarker v-slot="slotProps" :keywords="['serviceWorker']">
 					<MkFolder :defaultOpen="slotProps.isParentOfTarget">
-						<template #icon><SearchIcon><i class="ti ti-world-cog"></i></SearchIcon></template>
+						<template #icon><SearchIcon><i class="ti ti-device-desktop-cog"></i></SearchIcon></template>
 						<template #label><SearchLabel>ServiceWorker</SearchLabel></template>
 						<template v-if="serviceWorkerForm.modified.value" #footer>
 							<MkFormFooter :form="serviceWorkerForm"/>
@@ -352,9 +357,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</MkFolder>
 				</SearchMarker>
 
-				<MkButton primary @click="openSetupWizard">
-					{{ i18n.ts._communityPanel.wizard }}
-				</MkButton>
+				<details :class="$style.setup">
+					<summary>{{ i18n.ts.advancedSettings }}</summary>
+					<MkButton @click="openSetupWizard">
+						<i class="ti ti-settings" aria-hidden="true"></i> {{ i18n.ts._communityPanel.wizard }}
+					</MkButton>
+				</details>
 			</div>
 		</SearchMarker>
 	</div>
@@ -374,11 +382,13 @@ import { fetchInstance, instance } from '@/instance.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import MkButton from '@/components/MkButton.vue';
+import { useRevealSearch } from '../settings/reveal-search.js';
 import MkFolder from '@/components/MkFolder.vue';
 import { useForm } from '@/composables/use-form.js';
 import MkFormFooter from '@/components/MkFormFooter.vue';
 import MkRadios from '@/components/MkRadios.vue';
 
+const vRevealSearch = useRevealSearch();
 const meta = await misskeyApi('admin/meta');
 
 const proxyAccount = await misskeyApi('users/show', { userId: meta.proxyAccountId });
@@ -512,12 +522,18 @@ async function openSetupWizard() {
 const headerTabs = computed(() => []);
 
 definePage(() => ({
-	title: i18n.ts.general,
-	icon: 'ti ti-settings',
+	title: i18n.ts._communityPanel.siteBasics,
+	icon: 'ti ti-world-cog',
 }));
 </script>
 
 <style lang="scss" module>
+.legal summary {
+	cursor: pointer;
+	padding-block: 12px;
+	font-weight: 600;
+}
+
 .subCaption {
 	font-size: 0.85em;
 	color: color(from var(--MI_THEME-fg) srgb r g b / 0.75);
@@ -570,5 +586,10 @@ definePage(() => ({
 
 .dragItemForm {
 	flex-grow: 1;
+}
+
+.setup > summary {
+	cursor: pointer;
+	padding-block: 14px;
 }
 </style>

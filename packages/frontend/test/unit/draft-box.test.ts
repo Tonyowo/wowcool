@@ -33,12 +33,13 @@ vi.mock('@/utility/paginator.js', () => ({ Paginator: class {
 vi.mock('@/utility/get-note-summary.js', () => ({ getNoteSummary: (draft: { text: string }) => draft.text }));
 vi.mock('@/components/MkPagination.vue', () => ({ default: {
 	props: ['paginator', 'withControl'],
-	template: '<div :data-sort="withControl"><slot :items="paginator.items.value"/></div>',
+	template: '<div :data-sort="withControl"><slot v-if="paginator.items.value.length" :items="paginator.items.value"/><slot v-else name="empty"/></div>',
 } }));
 
 const global = {
 	stubs: {
 		MkButton: { template: '<button><slot/></button>' },
+		MkResult: { props: ['text'], template: '<span>{{ text }}</span>' },
 		Mfm: { props: ['text'], template: '<span>{{ text }}</span>' },
 		MkInfo: true, MkTime: true,
 	},
@@ -51,6 +52,11 @@ afterEach(() => {
 	cleanup();
 	rows.value = [];
 	vi.clearAllMocks();
+});
+
+test.each([true, false])('empty list identifies the selected draft queue (scheduled: %s)', scheduled => {
+	const view = render(MkNoteDraftsList, { props: { scheduled }, global });
+	expect(view.getByText(scheduled ? i18n.ts._drafts.noScheduledPosts : i18n.ts._drafts.noDrafts)).toBeTruthy();
 });
 
 test('one draft offers direct editing without sorting, with filters retained if a larger list becomes empty', async () => {

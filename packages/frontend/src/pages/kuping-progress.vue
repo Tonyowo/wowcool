@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <section class="_panel" :class="$style.panel">
 	<header>
 		<h2><i class="ti" :class="game ? 'ti-device-gamepad' : 'ti-book'" aria-hidden="true"></i> {{ game ? kp.mediaPlayLog : kp.mediaReadLog }}</h2>
-		<button v-if="ready && !editing" class="_button" @click="begin"><i class="ti ti-pencil" aria-hidden="true"></i> {{ i18n.ts.edit }}</button>
+		<button v-if="ready && !editing" class="_button" @click="begin"><i class="ti ti-edit" aria-hidden="true"></i> {{ i18n.ts.edit }}</button>
 	</header>
 	<MkError v-if="failed" @retry="load"/>
 	<MkLoading v-else-if="!ready"/>

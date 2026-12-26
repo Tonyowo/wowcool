@@ -10,6 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { onMounted, onUnmounted, useTemplateRef, watch } from 'vue';
 import { Chart } from 'chart.js';
+import { i18n } from '@/i18n.js';
 import { store } from '@/store.js';
 import { useChartTooltip } from '@/composables/use-chart-tooltip.js';
 import { chartVLine } from '@/utility/chart-vline.js';
@@ -57,7 +58,7 @@ onMounted(() => {
 		data: {
 			labels: [],
 			datasets: [{
-				label: 'Completed',
+				label: i18n.ts._communityQueue.completed,
 				pointRadius: 0,
 				tension: 0.3,
 				borderWidth: 2,
@@ -67,7 +68,7 @@ onMounted(() => {
 				fill: true,
 				data: [],
 			}, {
-				label: 'Failed',
+				label: i18n.ts._communityQueue.failed,
 				pointRadius: 0,
 				tension: 0.3,
 				borderWidth: 2,

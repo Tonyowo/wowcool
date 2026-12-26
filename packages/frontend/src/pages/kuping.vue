@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <XFrame :current="$i && !featured ? 'discover' : undefined" :searchOpen="searchOpen" @search="toggleSearch">
 	<template #tools>
 		<button v-if="$i?.canPublishSubtitles" class="_button" :class="$style.subtitleManager" :title="i18n.ts._subtitles.manage" :aria-label="i18n.ts._subtitles.manage" @click="router.push('/works/subtitles/manage')"><i class="ti ti-badge-cc" aria-hidden="true"></i></button>
-		<button v-if="!mobile" class="_button" :aria-label="i18n.ts._communityGuide.findWork" :aria-expanded="searchOpen" @click="toggleSearch"><i class="ti" :class="searchOpen ? 'ti-x' : 'ti-list-search'" aria-hidden="true"></i></button>
+		<button v-if="!mobile" class="_button" :aria-label="i18n.ts._communityGuide.findWork" :aria-expanded="searchOpen" @click="toggleSearch"><i class="ti" :class="searchOpen ? 'ti-x' : 'ti-search'" aria-hidden="true"></i></button>
 	</template>
 	<template #header>
 		<div v-if="featured || !$i" :class="[feed.bar, $style.header]">
@@ -32,7 +32,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<XWorkAlerts v-if="$i && !featured && !category && !text.trim()"/>
 		<section v-if="spotlight.length" class="_panel" :class="$style.section">
 			<div :class="$style.heading">
-				<h2><i class="ti" :class="isHot ? 'ti-flame' : 'ti-sun'" aria-hidden="true"></i> {{ isHot ? kp.hotWeek : kp.dailyShelf }}</h2>
+				<h2><i class="ti" :class="isHot ? 'ti-flame' : 'ti-calendar-heart'" aria-hidden="true"></i> {{ isHot ? kp.hotWeek : kp.dailyShelf }}</h2>
 				<MkA :to="isHot ? hotPath : rankingPath" class="_link">{{ isHot ? kp.hotRank : kp.ranking }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 			</div>
 			<div :class="[$style.grid, $style.hot, { [$style.shortShelf]: spotlight.length < 3 }]" :style="{ '--tiles': spotlight.length }">
@@ -81,7 +81,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<path v-for="n in 29" :key="n" :transform="`translate(${200+n*18} ${174-16*Math.cos(n/3)}) scale(${0.4+((n*7)%11)/14})`" d="M-3 1h6v-6h12l-8-15h5L4-34h4L0-53l-8 19h4l-8 14h5L-15-5h12z" fill="currentColor" opacity=".62"/>
 				<path d="M0 188Q120 167 250 183T600 165L720 157V200H0" fill="var(--MI_THEME-panel)"/>
 			</svg>
-			<h2><i class="ti ti-sparkles" aria-hidden="true"></i> {{ kp.featured }}</h2>
+			<h2><i class="ti ti-stars" aria-hidden="true"></i> {{ kp.featured }}</h2>
 			<small>{{ kp.seasonRule }}</small>
 			<MkA v-for="work in discovery.season" :key="work.id" :to="'/works/' + work.id" :class="$style.seasonLink">
 				<strong class="_nowrap">{{ work.title }}</strong><i class="ti ti-chevron-right" aria-hidden="true"></i>
@@ -242,8 +242,16 @@ let request: AbortController | undefined;
 
 const discovery = shallowRef<entities.WorksDiscoverResponse>();
 const isHot = computed(() => Boolean(discovery.value?.hot.length));
-const spotlight = computed(() => discovery.value?.hot.length ? discovery.value.hot : discovery.value?.daily ?? []);
-const shelfIds = computed(() => [...spotlight.value, ...discovery.value?.season ?? [], ...discovery.value?.fresh ?? []].map(work => work.id));
+const highlights = computed(() => discovery.value?.hot.length ? discovery.value.hot : discovery.value?.daily ?? []);
+const shelfIds = computed(() => [...highlights.value, ...discovery.value?.season ?? [], ...discovery.value?.fresh ?? []].map(work => work.id));
+const spotlight = computed(() => {
+	if (!category.value || isHot.value || !highlights.value.length || failed.value) return highlights.value;
+	// Wait for the first page before deciding if the shelves repeat the entire category.
+	if (loading.value && !works.value.length) return [];
+	const covered = new Set(shelfIds.value);
+	if (!more.value && covered.size === works.value.length && works.value.every(work => covered.has(work.id))) return [];
+	return highlights.value;
+});
 const discoveryError = ref(false);
 let discoveryRequest: AbortController | undefined;
 

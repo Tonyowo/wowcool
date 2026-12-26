@@ -12,7 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		:leaveToClass="prefer.s.animation ? $style.transition_toast_leaveTo : ''"
 		appear @afterLeave="emit('closed', toastId)"
 	>
-		<div v-if="showing" class="_acrylic" :class="$style.root" :style="{ zIndex, top }">
+		<div v-if="showing" class="_acrylic" :class="[$style.root, { [$style.compact]: compact }]" :style="{ zIndex, ...position }">
 			<div role="status" :class="$style.message">{{ message }}</div>
 			<button v-if="action" ref="actionButton" type="button" class="_textButton" :class="$style.action" @mouseenter="pause" @mouseleave="start" @focus="pause" @blur="start" @click="run">{{ action.label }}</button>
 		</div>
@@ -28,6 +28,7 @@ import { prefer } from '@/preferences.js';
 const props = defineProps<{
 	toastId: number;
 	paused: boolean;
+	compact?: boolean;
 	message: string;
 	action?: { label: string; run: () => void };
 }>();
@@ -39,11 +40,17 @@ const emit = defineEmits<{
 const zIndex = os.claimZIndex('high');
 const showing = ref(true);
 const actionButton = useTemplateRef('actionButton');
-const top = ref<string>();
+const position = ref<{ top?: string; bottom?: string }>({});
 const viewport = window.visualViewport;
 
 function place() {
-	top.value = 'calc(' + (viewport?.offsetTop ?? 0) + 'px + max(8px, env(safe-area-inset-top)))';
+	if (props.compact) {
+		// Keep the timeline tabs free and clear the mobile navigation or keyboard.
+		const inset = viewport ? Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop) : 0;
+		position.value = { bottom: 'calc(12px + max(var(--MI-minBottomSpacing, 0px), env(safe-area-inset-bottom, 0px), ' + inset + 'px))' };
+	} else {
+		position.value = { top: 'calc(' + (viewport?.offsetTop ?? 0) + 'px + max(8px, env(safe-area-inset-top)))' };
+	}
 }
 
 let timer: number | undefined;
@@ -125,5 +132,33 @@ onUnmounted(() => {
 	pointer-events: auto;
 	min-height: 44px;
 	padding: 0 16px;
+}
+
+.compact {
+	top: auto;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	background: var(--MI_THEME-panel);
+	border: 1px solid var(--MI_THEME-divider);
+	box-shadow: 0 4px 18px var(--MI_THEME-shadow);
+	pointer-events: auto;
+
+	.message {
+		padding: 8px 0 8px 16px;
+		min-width: 0;
+	}
+
+	.action {
+		padding-inline: 12px 16px;
+		min-width: 44px;
+		font-weight: 600;
+		overflow-wrap: anywhere;
+
+		&:focus-visible {
+			outline-offset: -4px;
+		}
+	}
 }
 </style>

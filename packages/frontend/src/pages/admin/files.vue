@@ -113,7 +113,7 @@ const headerActions = computed(() => [{
 const headerTabs = computed(() => []);
 
 definePage(() => ({
-	title: i18n.ts.files,
+	title: i18n.ts._communityPanel.itemsAdmin,
 	icon: 'ti ti-file-stack',
 }));
 </script>

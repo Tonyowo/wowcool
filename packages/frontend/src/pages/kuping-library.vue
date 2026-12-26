@@ -94,7 +94,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<small v-else-if="item.work.episodes && item.status === 'doing' && watchlist?.has(item.work.tag)">{{ i18n.tsx._kuping.progress({ n: watchlist.get(item.work.tag)!.watched }) }}</small>
 					<button v-if="!managing && catalogueCategory(item.work.category, item.work.parent) === 'game'" class="_button" :aria-label="item.work.title + ' · ' + kp.mediaPlayLog" :class="$style.game" :aria-expanded="game?.id === item.work.id" @click="activeGame = item.work.id"><i class="ti ti-device-gamepad" aria-hidden="true"></i> {{ kp.mediaPlayLog }}</button>
 					<button v-if="!managing" class="_button" :class="$style.edit" :aria-label="item.work.title + ' · ' + kp.journal" @click="openJournal(item.work.id, load)">
-						<i class="ti ti-pencil" aria-hidden="true"></i> {{ journalLabels(item.work.category, item.work.parent)[item.status] }}
+						<i class="ti ti-notebook" aria-hidden="true"></i> {{ journalLabels(item.work.category, item.work.parent)[item.status] }}
 					</button>
 					<small v-else>{{ journalLabels(item.work.category, item.work.parent)[item.status] }}</small>
 				</article>

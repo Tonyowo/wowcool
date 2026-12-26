@@ -426,7 +426,7 @@ export function useNote(
 			menu.unshift({ icon: 'ti ti-heart', text: i18n.ts._community.like, action: () => toggleLike() });
 		}
 		menu.unshift({
-			icon: 'ti ti-mood-happy',
+			icon: 'ti ti-mood-plus',
 			text: $appearNote.myReaction && !liked.value ? i18n.ts._communityContent.changeReaction : i18n.ts._community.react,
 			action: () => react(),
 		});

@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<SearchMarker path="/settings/profile" :label="i18n.ts.profile" :keywords="['profile']" icon="ti ti-user">
+<SearchMarker path="/settings/profile" :label="i18n.ts.profile" :keywords="['profile']" icon="ti ti-user-edit">
 	<div class="_gaps_m">
 		<div class="_panel" :class="$style.editor">
 			<button v-if="$i.bannerUrl" class="_button" :class="$style.banner" :aria-label="labels.cover" :style="{ backgroundImage: $i.bannerUrl ? `url(${ $i.bannerUrl })` : '' }" @click="changeBanner"></button>
@@ -16,7 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<button class="_button" :class="$style.changeAvatar" @click="changeAvatar"><i class="ti ti-camera"></i> <SearchLabel>{{ i18n.ts._profile.changeAvatar }}</SearchLabel></button>
 				</SearchMarker>
 				<SearchMarker :keywords="['banner', 'change']">
-					<button class="_button" :class="$style.changeBanner" @click="changeBanner"><i class="ti ti-photo" aria-hidden="true"></i> <SearchLabel>{{ i18n.ts._communityProfile.cover }}</SearchLabel></button>
+					<button class="_button" :class="$style.changeBanner" @click="changeBanner"><i class="ti ti-wallpaper" aria-hidden="true"></i> <SearchLabel>{{ i18n.ts._communityProfile.cover }}</SearchLabel></button>
 				</SearchMarker>
 			</div>
 			<SearchMarker :keywords="['name']">
@@ -25,7 +25,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</MkInput>
 			</SearchMarker>
 			<SearchMarker :keywords="['description', 'bio']">
-				<MkTextarea v-model="basic.description" :ariaLabel="i18n.ts._profile.description" :disabled="saving" mfmAutocomplete mfmPreview>
+				<MkTextarea v-model="basic.description" :ariaLabel="i18n.ts._profile.description" :disabled="saving" mfmAutocomplete :mfmPreview="!!basic.description?.trim()">
 					<template #label><SearchLabel>{{ i18n.ts._profile.description }}</SearchLabel></template>
 					<template #caption>{{ i18n.ts._profile.youCanIncludeHashtags }}</template>
 				</MkTextarea>
@@ -43,116 +43,119 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</SearchMarker>
 			</div>
 			<div :class="$style.editorActions">
-				<MkA to="/settings/avatar-decoration" class="_link"><i class="ti ti-sparkles" aria-hidden="true"></i> {{ i18n.ts._communityPreferences.decorate }}</MkA>
+				<MkA to="/settings/avatar-decoration" class="_link"><i class="ti ti-photo-edit" aria-hidden="true"></i> {{ i18n.ts._communityPreferences.decorate }}</MkA>
 				<button class="_button" :class="$style.save" :disabled="saving || !Object.keys(changes).length" @click="saveBasic">{{ labels.save }}</button>
 			</div>
 		</div>
 
-		<SearchMarker :keywords="['language', 'locale']">
-			<MkSelect v-model="profile.lang" :items="languages">
-				<template #label><SearchLabel>{{ i18n.ts.language }}</SearchLabel></template>
-			</MkSelect>
-		</SearchMarker>
-
-		<SearchMarker :keywords="['metadata']">
-			<FormSlot>
-				<MkFolder>
-					<template #icon><i class="ti ti-list"></i></template>
-					<template #label><SearchLabel>{{ i18n.ts._profile.metadataEdit }}</SearchLabel></template>
-					<template #footer>
-						<div class="_buttons">
-							<MkButton primary @click="saveFields"><i class="ti ti-check"></i> {{ i18n.ts.save }}</MkButton>
-							<MkButton :disabled="fields.length >= 16" @click="addField"><i class="ti ti-plus"></i> {{ i18n.ts.add }}</MkButton>
-							<MkButton v-if="!fieldEditMode" :disabled="fields.length <= 1" danger @click="fieldEditMode = !fieldEditMode"><i class="ti ti-trash"></i> {{ i18n.ts.delete }}</MkButton>
-							<MkButton v-else @click="fieldEditMode = !fieldEditMode"><i class="ti ti-arrows-sort"></i> {{ i18n.ts.rearrange }}</MkButton>
-						</div>
-					</template>
-
-					<div :class="$style.metadataRoot" class="_gaps_s">
-						<MkInfo>{{ i18n.ts._profile.verifiedLinkDescription }}</MkInfo>
-
-						<MkDraggable
-							v-model="fields"
-							direction="vertical"
-							withGaps
-							manualDragStart
-						>
-							<template #default="{ item, dragStart }">
-								<div v-panel :class="$style.fieldDragItem">
-									<button v-if="!fieldEditMode" class="_button" :class="$style.dragItemHandle" tabindex="-1" :draggable="true" @dragstart.stop="dragStart"><i class="ti ti-menu"></i></button>
-									<button v-if="fieldEditMode" :disabled="fields.length <= 1" class="_button" :class="$style.dragItemRemove" @click="deleteField(item.id)"><i class="ti ti-x"></i></button>
-									<div :class="$style.dragItemForm">
-										<FormSplit :minWidth="200">
-											<MkInput v-model="item.name" small :placeholder="i18n.ts._profile.metadataLabel">
-											</MkInput>
-											<MkInput v-model="item.value" small :placeholder="i18n.ts._profile.metadataContent">
-											</MkInput>
-										</FormSplit>
-									</div>
-								</div>
-							</template>
-						</MkDraggable>
-					</div>
-				</MkFolder>
-				<template #caption>{{ i18n.ts._profile.metadataDescription }}</template>
-			</FormSlot>
-		</SearchMarker>
-
-		<SearchMarker :keywords="['follow', 'message']">
-			<MkInput v-model="profile.followedMessage" :max="200" manualSave :mfmPreview="false">
-				<template #label><SearchLabel>{{ i18n.ts._profile.followedMessage }}</SearchLabel></template>
-				<template #caption>
-					<div><SearchText>{{ i18n.ts._profile.followedMessageDescription }}</SearchText></div>
-					<div>{{ i18n.ts._profile.followedMessageDescriptionForLockedAccount }}</div>
-				</template>
-			</MkInput>
-		</SearchMarker>
-
-		<SearchMarker :keywords="['reaction']">
-			<MkSelect
-				v-model="reactionAcceptance"
-				:items="[
-					{ label: i18n.ts.all, value: null },
-					...(instance.federation === 'none' ? [] : [{ label: i18n.ts.likeOnlyForRemote, value: 'likeOnlyForRemote' as const }]),
-					{ label: i18n.ts.nonSensitiveOnly, value: 'nonSensitiveOnly' },
-					...(instance.federation === 'none' ? [] : [{ label: i18n.ts.nonSensitiveOnlyForLocalLikeOnlyForRemote, value: 'nonSensitiveOnlyForLocalLikeOnlyForRemote' as const }]),
-					{ label: i18n.ts.likeOnly, value: 'likeOnly' },
-				]"
-			>
-				<template #label><SearchLabel>{{ i18n.ts.reactionAcceptance }}</SearchLabel></template>
-			</MkSelect>
-		</SearchMarker>
-
-		<SearchMarker v-slot="advanced">
-			<MkFolder :canPage="!advanced.isParentOfTarget" :defaultOpen="advanced.isParentOfTarget">
-				<template #label><SearchLabel>{{ i18n.ts.advancedSettings }}</SearchLabel></template>
-
+		<div class="_panel" :class="[ui.organized, $style.extras]">
+			<details v-reveal-search :class="ui.details">
+				<summary>{{ i18n.ts._communityPreferences.aboutMe }}</summary>
 				<div class="_gaps_m">
-					<SearchMarker :keywords="['cat']">
-						<MkSwitch v-model="profile.isCat">
-							<template #label><SearchLabel>{{ i18n.ts.flagAsCat }}</SearchLabel></template>
-							<template #caption>{{ i18n.ts.flagAsCatDescription }}</template>
-						</MkSwitch>
+					<SearchMarker :keywords="['language', 'locale']">
+						<MkSelect v-model="profile.lang" :items="languages">
+							<template #label><SearchLabel>{{ i18n.ts._communityPreferences.aboutLang }}</SearchLabel></template>
+						</MkSelect>
 					</SearchMarker>
 
-					<SearchMarker :keywords="['bot']">
-						<MkSwitch v-model="profile.isBot">
-							<template #label><SearchLabel>{{ i18n.ts.flagAsBot }}</SearchLabel></template>
-							<template #caption>{{ i18n.ts.flagAsBotDescription }}</template>
-						</MkSwitch>
+					<SearchMarker :keywords="['metadata']">
+						<FormSlot>
+							<MkFolder>
+								<template #icon><i class="ti ti-list"></i></template>
+								<template #label><SearchLabel>{{ i18n.ts._profile.metadataEdit }}</SearchLabel></template>
+								<template #footer>
+									<div class="_buttons">
+										<MkButton primary @click="saveFields"><i class="ti ti-check"></i> {{ i18n.ts.save }}</MkButton>
+										<MkButton :disabled="fields.length >= 16" @click="addField"><i class="ti ti-plus"></i> {{ i18n.ts.add }}</MkButton>
+										<MkButton v-if="!fieldEditMode" :disabled="fields.length <= 1" danger @click="fieldEditMode = !fieldEditMode"><i class="ti ti-trash"></i> {{ i18n.ts.delete }}</MkButton>
+										<MkButton v-else @click="fieldEditMode = !fieldEditMode"><i class="ti ti-arrows-sort"></i> {{ i18n.ts.rearrange }}</MkButton>
+									</div>
+								</template>
+
+								<div :class="$style.metadataRoot" class="_gaps_s">
+									<MkInfo>{{ i18n.ts._profile.verifiedLinkDescription }}</MkInfo>
+
+									<MkDraggable
+										v-model="fields"
+										direction="vertical"
+										withGaps
+										manualDragStart
+									>
+										<template #default="{ item, dragStart }">
+											<div v-panel :class="$style.fieldDragItem">
+												<button v-if="!fieldEditMode" class="_button" :class="$style.dragItemHandle" :aria-label="i18n.ts.rearrange + ' ' + item.name" :disabled="fields.length < 2" :draggable="true" @click="moveField($event, item.id)" @dragstart.stop="dragStart"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
+												<button v-if="fieldEditMode" :disabled="fields.length <= 1" class="_button" :class="$style.dragItemRemove" :aria-label="i18n.ts.delete + ' ' + item.name" @click="deleteField(item.id)"><i class="ti ti-trash" aria-hidden="true"></i></button>
+												<div :class="$style.dragItemForm">
+													<FormSplit :minWidth="200">
+														<MkInput v-model="item.name" small :ariaLabel="i18n.ts._profile.metadataLabel" :placeholder="i18n.ts._profile.metadataLabel">
+														</MkInput>
+														<MkInput v-model="item.value" small :ariaLabel="i18n.ts._profile.metadataContent" :placeholder="i18n.ts._profile.metadataContent">
+														</MkInput>
+													</FormSplit>
+												</div>
+											</div>
+										</template>
+									</MkDraggable>
+								</div>
+							</MkFolder>
+							<template #caption>{{ i18n.ts._profile.metadataDescription }}</template>
+						</FormSlot>
+					</SearchMarker>
+
+					<SearchMarker :keywords="['follow', 'message']">
+						<MkInput v-model="profile.followedMessage" :max="200" manualSave :mfmPreview="false">
+							<template #label><SearchLabel>{{ i18n.ts._profile.followedMessage }}</SearchLabel></template>
+							<template #caption>
+								<div><SearchText>{{ i18n.ts._profile.followedMessageDescription }}</SearchText></div>
+								<div>{{ i18n.ts._profile.followedMessageDescriptionForLockedAccount }}</div>
+							</template>
+						</MkInput>
+					</SearchMarker>
+
+					<SearchMarker :keywords="['reaction']">
+						<MkSelect
+							v-model="reactionAcceptance"
+							:items="[
+								{ label: i18n.ts.all, value: null },
+								...(instance.federation === 'none' ? [] : [{ label: i18n.ts.likeOnlyForRemote, value: 'likeOnlyForRemote' as const }]),
+								{ label: i18n.ts.nonSensitiveOnly, value: 'nonSensitiveOnly' },
+								...(instance.federation === 'none' ? [] : [{ label: i18n.ts.nonSensitiveOnlyForLocalLikeOnlyForRemote, value: 'nonSensitiveOnlyForLocalLikeOnlyForRemote' as const }]),
+								{ label: i18n.ts.likeOnly, value: 'likeOnly' },
+							]"
+						>
+							<template #label><SearchLabel>{{ i18n.ts._communityPreferences.aboutReactions }}</SearchLabel></template>
+						</MkSelect>
+					</SearchMarker>
+
+					<SearchMarker v-slot="advanced">
+						<MkFolder :canPage="!advanced.isParentOfTarget" :defaultOpen="advanced.isParentOfTarget">
+							<template #label><SearchLabel>{{ i18n.ts.advancedSettings }}</SearchLabel></template>
+
+							<div class="_gaps_m">
+								<SearchMarker :keywords="['cat']">
+									<MkSwitch v-model="profile.isCat">
+										<template #label><SearchLabel>{{ i18n.ts.flagAsCat }}</SearchLabel></template>
+										<template #caption>{{ i18n.ts.flagAsCatDescription }}</template>
+									</MkSwitch>
+								</SearchMarker>
+
+								<SearchMarker :keywords="['bot']">
+									<MkSwitch v-model="profile.isBot">
+										<template #label><SearchLabel>{{ i18n.ts.flagAsBot }}</SearchLabel></template>
+										<template #caption>{{ i18n.ts.flagAsBotDescription }}</template>
+									</MkSwitch>
+								</SearchMarker>
+							</div>
+						</MkFolder>
 					</SearchMarker>
 				</div>
-			</MkFolder>
-		</SearchMarker>
-
-		<hr>
-
-		<SearchMarker :keywords="['qrcode']">
-			<FormLink to="/qr">
-				<template #icon><i class="ti ti-qrcode"></i></template>
-				<SearchLabel>{{ i18n.ts.qr }}</SearchLabel>
-			</FormLink>
-		</SearchMarker>
+			</details>
+			<SearchMarker :keywords="['qrcode']">
+				<MkA to="/qr" :class="ui.row">
+					<i class="ti ti-qrcode" aria-hidden="true"></i><span><SearchLabel>{{ i18n.ts.qr }}</SearchLabel></span><i class="ti ti-chevron-right" aria-hidden="true"></i>
+				</MkA>
+			</SearchMarker>
+		</div>
 	</div>
 </SearchMarker>
 </template>
@@ -167,6 +170,8 @@ const drafts = new WeakMap<object, Partial<ProfileFields>>();
 <script lang="ts" setup>
 import { computed, onUnmounted, reactive, ref, watch } from 'vue';
 import * as Misskey from 'misskey-js';
+import ui from './account.module.scss';
+import { useRevealSearch } from './reveal-search.js';
 import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
@@ -174,7 +179,6 @@ import MkSelect from '@/components/MkSelect.vue';
 import FormSplit from '@/components/form/split.vue';
 import MkFolder from '@/components/MkFolder.vue';
 import FormSlot from '@/components/form/slot.vue';
-import FormLink from '@/components/form/link.vue';
 import MkDraggable from '@/components/MkDraggable.vue';
 import { chooseDriveFile } from '@/utility/drive.js';
 import * as os from '@/os.js';
@@ -191,6 +195,7 @@ import MkTextarea from '@/components/MkTextarea.vue';
 import { genId } from '@/utility/id.js';
 import { replaceCurrentAccountData, updateCurrentAccount } from '@/accounts.js';
 
+const vRevealSearch = useRevealSearch();
 const $i = ensureSignin();
 
 const savedAcceptance = store.model('reactionAcceptance');
@@ -262,6 +267,24 @@ function addField() {
 
 while (fields.value.length < 4) {
 	addField();
+}
+
+function moveField(event: MouseEvent, id: string) {
+	const index = fields.value.findIndex(item => item.id === id);
+	if (index < 0 || fields.value.length < 2) return;
+
+	function move(delta: number) {
+		const from = fields.value.findIndex(item => item.id === id);
+		const to = from + delta;
+		if (from < 0 || to < 0 || to >= fields.value.length) return;
+		const [item] = fields.value.splice(from, 1);
+		fields.value.splice(to, 0, item);
+	}
+
+	os.popupMenu([
+		index > 0 ? { text: i18n.ts._reviewUi.moveUp, icon: 'ti ti-arrow-up', action: () => move(-1) } : null,
+		index < fields.value.length - 1 ? { text: i18n.ts._reviewUi.moveDown, icon: 'ti ti-arrow-down', action: () => move(1) } : null,
+	], event.currentTarget as HTMLElement);
 }
 
 function deleteField(itemId: string) {
@@ -481,11 +504,16 @@ function changeBanner(ev: PointerEvent) {
 
 definePage(() => ({
 	title: i18n.ts.profile,
-	icon: 'ti ti-user',
+	icon: 'ti ti-user-edit',
 }));
 </script>
 
 <style lang="scss" module>
+.extras {
+	padding: 0 18px 16px;
+	> details:first-child { margin: 0 0 10px; }
+}
+
 .editor {
 	border-start-start-radius: 0;
 	border-start-end-radius: 0;

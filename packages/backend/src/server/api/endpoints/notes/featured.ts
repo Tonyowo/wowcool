@@ -137,6 +137,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			.orderBy('note.id', 'DESC').limit(200);
 		this.queryService.restrictDiscoveryNotes(query);
 		this.queryService.generateMutedUserQueryForNotes(query, viewer);
+		this.queryService.generateMutedNoteThreadQuery(query, viewer);
 		this.queryService.generateBlockedUserQueryForNotes(query, viewer);
 		this.queryService.generateBlockedUserQueryForNotes(query, viewer, { outgoing: true });
 		const rows = await query.addSelect('note.tags', 'tags').getRawMany<Parameters<typeof discussionOrder>[0][number] & { tags: string[] }>();

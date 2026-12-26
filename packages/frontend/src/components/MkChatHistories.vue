@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div v-if="visibleHistory.length > 0" :class="inbox ? $style.inbox : '_gaps_s'">
+<div v-if="visibleHistory.length > 0" ref="historyEl" :class="inbox ? $style.inbox : '_gaps_s'">
 	<MkA
 		v-for="item in visibleHistory.slice(0, displayLimit)"
 		:key="item.id"
@@ -48,10 +48,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div v-else :class="$style.messageBody">
 			<header v-if="item.message.toRoom" :class="$style.messageHeader">
 				<div :class="$style.messageHeaderMain">
-					<span :class="$style.messageHeaderName"><i class="ti ti-users"></i> {{ item.message.toRoom.name }}</span>
+					<span :class="$style.messageHeaderName"><i class="ti ti-users-group"></i> {{ item.message.toRoom.name }}</span>
 					<div :class="$style.badges">
 						<span :class="$style.badge">
-							<i class="ti ti-users"></i>
+							<i class="ti ti-users-group"></i>
 							{{ item.message.toRoom.memberCount }}
 						</span>
 						<span v-if="item.hasUnreadMention" :class="[$style.badge, $style.badgeMention]">{{ i18n.ts._community.mentionedMe }}</span>
@@ -126,7 +126,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, onActivated, onDeactivated, onMounted, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, onActivated, onDeactivated, onMounted, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
 import { useInterval } from '@@/js/use-interval.js';
 import type { ChatConversationFilter, ChatHistoryItem, ChatHistoryStats } from '@/pages/chat/history-items.js';
 import { collectChatHistory, conversationKey, filterChatHistoryItems, getChatHistoryStats, pinnedFirst } from '@/pages/chat/history-items.js';
@@ -181,7 +181,9 @@ const emptyTitle = computed(() => {
 		case 'unread': return i18n.ts._messageCenter.noUnread;
 		case 'direct': return i18n.ts._messageCenter.noDirect;
 		case 'group': return i18n.ts._messageCenter.noGroup;
-		default: return i18n.ts._viewFeedback.chatEmpty;
+		default: return props.inbox && $i.policies.chatAvailability === 'available'
+			? i18n.ts._communityLayout.quietChat
+			: i18n.ts._viewFeedback.chatEmpty;
 	}
 });
 
@@ -258,6 +260,7 @@ function applyFilter() {
 	emit('stats', getChatHistoryStats(conversationItems.value));
 }
 
+const historyEl = useTemplateRef('historyEl');
 let refreshQueued = false;
 
 async function fetchHistory() {
@@ -405,7 +408,7 @@ onBeforeUnmount(deactivate);
 
 useInterval(() => {
 	// Prefer event-driven refreshes; keep a low-frequency poll as a safety net.
-	if (!window.document.hidden && isActivated) {
+	if (!window.document.hidden && isActivated && (!props.inbox || !historyEl.value || historyEl.value.getClientRects().length)) {
 		void fetchHistory();
 	}
 }, 1000 * 30, {
@@ -648,7 +651,7 @@ watch(() => props.filter, () => {
 		margin-bottom: 4px;
 		border-radius: 13px;
 		background: transparent;
-		contain-intrinsic-size: 74px;
+		contain-intrinsic-size: auto 48px;
 		&:hover { background: var(--MI_THEME-bg); }
 		&.isUnread {
 			.line:last-child { color: var(--MI_THEME-fg); }

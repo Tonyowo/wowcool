@@ -21,12 +21,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</form>
 		<SearchMarker :label="i18n.ts.emailNotification" :keywords="['notification', 'email', 'login']">
 			<section :class="$style.policy">
-				<h3><i class="ti ti-shield-check" aria-hidden="true"></i>{{ labels.securityMail }}</h3>
+				<h3><i class="ti ti-mail-cog" aria-hidden="true"></i>{{ labels.securityMail }}</h3>
 				<p v-if="instance.enableEmail">{{ $i.email && $i.emailVerified ? labels.securityMailHint : labels.verifyForAlerts }}</p>
 				<p>{{ labels.socialMailHint }}</p>
 			</section>
 			<MkA to="/settings/notifications" :class="ui.row">
-				<i class="ti ti-bell" aria-hidden="true"></i><span>{{ i18n.ts._communityPreferences.notify }}</span><i class="ti ti-chevron-right" aria-hidden="true"></i>
+				<i class="ti ti-bell" aria-hidden="true"></i><span>{{ i18n.ts._communityPreferences.noticeSounds }}</span><i class="ti ti-chevron-right" aria-hidden="true"></i>
 			</MkA>
 		</SearchMarker>
 	</AccountPanel>

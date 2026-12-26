@@ -149,7 +149,7 @@ function menu(ev: MouseEvent) {
 	os.popupMenu([
 		{ icon: 'ti ti-refresh', text: i18n.ts.reload, action: () => load(props.acct) },
 		user.value ? { type: 'link', icon: 'ti ti-user', text: i18n.ts.profile, to: userPage(user.value) } : null,
-		{ type: 'link', icon: 'ti ti-user-plus', text: i18n.ts._communityLayout.peers, to: '/explore#users' },
+		{ type: 'link', icon: 'ti ti-user-search', text: i18n.ts._communityLayout.peers, to: '/explore#users' },
 		{ type: 'link', icon: 'ti ti-ban', text: i18n.ts._communityLayout.mute, to: '/settings/mute-block' },
 	], ev.currentTarget as HTMLElement);
 }

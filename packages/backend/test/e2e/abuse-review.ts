@@ -45,6 +45,14 @@ describe('community moderation', () => {
 			.where("log.info ->> 'reportId' = :reportId", { reportId }).getMany();
 	}
 
+	test('staff can see local totals while charts are empty', async () => {
+		const { status, body } = await api('stats', {}, reviewer);
+		expect(status).toBe(200);
+		expect(body.originalUsersCount).toBeGreaterThanOrEqual(4);
+		expect(body.originalNotesCount).toBeGreaterThanOrEqual(0);
+		expect(body.usersCount).toBeGreaterThanOrEqual(body.originalUsersCount);
+	});
+
 	test('cohorts use Shanghai days, complete windows and actual per-user outcomes', async () => {
 		const ids = new IdService(loadConfig());
 		const now = Date.now();
@@ -63,14 +71,29 @@ describe('community moderation', () => {
 				await db.query(`INSERT INTO note (id, "userId", visibility) VALUES ($1, $2, 'public')`, [rootId, id]);
 				const text = ['这集配乐很好听', '评论可见', '晚了一天的留言', '自我回复', '这集配乐很好听', '机器人'][index];
 				await db.query(`INSERT INTO note (id, "userId", "replyId", visibility, text) VALUES ($1,$2,$3,'public',$4)`,
-					[ids.gen(start + 900 + index + (index === 2 ? dayMs : 0)), index === 3 ? id : users[1], rootId, text]);
+					[ids.gen(start + 900 + index + (index === 2 || index === 3 ? dayMs : 0)), index === 3 ? id : users[1], rootId, text]);
 				await db.query('INSERT INTO following (id,"followerId","followeeId") VALUES ($1,$2,$3)', [ids.gen(start + 400 + index), id, targetId]);
 				await db.query('INSERT INTO note_reaction (id,"userId","noteId",reaction) VALUES ($1,$2,$3,$4)',
 					[ids.gen(start + 600 + index + (index > 1 ? dayMs : 0)), targetId, rootId, '❤']);
 				if (index < 4) await db.query('INSERT INTO community_pulse ("userId",day,read) VALUES ($1,$2,$3)', [id, shanghaiDay(start + 3600000), index < 3]);
 			}
 			const results = await communityPeriods(db, ids, now);
-			expect(results[4]).toMatchObject({ signups: 5, mature: 5, activated: 2, first: 5, answered: 1, eligible: 5, opened: 4, read: 3 });
+			expect(results[4]).toMatchObject({
+				signups: 5, mature: 5, activated: 2, first: 5, answered: 1, eligible: 5, opened: 4, read: 3, posted: 2,
+				eligible3: 5, opened3: null, eligible7: 5, opened7: null,
+				originals: 5, responded: 3, visitors: null, repeatVisitors: null,
+			});
+			for (const [index, id] of users.slice(0, 5).entries()) {
+				await db.query('INSERT INTO community_pulse ("userId", day, impressions, "memberImpressions", "officialImpressions") VALUES ($1,$2,4,1,2)',
+					[id, shanghaiDay(start + 3 * dayMs)]);
+				if (index === 1) await db.query('INSERT INTO community_pulse ("userId",day) VALUES ($1,$2)', [id, shanghaiDay(start + 7 * dayMs)]);
+			}
+			const complete = (await communityPeriods(db, ids, now))[4];
+			expect(complete).toMatchObject({
+				opened: 4, read: 3, opened3: 5, opened7: 1,
+				visitors: 5, repeatVisitors: 4, memberImpressions: 5, officialImpressions: 10, impressions: 20,
+				coverageDays: 2, periodDays: 7, covered: false,
+			});
 		} finally {
 			await db.query('DELETE FROM following WHERE "followerId" = ANY($1::varchar[])', [users]);
 			await db.query('DELETE FROM note WHERE "userId" = ANY($1::varchar[])', [users]);
@@ -83,6 +106,10 @@ describe('community moderation', () => {
 		expect((await api('i/community-pulse', { read: true, impressions: 3, hides: 1 }, reporter)).status).toBe(204);
 		expect((await api('i/community-pulse', { authors: 20 }, reporter)).status).toBe(204);
 		expect((await db.query('SELECT batches, authors FROM community_pulse WHERE "userId" = $1', [reporter.id]))[0]).toEqual({ batches: 0, authors: 0 });
+		expect((await api('i/community-pulse', { impressions: 4, memberImpressions: 1, officialImpressions: 2 }, reporter)).status).toBe(204);
+		expect((await api('i/community-pulse', { impressions: 1, memberImpressions: 1, officialImpressions: 1 }, reporter)).status).toBe(204);
+		const [split] = await db.query('SELECT impressions, "memberImpressions", "officialImpressions" FROM community_pulse WHERE "userId" = $1', [reporter.id]);
+		expect(split).toEqual({ impressions: 8, memberImpressions: 1, officialImpressions: 2 });
 		const result = await api('admin/community-pulse', {}, reviewer);
 		expect(result.status).toBe(200);
 		expect(result.body).toHaveLength(11);

@@ -34,3 +34,10 @@ test('authenticated reads use the header and never cache account data or put a t
 	expect(String(url)).not.toContain('session');
 	expect(request).toMatchObject({ cache: 'no-store', headers: { Authorization: 'Bearer session' } });
 });
+
+test('only aggregate exposure counters may finish after leaving the page', async () => {
+	const fetch = vi.spyOn(window, 'fetch').mockImplementation(async () => new Response(null, { status: 204 }));
+	await misskeyApi('i/community-pulse', { impressions: 1, memberImpressions: 1 });
+	await misskeyApi('notes/create', { text: 'post' });
+	expect(fetch.mock.calls.map(([, options]) => options?.keepalive)).toEqual([true, false]);
+});

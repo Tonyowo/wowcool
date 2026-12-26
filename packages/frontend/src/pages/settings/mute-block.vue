@@ -70,7 +70,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</MkA>
 				</SearchMarker>
 				<MkA to="/my/reports" :class="$style.link">
-					<i class="ti ti-shield-check" aria-hidden="true"></i>
+					<i class="ti ti-report-search" aria-hidden="true"></i>
 					<span>{{ i18n.ts._communityGrowth.reports }}</span>
 					<i class="ti ti-chevron-right" aria-hidden="true"></i>
 				</MkA>
@@ -195,7 +195,7 @@ function menu(ev: MouseEvent) {
 		list.value ? { type: 'switch', icon: 'ti ti-filter', text: i18n.ts.filter, ref: filters } : null,
 		list.value && !filters.value ? { icon: 'ti ti-refresh', text: i18n.ts.reload, action: () => list.value?.reload() } : null,
 		{ type: 'link', icon: 'ti ti-lock', text: i18n.ts.privacy, to: '/settings/privacy' },
-		selected.value ? { type: 'link', icon: 'ti ti-shield-check', text: i18n.ts._communityGrowth.reports, to: '/my/reports' } : null,
+		selected.value ? { type: 'link', icon: 'ti ti-report-search', text: i18n.ts._communityGrowth.reports, to: '/my/reports' } : null,
 	], ev.currentTarget as HTMLElement);
 }
 

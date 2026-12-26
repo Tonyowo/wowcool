@@ -23,7 +23,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<span class="_link">{{ i18n.ts.configure }}</span>
 			</MkA>
 		</details>
-		<MkSuperMenu :def="menuDef" :searchIndex="searchIndex" :settingsList="narrow ? 'mobile' : 'desktop'"/>
+		<MkSuperMenu :def="menuDef" :searchLabel="i18n.ts._communityPanel.adminSearch" :searchIndex="searchIndex" :settingsList="narrow ? 'mobile' : 'desktop'"/>
 	</nav>
 	<div v-if="!(narrow && currentPage?.route.name == null)" class="main _pageContainer" style="height: 100%;">
 		<NestedRouterView/>
@@ -100,7 +100,7 @@ const ro = new ResizeObserver((entries) => {
 });
 
 const allSections = computed<SuperMenuDef[]>(() => [{
-	title: i18n.ts._communityPanel.daily,
+	title: i18n.ts._communityPanel.workspace,
 	items: [{
 		icon: 'ti ti-activity',
 		text: i18n.ts._communityTools.overview,
@@ -118,7 +118,7 @@ const allSections = computed<SuperMenuDef[]>(() => [{
 		active: currentPage.value?.route.name === 'announcements',
 	}, {
 		type: 'button',
-		icon: 'ti ti-file-search',
+		icon: 'ti ti-zoom-scan',
 		text: i18n.ts._communityPanel.find,
 		action: adminLookup,
 	}],
@@ -131,45 +131,45 @@ const allSections = computed<SuperMenuDef[]>(() => [{
 		badge: thereIsUnresolvedAbuseReport.value ? i18n.ts._communityModeration.pending : undefined,
 		active: ['abuses', 'abuse-report-notification-recipient'].includes(currentPage.value?.route.name ?? ''),
 	}, {
-		icon: 'ti ti-checklist',
+		icon: 'ti ti-gavel',
 		text: i18n.ts._discipline.pending,
 		to: '/admin/appeals',
 		active: currentPage.value?.route.name === 'appeals',
 	}, {
-		icon: 'ti ti-messages',
+		icon: 'ti ti-message-cog',
 		text: i18n.ts._roomModeration.title,
 		to: '/admin/chat-rooms',
 		active: currentPage.value?.route.name === 'chat-rooms',
 	}, {
 		icon: 'ti ti-file-stack',
-		text: i18n.ts.files,
+		text: i18n.ts._communityPanel.itemsAdmin,
 		to: '/admin/files',
 		active: currentPage.value?.route.name === 'files',
 	}, {
-		icon: 'ti ti-list-search',
+		icon: 'ti ti-clipboard-list',
 		text: i18n.ts.moderationLogs,
 		to: '/admin/modlog',
 		active: currentPage.value?.route.name === 'modlog',
 	}],
 }, {
-	title: i18n.ts._communityPanel.people,
+	title: i18n.ts._communityPanel.teamAdmin,
 	items: [{
-		icon: 'ti ti-users',
-		text: i18n.ts.users,
+		icon: 'ti ti-user-cog',
+		text: i18n.ts._communityPanel.peopleAdmin,
 		to: '/admin/users',
 		active: currentPage.value?.route.name === 'users',
 	}, {
-		icon: 'ti ti-circle-check',
+		icon: 'ti ti-rosette-discount-check',
 		text: i18n.ts._accountVerification.title,
 		to: '/admin/verification',
 		active: currentPage.value?.route.name === 'verification',
 	}, {
-		icon: 'ti ti-shield-check',
+		icon: 'ti ti-user-shield',
 		text: i18n.ts._team.title,
 		to: '/admin/team',
 		active: currentPage.value?.route.name === 'team',
 	}, {
-		icon: 'ti ti-user-plus',
+		icon: 'ti ti-ticket',
 		text: i18n.ts.invite,
 		to: '/admin/invites',
 		active: currentPage.value?.route.name === 'invites',
@@ -187,7 +187,7 @@ const allSections = computed<SuperMenuDef[]>(() => [{
 		to: '/admin/work-links',
 		active: currentPage.value?.route.name === 'work-links',
 	}, {
-		icon: 'ti ti-star',
+		icon: 'ti ti-file-star',
 		text: i18n.ts._kuping.scoreAudit,
 		to: '/admin/work-scores',
 		active: currentPage.value?.route.name === 'work-scores',
@@ -206,27 +206,27 @@ const allSections = computed<SuperMenuDef[]>(() => [{
 		to: '/admin/emojis',
 		active: ['emojis', 'emojis2'].includes(currentPage.value?.route.name ?? ''),
 	}, {
-		icon: 'ti ti-sparkles',
+		icon: 'ti ti-photo-edit',
 		text: i18n.ts.avatarDecorations,
 		to: '/admin/avatar-decorations',
 		active: currentPage.value?.route.name === 'avatarDecorations',
 	}],
 }, {
-	title: i18n.ts.settings,
+	title: i18n.ts._communityPanel.panelSettings,
 	collapsible: true,
 	items: [{
-		icon: 'ti ti-settings',
-		text: i18n.ts.general,
+		icon: 'ti ti-world-cog',
+		text: i18n.ts._communityPanel.siteBasics,
 		to: '/admin/settings',
 		active: currentPage.value?.route.name === 'settings',
 	}, {
-		icon: 'ti ti-shield',
+		icon: 'ti ti-file-certificate',
 		text: i18n.ts._communityPanel.rules,
 		to: '/admin/moderation',
 		active: currentPage.value?.route.name === 'moderation',
 	}, {
-		icon: 'ti ti-lock',
-		text: i18n.ts.security,
+		icon: 'ti ti-shield-cog',
+		text: i18n.ts._communityPanel.siteSafety,
 		to: '/admin/security',
 		active: currentPage.value?.route.name === 'security',
 	}, {
@@ -235,13 +235,13 @@ const allSections = computed<SuperMenuDef[]>(() => [{
 		to: '/admin/email-settings',
 		active: currentPage.value?.route.name === 'email-settings',
 	}, {
-		icon: 'ti ti-link',
+		icon: 'ti ti-plug-connected',
 		text: i18n.ts.externalServices,
 		to: '/admin/external-services',
 		active: currentPage.value?.route.name === 'external-services',
 	}, {
 		icon: 'ti ti-webhook',
-		text: 'Webhook',
+		text: i18n.ts._communityPanel.webhooks,
 		to: '/admin/system-webhook',
 		active: currentPage.value?.route.name === 'system-webhook',
 	}],
@@ -264,8 +264,8 @@ const allSections = computed<SuperMenuDef[]>(() => [{
 		to: '/admin/database',
 		active: currentPage.value?.route.name === 'database',
 	}, {
-		icon: 'ti ti-list-check',
-		text: i18n.ts.jobQueue,
+		icon: 'ti ti-clock-play',
+		text: i18n.ts._communityQueue.heading,
 		to: '/admin/job-queue',
 		active: currentPage.value?.route.name === 'jobQueue',
 	}, {
@@ -274,7 +274,7 @@ const allSections = computed<SuperMenuDef[]>(() => [{
 		to: '/admin/federation',
 		active: currentPage.value?.route.name === 'federation',
 	}, {
-		icon: 'ti ti-clock-play',
+		icon: 'ti ti-network',
 		text: i18n.ts.federationJobs,
 		to: '/admin/federation-job-queue',
 		active: currentPage.value?.route.name === 'federationJobQueue',

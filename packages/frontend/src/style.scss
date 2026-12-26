@@ -190,6 +190,34 @@ rt {
 	}
 }
 
+// A single round-capped mark for all entry points into the community composer.
+._publishIcon {
+	display: inline-block;
+	width: 1.25em;
+	height: 1.25em;
+	vertical-align: -0.2em;
+	background: currentColor;
+	mask: url('./components/icons/publish.svg') center / contain no-repeat;
+}
+
+._peopleSuggestionIcon {
+	display: inline-block;
+	width: 1.28em;
+	height: 1.28em;
+	vertical-align: -0.2em;
+	background: currentColor;
+	mask: url('./components/icons/people-suggestion.svg') center / contain no-repeat;
+}
+
+._animeIcon {
+	display: inline-block;
+	width: 1.28em;
+	height: 1.28em;
+	vertical-align: -0.2em;
+	background: currentColor;
+	mask: url('./components/icons/anime.svg') center / contain no-repeat;
+}
+
 .ti-fw {
 	display: inline-block;
 	text-align: center;

@@ -46,13 +46,19 @@ type DiscoveryCandidate = {
 // These are signals for discovery only. Never award hot-chart points.
 export function discussionOrder(rows: DiscoveryCandidate[], ageHours: (id: string) => number) {
 	const scores = rows.map(row => {
-		const body = (row.text ?? '').replace(/(?:https?:\/\/|[#@＃])\S+|\s/giu, '');
+		const body = (row.text ?? '').replace(/(?:https?:\/\/|[#@＃＠])\S+|\s/giu, '');
 		const length = [...body].length;
 		const discussion = row.poll || /[?？]/u.test(body);
 		const age = ageHours(row.id);
 		// Short observations can start conversations too. Ignore handles, links and padding.
 		const letters = body.toLowerCase().match(/\p{L}/gu) ?? [];
-		const observation = letters.length >= 8 && new Set(letters).size >= 7 &&
+		// A short CJK observation needn't have a question mark or an image.
+		// Do not relax the threshold for greetings, links, or repeated characters.
+		const distinct = new Set(letters).size;
+		const concise = distinct >= 6 && /^\p{Script=Han}{6,7}$/u.test(letters.join('')) &&
+			!/[\p{N}\p{Sc}]|(?:加群|广告|加微|兼职|代购|互粉|互关|私聊|扫码|廣告|兼職|代購|互關|掃碼)/u.test(body) &&
+			!/(?:感谢|谢谢|辛苦|大佬|报到|打卡|签到|测试|新人|大家好|请多指教|感謝|謝謝|報到|簽到|測試)/u.test(body);
+		const observation = (letters.length >= 8 && distinct >= 7 || concise) &&
 			!/(?:https?:\/\/|www\.|[@＠]|:[\w-]+:|(.{2,8})\1\1)/iu.test(row.text ?? '');
 		const enough = observation || length >= 32 || (length >= 8 && (row.media || discussion || row.first));
 		if (!enough || new Set(body).size < 5 || row.interactions > 3 || age < 0 || age >= 168) return null;

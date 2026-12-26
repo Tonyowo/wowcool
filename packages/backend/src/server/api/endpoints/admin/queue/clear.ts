@@ -32,9 +32,15 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private queueService: QueueService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			this.queueService.queueClear(ps.queue, ps.state);
-
-			this.moderationLogService.log(me, 'clearQueue');
+			// Clearing multiple states can partially succeed before a Redis error.
+			const target = { queue: ps.queue, state: ps.state };
+			try {
+				await this.queueService.queueClear(ps.queue, ps.state);
+			} catch (error) {
+				await this.moderationLogService.log(me, 'clearQueue', { ...target, incomplete: true });
+				throw error;
+			}
+			await this.moderationLogService.log(me, 'clearQueue', target);
 		});
 	}
 }

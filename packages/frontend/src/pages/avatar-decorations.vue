@@ -112,7 +112,7 @@ const headerTabs = computed(() => []);
 
 definePage(() => ({
 	title: i18n.ts.avatarDecorations,
-	icon: 'ti ti-sparkles',
+	icon: 'ti ti-photo-edit',
 }));
 </script>
 

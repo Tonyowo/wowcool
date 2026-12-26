@@ -4,18 +4,27 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div v-if="picks.length" class="_panel" :class="$style.panel">
-	<strong>{{ i18n.ts._communityLayout.discussions }}</strong>
+<div v-if="returning || picks.length" class="_panel" :class="$style.panel">
+	<strong>{{ returning ? labels.resumeDiscussion : labels.discussions }}</strong>
 	<button class="_button" type="button" :aria-label="i18n.ts.close" @click="dismiss"><i class="ti ti-x" aria-hidden="true"></i></button>
+	<MkA v-if="returning" :class="[$style.link, $style.resume]" :to="discussionLocation(returning)">
+		<i class="ti ti-message-reply" :class="$style.bubble" aria-hidden="true"></i>
+		<div>
+			<strong>{{ returning.note.userId === $i?.id ? labels.resumePost : labels.resumeComment }}</strong>
+			<div class="_nowrap">{{ getNoteSummary(returning.note) }}</div>
+		</div>
+		<i class="ti ti-chevron-right" aria-hidden="true"></i>
+	</MkA>
 	<template v-for="pick in picks" :key="pick.id">
 		<MkA :id="prefix + pick.id" :to="'/notes/' + pick.id" :class="$style.link">
 			<MkAvatar :user="pick.user" :link="false" :class="$style.avatar"/>
-			<div>
+			<div v-exposure="pick">
 				<div :class="$style.byline">
 					<strong class="_nowrap">{{ pick.user.name || pick.user.username }}</strong>
-					<MkTime :time="pick.createdAt"/>
+					<span v-if="matches.get(pick)" class="_nowrap" :class="$style.topic">{{ labels.topicMatch }} · #{{ matches.get(pick) }}</span>
+					<MkTime v-else :time="pick.createdAt"/>
 				</div>
-				<div :class="$style.summary">{{ getNoteSummary(pick).replace(/\s+/gu, ' ') }}</div>
+				<div :class="$style.summary">{{ summary(pick) }}</div>
 			</div>
 		</MkA>
 		<button class="_button" type="button" :class="$style.comment" :aria-label="i18n.ts._community.comment" :aria-describedby="prefix + pick.id" :title="i18n.ts._community.comment" @click="comment(pick)">
@@ -26,19 +35,28 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, onActivated, onUnmounted, shallowRef, useId } from 'vue';
+import { computed, onActivated, onUnmounted, ref, shallowRef, useId, watch } from 'vue';
 import type { entities } from 'misskey-js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { discussionPreferences, selectDiscussions } from '@/utility/discussion-selection.js';
+import { discussionLocation } from '@/composables/use-discussion-updates.js';
+import { vExposure } from '@/composables/use-discovery-exposure.js';
 import { getNoteSummary } from '@/utility/get-note-summary.js';
 import { useGlobalEvent } from '@/events.js';
 import { i18n } from '@/i18n.js';
 import { $i } from '@/i.js';
 import * as os from '@/os.js';
 
-const props = defineProps<{ notes: entities.Note[] }>();
+const props = withDefaults(defineProps<{
+	notes: entities.Note[];
+	continuation?: entities.NotesDiscussionUpdatesResponse[number] | null;
+	suggest?: boolean;
+	topics?: readonly string[];
+}>(), { suggest: true });
+const labels = i18n.ts._communityLayout;
 const prefix = useId() + '-discussion-';
 const key = 'wowcool:plaza-discussion:' + $i?.id;
+const closed = ref(dismissed());
 const candidates = shallowRef<entities.Note[]>([]);
 const removed = new Set<string>();
 const prefs = shallowRef(discussionPreferences());
@@ -57,6 +75,7 @@ function dismissed() {
 }
 
 function dismiss() {
+	closed.value = true;
 	request?.abort();
 	candidates.value = [];
 	try {
@@ -64,12 +83,27 @@ function dismiss() {
 	} catch { /* Storage can be disabled. */ }
 }
 
-const picks = computed(() => selectDiscussions(candidates.value, props.notes, prefs.value));
+const returning = computed(() => !closed.value && props.continuation &&
+	!props.notes.some(note => note.id === props.continuation?.note.id) ? props.continuation : null);
+const picks = computed(() => {
+	const shown = returning.value ? [...props.notes, returning.value.note] : props.notes;
+	return selectDiscussions(candidates.value, shown, prefs.value).slice(0, returning.value ? 1 : 2);
+});
+const matches = computed(() => {
+	const tags = new Set(props.topics);
+	return new Map(picks.value.map(pick => [pick, pick.tags?.find(tag => tags.has(tag))]));
+});
+
+function summary(note: entities.Note) {
+	const text = getNoteSummary(note).replace(/\s+/gu, ' ').trim();
+	const tag = matches.value.get(note);
+	return tag && text.endsWith(' #' + tag) ? text.slice(0, -tag.length - 2) : text;
+}
 
 async function load() {
 	request?.abort();
 	candidates.value = [];
-	if (!$i || dismissed()) return;
+	if (!$i || closed.value || !props.suggest) return;
 	const controller = request = new AbortController();
 	const timer = window.setTimeout(() => controller.abort(), 15000);
 	removed.clear();
@@ -82,7 +116,7 @@ async function load() {
 	}
 }
 
-void load();
+watch(() => props.suggest, () => void load(), { immediate: true });
 onActivated(() => {
 	const previous = prefs.value.personalize;
 	prefs.value = discussionPreferences();
@@ -143,6 +177,31 @@ useGlobalEvent('authorExcluded', id => {
 	justify-content: space-between;
 	gap: 8px;
 	> :last-child { flex-shrink: 0; font-size: .9em; color: var(--MI_THEME-fg); opacity: .75; }
+}
+
+.resume {
+	grid-column: 1 / -1;
+	grid-template-columns: 36px minmax(0, 1fr) 44px;
+	align-items: center;
+	> i:last-child { text-align: center; }
+	&:hover strong { color: var(--MI_THEME-accent); }
+}
+
+.bubble {
+	display: grid;
+	place-items: center;
+	width: 36px;
+	height: 36px;
+	color: var(--MI_THEME-accent);
+	background: var(--MI_THEME-accentedBg);
+	border-radius: 50%;
+	font-size: 18px;
+}
+
+.byline .topic {
+	max-width: 60%;
+	color: var(--MI_THEME-accent);
+	opacity: 1;
 }
 
 .summary {
