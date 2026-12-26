@@ -212,7 +212,7 @@ watch(opened, (isOpened) => {
 .transition_toggle_enterActive,
 .transition_toggle_leaveActive {
 	overflow-y: hidden; // 子要素のmarginが突き出るため clip を使ってはいけない
-	transition: opacity 0.3s, height 0.3s;
+	transition: opacity var(--MI-motionNormal) var(--MI-motionEase), height var(--MI-motionNormal) var(--MI-motionEase);
 }
 
 @supports (interpolate-size: allow-keywords) {
@@ -245,7 +245,7 @@ watch(opened, (isOpened) => {
 	-webkit-backdrop-filter: var(--MI-blur, blur(15px));
 	backdrop-filter: var(--MI-blur, blur(15px));
 	border-radius: 6px;
-	transition: border-radius 0.3s;
+	transition: border-radius var(--MI-motionNormal) var(--MI-motionEase);
 
 	&:hover {
 		text-decoration: none;

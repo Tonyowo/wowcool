@@ -4,7 +4,7 @@
  */
 
 import * as Misskey from 'misskey-js';
-import { inject, isRef, onActivated, onBeforeUnmount, provide, ref, toValue, watch } from 'vue';
+import { getCurrentScope, inject, isRef, onActivated, onBeforeUnmount, provide, ref, toValue, watch } from 'vue';
 import { DI } from './di.js';
 import type { MaybeRefOrGetter, Ref } from 'vue';
 
@@ -34,6 +34,10 @@ const setMetadata = (v: Ref<PageMetadata | null>): void => {
 };
 
 export const definePage = (maybeRefOrGetterMetadata: MaybeRefOrGetter<PageMetadata>): void => {
+	// A discarded Suspense branch can resume after top-level await. Its
+	// scope has already stopped, but the parent's receiver is still live.
+	if (getCurrentScope()?.active === false) return;
+
 	const metadataRef = ref(toValue(maybeRefOrGetterMetadata));
 	const metadataGetter = () => metadataRef.value;
 	const receiver = getReceiver();

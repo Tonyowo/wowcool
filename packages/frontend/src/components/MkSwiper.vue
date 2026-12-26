@@ -12,18 +12,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 	@touchend.passive="touchEnd"
 	@touchcancel.passive="resetSwipe"
 >
-	<Transition
-		:class="[$style.transitionChildren, { [$style.swiping]: isSwipingForClass }]"
-		:enterActiveClass="$style.swipeAnimation_enterActive"
-		:leaveActiveClass="$style.swipeAnimation_leaveActive"
-		:enterFromClass="transitionName === 'swipeAnimationLeft' ? $style.swipeAnimationLeft_enterFrom : $style.swipeAnimationRight_enterFrom"
-		:leaveToClass="transitionName === 'swipeAnimationLeft' ? $style.swipeAnimationLeft_leaveTo : $style.swipeAnimationRight_leaveTo"
-		:style="`--swipe: ${pullDistance}px;`"
+	<div
+		:key="tabModel"
+		:class="[$style.transitionChildren, { [$style.swiping]: isSwipingForClass, _contentReady: entrance === 'fade', [$style.slide]: entrance === 'swipe' }]"
+		:style="{ '--swipe': pullDistance + 'px', '--offset': offset + 'px' }"
+		@animationend.self="entrance = null"
 	>
-		<div :key="tabModel">
-			<slot></slot>
-		</div>
-	</Transition>
+		<slot></slot>
+	</div>
 </div>
 </template>
 <script lang="ts" setup>
@@ -48,6 +44,9 @@ const shouldAnimate = computed(() => prefer.r.animation.value);
 const currentTabIndex = computed(() => props.tabs.findIndex(tab => tab.key === tabModel.value));
 const pullDistance = ref(0);
 const isSwipingForClass = ref(false);
+const entrance = ref<'fade' | 'swipe' | null>(null);
+const offset = ref(0);
+let swipeTarget: string | undefined;
 const EDGE = 24;
 let start: Touch | undefined;
 
@@ -59,7 +58,11 @@ function resetSwipe() {
 }
 
 onBeforeUnmount(resetSwipe);
-onDeactivated(resetSwipe);
+onDeactivated(() => {
+	resetSwipe();
+	swipeTarget = undefined;
+	entrance.value = null;
+});
 
 function touchStart(event: TouchEvent) {
 	resetSwipe();
@@ -97,6 +100,8 @@ function touchEnd(event: TouchEvent) {
 	const tab = neighbour(dx);
 	resetSwipe();
 	if (!tab || Math.abs(dx) < Math.min(70, window.innerWidth * 0.18) || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+	swipeTarget = tab.key;
+	offset.value = dx > 0 ? -24 : 24;
 	tabModel.value = tab.key;
 	emit('swiped', tab.key, dx > 0 ? 'right' : 'left');
 }
@@ -117,18 +122,12 @@ function hasSomethingToDoWithXSwipe(el: HTMLElement) {
 	}
 }
 
-const transitionName = ref<'swipeAnimationLeft' | 'swipeAnimationRight' | undefined>(undefined);
-
-watch(tabModel, (newTab, oldTab) => {
+// A click only changes the content. A completed gesture carries its direction
+// into the next pane, without retaining the outgoing pane's height.
+watch(tabModel, newTab => {
 	resetSwipe();
-	const newIndex = props.tabs.findIndex(tab => tab.key === newTab);
-	const oldIndex = props.tabs.findIndex(tab => tab.key === oldTab);
-
-	if (oldIndex >= 0 && newIndex >= 0 && oldIndex < newIndex) {
-		transitionName.value = 'swipeAnimationLeft';
-	} else {
-		transitionName.value = 'swipeAnimationRight';
-	}
+	entrance.value = shouldAnimate.value ? (newTab === swipeTarget && swipeTarget != null ? 'swipe' : 'fade') : null;
+	swipeTarget = undefined;
 });
 </script>
 
@@ -142,27 +141,28 @@ watch(tabModel, (newTab, oldTab) => {
 
 .transitionChildren {
 	grid-area: 1 / 1 / 2 / 2;
-	transform: translateX(var(--swipe));
+
+	&.swiping {
+		transform: translateX(var(--swipe));
+	}
 }
 
 .enableAnimation .transitionChildren:not(.swiping) {
-	transition: transform .18s ease-out;
+	transition: transform var(--MI-motionNormal) var(--MI-motionEase);
 }
 
-.enableAnimation .transitionChildren {
-	&.swipeAnimation_enterActive,
-	&.swipeAnimation_leaveActive {
-		transition: transform .24s cubic-bezier(.22, .61, .36, 1);
-	}
+.slide:not(.swiping) {
+	animation: slide var(--MI-motionNormal) var(--MI-motionEase);
+}
 
-	&.swipeAnimationRight_leaveTo,
-	&.swipeAnimationLeft_enterFrom {
-		transform: translateX(calc(100% + 24px));
+@keyframes slide {
+	from {
+		transform: translateX(var(--offset));
+		opacity: .45;
 	}
-
-	&.swipeAnimationRight_enterFrom,
-	&.swipeAnimationLeft_leaveTo {
-		transform: translateX(calc(-100% - 24px));
+	to {
+		transform: translateX(0);
+		opacity: 1;
 	}
 }
 </style>

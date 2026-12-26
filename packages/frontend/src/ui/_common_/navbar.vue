@@ -57,7 +57,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button v-if="iconOnly && showWidgetButton" v-tooltip.noDelay.right="i18n.ts.widgets" :aria-label="i18n.ts.widgets" class="_button" :class="[$style.widget]" @click="() => emit('widgetButtonClick')">
 				<i class="ti ti-apps ti-fw"></i>
 			</button>
-			<button v-if="!withFooter" v-tooltip.noDelay.right="community && !iconOnly ? null : i18n.ts._community.publish" :aria-label="i18n.ts._community.publish" class="_button" :class="[$style.post]" data-testid="open-post-form" @click="() => { os.post(); }">
+			<button v-if="!withFooter" v-tooltip.noDelay.right="community && !iconOnly ? null : i18n.ts._community.publish" :aria-label="i18n.ts._community.publish" class="_button" :class="[$style.post]" data-testid="open-post-form" @click="os.post({}, $event.currentTarget)">
 				<i :class="[$style.postIcon, navbarItemDef.publish.icon]" aria-hidden="true"></i><span :class="$style.postText">{{ i18n.ts._community.publish }}</span>
 			</button>
 			<button v-if="$i != null" v-tooltip.noDelay.right="i18n.ts.switchAccount" type="button" :aria-label="`${i18n.ts.account}: @${$i.username}`" aria-haspopup="menu" class="_button" :class="[$style.account]" @click="openAccountMenu">

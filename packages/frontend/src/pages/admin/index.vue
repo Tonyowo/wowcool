@@ -26,7 +26,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkSuperMenu :def="menuDef" :searchLabel="i18n.ts._communityPanel.adminSearch" :searchIndex="searchIndex" :settingsList="narrow ? 'mobile' : 'desktop'"/>
 	</nav>
 	<div v-if="!(narrow && currentPage?.route.name == null)" class="main _pageContainer" style="height: 100%;">
-		<NestedRouterView/>
+		<NestedRouterView>
+			<template v-if="loadingPage" #fallback>
+				<PageWithHeader :overridePageMetadata="loadingPage">
+					<MkLoading/>
+				</PageWithHeader>
+			</template>
+		</NestedRouterView>
 	</div>
 </div>
 </template>
@@ -285,6 +291,13 @@ const menuDef = computed(() => allSections.value.map(section => ({
 	...section,
 	items: section.items.filter(item => !('to' in item) || allowed(item.to)),
 })).filter(section => section.items.length));
+
+// Only expose a loading header for destinations visible to this operator.
+const loadingPage = computed(() => {
+	const to = '/admin' + currentPage.value?.route.path;
+	const entry = menuDef.value.flatMap(group => group.items).find(item => 'to' in item && item.to === to);
+	return entry && { title: entry.text, icon: entry.icon };
+});
 
 onMounted(() => {
 	if (el.value != null) {

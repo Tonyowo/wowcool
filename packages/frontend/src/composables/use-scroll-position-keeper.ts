@@ -80,9 +80,11 @@ export function useScrollPositionKeeper(scrollContainerRef: Ref<HTMLElement | nu
 		// report zero even if the user left the page partway down a list.
 		const onScroll = () => {
 			if (!ready || !el.isConnected) return;
+			// A tab switch or swipe back may happen between throttled captures.
+			// Never let an older anchor override the more recent pixel position.
+			if (savedScrollTop !== el.scrollTop) anchorId = null;
 			savedScrollTop = el.scrollTop;
-			if (savedScrollTop < 100) anchorId = null;
-			else captureOnScroll();
+			if (savedScrollTop >= 100) captureOnScroll();
 		};
 		el.addEventListener('scroll', onScroll, { passive: true });
 		// スクロール後すぐにクリックするとthrottleによりanchorIdが古いまま残るため、
@@ -96,13 +98,13 @@ export function useScrollPositionKeeper(scrollContainerRef: Ref<HTMLElement | nu
 			if (isNavigationActivation(event)) beforeInput();
 			else cancelRestore();
 		};
-		el.addEventListener('pointerdown', beforeInput, { passive: true });
+		el.addEventListener('pointerdown', beforeInput, { capture: true, passive: true });
 		el.addEventListener('wheel', cancelRestore, { passive: true });
 		el.addEventListener('keydown', onKeyDown, true);
 		cleanup(() => {
 			captureOnScroll.cancel();
 			el.removeEventListener('scroll', onScroll);
-			el.removeEventListener('pointerdown', beforeInput);
+			el.removeEventListener('pointerdown', beforeInput, true);
 			el.removeEventListener('wheel', cancelRestore);
 			el.removeEventListener('keydown', onKeyDown, true);
 		});

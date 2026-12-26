@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <PageWithHeader>
 	<template #header>
-		<MkProfileHeader v-if="!panelPage && !desktopProfile" class="settingsHeader" :title="inSection ? childInfo?.title ?? i18n.ts.settings : i18n.ts.settings" :parentPath="inSection ? '/settings' : undefined">
+		<MkProfileHeader v-if="!panelPage && !desktopProfile" class="settingsHeader" :title="inSection ? sectionTitle : i18n.ts.settings" :parentPath="inSection ? '/settings' : undefined">
 			<MkA v-if="inSection && currentPage?.route.name === 'profile' && $i" class="_button" :to="userPage($i)" :aria-label="i18n.ts._community.myPage">
 				<i class="ti ti-user-circle" aria-hidden="true"></i>
 			</MkA>
@@ -34,10 +34,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</MkA>
 					</MkProfileHeader>
 					<div style="container-type: inline-size;">
-						<AccountPanel v-if="preferencePanel" :title="childInfo?.title ?? i18n.ts.settings" preferences :securityChild="currentPage?.route.path === '/apps'" :parentPath="parentPath">
+						<AccountPanel v-if="preferencePanel" :title="sectionTitle" preferences :securityChild="currentPage?.route.path === '/apps'" :parentPath="parentPath">
 							<NestedRouterView/>
 						</AccountPanel>
-						<NestedRouterView v-else/>
+						<NestedRouterView v-else>
+							<template v-if="panelPage" #fallback>
+								<AccountPanel :title="pendingSection?.title ?? sectionTitle" :parentPath="pendingSection?.parentPath" :securityChild="currentPage?.route.name === 'email'">
+									<MkLoading/>
+								</AccountPanel>
+							</template>
+						</NestedRouterView>
 					</div>
 				</div>
 			</div>
@@ -48,6 +54,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script setup lang="ts">
 import AccountPanel from './account-panel.vue';
+import { accountSection } from './account-section.js';
 import { computed, nextTick, onActivated, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue';
 import type { PageMetadata } from '@/page.js';
 import type { SuperMenuDef } from '@/components/MkSuperMenu.vue';
@@ -89,7 +96,7 @@ const indexInfo = {
 };
 const INFO = ref<PageMetadata>(indexInfo);
 const el = useTemplateRef('el');
-const childInfo = ref<null | PageMetadata>(null);
+const childInfo = ref<{ path?: string; title: string } | null>(null);
 
 const router = useRouter();
 
@@ -97,6 +104,7 @@ const narrow = ref(false);
 const NARROW_THRESHOLD = 710;
 
 const currentPage = computed(() => router.currentRef.value.child);
+const pendingSection = computed(() => accountSection(currentPage.value?.route.path, currentPage.value?.props.get('section')));
 
 const desktopProfile = computed(() => !narrow.value && currentPage.value?.route.name === 'profile');
 
@@ -223,6 +231,16 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 	}],
 }]);
 
+// The previous section's metadata survives until the next lazy view mounts.
+const sectionTitle = computed(() => {
+	const path = currentPage.value?.route.path;
+	if (!path || path === '/') return i18n.ts.settings;
+	if (childInfo.value?.path === path) return childInfo.value.title;
+	const to = '/settings' + path;
+	const entry = menuDef.value.flatMap(group => group.items).find(item => 'to' in item && item.to === to);
+	return entry?.text ?? searchIndex.value.find(item => !item.parentId && item.path === to)?.label ?? i18n.ts.settings;
+});
+
 function syncLayout() {
 	if (!el.value?.offsetWidth) return;
 	narrow.value = el.value.offsetWidth < NARROW_THRESHOLD;
@@ -253,7 +271,7 @@ provideMetadataReceiver((metadataGetter) => {
 	if (info == null) {
 		childInfo.value = null;
 	} else {
-		childInfo.value = info;
+		childInfo.value = { path: currentPage.value?.route.path, title: info.title };
 		INFO.value.needWideArea = info.needWideArea ?? undefined;
 	}
 });

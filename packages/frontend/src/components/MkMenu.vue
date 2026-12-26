@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <div
 	role="menu"
 	:aria-label="menuTitle"
-	:style="asDrawer ? { translate: '0 ' + dragDistance + 'px', transition: dragDistance ? 'none' : 'translate 160ms ease-out' } : undefined"
+	:style="asDrawer ? { translate: '0 ' + dragDistance + 'px', transition: dragDistance ? 'none' : 'translate var(--MI-motionNormal) var(--MI-motionEase)' } : undefined"
 	:class="{
 		[$style.root]: true,
 		[$style.center]: align === 'center',

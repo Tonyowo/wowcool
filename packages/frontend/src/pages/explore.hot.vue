@@ -31,6 +31,7 @@ import { readProgress } from '@/utility/watchlist.js';
 import { watchlist } from '@/composables/use-watchlist.js';
 import { canRemember, viewedPosts } from '@/utility/community-history.js';
 import { recentDiscovery } from '@/composables/use-discovery-exposure.js';
+import { recommendationReturnOrder } from '@/composables/use-reading-position.js';
 import { useEventVisibility } from '@/composables/use-event-visibility.js';
 import { authorFilter } from '@/utility/author-filter.js';
 import { topicNames, topicQuery } from '@/utility/community-topics.js';
@@ -85,6 +86,7 @@ let updated = 0;
 let subscriptionRevision = 0;
 let lastPreferences = '';
 let request: AbortController | undefined;
+const returnOrder = recommendationReturnOrder();
 
 // A slow optional discovery source must not hold the main feed for 15 seconds.
 async function optional<T>(signal: AbortSignal, load: (signal: AbortSignal) => Promise<T>) {
@@ -125,6 +127,9 @@ async function fetchTags(topics: string[], limit: number, signal: AbortSignal) {
 }
 
 async function load() {
+	// Use the snapshot only on initial return. A refresh, preference change
+	// or subscription update must use the current ranking.
+	const order = request ? [] : returnOrder;
 	request?.abort();
 	const controller = new AbortController();
 	request = controller;
@@ -154,28 +159,45 @@ async function load() {
 		const skipped = new Set(feedback.items.value.map(item => item.post));
 		const reduced = new Set(feedback.items.value.flatMap(item => item.tag ? [item.tag] : []));
 		const eligible = (post: entities.Note) => !skipped.has(post.id) && post.userId !== $i?.id && !post.deletedAt && allowed(post) && !authorFilter.excludes(post.userId);
+		const rank = new Map(order.map((id, index) => [id, index]));
+
+		const popular = chart.status === 'fulfilled' ? chart.value.filter(eligible) : [];
+		const discussions = discussion.status === 'fulfilled' ? discussion.value.filter(eligible) : [];
+		const primaryIds = new Set([...popular, ...discussions].map(post => post.id));
+
+		function candidates(rows: entities.Note[]) {
+			const filtered = rows.filter(eligible);
+			// Opening a post marks it read. Keep previously displayed, still
+			// eligible supplements for this return only, never in stored history.
+			for (const post of filtered) if (rank.has(post.id) && !primaryIds.has(post.id)) viewed.delete(post.id);
+			return filtered;
+		}
+
 		let next = recommendationFeed(
-			chart.status === 'fulfilled' ? chart.value.filter(eligible) : [],
-			discussion.status === 'fulfilled' ? discussion.value.filter(eligible) : [],
-			{ interests: topics, hidden, viewed, reduced },
-			matches.filter(eligible),
+			popular,
+			discussions,
+			{ interests: topics, hidden, viewed, reduced, returnRank: rank },
+			candidates(matches),
 		);
 		interests.value = topics;
 		const fresh = unreadRecommendations(next, { hidden, reduced, viewed });
 		if ($i && fresh.length < discoveryMinimum) {
 			// Render the leading cards immediately. Only append below them.
-			if (!posts.value.length && fresh.length) posts.value = fresh;
+			if (!order.length && !posts.value.length && fresh.length) posts.value = fresh;
 			const rows = await optional(signal, async deadline => {
 				const board = await misskeyApi('hashtags/discover', {}, undefined, deadline);
 				const tags = topicNames(board.map(row => row.tag)).filter(tag => !hidden.includes(tag) && !reduced.has(tag));
 				return fetchTags(tags.slice(0, 16), 30, deadline);
 			});
 			if (request !== controller) return;
-			if (rows?.length) next = fillRecommendations(next, rows.filter(eligible), { hidden, reduced, viewed });
+			if (rows?.length) next = fillRecommendations(next, candidates(rows), { hidden, reduced, viewed });
 		}
 		if (!next.length && (discussion.status === 'rejected' || chart.status === 'rejected')) {
 			error.value = true;
 			return;
+		}
+		if (order.length) {
+			next.sort((a, b) => (rank.get(a.id) ?? order.length) - (rank.get(b.id) ?? order.length));
 		}
 		posts.value = next;
 		lastPreferences = JSON.stringify(prefs);

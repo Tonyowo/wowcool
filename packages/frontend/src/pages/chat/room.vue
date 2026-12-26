@@ -54,9 +54,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</div>
 					</div>
 
-					<div v-if="initializing" :class="$style.wait">
-						<MkLoading/>
-					</div>
+					<MkLoading v-if="initializing"/>
 
 					<MkError v-else-if="fetchError === 'error'" @retry="initialize()"/>
 					<MkResult v-else-if="fetchError === 'notFound'" type="notFound">
@@ -1318,19 +1316,10 @@ definePage(computed(() => {
 
 // Keep the header, scrollbar and input anchored. Only reveal loaded messages.
 .enter .stream {
-	animation: reveal 150ms ease-out;
+	animation: reveal var(--MI-motionNormal) var(--MI-motionEase);
 }
 
 @keyframes reveal {
-	from { opacity: 0; }
-	to { opacity: 1; }
-}
-
-.wait {
-	animation: delayed 180ms step-end;
-}
-
-@keyframes delayed {
 	from { opacity: 0; }
 	to { opacity: 1; }
 }

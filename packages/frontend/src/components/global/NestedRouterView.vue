@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<component :is="currentPageComponent" :key="key" v-bind="Object.fromEntries(currentPageProps)"/>
 
 	<template #fallback>
-		<MkLoading/>
+		<slot name="fallback"><MkLoading/></slot>
 	</template>
 </Suspense>
 </template>

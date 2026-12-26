@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div :class="[$style.root, { [$style.inline]: inline, [$style.colored]: colored, [$style.mini]: mini, [$style.em]: em }]">
+<div :class="[$style.root, { [$style.delayed]: delayed ?? (!inline && !mini && !em && !props.static), [$style.inline]: inline, [$style.colored]: colored, [$style.mini]: mini, [$style.em]: em }]">
 	<div :class="$style.container">
 		<svg :class="[$style.spinner, $style.bg]" viewBox="0 0 168 168" xmlns="http://www.w3.org/2000/svg">
 			<g transform="matrix(1.125,0,0,1.125,12,12)">
@@ -21,15 +21,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { } from 'vue';
-
 const props = withDefaults(defineProps<{
+	// Automatic pagination opts in even when its indicator is compact.
+	delayed?: boolean;
 	static?: boolean;
 	inline?: boolean;
 	colored?: boolean;
 	mini?: boolean;
 	em?: boolean;
 }>(), {
+	delayed: undefined,
 	static: false,
 	inline: false,
 	colored: true,
@@ -76,6 +77,16 @@ const props = withDefaults(defineProps<{
 		padding: 0;
 		--size: 1em;
 	}
+}
+
+// Reserve the final space immediately. Small, inline indicators still respond on tap.
+.delayed > .container {
+	animation: reveal var(--MI-loadingDelay) step-end;
+}
+
+@keyframes reveal {
+	from { opacity: 0; }
+	to { opacity: 1; }
 }
 
 .container {

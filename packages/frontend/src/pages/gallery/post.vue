@@ -7,76 +7,74 @@ SPDX-License-Identifier: AGPL-3.0-only
 <PageWithHeader :actions="headerActions" :tabs="headerTabs">
 	<div class="_spacer" style="--MI_SPACER-w: 780px; --MI_SPACER-min: 16px; --MI_SPACER-max: 32px;">
 		<div class="_root">
-			<Transition :name="prefer.s.animation ? 'fade' : ''" mode="out-in">
-				<div v-if="post" class="rkxwuolj">
-					<header :class="$style.creator">
-						<MkA :to="userPage(post.user, 'gallery')" :class="$style.author">
-							<MkAvatar :user="post.user" :class="$style.avatar"/>
-							<div>
-								<strong class="_nowrap"><MkUserName :user="post.user"/></strong>
-								<small class="_nowrap"><MkAcct :user="post.user"/></small>
-							</div>
-						</MkA>
-						<button v-if="$i" class="_button" :class="$style.save" :aria-pressed="saved" :disabled="saving" @click="toggleSaved">
-							<i class="ti" :class="saved ? 'ti-bookmark-filled' : 'ti-bookmark'" aria-hidden="true"></i>
-							{{ saveError ? i18n.ts.retry : saved ? labels.savedOne : labels.saveOne }}
-						</button>
-					</header>
-					<button v-if="hidden" class="_button _panel" :class="$style.reveal" @click="revealed = true">
-						<i class="ti ti-eye-off" aria-hidden="true"></i>
-						{{ post.creation?.spoiler ? labels.spoiler : i18n.ts.sensitive }} · {{ labels.reveal }}
+			<div v-if="post" class="rkxwuolj" :class="{ _contentReady: prefer.s.animation }">
+				<header :class="$style.creator">
+					<MkA :to="userPage(post.user, 'gallery')" :class="$style.author">
+						<MkAvatar :user="post.user" :class="$style.avatar"/>
+						<div>
+							<strong class="_nowrap"><MkUserName :user="post.user"/></strong>
+							<small class="_nowrap"><MkAcct :user="post.user"/></small>
+						</div>
+					</MkA>
+					<button v-if="$i" class="_button" :class="$style.save" :aria-pressed="saved" :disabled="saving" @click="toggleSaved">
+						<i class="ti" :class="saved ? 'ti-bookmark-filled' : 'ti-bookmark'" aria-hidden="true"></i>
+						{{ saveError ? i18n.ts.retry : saved ? labels.savedOne : labels.saveOne }}
 					</button>
-					<div v-else class="files">
-						<div v-for="file in post.files" :key="file.id" class="file">
-							<video v-if="file.type.startsWith('video/')" controls playsinline preload="metadata" :src="file.url"></video>
-							<button v-else-if="isPreviewable(file.type)" class="_button" :class="$style.zoom" @click="openImage(file.id)">
-								<img loading="lazy" :src="file.url" :alt="file.comment || post.title"/>
-							</button>
-							<span v-else>{{ file.name }}</span>
-						</div>
+				</header>
+				<button v-if="hidden" class="_button _panel" :class="$style.reveal" @click="revealed = true">
+					<i class="ti ti-eye-off" aria-hidden="true"></i>
+					{{ post.creation?.spoiler ? labels.spoiler : i18n.ts.sensitive }} · {{ labels.reveal }}
+				</button>
+				<div v-else class="files">
+					<div v-for="file in post.files" :key="file.id" class="file">
+						<video v-if="file.type.startsWith('video/')" controls playsinline preload="metadata" :src="file.url"></video>
+						<button v-else-if="isPreviewable(file.type)" class="_button" :class="$style.zoom" @click="openImage(file.id)">
+							<img loading="lazy" :src="file.url" :alt="file.comment || post.title"/>
+						</button>
+						<span v-else>{{ file.name }}</span>
 					</div>
-					<div class="body">
-						<div class="title">{{ post.title }}</div>
-						<div v-if="post.creation" :class="$style.meta">
-							<span>{{ post.creation.kind === 'art' ? labels.illustration : labels[post.creation.kind] }}</span>
-							<span>{{ labels[post.creation.rights] }}</span>
-							<MkA v-if="post.creation.work" :to="topicPath(post.creation.work)">#{{ post.creation.work }}</MkA>
-							<MkA v-if="post.creation.character" :to="topicPath(post.creation.character)">#{{ post.creation.character }}</MkA>
-							<div v-if="post.creation.credit">{{ labels.source }} · {{ post.creation.credit }}</div>
-						</div>
-						<div v-if="!hidden" class="description"><Mfm v-if="post.description != null" :text="post.description"/></div>
-						<div class="info">
-							<i class="ti ti-clock"></i> <MkTime :time="post.createdAt" mode="detail"/>
-						</div>
-						<div class="actions">
-							<div class="like">
-								<MkButton v-if="post.isLiked" v-tooltip="i18n.ts._gallery.unlike" :aria-label="i18n.ts._gallery.unlike" class="button" asLike primary :disabled="liking" @click="toggleLike"><i class="ti ti-heart-off" aria-hidden="true"></i><span v-if="post.likedCount > 0" class="count">{{ post.likedCount }}</span></MkButton>
-								<MkButton v-else v-tooltip="i18n.ts._gallery.like" :aria-label="i18n.ts._gallery.like" class="button" asLike :disabled="liking" @click="toggleLike"><i class="ti ti-heart" aria-hidden="true"></i><span v-if="post.likedCount > 0" class="count">{{ post.likedCount }}</span></MkButton>
-							</div>
-							<div class="other">
-								<button v-if="$i && $i.id === post.user.id" v-tooltip="i18n.ts.edit" v-click-anime class="_button" @click="edit"><i class="ti ti-edit ti-fw"></i></button>
-								<button v-tooltip="i18n.ts.shareWithNote" v-click-anime class="_button" @click="shareWithNote"><i class="ti ti-repeat ti-fw"></i></button>
-								<button v-tooltip="i18n.ts.copyLink" v-click-anime class="_button" @click="copyLink"><i class="ti ti-link ti-fw"></i></button>
-								<button v-if="isSupportShare()" v-tooltip="i18n.ts.share" v-click-anime class="_button" @click="share"><i class="ti ti-share ti-fw"></i></button>
-								<button v-if="$i && $i.id !== post.user.id" v-click-anime class="_button" @click="showMenu"><i class="ti ti-dots ti-fw"></i></button>
-							</div>
-						</div>
-
-					</div>
-					<XSeries v-if="post.creation?.series" :key="post.id + post.creation.series" :userId="post.userId" :name="post.creation.series" :current="post.id"/>
-					<MkPagination :key="post.id" :paginator="otherPostsPaginator" :pullToRefresh="false">
-						<template #empty><span></span></template>
-						<template #default="{items}">
-							<h3><MkA :to="userPage(post.user, 'gallery')">{{ labels.moreFrom }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA></h3>
-							<div class="sdrarzaf">
-								<MkGalleryPostPreview v-for="item in items" :key="item.id" :post="item" compact hideAuthor/>
-							</div>
-						</template>
-					</MkPagination>
 				</div>
-				<MkError v-else-if="error" @retry="fetchPost()"/>
-				<MkLoading v-else/>
-			</Transition>
+				<div class="body">
+					<div class="title">{{ post.title }}</div>
+					<div v-if="post.creation" :class="$style.meta">
+						<span>{{ post.creation.kind === 'art' ? labels.illustration : labels[post.creation.kind] }}</span>
+						<span>{{ labels[post.creation.rights] }}</span>
+						<MkA v-if="post.creation.work" :to="topicPath(post.creation.work)">#{{ post.creation.work }}</MkA>
+						<MkA v-if="post.creation.character" :to="topicPath(post.creation.character)">#{{ post.creation.character }}</MkA>
+						<div v-if="post.creation.credit">{{ labels.source }} · {{ post.creation.credit }}</div>
+					</div>
+					<div v-if="!hidden" class="description"><Mfm v-if="post.description != null" :text="post.description"/></div>
+					<div class="info">
+						<i class="ti ti-clock"></i> <MkTime :time="post.createdAt" mode="detail"/>
+					</div>
+					<div class="actions">
+						<div class="like">
+							<MkButton v-if="post.isLiked" v-tooltip="i18n.ts._gallery.unlike" :aria-label="i18n.ts._gallery.unlike" class="button" asLike primary :disabled="liking" @click="toggleLike"><i class="ti ti-heart-off" aria-hidden="true"></i><span v-if="post.likedCount > 0" class="count">{{ post.likedCount }}</span></MkButton>
+							<MkButton v-else v-tooltip="i18n.ts._gallery.like" :aria-label="i18n.ts._gallery.like" class="button" asLike :disabled="liking" @click="toggleLike"><i class="ti ti-heart" aria-hidden="true"></i><span v-if="post.likedCount > 0" class="count">{{ post.likedCount }}</span></MkButton>
+						</div>
+						<div class="other">
+							<button v-if="$i && $i.id === post.user.id" v-tooltip="i18n.ts.edit" v-click-anime class="_button" @click="edit"><i class="ti ti-edit ti-fw"></i></button>
+							<button v-tooltip="i18n.ts.shareWithNote" v-click-anime class="_button" @click="shareWithNote"><i class="ti ti-repeat ti-fw"></i></button>
+							<button v-tooltip="i18n.ts.copyLink" v-click-anime class="_button" @click="copyLink"><i class="ti ti-link ti-fw"></i></button>
+							<button v-if="isSupportShare()" v-tooltip="i18n.ts.share" v-click-anime class="_button" @click="share"><i class="ti ti-share ti-fw"></i></button>
+							<button v-if="$i && $i.id !== post.user.id" v-click-anime class="_button" @click="showMenu"><i class="ti ti-dots ti-fw"></i></button>
+						</div>
+					</div>
+
+				</div>
+				<XSeries v-if="post.creation?.series" :key="post.id + post.creation.series" :userId="post.userId" :name="post.creation.series" :current="post.id"/>
+				<MkPagination :key="post.id" :paginator="otherPostsPaginator" :pullToRefresh="false">
+					<template #empty><span></span></template>
+					<template #default="{items}">
+						<h3><MkA :to="userPage(post.user, 'gallery')">{{ labels.moreFrom }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA></h3>
+						<div class="sdrarzaf">
+							<MkGalleryPostPreview v-for="item in items" :key="item.id" :post="item" compact hideAuthor/>
+						</div>
+					</template>
+				</MkPagination>
+			</div>
+			<MkError v-else-if="error" @retry="fetchPost()"/>
+			<MkLoading v-else/>
 		</div>
 	</div>
 </PageWithHeader>
@@ -312,15 +310,6 @@ definePage(() => ({
 </script>
 
 <style lang="scss" scoped>
-.fade-enter-active,
-.fade-leave-active {
-	transition: opacity 0.125s ease;
-}
-.fade-enter-from,
-.fade-leave-to {
-	opacity: 0;
-}
-
 .rkxwuolj {
 	> .files {
 		> .file {

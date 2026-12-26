@@ -109,7 +109,7 @@ export function editorialRun(notes: readonly { user: Desk; renoteId?: string | n
 }
 
 // Merge by position, not raw reaction counts. The two sources have different scoring scales.
-export function recommendationFeed<T extends Post>(popular: T[], discussions: T[], preferences: { interests: string[]; hidden: string[]; viewed: Set<string>; reduced?: Set<string> }, subscribed: T[] = []) {
+export function recommendationFeed<T extends Post>(popular: T[], discussions: T[], preferences: { interests: string[]; hidden: string[]; viewed: Set<string>; reduced?: Set<string>; returnRank?: ReadonlyMap<string, number> }, subscribed: T[] = []) {
 	const interests = new Set(preferences.interests);
 	const hidden = new Set(preferences.hidden);
 	const ranked = [popular, discussions].flatMap((list, source) => list.map((post, index) => {
@@ -129,7 +129,12 @@ export function recommendationFeed<T extends Post>(popular: T[], discussions: T[
 		return true;
 	}).slice(0, 3);
 	for (const [index, post] of extra.entries()) primary.splice(2 + index * 4, 0, post);
-	return discussionPicks(primary, { ...preferences, limit: 60 });
+	// A newly read anchor could fall outside the first 60 on the way back.
+	const rank = preferences.returnRank;
+	if (!rank?.size) return discussionPicks(primary, { ...preferences, limit: 60 });
+	return discussionPicks(primary, { ...preferences, limit: primary.length })
+		.sort((a, b) => (rank.get(a.id) ?? rank.size) - (rank.get(b.id) ?? rank.size))
+		.slice(0, 60);
 }
 
 // Keep the first few recommendations useful when almost nobody has voted.

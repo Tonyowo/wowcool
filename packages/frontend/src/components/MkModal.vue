@@ -5,34 +5,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <Transition
-	:name="transitionName"
-	:enterActiveClass="normalizeClass({
-		[$style.transition_modalDrawer_enterActive]: transitionName === 'modal-drawer',
-		[$style.transition_modalPopup_enterActive]: transitionName === 'modal-popup',
-		[$style.transition_modal_enterActive]: transitionName === 'modal',
-		[$style.transition_send_enterActive]: transitionName === 'send',
-	})"
-	:leaveActiveClass="normalizeClass({
-		[$style.transition_modalDrawer_leaveActive]: transitionName === 'modal-drawer',
-		[$style.transition_modalPopup_leaveActive]: transitionName === 'modal-popup',
-		[$style.transition_modal_leaveActive]: transitionName === 'modal',
-		[$style.transition_send_leaveActive]: transitionName === 'send',
-	})"
-	:enterFromClass="normalizeClass({
-		[$style.transition_modalDrawer_enterFrom]: transitionName === 'modal-drawer',
-		[$style.transition_modalPopup_enterFrom]: transitionName === 'modal-popup',
-		[$style.transition_modal_enterFrom]: transitionName === 'modal',
-		[$style.transition_send_enterFrom]: transitionName === 'send',
-	})"
-	:leaveToClass="normalizeClass({
-		[$style.transition_modalDrawer_leaveTo]: transitionName === 'modal-drawer',
-		[$style.transition_modalPopup_leaveTo]: transitionName === 'modal-popup',
-		[$style.transition_modal_leaveTo]: transitionName === 'modal',
-		[$style.transition_send_leaveTo]: transitionName === 'send',
-	})"
+	:css="prefer.s.animation"
+	:enterActiveClass="$style.enterActive"
+	:leaveActiveClass="$style.leaveActive"
+	:enterFromClass="$style.enterFrom"
+	:leaveToClass="$style.leaveTo"
 	:duration="transitionDuration" appear @afterLeave="emit('closed')" @enter="emit('opening')" @afterEnter="emit('opened')"
 >
-	<div v-show="visible" ref="modalRootEl" :class="[$style.root, { [$style.drawer]: type === 'drawer', [$style.dialog]: type === 'dialog', [$style.popup]: type === 'popup' }]" :style="{ zIndex, pointerEvents: visible ? 'auto' : 'none', '--transformOrigin': transformOrigin }">
+	<div v-show="visible" ref="modalRootEl" :class="[$style.root, { [$style.sending]: useSendAnime, [$style.drawer]: type === 'drawer', [$style.dialog]: type === 'dialog', [$style.popup]: type === 'popup' }]" :style="{ zIndex, pointerEvents: visible ? 'auto' : 'none', '--transformOrigin': transformOrigin, '--modal-duration': (visible ? transitionDuration.enter : transitionDuration.leave) + 'ms', '--drawer-bottom': drawerBottom + 'px' }">
 		<div data-testid="bg" :data-test-is-transparent="isEnableBgTransparent" class="_modalBg" :class="[$style.bg, { [$style.bgTransparent]: isEnableBgTransparent }]" :style="{ zIndex }" @click="onBgClick" @mousedown.prevent="onBgClick" @contextmenu.prevent.stop="() => {}"></div>
 		<div ref="content" :class="[$style.content, { [$style.fixed]: fixed }]" :style="{ zIndex, bottom: type === 'drawer' ? drawerBottom + 'px' : undefined, '--drawer-height': type === 'drawer' ? 'calc(' + drawerHeight + 'px - 16px - env(safe-area-inset-top, 0px))' : undefined }" @click.self="onBgClick" @mousedown.passive="onContentMousedown">
 			<slot :max-height="maxHeight" :type="type"></slot>
@@ -43,7 +23,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { visibleModals } from '@/utility/feedback.js';
-import { nextTick, normalizeClass, onMounted, onUnmounted, provide, watch, ref, useTemplateRef, computed } from 'vue';
+import { nextTick, onMounted, onUnmounted, provide, watch, ref, useTemplateRef, computed } from 'vue';
 import { makeHotkey } from '@/utility/hotkey.js';
 import * as os from '@/os.js';
 import { isTouchUsing } from '@/utility/touch.js';
@@ -146,28 +126,14 @@ const type = computed<ModalTypes>(() => {
 	}
 });
 const isEnableBgTransparent = computed(() => props.transparentBg && type.value === 'popup');
-const transitionName = computed((() =>
-	prefer.s.animation
-		? useSendAnime.value
-			? 'send'
-			: type.value === 'drawer'
-				? 'modal-drawer'
-				: type.value === 'popup'
-					? 'modal-popup'
-					: 'modal'
-		: ''
-));
-const transitionDuration = computed((() =>
-	transitionName.value === 'send'
-		? 400
-		: transitionName.value === 'modal-popup'
-			? 100
-			: transitionName.value === 'modal'
-				? 200
-				: transitionName.value === 'modal-drawer'
-					? 200
-					: 0
-));
+// Vue observes the root, but the backdrop and panel animate independently.
+const transitionDuration = computed(() => {
+	if (!prefer.s.animation) return { enter: 0, leave: 0 };
+	if (useSendAnime.value) return { enter: 160, leave: 160 };
+	if (type.value === 'drawer') return { enter: 200, leave: 160 };
+	if (type.value === 'popup') return { enter: 120, leave: 100 };
+	return { enter: 160, leave: 120 };
+});
 
 let contentClicking = false;
 let contentClickTimer: number | undefined;
@@ -399,19 +365,20 @@ defineExpose({
 </script>
 
 <style lang="scss" module>
-.transition_send_enterActive,
-.transition_send_leaveActive {
+.enterActive,
+.leaveActive {
 	> .bg {
-		transition: opacity 0.3s !important;
+		transition: opacity var(--modal-duration) var(--MI-motionEase) !important;
 	}
 
 	> .content {
-    transform: translateY(0px);
-		transition: opacity 0.3s ease-in, transform 0.3s cubic-bezier(.5,-0.5,1,.5) !important;
+		transform-origin: var(--transformOrigin);
+		transition: opacity var(--modal-duration) var(--MI-motionEase), transform var(--modal-duration) var(--MI-motionEase) !important;
 	}
 }
-.transition_send_enterFrom,
-.transition_send_leaveTo {
+
+.enterFrom,
+.leaveTo {
 	> .bg {
 		opacity: 0;
 	}
@@ -419,87 +386,22 @@ defineExpose({
 	> .content {
 		pointer-events: none;
 		opacity: 0;
-		transform: translateY(-300px);
-	}
-}
-
-.transition_modal_enterActive,
-.transition_modal_leaveActive {
-	> .bg {
-		transition: opacity 0.2s !important;
+		transform: scale(.98);
 	}
 
-	> .content {
-		transform-origin: var(--transformOrigin);
-		transition: opacity 0.2s, transform 0.2s !important;
-	}
-}
-.transition_modal_enterFrom,
-.transition_modal_leaveTo {
-	> .bg {
-		opacity: 0;
+	&.drawer > .content {
+		opacity: 1;
+		transform: translateY(calc(100% + var(--drawer-bottom)));
 	}
 
-	> .content {
-		pointer-events: none;
-		opacity: 0;
-		transform-origin: var(--transformOrigin);
-		transform: scale(0.9);
-	}
-}
-
-.transition_modalPopup_enterActive,
-.transition_modalPopup_leaveActive {
-	> .bg {
-		transition: opacity 0.1s !important;
+	@media (max-width: 600px), (max-height: 500px) and (pointer: coarse) {
+		&.dialog > .content {
+			transform: none;
+		}
 	}
 
-	> .content {
-		transform-origin: var(--transformOrigin);
-		transition: opacity 0.1s cubic-bezier(0, 0, 0.2, 1), transform 0.1s cubic-bezier(0, 0, 0.2, 1) !important;
-	}
-}
-.transition_modalPopup_enterFrom,
-.transition_modalPopup_leaveTo {
-	> .bg {
-		opacity: 0;
-	}
-
-	> .content {
-		pointer-events: none;
-		opacity: 0;
-		transform-origin: var(--transformOrigin);
-		transform: scale(0.9);
-	}
-}
-
-.transition_modalDrawer_enterActive {
-	> .bg {
-		transition: opacity 0.2s !important;
-	}
-
-	> .content {
-		transition: transform 0.2s cubic-bezier(0,.5,0,1) !important;
-	}
-}
-.transition_modalDrawer_leaveActive {
-	> .bg {
-		transition: opacity 0.2s !important;
-	}
-
-	> .content {
-		transition: transform 0.2s cubic-bezier(0,.5,0,1) !important;
-	}
-}
-.transition_modalDrawer_enterFrom,
-.transition_modalDrawer_leaveTo {
-	> .bg {
-		opacity: 0;
-	}
-
-	> .content {
-		pointer-events: none;
-		transform: translateY(100%);
+	&.sending > .content {
+		transform: translateY(-12px) scale(.99);
 	}
 }
 

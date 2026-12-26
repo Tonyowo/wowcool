@@ -6,92 +6,84 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <PageWithHeader :actions="headerActions" :tabs="headerTabs">
 	<div class="_spacer" style="--MI_SPACER-w: 800px;">
-		<Transition
-			:enterActiveClass="prefer.s.animation ? $style.fadeEnterActive : ''"
-			:leaveActiveClass="prefer.s.animation ? $style.fadeLeaveActive : ''"
-			:enterFromClass="prefer.s.animation ? $style.fadeEnterFrom : ''"
-			:leaveToClass="prefer.s.animation ? $style.fadeLeaveTo : ''"
-			mode="out-in"
-		>
-			<div v-if="page" :key="page.id" class="_gaps">
-				<div :class="$style.pageMain">
-					<div :class="$style.pageBanner">
-						<div :class="$style.pageBannerBgRoot">
-							<MkImgWithBlurhash
-								v-if="page.eyeCatchingImageId"
-								:class="$style.pageBannerBg"
-								:hash="page.eyeCatchingImage?.blurhash"
-								:cover="true"
-								:forceBlurhash="true"
-							/>
-							<img
-								v-else-if="instance.backgroundImageUrl || instance.bannerUrl"
-								:class="[$style.pageBannerBg, $style.pageBannerBgFallback1]"
-								:src="getStaticImageUrl(instance.backgroundImageUrl ?? instance.bannerUrl!)"
-							/>
-							<div v-else :class="[$style.pageBannerBg, $style.pageBannerBgFallback2]"></div>
-						</div>
-						<div v-if="page.eyeCatchingImageId" :class="$style.pageBannerImage">
-							<MkMediaImage
-								:image="page.eyeCatchingImage!"
-								:cover="true"
-								:disableImageLink="true"
-								:class="$style.thumbnail"
-							/>
-						</div>
-						<div :class="$style.pageBannerTitle" class="_gaps_s">
-							<h1>{{ page.title || page.name }}</h1>
-							<div :class="$style.pageBannerTitleSub">
-								<div v-if="page.user" :class="$style.pageBannerTitleUser">
-									<MkAvatar :user="page.user" :class="$style.avatar" indicator link preview/> <MkA :to="`/@${username}`"><MkUserName :user="page.user" :nowrap="false"/></MkA>
-								</div>
-								<div :class="$style.pageBannerTitleSubActions">
-									<MkA v-if="page.userId === $i?.id" v-tooltip="i18n.ts._pages.editThisPage" :to="`/pages/edit/${page.id}`" class="_button" :class="$style.generalActionButton"><i class="ti ti-pencil ti-fw"></i></MkA>
-									<button v-tooltip="i18n.ts.share" class="_button" :class="$style.generalActionButton" @click="share"><i class="ti ti-share ti-fw"></i></button>
-								</div>
+		<div v-if="page" :key="page.id" :class="{ _contentReady: prefer.s.animation }" class="_gaps">
+			<div :class="$style.pageMain">
+				<div :class="$style.pageBanner">
+					<div :class="$style.pageBannerBgRoot">
+						<MkImgWithBlurhash
+							v-if="page.eyeCatchingImageId"
+							:class="$style.pageBannerBg"
+							:hash="page.eyeCatchingImage?.blurhash"
+							:cover="true"
+							:forceBlurhash="true"
+						/>
+						<img
+							v-else-if="instance.backgroundImageUrl || instance.bannerUrl"
+							:class="[$style.pageBannerBg, $style.pageBannerBgFallback1]"
+							:src="getStaticImageUrl(instance.backgroundImageUrl ?? instance.bannerUrl!)"
+						/>
+						<div v-else :class="[$style.pageBannerBg, $style.pageBannerBgFallback2]"></div>
+					</div>
+					<div v-if="page.eyeCatchingImageId" :class="$style.pageBannerImage">
+						<MkMediaImage
+							:image="page.eyeCatchingImage!"
+							:cover="true"
+							:disableImageLink="true"
+							:class="$style.thumbnail"
+						/>
+					</div>
+					<div :class="$style.pageBannerTitle" class="_gaps_s">
+						<h1>{{ page.title || page.name }}</h1>
+						<div :class="$style.pageBannerTitleSub">
+							<div v-if="page.user" :class="$style.pageBannerTitleUser">
+								<MkAvatar :user="page.user" :class="$style.avatar" indicator link preview/> <MkA :to="`/@${username}`"><MkUserName :user="page.user" :nowrap="false"/></MkA>
+							</div>
+							<div :class="$style.pageBannerTitleSubActions">
+								<MkA v-if="page.userId === $i?.id" v-tooltip="i18n.ts._pages.editThisPage" :to="`/pages/edit/${page.id}`" class="_button" :class="$style.generalActionButton"><i class="ti ti-pencil ti-fw"></i></MkA>
+								<button v-tooltip="i18n.ts.share" class="_button" :class="$style.generalActionButton" @click="share"><i class="ti ti-share ti-fw"></i></button>
 							</div>
 						</div>
 					</div>
-					<div :class="$style.pageContent">
-						<XPage :page="page"/>
+				</div>
+				<div :class="$style.pageContent">
+					<XPage :page="page"/>
+				</div>
+				<div :class="$style.pageActions">
+					<div>
+						<MkButton v-if="page.isLiked" v-tooltip="i18n.ts._pages.unlike" class="button" asLike primary @click="unlike()"><i class="ti ti-heart-off"></i><span v-if="page.likedCount > 0" class="count">{{ page.likedCount }}</span></MkButton>
+						<MkButton v-else v-tooltip="i18n.ts._pages.like" class="button" asLike @click="like()"><i class="ti ti-heart"></i><span v-if="page.likedCount > 0" class="count">{{ page.likedCount }}</span></MkButton>
 					</div>
-					<div :class="$style.pageActions">
-						<div>
-							<MkButton v-if="page.isLiked" v-tooltip="i18n.ts._pages.unlike" class="button" asLike primary @click="unlike()"><i class="ti ti-heart-off"></i><span v-if="page.likedCount > 0" class="count">{{ page.likedCount }}</span></MkButton>
-							<MkButton v-else v-tooltip="i18n.ts._pages.like" class="button" asLike @click="like()"><i class="ti ti-heart"></i><span v-if="page.likedCount > 0" class="count">{{ page.likedCount }}</span></MkButton>
-						</div>
-						<div :class="$style.other">
-							<MkA v-if="page.userId === $i?.id" v-tooltip="i18n.ts._pages.editThisPage" :to="`/pages/edit/${page.id}`" class="_button" :class="$style.generalActionButton"><i class="ti ti-pencil ti-fw"></i></MkA>
-							<button v-tooltip="i18n.ts.copyLink" class="_button" :class="$style.generalActionButton" @click="copyLink"><i class="ti ti-link ti-fw"></i></button>
-							<button v-tooltip="i18n.ts.share" class="_button" :class="$style.generalActionButton" @click="share"><i class="ti ti-share ti-fw"></i></button>
-							<button v-if="$i" v-click-anime class="_button" :class="$style.generalActionButton" @click="showMenu"><i class="ti ti-dots ti-fw"></i></button>
-						</div>
-					</div>
-					<div :class="$style.pageUser">
-						<MkAvatar :user="page.user" :class="$style.avatar" link preview/>
-						<MkA :to="`/@${username}`">
-							<MkUserName :user="page.user" :class="$style.name"/>
-							<MkAcct :user="page.user" :class="$style.acct"/>
-						</MkA>
-						<!--<MkFollowButton v-if="!$i || $i.id != page.user.id" :user="page.user!" :inline="true" :transparent="false" :full="true" :class="$style.follow"/>-->
-					</div>
-					<div :class="$style.pageDate">
-						<div><i class="ti ti-clock"></i> {{ i18n.ts.createdAt }}: <MkTime :time="page.createdAt" mode="detail"/></div>
-						<div v-if="page.createdAt != page.updatedAt"><i class="ti ti-clock-edit"></i> {{ i18n.ts.updatedAt }}: <MkTime :time="page.updatedAt" mode="detail"/></div>
+					<div :class="$style.other">
+						<MkA v-if="page.userId === $i?.id" v-tooltip="i18n.ts._pages.editThisPage" :to="`/pages/edit/${page.id}`" class="_button" :class="$style.generalActionButton"><i class="ti ti-pencil ti-fw"></i></MkA>
+						<button v-tooltip="i18n.ts.copyLink" class="_button" :class="$style.generalActionButton" @click="copyLink"><i class="ti ti-link ti-fw"></i></button>
+						<button v-tooltip="i18n.ts.share" class="_button" :class="$style.generalActionButton" @click="share"><i class="ti ti-share ti-fw"></i></button>
+						<button v-if="$i" v-click-anime class="_button" :class="$style.generalActionButton" @click="showMenu"><i class="ti ti-dots ti-fw"></i></button>
 					</div>
 				</div>
-				<MkAd :preferForms="['horizontal', 'horizontal-big']"/>
-				<MkContainer :max-height="300" :foldable="true" class="other">
-					<template #icon><i class="ti ti-clock"></i></template>
-					<template #header>{{ i18n.ts.recentPosts }}</template>
-					<MkPagination v-slot="{items}" :paginator="otherPostsPaginator" :pullToRefresh="false" :class="$style.relatedPagesRoot" class="_gaps">
-						<MkPagePreview v-for="page in items" :key="page.id" :page="page" :class="$style.relatedPagesItem"/>
-					</MkPagination>
-				</MkContainer>
+				<div :class="$style.pageUser">
+					<MkAvatar :user="page.user" :class="$style.avatar" link preview/>
+					<MkA :to="`/@${username}`">
+						<MkUserName :user="page.user" :class="$style.name"/>
+						<MkAcct :user="page.user" :class="$style.acct"/>
+					</MkA>
+					<!--<MkFollowButton v-if="!$i || $i.id != page.user.id" :user="page.user!" :inline="true" :transparent="false" :full="true" :class="$style.follow"/>-->
+				</div>
+				<div :class="$style.pageDate">
+					<div><i class="ti ti-clock"></i> {{ i18n.ts.createdAt }}: <MkTime :time="page.createdAt" mode="detail"/></div>
+					<div v-if="page.createdAt != page.updatedAt"><i class="ti ti-clock-edit"></i> {{ i18n.ts.updatedAt }}: <MkTime :time="page.updatedAt" mode="detail"/></div>
+				</div>
 			</div>
-			<MkError v-else-if="error" @retry="fetchPage()"/>
-			<MkLoading v-else/>
-		</Transition>
+			<MkAd :preferForms="['horizontal', 'horizontal-big']"/>
+			<MkContainer :max-height="300" :foldable="true" class="other">
+				<template #icon><i class="ti ti-clock"></i></template>
+				<template #header>{{ i18n.ts.recentPosts }}</template>
+				<MkPagination v-slot="{items}" :paginator="otherPostsPaginator" :pullToRefresh="false" :class="$style.relatedPagesRoot" class="_gaps">
+					<MkPagePreview v-for="page in items" :key="page.id" :page="page" :class="$style.relatedPagesItem"/>
+				</MkPagination>
+			</MkContainer>
+		</div>
+		<MkError v-else-if="error" @retry="fetchPage()"/>
+		<MkLoading v-else/>
 	</div>
 </PageWithHeader>
 </template>
@@ -338,15 +330,6 @@ definePage(() => ({
 </script>
 
 <style lang="scss" module>
-.fadeEnterActive,
-.fadeLeaveActive {
-	transition: opacity 0.125s ease;
-}
-.fadeEnterFrom,
-.fadeLeaveTo {
-	opacity: 0;
-}
-
 .generalActionButton {
 	height: 2.5rem;
 	width: 2.5rem;

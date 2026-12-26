@@ -6,6 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <MkModal
 	ref="modal"
+	:returnFocusTo="returnFocusTo"
 	:preferType="'dialog'"
 	@click="onBgClick()"
 	@closed="onModalClosed()"
@@ -16,7 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		:class="$style.form"
 		:style="[bounds, { '--compose-viewport': bounds?.height }]"
 		class="_popup"
-		v-bind="props"
+		v-bind="formProps"
 		dialogMode
 		autofocus
 		freezeAfterPosted
@@ -29,7 +30,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { onMounted, onBeforeUnmount, ref, useTemplateRef } from 'vue';
+import { computed, onMounted, onBeforeUnmount, ref, useTemplateRef } from 'vue';
 import type { PostFormProps } from '@/types/post-form.js';
 import { viewportBounds } from '@/pages/chat/mobile-layout.js';
 import { mainRouter } from '@/router.js';
@@ -37,11 +38,17 @@ import MkModal from '@/components/MkModal.vue';
 import MkPostForm from '@/components/MkPostForm.vue';
 
 const props = withDefaults(defineProps<PostFormProps & {
+	returnFocusTo?: HTMLElement | null;
 	instant?: boolean;
 	fixed?: boolean;
 	autofocus?: boolean;
 }>(), {
 	initialLocalOnly: undefined,
+});
+
+const formProps = computed(() => {
+	const { returnFocusTo, ...form } = props;
+	return form;
 });
 
 const emit = defineEmits<{

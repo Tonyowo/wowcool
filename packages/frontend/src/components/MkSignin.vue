@@ -436,7 +436,7 @@ onBeforeUnmount(() => {
 <style lang="scss" module>
 .transition_enterActive,
 .transition_leaveActive {
-	transition: opacity 140ms ease, transform 140ms ease;
+	transition: opacity var(--MI-motionFast) var(--MI-motionEase), transform var(--MI-motionFast) var(--MI-motionEase);
 }
 .transition_enterFrom {
 	opacity: 0;

@@ -20,6 +20,11 @@
 	--MI-actionHeight: 36px;
 	--MI-sectionTitle: 1.07rem;
 	--MI-sheetHeader: 54px;
+	--MI-motionEase: cubic-bezier(.2, 0, 0, 1);
+	--MI-motionFast: 120ms;
+	--MI-motionNormal: 160ms;
+	--MI-motionList: 200ms;
+	--MI-loadingDelay: 150ms;
 
 	@media (pointer: coarse), (max-width: 600px) {
 		--MI-actionHeight: var(--MI-touchTarget);
@@ -39,6 +44,16 @@
 	@media (max-width: 500px) {
 		--MI-margin: var(--MI-marginHalf);
 	}
+}
+
+// Reveal only the new content. Removing outgoing views immediately keeps scroll bounds accurate.
+._contentReady {
+	animation: contentReady var(--MI-motionFast) var(--MI-motionEase);
+}
+
+@keyframes contentReady {
+	from { opacity: .45; }
+	to { opacity: 1; }
 }
 
 html {
@@ -581,11 +596,10 @@ html[data-color-scheme=dark] ._woodenFrame {
 }
 
 ._transition_zoom-enter-active, ._transition_zoom-leave-active {
-	transition: opacity 0.5s, transform 0.5s !important;
+	transition: opacity var(--MI-motionFast) var(--MI-motionEase) !important;
 }
 ._transition_zoom-enter-from, ._transition_zoom-leave-to {
 	opacity: 0;
-	transform: scale(0.9);
 }
 
 ._blinkingIndicator {

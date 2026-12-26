@@ -69,9 +69,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<slot v-if="i === 0" name="afterFirst" :notes="visibleNotes"/>
 			</template>
 		</component>
-		<button v-if="!visitorPreview" v-show="paginator.canFetchOlder.value" key="_more_" v-appear="prefer.s.enableInfiniteScroll && !paginator.fetchOlderFailed.value ? loadOnAppear : null" type="button" :disabled="paginator.fetchingOlder.value" class="_button" :class="$style.more" @click="paginator.fetchOlder">
+		<button v-if="!visitorPreview" v-show="paginator.canFetchOlder.value" key="_more_" v-appear="prefer.s.enableInfiniteScroll && !paginator.fetchOlderFailed.value ? loadOnAppear : null" type="button" :disabled="paginator.fetchingOlder.value" :aria-busy="paginator.fetchingOlder.value" :aria-label="paginator.fetchOlderFailed.value ? i18n.ts._viewFeedback.retryPage : i18n.ts.loadMore" class="_button" :class="$style.more" @click="paginator.fetchOlder">
 			<div v-if="!paginator.fetchingOlder.value">{{ paginator.fetchOlderFailed.value ? i18n.ts._viewFeedback.retryPage : i18n.ts.loadMore }}</div>
-			<MkLoading v-else :inline="true"/>
+			<MkLoading v-else em :delayed="prefer.s.enableInfiniteScroll"/>
 		</button>
 		<slot v-if="!paginator.canFetchOlder.value" name="after"/>
 	</div>
@@ -569,11 +569,11 @@ function loadOnAppear() {
 
 <style lang="scss" module>
 .transition_x_move {
-	transition: transform 0.7s cubic-bezier(0.23, 1, 0.32, 1);
+	transition: transform var(--MI-motionList) var(--MI-motionEase);
 }
 
 .transition_x_enterActive {
-	transition: transform 0.7s cubic-bezier(0.23, 1, 0.32, 1), opacity 0.7s cubic-bezier(0.23, 1, 0.32, 1);
+	transition: transform var(--MI-motionList) var(--MI-motionEase), opacity var(--MI-motionList) var(--MI-motionEase);
 
 	&.note,
 	.note {
@@ -582,13 +582,26 @@ function loadOnAppear() {
 	}
 }
 
+// Keep the saved card still while its reading position is being restored.
+[data-restoring-reading-position] {
+	.transition_x_move,
+	.transition_x_enterActive {
+		transition: none;
+	}
+
+	.transition_x_enterFrom {
+		opacity: 1;
+		transform: none;
+	}
+}
+
 .transition_x_leaveActive {
-	transition: height 0.2s cubic-bezier(0,.5,.5,1), opacity 0.2s cubic-bezier(0,.5,.5,1);
+	transition: height var(--MI-motionList) var(--MI-motionEase), opacity var(--MI-motionList) var(--MI-motionEase);
 }
 
 .transition_x_enterFrom {
 	opacity: 0;
-	transform: translateY(max(-64px, -100%));
+	transform: translateY(-6px);
 }
 
 @supports (interpolate-size: allow-keywords) {
@@ -797,7 +810,10 @@ function loadOnAppear() {
 }
 
 .more {
-	display: block;
+	display: grid;
+	place-items: center;
+	line-height: 1.5;
+	min-height: calc(1.5em + 32px);
 	width: 100%;
 	box-sizing: border-box;
 	padding: 16px;

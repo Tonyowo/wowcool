@@ -526,13 +526,13 @@ defineExpose({
 <style lang="scss" module>
 .transition_window_enterActive,
 .transition_window_leaveActive {
-	transition: opacity 0.2s, transform 0.2s !important;
+	transition: opacity var(--MI-motionNormal) var(--MI-motionEase), transform var(--MI-motionNormal) var(--MI-motionEase) !important;
 }
 .transition_window_enterFrom,
 .transition_window_leaveTo {
 	pointer-events: none;
 	opacity: 0;
-	transform: scale(0.9);
+	transform: scale(.98);
 }
 
 .root {

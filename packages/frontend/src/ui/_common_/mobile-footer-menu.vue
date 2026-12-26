@@ -65,8 +65,8 @@ const widgetsShowing = defineModel<boolean>('widgetsShowing');
 const props = defineProps<{ legacy?: boolean; concealed?: boolean }>();
 const communityNavigation = computed(() => !props.legacy && prefer.r.communityMobileNavigation.value);
 
-function publish() {
-	os.post();
+function publish(event: MouseEvent) {
+	os.post({}, event.currentTarget);
 }
 
 function goHome() {

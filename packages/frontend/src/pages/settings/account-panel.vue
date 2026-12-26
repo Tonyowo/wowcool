@@ -20,7 +20,7 @@ import { i18n } from '@/i18n.js';
 import { mainRouter, useRouter } from '@/router.js';
 import feed from '@/pages/community-feed.module.scss';
 
-const props = defineProps<{ title: string; securityChild?: boolean; parentPath?: '/settings' | '/settings/notifications' | '/settings/other'; preferences?: boolean }>();
+const props = defineProps<{ title: string; securityChild?: boolean; parentPath?: '/settings' | '/settings/notifications' | '/settings/other' | '/settings/security' | '/settings/mute-block'; preferences?: boolean }>();
 const router = useRouter();
 
 function back() {

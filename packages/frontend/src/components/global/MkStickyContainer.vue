@@ -22,47 +22,35 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { onMounted, onUnmounted, provide, inject, ref, watch, useTemplateRef } from 'vue';
+import { computed, onMounted, onUnmounted, provide, inject, ref, useTemplateRef } from 'vue';
 import { DI } from '@/di.js';
 
 const rootEl = useTemplateRef('rootEl');
 const headerEl = useTemplateRef('headerEl');
 const footerEl = useTemplateRef('footerEl');
 
-const headerHeight = ref<string | undefined>();
-const childStickyTop = ref(0);
+const headerHeight = ref(0);
 const parentStickyTop = inject(DI.currentStickyTop, ref(0));
+const childStickyTop = computed(() => parentStickyTop.value + headerHeight.value);
 provide(DI.currentStickyTop, childStickyTop);
 
-const footerHeight = ref<string | undefined>();
-const childStickyBottom = ref(0);
+const footerHeight = ref(0);
 const parentStickyBottom = inject(DI.currentStickyBottom, ref(0));
+const childStickyBottom = computed(() => parentStickyBottom.value + footerHeight.value);
 provide(DI.currentStickyBottom, childStickyBottom);
 
-const calc = () => {
-	// コンポーネントが表示されてないけどKeepAliveで残ってる場合などは null になる
-	if (headerEl.value != null) {
-		childStickyTop.value = parentStickyTop.value + headerEl.value.offsetHeight;
-		headerHeight.value = headerEl.value.offsetHeight.toString();
-	}
+// Only the sibling body consumes these offsets. Update before paint so a
+// removed header never leaves its old gap above the next sticky section.
+function measure() {
+	if (!rootEl.value?.isConnected) return;
+	headerHeight.value = headerEl.value?.offsetHeight ?? 0;
+	footerHeight.value = footerEl.value?.offsetHeight ?? 0;
+}
 
-	// コンポーネントが表示されてないけどKeepAliveで残ってる場合などは null になる
-	if (footerEl.value != null) {
-		childStickyBottom.value = parentStickyBottom.value + footerEl.value.offsetHeight;
-		footerHeight.value = footerEl.value.offsetHeight.toString();
-	}
-};
-
-const observer = new ResizeObserver(() => {
-	window.setTimeout(() => {
-		calc();
-	}, 100);
-});
+const observer = new ResizeObserver(measure);
 
 onMounted(() => {
-	calc();
-
-	watch([parentStickyTop, parentStickyBottom], calc);
+	measure();
 
 	if (headerEl.value != null) {
 		observer.observe(headerEl.value);

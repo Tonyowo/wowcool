@@ -13,33 +13,31 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 	</template>
 	<div :class="feed.feed">
-		<Transition :name="prefer.s.animation ? 'fade' : ''" mode="out-in">
-			<div v-if="note" ref="detail" :data-detail-id="note.id">
-				<MkInfo v-if="resume?.commentId" class="_margin">
-					<MkA class="_link" :to="'/notes/' + resume.commentId">{{ i18n.ts._communityContent.findComment }}</MkA>
-				</MkInfo>
-				<div class="_gaps_s">
-					<MkRemoteCaution v-if="original && original.user.host != null && !original.deletedAt && !original.isHidden" post :limited="original.canFederate" :href="original.url ?? original.uri"/>
-					<MkNoteDetailed ref="post" :key="note.id" v-model:note="note" standalone :visitorPage="!$i" :initialTab="initialTab" :commentId="targetId" :resumeReplyId="discussionReply ?? (resume?.commentId !== targetId ? resume?.commentId : undefined)"/>
-				</div>
-				<div v-if="clips && clips.length > 0" class="_margin">
-					<div style="font-weight: bold; padding: 12px;">{{ i18n.ts.clip }}</div>
-					<div class="_gaps">
-						<MkClipPreview v-for="item in clips" :key="item.id" :clip="item"/>
-					</div>
+		<div v-if="note" ref="detail" :class="{ _contentReady: prefer.s.animation }" :data-detail-id="note.id">
+			<MkInfo v-if="resume?.commentId" class="_margin">
+				<MkA class="_link" :to="'/notes/' + resume.commentId">{{ i18n.ts._communityContent.findComment }}</MkA>
+			</MkInfo>
+			<div class="_gaps_s">
+				<MkRemoteCaution v-if="original && original.user.host != null && !original.deletedAt && !original.isHidden" post :limited="original.canFederate" :href="original.url ?? original.uri"/>
+				<MkNoteDetailed ref="post" :key="note.id" v-model:note="note" standalone :visitorPage="!$i" :initialTab="initialTab" :commentId="targetId" :resumeReplyId="discussionReply ?? (resume?.commentId !== targetId ? resume?.commentId : undefined)"/>
+			</div>
+			<div v-if="clips && clips.length > 0" class="_margin">
+				<div style="font-weight: bold; padding: 12px;">{{ i18n.ts.clip }}</div>
+				<div class="_gaps">
+					<MkClipPreview v-for="item in clips" :key="item.id" :clip="item"/>
 				</div>
 			</div>
-			<MkResult v-else-if="error?.code === 'NO_SUCH_NOTE'" type="notFound" :text="i18n.ts._communityViewing.unavailable">
-				<div class="_buttonsCenter">
-					<MkButton v-if="targetId" type="routerLink" rounded :to="'/notes/' + targetId">{{ i18n.ts._communityContent.viewComment }}</MkButton>
-					<MkButton v-if="!$i && isAvailableBasicTimeline('local')" type="routerLink" primary rounded to="/timeline">{{ i18n.ts._communityViewing.browse }}</MkButton>
-					<MkButton v-else type="routerLink" primary rounded to="/explore">{{ i18n.ts.explore }}</MkButton>
-					<MkButton v-if="canGoBack" rounded @click="goBack">{{ i18n.ts.goBack }}</MkButton>
-				</div>
-			</MkResult>
-			<MkError v-else-if="error" @retry="fetchNote()"/>
-			<MkLoading v-else/>
-		</Transition>
+		</div>
+		<MkResult v-else-if="error?.code === 'NO_SUCH_NOTE'" type="notFound" :text="i18n.ts._communityViewing.unavailable">
+			<div class="_buttonsCenter">
+				<MkButton v-if="targetId" type="routerLink" rounded :to="'/notes/' + targetId">{{ i18n.ts._communityContent.viewComment }}</MkButton>
+				<MkButton v-if="!$i && isAvailableBasicTimeline('local')" type="routerLink" primary rounded to="/timeline">{{ i18n.ts._communityViewing.browse }}</MkButton>
+				<MkButton v-else type="routerLink" primary rounded to="/explore">{{ i18n.ts.explore }}</MkButton>
+				<MkButton v-if="canGoBack" rounded @click="goBack">{{ i18n.ts.goBack }}</MkButton>
+			</div>
+		</MkResult>
+		<MkError v-else-if="error" @retry="fetchNote()"/>
+		<MkLoading v-else/>
 	</div>
 	<template #footer>
 		<div v-if="post?.visible && !post.archived" :class="$style.composer">
@@ -337,15 +335,6 @@ definePage(() => ({
 </script>
 
 <style lang="scss" module>
-.fade-enter-active,
-.fade-leave-active {
-	transition: opacity 0.125s ease;
-}
-.fade-enter-from,
-.fade-leave-to {
-	opacity: 0;
-}
-
 .composer {
 	display: flex;
 	align-items: center;

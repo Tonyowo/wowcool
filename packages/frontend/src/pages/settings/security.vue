@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<AccountPanel :class="ui.organized" :title="title" :securityChild="child">
+<AccountPanel :class="ui.organized" :title="title" :parentPath="child?.parentPath">
 	<form v-if="section === 'password'" @submit.prevent="change">
 		<label :class="ui.field">{{ i18n.ts.newPassword }}
 			<input v-model="password" type="password" autocomplete="new-password" required :disabled="busy"/>
@@ -91,6 +91,7 @@ import { computed, markRaw, onDeactivated, ref, watch } from 'vue';
 import { useLibraryFilters } from '../library/filters.js';
 import X2fa from './2fa.vue';
 import AccountPanel from './account-panel.vue';
+import { accountSection } from './account-section.js';
 import ui from './account.module.scss';
 import { instance } from '@/instance.js';
 import { deviceLabel } from '@/utility/signin-label.js';
@@ -119,8 +120,8 @@ const $i = ensureSignin();
 const checkSession = settingsSession($i);
 const props = defineProps<{ section?: string }>();
 const labels = i18n.ts._communityAccount;
-const child = computed(() => ['password', 'keys', 'twofa'].includes(props.section ?? ''));
-const title = computed(() => props.section === 'password' ? i18n.ts.changePassword : props.section === 'twofa' ? labels.twofa : props.section === 'keys' ? labels.keys : labels.security);
+const child = computed(() => accountSection('/security', props.section));
+const title = computed(() => child.value?.title ?? labels.security);
 const password = ref('');
 const confirmation = ref('');
 const busy = ref(false);

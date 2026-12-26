@@ -10,7 +10,18 @@ import { isNavigationActivation, visibleScrollAnchor } from '@/composables/use-s
 import { $i } from '@/i.js';
 import { mainRouter, useRouter } from '@/router.js';
 
-type Position = { key: string; index: number; id: string; nextId?: string; top: number };
+type Position = { key: string; index: number; id: string; nextId?: string; top: number; order?: string[] };
+
+// Only the current history entry may reorder fresh, still-visible results.
+// Never retain post objects or use a position from another account or panel.
+export function recommendationReturnOrder(): string[] {
+	const router = useRouter();
+	const path = router.getCurrentFullPath();
+	if (router !== mainRouter || path.split('#')[0] !== '/explore') return [];
+	const entry = window.history.state?.communityPosition;
+	if (entry?.key !== JSON.stringify([$i?.id, path, 'hot']) || !Array.isArray(entry.order)) return [];
+	return entry.order.slice(0, 60).filter((id: unknown) => typeof id === 'string');
+}
 
 // The footer pushes a new entry and tab switches replace the current one.
 // Keep only two anchors in memory, never posts or a cross-account history.
@@ -36,6 +47,7 @@ export function useReadingPosition(
 		const tab = scope();
 		const key = JSON.stringify([$i?.id, path, tab]);
 		const timeline = $i && (tab === 'local' || tab === 'home') && ['/', '/#local', '/#home'].includes(path) ? tab : null;
+		const recommendation = tab === 'hot' && path.split('#')[0] === '/explore';
 		const memoryKey = JSON.stringify([$i?.id, tab]);
 		const previous = timeline ? timelines.get(timeline) : undefined;
 		const entry = window.history.state?.communityPosition;
@@ -53,19 +65,31 @@ export function useReadingPosition(
 		let settling = false;
 		const checks: number[] = [];
 		const observer = new ResizeObserver(() => { void restore(); });
+		// On a cold return a timeline can replace its placeholder before the next
+		// ResizeObserver pass. Align the first batch before the browser paints it.
+		let firstBatch: MutationObserver | undefined;
+
+		function finishSettling() {
+			firstBatch?.disconnect();
+			if (timeline) delete content.dataset.restoringReadingPosition;
+		}
+
 		const stop = () => {
 			if (!restoring) return;
 			restoring = false;
+			finishSettling();
 			for (const check of checks) window.clearTimeout(check);
 			observer.disconnect();
 		};
 
-		async function restore() {
+		async function restore(alignOnly = false) {
 			if (!restoring || loading || !current()) return;
 			const list = entries();
-			const pastTarget = list.length > saved.index + 15 || remaining === 0;
+			const pastTarget = recommendation || list.length > saved.index + 15 || remaining === 0;
+			const previousId = recommendation && Array.isArray(saved.order) ? saved.order[saved.index - 1] : undefined;
 			const anchor = list.find(item => item.dataset.scrollAnchor === saved.id)
-				?? (pastTarget && saved.nextId ? list.find(item => item.dataset.scrollAnchor === saved.nextId) : undefined);
+				?? (pastTarget && saved.nextId ? list.find(item => item.dataset.scrollAnchor === saved.nextId) : undefined)
+				?? (previousId ? list.find(item => item.dataset.scrollAnchor === previousId) : undefined);
 			if (anchor) {
 				// Swapping placeholders for real cards can shift the anchor without
 				// changing the outer box. Check again after layout and image decode.
@@ -75,9 +99,20 @@ export function useReadingPosition(
 						writeHistory({ ...window.history.state, communityPosition: { ...saved, key } });
 					}
 					settling = true;
-					for (const delay of [80, 300, 900, 2000]) {
-						checks.push(window.setTimeout(() => { void restore(); }, delay));
-					}
+					firstBatch?.disconnect();
+					// A discussion card can arrive just after the first posts. Watch
+					// only insertions next to the anchor, not changes inside posts.
+					if (anchor.parentElement) firstBatch?.observe(anchor.parentElement, { childList: true });
+					checks.push(window.setTimeout(() => { void restore(); }, 80));
+					checks.push(window.setTimeout(() => {
+						firstBatch?.disconnect();
+						void restore();
+					}, 300));
+					checks.push(window.setTimeout(() => { void restore(); }, 900));
+					checks.push(window.setTimeout(() => {
+						void restore();
+						finishSettling();
+					}, 2000));
 				}
 				const delta = anchor.getBoundingClientRect().top - container.getBoundingClientRect().top - saved.top;
 				if (Math.abs(delta) <= 1) return;
@@ -87,7 +122,7 @@ export function useReadingPosition(
 				if (container.scrollTop >= target - 1) return;
 			}
 			// New posts can move an old anchor just past the original page.
-			if (!list.length || pastTarget) return;
+			if (alignOnly || !list.length || pastTarget) return;
 			const page = loadMore?.(Math.max(0, saved.index + 1 - list.length));
 			if (!page) return;
 			remaining--;
@@ -104,20 +139,25 @@ export function useReadingPosition(
 			if (entries().length > list.length) await restore();
 		}
 
-		function capture() {
+		function capture(target?: EventTarget | null) {
 			window.clearTimeout(timer);
 			if (restoring || !current()) return;
 			const bounds = container.getBoundingClientRect();
-			const list = container.scrollTop > 0 ? entries() : [];
-			const visible = list.length ? visibleScrollAnchor(content, bounds) : null;
+			const card = recommendation && target instanceof Element ? target.closest<HTMLElement>('[data-scroll-anchor]') : null;
+			const selected = card && content.contains(card) ? card : null;
+			if (selected) window.clearTimeout(settledCapture);
+			const list = container.scrollTop > 0 || selected ? entries() : [];
+			const visible = selected ?? (list.length ? visibleScrollAnchor(content, bounds) : null);
 			const index = visible ? list.indexOf(visible) : list.findLastIndex(el => el.offsetHeight && el.getBoundingClientRect().top <= bounds.top + bounds.height / 2);
 			const anchor = list[index];
 			const state = { ...window.history.state };
 			if (anchor?.dataset.scrollAnchor) {
-				const position = { key, index, id: anchor.dataset.scrollAnchor, nextId: list[index + 1]?.dataset.scrollAnchor, top: anchor.getBoundingClientRect().top - bounds.top };
+				const position: Position = { key, index, id: anchor.dataset.scrollAnchor, nextId: list[index + 1]?.dataset.scrollAnchor, top: anchor.getBoundingClientRect().top - bounds.top };
+				if (recommendation) position.order = list.slice(0, 60).map(el => el.dataset.scrollAnchor ?? '');
 				if (timeline) timelines.set(timeline, { ...position, key: memoryKey });
 				const old = state.communityPosition;
-				if (old?.key === key && old.id === position.id && old.index === index && old.top === position.top && old.nextId === position.nextId) return;
+				if (old?.key === key && old.id === position.id && old.index === index && old.top === position.top && old.nextId === position.nextId &&
+					(!recommendation || JSON.stringify(old.order) === JSON.stringify(position.order))) return;
 				state.communityPosition = position;
 			} else {
 				if (timeline) timelines.delete(timeline);
@@ -159,16 +199,26 @@ export function useReadingPosition(
 		container.addEventListener('wheel', stop, options);
 		window.document.addEventListener('keydown', event => {
 			if (event.target instanceof Node && container.contains(event.target)) stop();
-			if (isNavigationActivation(event)) capture();
+			if (isNavigationActivation(event)) capture(event.target);
 		}, { ...options, capture: true });
 		// Bottom navigation and tab controls are outside the scroll pane.
 		window.document.addEventListener('pointerdown', event => {
 			if (event.target instanceof Node && container.contains(event.target)) stop();
-			capture();
+			capture(event.target);
 		}, { ...options, capture: true });
-		window.addEventListener('pagehide', capture, options);
+		window.addEventListener('pagehide', () => capture(), options);
 		const timeout = restoring ? window.setTimeout(stop, remaining > 8 ? 20000 : 6000) : undefined;
-		if (restoring) observer.observe(content);
+		if (restoring) {
+			if (timeline || recommendation) {
+				// Measuring cards during a reordering animation would store their
+				// temporary translated coordinates and cause a second scroll.
+				if (timeline) content.dataset.restoringReadingPosition = '';
+				firstBatch = new MutationObserver(() => { void restore(true); });
+				firstBatch.observe(content, { childList: true, subtree: true });
+				void restore(true);
+			}
+			observer.observe(content);
+		}
 		detach = () => {
 			stop();
 			router.off('same', reset);

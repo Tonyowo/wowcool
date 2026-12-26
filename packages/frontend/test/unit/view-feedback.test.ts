@@ -9,6 +9,7 @@ import { i18n } from '@/i18n.js';
 import { toast } from '@/os.js';
 import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
 import MkWaitingDialog from '@/components/MkWaitingDialog.vue';
+import MkLoading from '@/components/global/MkLoading.vue';
 import MkResult from '@/components/global/MkResult.vue';
 
 vi.mock('@/os.js', () => ({ toast: vi.fn() }));
@@ -58,4 +59,22 @@ test('falls back to a decorative icon when the configured empty image fails', as
 	await fireEvent.error(view.container.querySelector('img')!);
 	expect(view.container.querySelector('img')).toBeNull();
 	expect(view.getByRole('status').querySelector('.ti-inbox')).not.toBeNull();
+});
+
+test('reserves the loading space without flashing, except for explicit actions', async () => {
+	const view = render(MkLoading);
+	const root = view.container.firstElementChild!;
+	const initial = root.className;
+	await view.rerender({ delayed: true });
+	expect(root.className).toBe(initial);
+	await view.rerender({ delayed: false });
+	expect(root.className).not.toBe(initial);
+
+	const button = render(MkLoading, { props: { em: true } });
+	const indicator = button.container.firstElementChild!;
+	const immediate = indicator.className;
+	await button.rerender({ delayed: false });
+	expect(indicator.className).toBe(immediate);
+	await button.rerender({ delayed: true });
+	expect(indicator.className).not.toBe(immediate);
 });

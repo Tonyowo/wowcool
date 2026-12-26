@@ -675,7 +675,9 @@ export function contextMenu(items: MenuItem[], ev: PointerEvent): Promise<void> 
 	}));
 }
 
-export async function post(props: PostFormProps = {}): Promise<void> {
+export async function post(props: PostFormProps = {}, trigger?: EventTarget | null): Promise<void> {
+	const active = trigger ?? window.document.activeElement;
+	const returnFocusTo = active instanceof HTMLElement && active.matches('button, a[href], [role="button"]') ? active : null;
 	const isLoggedIn = await pleaseLogin({
 		openOnRemote: (props.initialText || props.initialNote ? {
 			type: 'share',
@@ -695,7 +697,7 @@ export async function post(props: PostFormProps = {}): Promise<void> {
 		//       Vueが渡されたコンポーネントに内部的に__propsというプロパティを生やす影響で、
 		//       複数のpost formを開いたときに場合によってはエラーになる
 		//       もちろん複数のpost formを開けること自体Misskeyサイドのバグなのだが
-		const { dispose } = popup(MkPostFormDialog, props, {
+		const { dispose } = popup(MkPostFormDialog, { ...props, returnFocusTo }, {
 			closed: () => {
 				resolve();
 				dispose();

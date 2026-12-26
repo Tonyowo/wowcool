@@ -63,7 +63,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkUrlPreview v-for="url in urls" :key="url" :url="url" style="margin: 8px 0;"/>
 		<div :class="$style.footer">
 			<time v-if="!isSearchResult" :datetime="message.createdAt" :title="new Date(message.createdAt).toLocaleString()">{{ time }}</time>
-			<button v-if="canReply && !isSearchResult" class="_button" :aria-label="i18n.ts.reply" :title="i18n.ts.reply" @pointerdown.prevent @click="emit('reply')"><i class="ti ti-arrow-back-up" aria-hidden="true"></i></button>
+			<button v-if="canReply && !isSearchResult" class="_button" :aria-label="i18n.ts.reply" :title="i18n.ts.reply" @mousedown.prevent @click="emit('reply')"><i class="ti ti-arrow-back-up" aria-hidden="true"></i></button>
 			<button class="_button" :aria-label="i18n.ts.more" :title="new Date(message.createdAt).toLocaleString()" @click="showMenu"><i class="ti ti-dots"></i></button>
 			<MkTime v-if="isSearchResult" :class="$style.time" :time="message.createdAt"/>
 			<button v-if="isSearchResult && canLocate" class="_button _link" @click="emit('locate', message.id)">{{ i18n.ts._roomDaily.showContext }}</button>

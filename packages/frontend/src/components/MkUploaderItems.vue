@@ -283,7 +283,7 @@ async function onActivate(item: UploaderItem, ev: MouseEvent | KeyboardEvent) {
 	color: rgba(255, 255, 255, 0.96);
 	box-shadow: none;
 	opacity: 0.58;
-	transition: transform 0.16s ease, opacity 0.16s ease;
+	transition: transform var(--MI-motionNormal) var(--MI-motionEase), opacity var(--MI-motionNormal) var(--MI-motionEase);
 
 	> i {
 		font-size: 1.15rem;

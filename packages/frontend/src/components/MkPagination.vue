@@ -8,38 +8,29 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div>
 		<MkPaginationControl v-if="props.withControl" :paginator="paginator" style="margin-bottom: 10px"/>
 
-		<!-- :css="prefer.s.animation" にしたいけどバグる(おそらくvueのバグ) https://github.com/misskey-dev/misskey/issues/16078 -->
-		<Transition
-			:enterActiveClass="prefer.s.animation ? $style.transition_fade_enterActive : ''"
-			:leaveActiveClass="prefer.s.animation ? $style.transition_fade_leaveActive : ''"
-			:enterFromClass="prefer.s.animation ? $style.transition_fade_enterFrom : ''"
-			:leaveToClass="prefer.s.animation ? $style.transition_fade_leaveTo : ''"
-			:mode="prefer.s.animation ? 'out-in' : undefined"
-		>
-			<MkLoading v-if="paginator.fetching.value"/>
+		<MkLoading v-if="paginator.fetching.value"/>
 
-			<MkError v-else-if="paginator.error.value" @retry="paginator.init()"/>
+		<MkError v-else-if="paginator.error.value" @retry="paginator.init()"/>
 
-			<div v-else-if="paginator.items.value.length === 0" key="_empty_">
-				<slot name="empty"><MkResult type="empty"/></slot>
+		<div v-else-if="paginator.items.value.length === 0" key="_empty_">
+			<slot name="empty"><MkResult type="empty"/></slot>
+		</div>
+
+		<div v-else key="_root_" :class="{ _contentReady: prefer.s.animation }" class="_gaps">
+			<div v-if="direction === 'up' || direction === 'both'" v-show="upButtonVisible">
+				<MkButton v-if="!upButtonLoading" v-appear="shouldEnableInfiniteScroll && !upButtonFailed ? onUpButtonAppear : null" :class="$style.more" primary rounded @click="upButtonClick">
+					{{ upButtonFailed ? i18n.ts._viewFeedback.retryPage : i18n.ts.loadMore }}
+				</MkButton>
+				<div v-else :class="$style.moreLoading"><MkLoading inline :delayed="shouldEnableInfiniteScroll"/></div>
 			</div>
-
-			<div v-else key="_root_" class="_gaps">
-				<div v-if="direction === 'up' || direction === 'both'" v-show="upButtonVisible">
-					<MkButton v-if="!upButtonLoading" v-appear="shouldEnableInfiniteScroll && !upButtonFailed ? onUpButtonAppear : null" :class="$style.more" primary rounded @click="upButtonClick">
-						{{ upButtonFailed ? i18n.ts._viewFeedback.retryPage : i18n.ts.loadMore }}
-					</MkButton>
-					<MkLoading v-else/>
-				</div>
-				<slot :items="getValue(paginator.items)" :fetching="paginator.fetching.value || paginator.fetchingOlder.value"></slot>
-				<div v-if="direction === 'down' || direction === 'both'" v-show="downButtonVisible">
-					<MkButton v-if="!downButtonLoading" v-appear="shouldEnableInfiniteScroll && !downButtonFailed ? onDownButtonAppear : null" :class="$style.more" primary rounded @click="downButtonClick">
-						{{ downButtonFailed ? i18n.ts._viewFeedback.retryPage : i18n.ts.loadMore }}
-					</MkButton>
-					<MkLoading v-else/>
-				</div>
+			<slot :items="getValue(paginator.items)" :fetching="paginator.fetching.value || paginator.fetchingOlder.value"></slot>
+			<div v-if="direction === 'down' || direction === 'both'" v-show="downButtonVisible">
+				<MkButton v-if="!downButtonLoading" v-appear="shouldEnableInfiniteScroll && !downButtonFailed ? onDownButtonAppear : null" :class="$style.more" primary rounded @click="downButtonClick">
+					{{ downButtonFailed ? i18n.ts._viewFeedback.retryPage : i18n.ts.loadMore }}
+				</MkButton>
+				<div v-else :class="$style.moreLoading"><MkLoading inline :delayed="shouldEnableInfiniteScroll"/></div>
 			</div>
-		</Transition>
+		</div>
 	</div>
 </component>
 </template>
@@ -169,17 +160,13 @@ defineSlots<{
 </script>
 
 <style lang="scss" module>
-.transition_fade_enterActive,
-.transition_fade_leaveActive {
-	transition: opacity 0.125s ease;
-}
-.transition_fade_enterFrom,
-.transition_fade_leaveTo {
-	opacity: 0;
+.moreLoading {
+	display: grid;
+	place-items: center;
 }
 
-.more {
-	min-height: 44px;
+.more, .moreLoading {
+	min-height: var(--MI-touchTarget);
 	margin-left: auto;
 	margin-right: auto;
 }

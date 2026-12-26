@@ -13,7 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div v-if="replyId" :class="$style.reply" role="status">
 		<i class="ti ti-corner-up-left" aria-hidden="true"></i>
 		<span class="_nowrap">{{ i18n.ts.reply }} {{ replyHidden ? i18n.ts._communityContent.chatReplyUnavailable : replyLabel }}</span>
-		<button class="_button" :aria-label="i18n.ts.cancel + i18n.ts.reply" @pointerdown.prevent @click="cancelReply"><i class="ti ti-x" aria-hidden="true"></i></button>
+		<button class="_button" :aria-label="i18n.ts.cancel + i18n.ts.reply" @mousedown.prevent @click="cancelReply"><i class="ti ti-x" aria-hidden="true"></i></button>
 	</div>
 	<div v-if="draftFailed" role="alert">{{ i18n.ts._communityContent.failed }}</div>
 	<div v-if="pending" :class="$style.pending" role="status">
@@ -47,8 +47,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			@keydown="onKeydown"
 			@paste="onPaste"
 		/>
-		<button class="_button" :class="$style.button" data-emoji-toggle :aria-expanded="emojiOpen" :aria-label="emojiOpen ? i18n.ts.text : i18n.ts.emoji" :disabled="emojiDisabled" @pointerdown.prevent="preserveTextSelection" @click="toggleEmoji"><i :class="emojiOpen ? 'ti ti-keyboard' : 'ti ti-mood-smile'" aria-hidden="true"></i></button>
-		<button class="_button" :class="[$style.button, $style.send]" :disabled="offline || !canSend || sending || composing" :aria-label="sendButtonTitle" :title="sendButtonTitle" @pointerdown.prevent @click="send()">
+		<button class="_button" :class="$style.button" data-emoji-toggle :aria-expanded="emojiOpen" :aria-label="emojiOpen ? i18n.ts.text : i18n.ts.emoji" :disabled="emojiDisabled" @pointerdown="preserveTextSelection" @click="toggleEmoji"><i :class="emojiOpen ? 'ti ti-keyboard' : 'ti ti-mood-smile'" aria-hidden="true"></i></button>
+		<button class="_button" :class="[$style.button, $style.send]" :disabled="offline || !canSend || sending || composing" :aria-label="sendButtonTitle" :title="sendButtonTitle" @mousedown.prevent @click="send()">
 			<i v-if="!sending" class="ti ti-send" aria-hidden="true"></i><MkLoading v-else :em="true"/>
 		</button>
 	</div>
@@ -494,7 +494,9 @@ function getTextSelectionRange() {
 	};
 }
 
-function preserveTextSelection() {
+function preserveTextSelection(event: PointerEvent) {
+	// Prevent mouse focus changes without swallowing WebKit touch clicks.
+	if (event.pointerType === 'mouse') event.preventDefault();
 	textEditorEl.value?.rememberSelection();
 }
 

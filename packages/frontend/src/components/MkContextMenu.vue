@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <Transition
-	appear
+	appear :css="prefer.s.animation"
 	:enterActiveClass="prefer.s.animation ? $style.transition_fade_enterActive : ''"
 	:leaveActiveClass="prefer.s.animation ? $style.transition_fade_leaveActive : ''"
 	:enterFromClass="prefer.s.animation ? $style.transition_fade_enterFrom : ''"
@@ -83,13 +83,13 @@ function onMousedown(evt: MouseEvent) {
 <style lang="scss" module>
 .transition_fade_enterActive,
 .transition_fade_leaveActive {
-	transition: opacity 0.3s cubic-bezier(0.16, 1, 0.3, 1), transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+	transition: opacity var(--MI-motionFast) var(--MI-motionEase), transform var(--MI-motionFast) var(--MI-motionEase);
 	transform-origin: left top;
 }
 .transition_fade_enterFrom,
 .transition_fade_leaveTo {
 	opacity: 0;
-	transform: scale(0.9);
+	transform: scale(.98);
 }
 
 .root {

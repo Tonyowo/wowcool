@@ -138,6 +138,7 @@ import XRelationRow from '../user/relation-row.vue';
 import XEmojiMute from './mute-block.emoji-mute.vue';
 import XInstanceMute from './mute-block.instance-mute.vue';
 import XWordMute from './mute-block.word-mute.vue';
+import { accountSection } from './account-section.js';
 import MkPagination from '@/components/MkPagination.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
 import { Paginator } from '@/utility/paginator.js';
@@ -160,17 +161,7 @@ const safety = i18n.ts._communitySafety;
 const labels = i18n.ts._communityProtection;
 const rules = hideList()!.rules;
 const showSoftWordMutedWord = prefer.model('showSoftWordMutedWord');
-const entries = [
-	{ id: 'words', title: labels.words },
-	{ id: 'muted', title: labels.muted },
-	{ id: 'blocked', title: labels.blocked },
-	{ id: 'hidden', title: safety.manage },
-	{ id: 'hard', title: labels.hard },
-	{ id: 'renotes', title: labels.renotes },
-	{ id: 'emoji', title: i18n.ts.emojiMute },
-	...instance.federation !== 'none' ? [{ id: 'instance', title: i18n.ts.instanceMute }] : [],
-];
-const selected = computed(() => entries.find(item => item.id === props.section));
+const selected = computed(() => accountSection('/mute-block', props.section));
 const title = computed(() => selected.value?.title ?? labels.title);
 const pending = ref(new Set<string>());
 const list = computed(() => {
@@ -186,7 +177,7 @@ const action = computed(() => props.section === 'blocked' ? labels.unblock : pro
 
 function back() {
 	if (router === mainRouter && window.history.state?.fromSettingsEntry) window.history.back();
-	else if (selected.value) router.replace('/settings/mute-block');
+	else if (selected.value) router.replace(selected.value.parentPath);
 	else router.replace('/settings');
 }
 
@@ -259,16 +250,19 @@ definePage(() => ({ title: title.value, icon: 'ti ti-ban', needWideArea: true })
 <style lang="scss" module>
 .panel {
 	background: var(--MI_THEME-panel);
-	border-radius: var(--MI-radius);
+	border-radius: 0 0 var(--MI-radius) var(--MI-radius);
 	box-shadow: var(--home-shadow);
 	overflow-wrap: anywhere;
 }
 
 div.header {
+	position: sticky;
+	top: var(--MI-stickyTop, 0px);
+	z-index: 2;
 	max-width: none;
 	border-bottom: 1px solid var(--MI_THEME-divider);
-	border-radius: var(--MI-radius) var(--MI-radius) 0 0;
-	min-height: 64px;
+	border-radius: 0;
+	min-height: 58px;
 }
 
 .body {

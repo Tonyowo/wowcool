@@ -55,6 +55,7 @@ describe('mobile community navigation', () => {
 		expect(mainRouter.push).toHaveBeenCalledWith('/my/messages');
 		expect(mainRouter.push).toHaveBeenCalledWith('/my');
 		expect(os.post).toHaveBeenCalledOnce();
+		expect(os.post).toHaveBeenCalledWith({}, buttons[2]);
 	});
 
 	test('keeps the old drawer, notifications and widgets when disabled', async () => {

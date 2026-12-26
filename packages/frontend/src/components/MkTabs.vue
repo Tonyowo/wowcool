@@ -237,7 +237,7 @@ onUnmounted(() => {
 	overflow: hidden;
 
 	&.animate {
-		transition: width .15s linear, padding-left .15s linear;
+		transition: width var(--MI-motionNormal) var(--MI-motionEase), padding-left var(--MI-motionNormal) var(--MI-motionEase);
 	}
 }
 
@@ -251,7 +251,7 @@ onUnmounted(() => {
 	pointer-events: none;
 
 	&.animate {
-		transition: width 0.15s ease, left 0.15s ease;
+		transition: width var(--MI-motionNormal) var(--MI-motionEase), left var(--MI-motionNormal) var(--MI-motionEase);
 	}
 
 	&.tabHighlightUpper {

@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { ref } from 'vue';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/vue';
 import { afterEach, expect, test, vi } from 'vitest';
 import MkPullToRefresh from '@/components/MkPullToRefresh.vue';
@@ -10,12 +11,15 @@ import MkSwiper from '@/components/MkSwiper.vue';
 import { haptic } from '@/utility/haptic.js';
 import { isHorizontalSwipeSwiping } from '@/utility/touch.js';
 
-vi.mock('@/preferences.js', () => ({ prefer: { r: { enableHorizontalSwipe: { value: true }, animation: { value: false } } } }));
+vi.mock('@/preferences.js', () => ({ prefer: { r: { enableHorizontalSwipe: { value: true }, animation: { get value() { return animation.value; } } } } }));
 vi.mock('@/utility/feedback.js', () => ({ toast: vi.fn() }));
 vi.mock('@/utility/haptic.js', () => ({ haptic: vi.fn() }));
 vi.mock('@@/js/scroll.js', () => ({ getScrollContainer: (el: HTMLElement) => el }));
 
+const animation = ref(false);
+
 afterEach(() => {
+	animation.value = false;
 	cleanup();
 	vi.restoreAllMocks();
 	vi.clearAllMocks();
@@ -29,6 +33,27 @@ function touch(el: Element, type: string, x: number, y: number) {
 		changedTouches: [point],
 	}));
 }
+
+test('tab taps replace the outgoing pane immediately and keep the viewport still', async () => {
+	animation.value = true;
+	const view = render(MkSwiper, { props: { tab: 'local', tabs: [{ key: 'local', title: 'A' }, { key: 'home', title: 'B' }] } });
+	const root = view.container.firstElementChild!;
+	const old = root.firstElementChild!;
+	await view.rerender({ tab: 'home' });
+	expect(old.isConnected).toBe(false);
+	expect(root.children.length).toBe(1);
+	expect(root.firstElementChild?.classList.contains('_contentReady')).toBe(true);
+	const pane = root.firstElementChild!;
+	await touch(pane, 'touchstart', 80, 100);
+	await touch(pane, 'touchmove', 200, 100);
+	await touch(pane, 'touchend', 200, 100);
+	await view.rerender({ tab: 'local' });
+	expect(root.firstElementChild?.classList.contains('_contentReady')).toBe(false);
+	expect((root.firstElementChild as HTMLElement).style.getPropertyValue('--offset')).toBe('-24px');
+	animation.value = false;
+	await view.rerender({ tab: 'home' });
+	expect(root.firstElementChild?.classList.contains('_contentReady')).toBe(false);
+});
 
 test('a fast swipe changes tabs once, while edge, vertical and interrupted gestures do not', async () => {
 	const view = render(MkSwiper, { props: { tab: 'local', tabs: [{ key: 'local', title: 'A' }, { key: 'home', title: 'B' }] } });

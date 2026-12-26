@@ -7,7 +7,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/vue';
 import { defineComponent, h, KeepAlive, nextTick, ref } from 'vue';
 import { mainRouter } from '@/router.js';
-import { useReadingPosition } from '@/composables/use-reading-position.js';
+import { recommendationReturnOrder, useReadingPosition } from '@/composables/use-reading-position.js';
 import { useScrollPositionKeeper } from '@/composables/use-scroll-position-keeper.js';
 
 vi.mock('@/i.js', () => ({ $i: { id: 'reader' } }));
@@ -88,7 +88,7 @@ test.each(['keydown', 'wheel', 'pointerdown', 'none', 'top'])('cached page resto
 	expect(el.scrollTop).toBe(input === 'none' ? 111 : 0);
 });
 
-test.each(['Enter', ' '])('captures the latest scroll before a card handles %s and stops propagation', async key => {
+test.each(['Enter', ' ', 'pointerdown', 'external'])('restores the latest scroll when leaving via %s between anchor samples', async key => {
 	vi.useFakeTimers();
 	const shown = ref(true);
 	const root = ref<HTMLElement | null>(null);
@@ -109,12 +109,15 @@ test.each(['Enter', ' '])('captures the latest scroll before a card handles %s a
 	el.getBoundingClientRect = () => new DOMRect(0, 0, 320, 600);
 	card.getBoundingClientRect = () => new DOMRect(0, 978 - el.scrollTop, 320, 480);
 	card.addEventListener('keydown', event => event.stopPropagation());
+	card.addEventListener('pointerdown', event => event.stopPropagation());
 	for (const top of [766, 846]) {
 		el.scrollTop = top;
 		el.dispatchEvent(new Event('scroll'));
 		vi.advanceTimersByTime(80);
 	}
-	card.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+	if (key === 'external') document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+	else if (key === 'pointerdown') card.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+	else card.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
 	expect(window.history.state?.communityPosition?.top).toBe(132);
 	shown.value = false;
 	el.scrollTop = 0;
@@ -232,4 +235,98 @@ test('remembers each feed across footer navigation and cache eviction, and forge
 	again.leave();
 	expect(mount('local').el.scrollTop).toBe(0);
 	expect(mount('home').el.scrollTop).toBe(390);
+});
+
+test.each(['wheel', 'pointerdown', 'keydown', 'settled', 'unmount'])('repositions a fresh feed before the next resize and releases motion on %s', async reason => {
+	vi.useFakeTimers();
+	const key = JSON.stringify(['reader', window.location.pathname, 'local']);
+	window.history.replaceState({ communityPosition: { key, id: 'saved', index: 0, top: 90 } }, '', '/');
+	const root = ref<HTMLElement | null>(null);
+	const loadMore = vi.fn();
+	const view = render(defineComponent({
+		setup() {
+			useReadingPosition(root, () => 'local', loadMore);
+			return () => h('div', { ref: root });
+		},
+	}));
+	const el = root.value!;
+	const saved = document.createElement('article');
+	saved.dataset.scrollAnchor = 'saved';
+	saved.getBoundingClientRect = () => new DOMRect(0, (saved.previousSibling ? 704 : 610) - el.scrollTop, 320, 180);
+	el.appendChild(saved);
+	await nextTick();
+	expect(el.scrollTop).toBe(520);
+	el.prepend(document.createElement('section'));
+	await nextTick();
+	expect(el.scrollTop).toBe(614);
+	expect(loadMore).not.toHaveBeenCalled();
+	expect(el.dataset.restoringReadingPosition).toBeDefined();
+	if (reason === 'unmount') view.unmount();
+	else if (reason === 'settled') vi.advanceTimersByTime(2100);
+	else el.dispatchEvent(new Event(reason, { bubbles: true }));
+	expect(el.dataset.restoringReadingPosition).toBeUndefined();
+	el.scrollTop = 130;
+	el.firstElementChild?.remove();
+	await nextTick();
+	vi.advanceTimersByTime(2200);
+	expect(el.scrollTop).toBe(130);
+});
+
+test('a recommendation opened below the midpoint takes precedence over a delayed scroll sample', () => {
+	vi.useFakeTimers();
+	window.history.replaceState(null, '', '/explore');
+	try {
+		const root = ref<HTMLElement | null>(null);
+		render(defineComponent({
+			setup() {
+				useReadingPosition(root, () => 'hot');
+				return () => h('div', { ref: root }, ['center', 'opened', 'last'].map(id =>
+					h('article', { 'data-scroll-anchor': id }, [h('a', 'private text')])));
+			},
+		}));
+		const el = root.value!;
+		el.getBoundingClientRect = () => new DOMRect(0, 0, 390, 844);
+		for (const [i, card] of [...el.children].entries()) {
+			Object.defineProperty(card, 'offsetHeight', { value: 170 });
+			card.getBoundingClientRect = () => new DOMRect(0, 320 + 170 * i, 390, 170);
+		}
+		el.scrollTop = 140;
+		el.dispatchEvent(new Event('scroll'));
+		vi.advanceTimersByTime(160);
+		expect(window.history.state.communityPosition.id).toBe('center');
+		el.children[1].firstElementChild!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+		vi.advanceTimersByTime(700);
+		expect(window.history.state.communityPosition.id).toBe('opened');
+		expect(window.history.state.communityPosition.top).toBe(490);
+		expect(recommendationReturnOrder()).toEqual(['center', 'opened', 'last']);
+		expect(JSON.stringify(window.history.state)).not.toContain('private text');
+		window.history.replaceState({ communityPosition: { ...window.history.state.communityPosition, key: JSON.stringify(['other', '/explore', 'hot']) } }, '');
+		expect(recommendationReturnOrder()).toEqual([]);
+	} finally {
+		window.history.replaceState(null, '', '/');
+	}
+});
+
+test.each([true, false])('a short recommendation list restores the next or previous neighbour (next available: %s)', next => {
+	const key = JSON.stringify(['reader', '/explore', 'hot']);
+	const position = { key, id: 'gone', index: 1, nextId: 'after', top: 70, order: ['before', 'gone', 'after'] };
+	window.history.replaceState({ communityPosition: position }, '', '/explore');
+	try {
+		const root = ref<HTMLElement | null>(null);
+		const loadMore = vi.fn();
+		render(defineComponent({
+			setup() {
+				useReadingPosition(root, () => 'hot', loadMore);
+				return () => h('div', { ref: root }, (next ? ['before', 'after'] : ['before']).map((id, index) =>
+					h('article', { 'data-scroll-anchor': id, onVnodeMounted: vnode => {
+						const el = vnode.el as HTMLElement;
+						el.getBoundingClientRect = () => new DOMRect(0, 270 + index * 170 - root.value!.scrollTop, 390, 170);
+					} })));
+			},
+		}));
+		expect(root.value!.scrollTop).toBe(next ? 370 : 200);
+		expect(loadMore).not.toHaveBeenCalled();
+	} finally {
+		window.history.replaceState(null, '', '/');
+	}
 });
