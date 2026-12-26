@@ -45,7 +45,6 @@ import { useTopicSubscriptions } from '@/composables/use-topic-subscriptions.js'
 import { useCreatorSuggestions } from '@/composables/use-creator-suggestions.js';
 import { useGlobalEvent } from '@/events.js';
 import { i18n } from '@/i18n.js';
-import { $i } from '@/i.js';
 import { discussionPreferences, selectDiscussions } from '@/utility/discussion-selection.js';
 import { topicPath } from '@/utility/community-topics.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -60,18 +59,20 @@ const candidates = shallowRef<entities.Note[]>([]);
 const failed = ref(false);
 const posts = computed(() => selectDiscussions(candidates.value, [], prefs.value));
 let request: AbortController | undefined;
+const removed = new Set<string>();
 let active = false;
 let initialized = false;
 
 async function load() {
 	request?.abort();
+	removed.clear();
 	const controller = new AbortController();
 	request = controller;
 	failed.value = false;
 	const timeout = window.setTimeout(() => controller.abort(), 15000);
 	try {
 		const result = await misskeyApi('notes/featured', { discussions: true, personalize: prefs.value.personalize, limit: 8 }, undefined, controller.signal);
-		if (request === controller) candidates.value = result.filter(note => note.userId !== $i?.id);
+		if (request === controller) candidates.value = result.filter(note => !removed.has(note.id));
 	} catch {
 		if (request === controller) failed.value = true;
 	} finally {
@@ -96,6 +97,7 @@ function stop() {
 }
 
 function drop(id: string) {
+	if (request) removed.add(id);
 	candidates.value = candidates.value.filter(note => note.id !== id);
 }
 

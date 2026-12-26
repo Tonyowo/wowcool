@@ -7,7 +7,7 @@ import { pulseDay, recordExposure, recordSignal } from '@/utility/community-puls
 import { computed, inject, provide, ref, watch } from 'vue';
 import type { InjectionKey, Ref } from 'vue';
 
-type Surface = 'home' | 'explore' | 'plaza';
+type Surface = 'home' | 'explore' | 'plaza' | 'topics';
 
 // Keep recent screen impressions in memory. Never count a prefetched card as viewed.
 const recent = new Set<string>();
@@ -73,6 +73,8 @@ export function observeDiscovery(element: Readonly<Ref<Element | null>>, note: {
 			recent.delete(note.id);
 			recent.add(note.id);
 			if (recent.size > 150) recent.delete(recent.values().next().value!);
+			// Cross-tab deduplication only. Keep home/recommendation counters comparable.
+			if (location === 'topics') return;
 			if (location === 'explore') {
 				recordSignal(note.id, 'overlaps');
 				explored.value.add(note.id);

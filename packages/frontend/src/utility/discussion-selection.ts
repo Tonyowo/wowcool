@@ -7,10 +7,13 @@ import type { entities } from 'misskey-js';
 import { $i } from '@/i.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { discussionPicks } from '@/utility/discussion-picks.js';
-import { viewedPosts } from '@/utility/community-history.js';
+import { canRemember, viewedPosts } from '@/utility/community-history.js';
 import { topicNames } from '@/utility/community-topics.js';
-import { hideList, matchHiddenNote } from '@/utility/temporary-hide.js';
-import { checkNoteWordMute } from '@/composables/use-note.js';
+import { authorFilter } from '@/utility/author-filter.js';
+import { parseEpisode } from '@/utility/watchlist.js';
+import { recommendationFeedback } from '@/utility/recommendation-feedback.js';
+import { recentDiscovery } from '@/composables/use-discovery-exposure.js';
+import { useEventVisibility } from '@/composables/use-event-visibility.js';
 
 export function discussionPreferences() {
 	try {
@@ -22,9 +25,17 @@ export function discussionPreferences() {
 }
 
 export function selectDiscussions(candidates: entities.Note[], list: entities.Note[], { personalize, hidden }: ReturnType<typeof discussionPreferences>) {
+	if (!$i || !candidates.length) return [];
 	const viewed = viewedPosts(personalize ? $i?.id : undefined);
-	const rules = hideList()?.rules.value ?? [];
-	const eligible = candidates.filter(post => post.userId !== $i?.id && !viewed.has(post.id) && !post.isHidden && (!$i ||
-		(!matchHiddenNote(post, $i.id, rules) && !checkNoteWordMute(post, $i, $i.mutedWords) && !checkNoteWordMute(post, $i, $i.hardMutedWords))));
-	return discussionPicks(eligible, { displayed: list, hidden, limit: 2 });
+	if (personalize) for (const id of recentDiscovery()) viewed.add(id);
+	// Explicit exclusions still apply when personalization is off.
+	const feedback = recommendationFeedback($i.id).items.value;
+	for (const item of feedback) viewed.add(item.post);
+	const excluded = [...hidden, ...feedback.flatMap(item => item.tag ? [item.tag] : [])];
+	const allowed = useEventVisibility();
+	const eligible = candidates.filter(post => post.userId !== $i?.id && !viewed.has(post.id) &&
+		!post.replyId && !post.renoteId && !post.channelId && !post.user.host && !post.user.isBot &&
+		post.user.verification?.kind !== 'official' && !post.tags?.some(tag => parseEpisode(tag)) &&
+		canRemember(post) && !authorFilter.excludes(post.userId) && allowed(post));
+	return discussionPicks(eligible, { displayed: list, hidden: excluded, limit: 2 });
 }

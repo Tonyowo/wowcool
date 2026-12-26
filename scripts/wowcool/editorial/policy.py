@@ -80,8 +80,8 @@ def duplicate(story, source, draft, history):
 # Keep the full edition in the comparison key, even when it sits outside 《》.
 NUMBER = r"(?:[0-9]{1,3}|[一二三四五六七八九十]{1,3})"
 EDITION = re.compile(
-    rf"第\s*{NUMBER}\s*(?:季|期|部分|部|篇|章)|最[终終]季|完[结結][篇編]|[上下前后後][篇編]|特[别別][篇編]|[终終]章|"
-    r"剧场版|真人版|电影版|重制版|(?:season|part)\s*\.?\s*\d+|(?<![a-z])S\d+(?![a-z0-9])|[（(][上下前后][）)]",
+    rf"第\s*{NUMBER}\s*(?:季|期|部分|部|篇|章)|最[终終]季|完[结結][篇編]|[上下前后後][篇編]|特[别別][篇編]|最?[终終]章|"
+    r"剧场版|真人版|电影版|重制版|外传|前传|后传|番外篇|[上下]卷|(?:season|part)\s*\.?\s*\d+|(?<![a-z])S\d+(?![a-z0-9])|[（(][上下前后][）)]",
     re.I,
 )
 SUFFIX = re.compile(r"\s*(?:" + EDITION.pattern + r")", re.I)
@@ -129,7 +129,7 @@ FILM_NAMES = {
 }
 
 
-def subject(text):
+def subject(text, *, topic_only=False):
     m = TITLE.search(text[:160])
     if not m or m.start() > 42:
         return None
@@ -156,6 +156,19 @@ def subject(text):
         name += " " + suffix[0].strip()
         rest = rest[suffix.end():]
     key = title_key(name)
+    # A conflicting season in a manually supplied topic is a veto, never evidence
+    # for selecting another catalogue entry. Keep the original topic on the post.
+    topic_key = re.sub(r"[^\w]", "", title_key(EDITION.split(m[1], 1)[0]))
+    edition_key = re.sub(r"[^\w]", "", key)
+    for tag in re.findall(r"(?<!\S)[#＃](\w+)", text):
+        normalized = title_key(tag)
+        if not topic_key or not normalized.startswith(topic_key):
+            continue
+        tail = normalized[len(topic_key):].lstrip("_")
+        if topic_key + tail == edition_key:
+            continue
+        if EDITION.match(tail) or re.match(rf"[前后後上下]半|第{NUMBER}[集话話]|ep\d+|ova|oad|dlc", tail):
+            return None
     for other in TITLE.findall(references):
         if title_key(other) == title_key(m[1]):
             continue
@@ -164,11 +177,18 @@ def subject(text):
     rest = historical.sub("", rest)
     if key in FILM_NAMES:
         rest = TITLE.sub("", rest)
-    context = re.sub(r"https?://\S+|(?<!\S)#\w+", "", rest)
+    context = re.sub(r"https?://\S+|(?<!\S)[#＃]\w+", "", rest)
     # A chapter's maps/bosses in patch notes are gameplay, not a new edition.
     if re.match(r"\s*\d+\.\d+", rest) and "更新" in context:
         context = re.sub(rf"第{NUMBER}章(?=首领|地图|关卡|第{NUMBER}幕|第{NUMBER}、{NUMBER}幕)", "", context)
-    if (PART.search(rest) or EDITION.search(context)
+    # A game update can mention a side story. Its explicit title is still
+    # useful for discussion, but never infer a precise work from that mention.
+    edition_context = context
+    if topic_only:
+        edition_context = re.sub(r"外传|前传|后传|番外篇", "", context)
+    if (PART.search(rest) or EDITION.search(edition_context)
+            or (not topic_only and re.search(r"[「『][^」』\n]{1,40}[篇編][」』]", context))
+            or re.match(r"\s*[（(]?\s*(?:[ivx]+|ova|oad|dlc)(?![a-z])", unicodedata.normalize("NFKC", rest), re.I)
             or re.match(r"\s*(?:[（(]?\s*(?:[上下前后後]半|[上下前后後][）)]|第\s*\d+\s*季度)|\d+(?![\d.])\s*(?:正式|即将|已|现已|开启)|[\u4e00-\u9fff]{1,12}編)", rest)
             or re.search(rf"第\s*{NUMBER}\s*季度", text[:160])
             or re.search(r"(?i:part\s*[IVXⅠⅡⅢⅣⅤ]+(?![a-z])|cour\s*\d+|final season)|前[两三四五六七八九十\d]+季|总集篇|手游版|携带版|[上下]半季|第\s*\d+\s*[-–—~～至]\s*\d+\s*[集话]|下一季|续作|新动画|新作动画|重制|新一季|分割放送|[前后]半(?:篇|部分|季)|[上下]半部|[上下]篇", context)
@@ -215,9 +235,21 @@ def match(desk, text, catalog):
         return None
     key = title_key(name)
     categories = CATEGORY[desk]
-    if (desk == "movie" and key in ANIMATED_FILMS
-            and re.search(r"动画电影|剧场版|电影已于|影院上映|长线放映", text[:160])):
-        categories = categories | {"anime"}
+    if desk == "movie":
+        # A TV adaptation and a film can have the exact same title. Mixed
+        # announcements (e.g. a TV series becoming a film) stay unlinked.
+        context = TITLE.sub(" ", re.sub(r"https?://\S+|(?<!\S)[#＃]\w+", "", text))[:100]
+        series = re.search(r"电视剧|连续剧|剧集|网飞剧|真人剧|[美日韩英网台港泰]剧", context)
+        film = re.search(r"电影|影片|院线|大银幕|公映|上映|剧场版|长线放映", context)
+        if series and film:
+            return None
+        if series:
+            categories = {"tv"}
+        elif film:
+            categories = {"film"}
+        if (not series and key in ANIMATED_FILMS
+                and re.search(r"动画电影|剧场版|电影已于|影院上映|长线放映", text[:160])):
+            categories = categories | {"anime"}
     if any((cat, key, "split") in catalog for cat in categories):
         return None
     hits = {
@@ -264,7 +296,7 @@ def enrich(desk, text, work):
     # Do not rewrite manually selected topics or generate an unverified card.
     fallback = False
     if not work and WORK not in text and not tags.difference(LABEL.values()):
-        name = subject(text)
+        name = subject(text, topic_only=True)
         if name:
             topic = re.sub(r"[^\w]", "", unicodedata.normalize("NFKC", name))
             if (2 <= len(topic) <= 32 and not topic.isdecimal()

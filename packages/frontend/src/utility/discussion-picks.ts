@@ -3,10 +3,11 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-type Post = { id: string; userId: string; tags?: string[]; text?: string | null };
+import { editionTitle } from './work-path.js';
+
+type Post = { id: string; userId: string; tags?: string[]; text?: string | null; user?: { isBot?: boolean; verification?: { kind: string } | null } };
 type TimedPost = Post & {
 	createdAt: string; repliesCount: number;
-	user?: { isBot?: boolean; verification?: { kind: string } | null };
 	replyId?: string | null; renoteId?: string | null; hasReplyVisibleContent?: boolean;
 };
 const day = 86400000;
@@ -30,16 +31,24 @@ export function rankInterests<T extends TimedPost>(posts: T[], subscriptions: re
 	return posts.map(post => ({ post, score: score(post) })).sort((a, b) => b.score - a.score).map(row => row.post);
 }
 
-type Options = { displayed?: readonly Post[]; hidden?: readonly string[]; viewed?: Set<string>; limit: number };
+type Options = { displayed?: readonly Post[]; hidden?: readonly string[]; viewed?: Set<string>; reduced?: Set<string>; limit: number };
 
-function keys(post: Post) {
+function matches(tag: string, values?: Set<string>) {
+	const name = tag.normalize('NFKC').toLowerCase();
+	return values?.has(name) || values?.has(name.replace(/_ep[1-9][0-9]{0,3}$/u, ''));
+}
+
+function keys(post: Post, allSources = false) {
 	const text = (post.text ?? '').normalize('NFKC').trim().replace(/\s+/gu, ' ');
 	const result = ['id:' + post.id];
 	if (text.length >= 32) result.push('text:' + text);
-	const links = text.match(/https?:\/\/[^\s<>]+/giu);
-	if (links?.length === 1) {
+	const links = text.match(/https?:\/\/[^\s<>]+/giu) ?? [];
+	if (!allSources && links.length !== 1) return result;
+	for (const link of links) {
 		try {
-			const url = new URL(links[0]);
+			const url = new URL(link);
+			// The composer adds the same catalogue link to independent reviews.
+			if (/^\/works\/[0-9a-f-]{36}/iu.test(url.pathname)) continue;
 			for (const key of [...url.searchParams.keys()]) {
 				if (/^(utm_.+|fbclid|gclid)$/i.test(key)) url.searchParams.delete(key);
 			}
@@ -50,13 +59,14 @@ function keys(post: Post) {
 }
 
 // Keep the API's order within each group. Only promote alternatives when available.
-export function discussionPicks<T extends Post>(pool: readonly T[], { displayed = [], hidden = [], viewed, limit }: Options): T[] {
+export function discussionPicks<T extends Post>(pool: readonly T[], { displayed = [], hidden = [], viewed, reduced, limit }: Options): T[] {
 	const excluded = new Set(hidden);
-	const seen = new Set(displayed.flatMap(keys));
+	const seen = new Set(displayed.flatMap(post => keys(post)));
 	const pending = pool.map(post => ({
 		post, keys: keys(post), tags: post.tags?.map(tag => tag.normalize('NFKC').toLowerCase()) ?? [],
-	})).filter(row => !row.tags.some(tag => excluded.has(tag) || excluded.has(tag.replace(/_ep[1-9][0-9]{0,3}$/u, ''))))
-		.sort((a, b) => Number(!!viewed?.has(a.post.id)) - Number(!!viewed?.has(b.post.id)))
+		priority: (viewed?.has(post.id) ? 16 : 0) + (post.tags?.some(tag => matches(tag, reduced)) ? 8 : 0),
+	})).filter(row => !row.tags.some(tag => matches(tag, excluded)))
+		.sort((a, b) => a.priority - b.priority)
 		.filter(row => {
 			if (row.keys.some(key => seen.has(key))) return false;
 			for (const key of row.keys) seen.add(key);
@@ -65,8 +75,11 @@ export function discussionPicks<T extends Post>(pool: readonly T[], { displayed 
 	const result: T[] = [];
 	while (pending.length && result.length < limit) {
 		const last = result.at(-1);
-		const cost = (row: typeof pending[number]) => (viewed?.has(row.post.id) ? 4 : 0) +
-			(row.post.userId === last?.userId ? 2 : 0) + (row.tags.some(tag => last?.tags?.includes(tag)) ? 1 : 0);
+		const previous = result.at(-2);
+		const cost = (row: typeof pending[number]) => row.priority +
+			(row.post.userId === last?.userId ? 4 : 0) +
+			(row.priority === 0 && row.post.user?.verification?.kind === 'official' && row.post.userId === previous?.userId ? 2 : 0) +
+			(row.tags.some(tag => last?.tags?.includes(tag)) ? 1 : 0);
 		const best = pending.reduce((a, b) => cost(a) <= cost(b) ? a : b);
 		result.push(best.post);
 		pending.splice(pending.indexOf(best), 1);
@@ -98,22 +111,75 @@ export function editorialRun(notes: readonly { user: Desk; renoteId?: string | n
 // Merge by position, not raw reaction counts. The two sources have different scoring scales.
 export function recommendationFeed<T extends Post>(popular: T[], discussions: T[], preferences: { interests: string[]; hidden: string[]; viewed: Set<string>; reduced?: Set<string> }, subscribed: T[] = []) {
 	const interests = new Set(preferences.interests);
-	const base = (tag: string) => tag.replace(/_ep[1-9][0-9]{0,3}$/u, '');
-	const matches = (tag: string, values?: Set<string>) => {
-		const name = tag.normalize('NFKC').toLowerCase();
-		return values?.has(name) || values?.has(base(name));
-	};
+	const hidden = new Set(preferences.hidden);
 	const ranked = [popular, discussions].flatMap((list, source) => list.map((post, index) => {
 		const affinity = post.tags?.some(tag => matches(tag, interests));
-		const reduce = post.tags?.some(tag => matches(tag, preferences.reduced));
-		return { post, rank: index * (source ? 3 : 1) + source - (affinity ? 5 : 0) + (reduce ? 80 : 0) };
+		return { post, rank: index * (source ? 3 : 1) + source - (affinity ? 5 : 0) };
 	})).sort((a, b) => a.rank - b.rank);
 	// Supplement sparse charts without crowding out community discussions.
-	const primary = ranked.map(row => row.post);
+	const primary = ranked.map(row => row.post).filter(post => !post.tags?.some(tag => matches(tag, hidden)));
+	const seen = new Set(subscribed.length ? [...primary, ...subscribed.filter(post => preferences.viewed.has(post.id))].flatMap(storyKeys) : []);
 	const extra = discussionPicks(subscribed.filter(post => !preferences.viewed.has(post.id) &&
 		!post.tags?.some(tag => matches(tag, preferences.reduced))), {
-		displayed: primary, hidden: preferences.hidden, limit: 3,
-	});
+		hidden: preferences.hidden, limit: subscribed.length,
+	}).filter(post => {
+		const identities = storyKeys(post);
+		if (identities.some(key => seen.has(key))) return false;
+		identities.forEach(key => seen.add(key));
+		return true;
+	}).slice(0, 3);
 	for (const [index, post] of extra.entries()) primary.splice(2 + index * 4, 0, post);
 	return discussionPicks(primary, { ...preferences, limit: 60 });
+}
+
+// Keep the first few recommendations useful when almost nobody has voted.
+// Only the optional supplement uses a one-story-per-title rule. The full chart,
+// discussions and timeline keep separate stories, editions and episodes.
+function storyKeys(post: Post) {
+	if (post.user?.verification?.kind !== 'official') return keys(post);
+	const result = keys(post, true);
+	const text = (post.text ?? '').normalize('NFKC');
+	const title = /《([^《》\n]{1,100})》/u.exec(text);
+	if (title) {
+		const edition = editionTitle(title[1], text.slice(title.index + title[0].length));
+		result.push('title:' + edition.toLowerCase().replace(/\s+/gu, ''));
+	}
+	return result;
+}
+
+export const discoveryMinimum = 5;
+
+type Feedback = { hidden: string[]; reduced: Set<string>; viewed: Set<string> };
+
+export function unreadRecommendations<T extends Post>(posts: T[], { viewed, reduced }: Feedback) {
+	return posts.filter(post => !viewed.has(post.id) && !post.tags?.some(tag => matches(tag, reduced)));
+}
+
+export function fillRecommendations<T extends Post>(primary: T[], rows: T[], preferences: Feedback) {
+	const { hidden, viewed } = preferences;
+	const preferred = unreadRecommendations(primary, preferences);
+	if (preferred.length >= discoveryMinimum) return primary;
+	const seen = new Set([...primary, ...rows.filter(post => viewed.has(post.id))].flatMap(storyKeys));
+	const candidates = discussionPicks(unreadRecommendations(rows, preferences), {
+		hidden, limit: rows.length,
+	}).map(post => ({ post, keys: storyKeys(post), news: post.user?.verification?.kind === 'official' }))
+		.filter(row => {
+			const text = row.post.text ?? '';
+			const body = text.replace(/(?:https?:\/\/|[#@＃])\S+|\s/giu, '');
+			if (new Set(body).size < 7) return false;
+			return row.news ? body.length >= 40 && row.keys.some(key => key.startsWith('title:')) && row.keys.some(key => key.startsWith('url:https://')) : body.length >= 12;
+		});
+	const result = [...preferred];
+	while (result.length < discoveryMinimum) {
+		const last = result.at(-1)?.userId;
+		const count = (id: string) => result.filter(post => post.userId === id).length;
+		const choices = candidates.filter(row => !row.keys.some(key => seen.has(key)) &&
+			row.post.userId !== last && count(row.post.userId) < 2);
+		if (!choices.length) break;
+		const cost = (row: typeof choices[number]) => Number(row.news) * 2 + count(row.post.userId);
+		const next = choices.reduce((a, b) => cost(a) <= cost(b) ? a : b);
+		result.push(next.post);
+		next.keys.forEach(key => seen.add(key));
+	}
+	return result.concat(primary.filter(post => !preferred.includes(post))).slice(0, 60);
 }

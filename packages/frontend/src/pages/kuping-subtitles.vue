@@ -30,13 +30,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkAvatar :user="row.user" :class="$style.avatar"/>
 					<div class="_gaps_s">
 						<strong><MkUserName :user="row.user"/></strong>
-						<small><MkTime :time="entry.date"/> · {{ entry.version }}</small>
+						<small><span aria-live="polite">{{ label(entry.episode) }} · {{ entry.version }}</span> · <MkTime :time="entry.date"/></small>
 					</div>
 					<MkA v-if="row.user.id === $i?.id && $i?.canPublishSubtitles" :to="'/works/subtitles/edit/' + row.id + '?episode=' + episode" :class="$style.link"><i class="ti ti-pencil" aria-hidden="true"></i> {{ i18n.ts.edit }}</MkA>
 				</div>
 				<div :class="$style.tags"><span v-for="(tag, index) in editionTags" :key="index">{{ tag }}</span></div>
-				<strong>{{ l.episode }}</strong>
-				<div :class="$style.episodes">
+				<strong v-if="sorted.length > 1">{{ l.episode }}</strong>
+				<div v-if="sorted.length > 1" ref="episodeList" role="group" :aria-label="l.episode" :class="$style.episodes">
 					<button v-for="item in sorted" :key="item.episode" class="_button" :aria-pressed="item === entry" @click="selectDetail(item.episode)">{{ label(item.episode) }}</button>
 				</div>
 				<div v-if="entry.note" class="_gaps_s">
@@ -45,7 +45,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 				<div :class="$style.actions">
 					<a :class="$style.primary" :href="entry.url" target="_blank" rel="noopener noreferrer nofollow ugc">{{ video ? l.openVideo : l.get }} <i class="ti ti-external-link" aria-hidden="true"></i></a>
-					<button class="_button" @click="share"><i class="ti ti-share" aria-hidden="true"></i> {{ l.share }}</button>
+					<button class="_button" :disabled="sharing" :aria-busy="sharing" @click="share"><i class="ti ti-share" aria-hidden="true"></i> {{ l.share }}</button>
 				</div>
 				<small>{{ hostname }}</small>
 			</section>
@@ -106,9 +106,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, onActivated, onBeforeUnmount, onDeactivated, reactive, ref, shallowRef, watch } from 'vue';
+import { computed, onActivated, onBeforeUnmount, onDeactivated, reactive, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import type { entities } from 'misskey-js';
 import { url } from '@@/js/config.js';
+import { topicNames } from '@/utility/community-topics.js';
 import { isVideoFormat, subtitleFormatLabel, videoFormats } from '@/utility/subtitle-format.js';
 import { i18n } from '@/i18n.js';
 import { $i } from '@/i.js';
@@ -163,6 +164,8 @@ const confirmed = ref(false);
 const failed = ref(false);
 const loading = ref(false);
 const saving = ref(false);
+const sharing = ref(false);
+let shareTag: string | undefined;
 let request: AbortController | undefined;
 
 function changeType(isVideo: boolean) {
@@ -180,6 +183,18 @@ function changeType(isVideo: boolean) {
 function label(n: number) {
 	return n ? i18n.tsx._watchlist.episode({ n }) : l.batch;
 }
+
+// A deep link can target a late episode. Scroll only the episode list, never the page.
+const episodeList = useTemplateRef('episodeList');
+watch([episodeList, episode], () => {
+	const list = episodeList.value;
+	if (!list || list.scrollHeight <= list.clientHeight) return;
+	const selected = list.querySelector('[aria-pressed="true"]')?.getBoundingClientRect();
+	if (!selected) return;
+	const bounds = list.getBoundingClientRect();
+	if (selected.top < bounds.top) list.scrollTop += selected.top - bounds.top;
+	else if (selected.bottom > bounds.bottom) list.scrollTop += selected.bottom - bounds.bottom;
+}, { flush: 'post' });
 
 function selectDetail(n: number) {
 	resource.value.episode = n;
@@ -222,6 +237,7 @@ async function load(keepEpisode?: number) {
 	failed.value = false;
 	work.value = undefined;
 	row.value = undefined;
+	shareTag = undefined;
 	switchedType = false;
 	video.value = false;
 	Object.assign(file, initialResource(false));
@@ -235,7 +251,8 @@ async function load(keepEpisode?: number) {
 			select(1);
 		} else {
 			const [result] = await misskeyApi('works/subtitles', { id: props.subtitleId ?? props.editionId, mine: !!props.editionId }, undefined, current.signal);
-			if (!result || current.signal.aborted) return;
+			if (!result || current.signal.aborted || result.id !== (props.subtitleId ?? props.editionId) || !result.entries.length) return;
+			if (props.subtitleId && result.state !== 'public') return;
 			const selected = result.entries.find(item => keepEpisode == null ? String(item.episode) === props.selected : item.episode === keepEpisode);
 			if ((props.selected != null || keepEpisode != null) && !selected) return;
 			row.value = result;
@@ -276,11 +293,29 @@ async function save(state: 'public' | 'draft') {
 	}
 }
 
-function share() {
-	if (!row.value) return;
+async function share() {
 	const r = row.value;
-	const caption = ['《' + r.work.title + '》' + l.title, label(episode.value), ...editionTags.value].join(' · ');
-	void os.post({ initialText: caption + '\n' + url + '/works/subtitles/' + r.id + '?episode=' + episode.value });
+	const n = episode.value;
+	const userId = $i?.id;
+	if (!userId || sharing.value || !r || !entry.value || r.state !== 'public') return;
+	sharing.value = true;
+	try {
+		// Only resolve the canonical tag on demand. A title can refer to several seasons.
+		if (!shareTag && typeof AbortSignal.timeout === 'function') {
+			const item = await misskeyApi('works/show', { workId: r.work.id }, undefined, AbortSignal.timeout(1200)).catch(() => null);
+			if (!active || request?.signal.aborted || row.value !== r || $i?.id !== userId) return;
+			if (item?.id === r.work.id) shareTag = topicNames([item.tag])[0];
+		}
+		if (episode.value !== n) return;
+		const caption = ['《' + r.work.title + '》' + l.title, label(n), ...editionTags.value].join(' · ');
+		await os.post({
+			initialText: caption + '\n' + url + '/works/subtitles/' + r.id + '?episode=' + n,
+			initialHashtags: shareTag ? '#' + shareTag : undefined,
+			localDraftKey: `subtitle:${r.id}-${n}:${userId}`,
+		});
+	} finally {
+		sharing.value = false;
+	}
 }
 
 function back() {

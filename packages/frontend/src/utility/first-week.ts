@@ -4,8 +4,11 @@
  */
 
 import type { entities } from 'misskey-js';
+import { notePage } from '@@/js/note.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { isLikeReaction } from '@/utility/like-reaction.js';
+import { replyLocation } from '@/utility/community-content.js';
+import { canRemember } from '@/utility/community-history.js';
 
 type Account = { id: string; createdAt: string };
 type Hint = 'published' | 'reply' | 'like' | 'topics';
@@ -17,11 +20,26 @@ export function weekDay(account: Account | null, now = Date.now()) {
 
 export function canGuide(account: Account | null, hint: Hint) {
 	if (!account || weekDay(account) < 0) return false;
+	return unseenHint(account, hint);
+}
+
+function unseenHint(account: Account, hint: Hint) {
 	try {
 		return !miLocalStorage.getItem(`weekHint:${account.id}:${hint}`);
 	} catch {
 		return false;
 	}
+}
+
+// notesCount includes comments. In the first week, only an actual standalone
+// post consumes the acknowledgement. A late first post still qualifies.
+export function postReceipt(account: Account, count: number, note: entities.Note | undefined) {
+	if (!note?.id || note.userId !== account.id || note.isHidden || note.deletedAt ||
+		note.replyId || note.renoteId || note.channelId || note.user?.isBot || note.user?.verification?.kind === 'official') return;
+	if (weekDay(account) < 0 && !(count === 0 && Date.parse(account.createdAt) <= Date.now())) return;
+	if (!unseenHint(account, 'published')) return;
+	finishGuide(account, 'published');
+	return { inline: false };
 }
 
 export function finishGuide(account: Account, hint: Hint) {
@@ -31,8 +49,22 @@ export function finishGuide(account: Account, hint: Hint) {
 }
 
 export function interactionKind(item: entities.Notification, id: string) {
-	if (item.type === 'reply' && item.note.replyId && item.user.id !== id && !item.note.isHidden) return 'reply';
-	if (item.type === 'reaction' && item.user.id !== id && !item.note.isHidden && isLikeReaction(item.reaction)) return 'like';
+	if (item.type !== 'reply' && item.type !== 'reaction') return null;
+	if (item.user.id === id || item.user.isBot || item.note.isHidden || item.note.deletedAt) return null;
+	if (item.type === 'reply' && item.note.replyId) return 'reply';
+	if (item.type === 'reaction' && isLikeReaction(item.reaction)) return 'like';
+	return null;
+}
+
+export function receiptInteraction(item: entities.Notification, accountId: string, postId: string) {
+	if (item.isRead || (item.type !== 'reply' && item.type !== 'reaction')) return null;
+	const kind = interactionKind(item, accountId);
+	if (kind === 'reply' && item.note.replyId === postId) {
+		return { kind, to: replyLocation(postId, item.note.id) } as const;
+	}
+	if (kind === 'like' && item.note.id === postId) {
+		return { kind, to: notePage(item.note) + '/reactions' } as const;
+	}
 	return null;
 }
 
@@ -44,8 +76,8 @@ export function dailyTopics(tags: readonly string[], hidden: readonly string[], 
 }
 
 // The receipt must never reveal protected topics or suggest a different episode.
-export function receiptTopic(note: Pick<entities.Note, 'tags' | 'visibility' | 'cw' | 'isHidden' | 'hasReplyVisibleContent'>, hidden: readonly string[]) {
-	if (note.visibility !== 'public' || note.cw != null || note.isHidden || note.hasReplyVisibleContent ||
+export function receiptTopic(note: entities.Note, hidden: readonly string[]) {
+	if (!canRemember(note) || note.privateAudience ||
 		note.tags?.some(tag => /_ep\d+$/iu.test(tag))) return null;
 	const tags = [...new Set(note.tags ?? [])];
 	return tags.length === 1 && !hidden.includes(tags[0]) ? tags[0] : null;

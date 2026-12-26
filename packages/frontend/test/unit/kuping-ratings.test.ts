@@ -165,3 +165,20 @@ test.each([{ code: 'RATING_CHANGED' }, new DOMException('timeout', 'TimeoutError
 	expect(confirm).toHaveBeenCalledWith({ type: 'warning', text: i18n.ts.overwriteContentConfirm });
 	expect(api.mock.calls.filter(([path]) => path === 'works/rate')).toHaveLength(1);
 });
+
+test('summary stars open an editable score, preserving the review until explicit submission', async () => {
+	api.mockImplementation(async path => path === 'works/library' ? { items: [] } : summary);
+	const view = renderWork();
+	const four = await view.findByRole('button', { name: kp.myScore + ' 8 / 10' });
+	await waitFor(() => expect(four.hasAttribute('disabled')).toBe(false));
+	await fireEvent.click(four);
+	await waitFor(() => expect((view.getByRole('radio', { name: '8' }) as HTMLInputElement).checked).toBe(true));
+	expect(four.querySelector('path[fill="currentColor"]')).toBeTruthy();
+	await fireEvent.click(view.getByRole('radio', { name: '7' }));
+	expect(four.querySelector('path[fill="currentColor"]')?.getAttribute('clip-path')).toBe('inset(0 50% 0 0)');
+	await fireEvent.update(view.getByRole('textbox'), 'notes');
+	await fireEvent.click(view.getByRole('button', { name: kp.myScore + ' 6 / 10' }));
+	expect((view.getByRole('textbox') as HTMLTextAreaElement).value).toBe('notes');
+	expect((view.getByRole('radio', { name: '6' }) as HTMLInputElement).checked).toBe(true);
+	expect(api.mock.calls.filter(([path]) => path === 'works/rate')).toHaveLength(0);
+});

@@ -46,7 +46,7 @@ export function getDeviceDrafts(drafts: StoredDrafts, userId: string) {
 		if (typeof draft?.updatedAt !== 'string' || typeof draft.data?.text !== 'string' || (draft.ownerId != null && draft.ownerId !== userId)) return [];
 		// Legacy edit keys lack an owner. Never expose them in another account's draft list.
 		const edit = /^edit:([^:]+)$/.exec(key);
-		const match = /^(?:channel:([^:]+?))?(note|quick|reply|renote|cloud|topic|essay):(?:([^:]+):)?([^:]+)$/.exec(key);
+		const match = /^(?:channel:([^:]+?))?(note|quick|reply|renote|cloud|topic|essay|subtitle):(?:([^:]+):)?([^:]+)$/.exec(key);
 		if (edit ? draft.ownerId !== userId : !match || match[4] !== userId) return [];
 		if (match && (match[2] === 'note' || match[2] === 'quick') !== (match[3] == null)) return [];
 		const { data } = draft;

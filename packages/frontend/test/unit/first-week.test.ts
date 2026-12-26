@@ -5,7 +5,7 @@
 
 import { expect, test } from 'vitest';
 import type { entities } from 'misskey-js';
-import { canGuide, dailyTopics, finishGuide, receiptTopic, interactionKind, weekDay } from '@/utility/first-week.js';
+import { canGuide, dailyTopics, finishGuide, postReceipt, receiptInteraction, receiptTopic, interactionKind, weekDay } from '@/utility/first-week.js';
 
 test('seven days from signup, with no guest, future or malformed dates', () => {
 	const account = { id: 'a', createdAt: new Date(1000).toISOString() };
@@ -41,6 +41,43 @@ test('only visible comments and likes from others qualify', () => {
 	expect(kind('mention', '')).toBeNull();
 });
 
+test('the first original post after comments, or a late first post, has one receipt per account', () => {
+	const user = { id: 'new', createdAt: new Date().toISOString() };
+	const late = { id: 'late', createdAt: new Date(Date.now() - 9 * 86400000).toISOString() };
+	const post = { id: 'post', userId: user.id } as entities.Note;
+	try {
+		expect(postReceipt(user, 0, undefined)).toBeUndefined();
+		for (const changes of [{ replyId: 'r' }, { renoteId: 'r' }, { channelId: 'r' }, { userId: 'another' }, { isHidden: true }, { deletedAt: 'removed' }, { user: { isBot: true } }, { user: { verification: { kind: 'official' } } }]) {
+			expect(postReceipt(user, 0, { ...post, ...changes } as entities.Note)).toBeUndefined();
+		}
+		expect(postReceipt(user, 2, post)).toEqual({ inline: false });
+		expect(postReceipt(user, 3, post)).toBeUndefined();
+		const first = { ...post, userId: late.id };
+		expect(postReceipt(late, 3, first)).toBeUndefined();
+		expect(postReceipt(late, 0, first)).toEqual({ inline: false });
+		expect(postReceipt(late, 0, first)).toBeUndefined();
+		expect(canGuide(late, 'topics')).toBe(false);
+	} finally {
+		for (const { id } of [user, late]) localStorage.removeItem(`weekHint:${id}:published`);
+	}
+});
+
+test('live activity links only to an unseen direct reply or like on this exact post', () => {
+	const link = (item: unknown) => receiptInteraction(item as entities.Notification, 'me', 'post');
+	const reply = { type: 'reply', user: { id: 'other' }, note: { id: 'c', replyId: 'post' } };
+	const like = { type: 'reaction', user: reply.user, note: { id: 'post' }, reaction: '❤️' };
+	expect(link(reply)).toEqual({ kind: 'reply', to: '/notes/post/replies?comment=c' });
+	expect(link(like)).toEqual({ kind: 'like', to: '/notes/post/reactions' });
+	expect(link({ ...like, note: { id: 'other' } })).toBeNull();
+	expect(link({ ...like, reaction: '🎉' })).toBeNull();
+	expect(link({ ...reply, note: { id: 'nested', replyId: 'c' } })).toBeNull();
+	for (const item of [reply, like]) {
+		for (const change of [{ isRead: true }, { user: { id: 'me' } }, { user: { id: 'bot', isBot: true } }, { note: { ...item.note, isHidden: true } }, { note: { ...item.note, deletedAt: 'removed' } }]) {
+			expect(link({ ...item, ...change })).toBeNull();
+		}
+	}
+});
+
 test('rotate actual subscriptions without hidden topics or their episode tags', () => {
 	const tags = ['a', 'skip', 'b', 'skip_ep1', 'c', 'd'];
 	expect(dailyTopics(tags, ['skip'], 0)).toEqual(['a', 'b', 'c']);
@@ -53,7 +90,7 @@ test('a public receipt links one clear topic, never private or sensitive context
 	const note = { tags: ['摄影'], visibility: 'public', cw: null } as entities.Note;
 	expect(receiptTopic(note, [])).toBe('摄影');
 	expect(receiptTopic(note, ['摄影'])).toBeNull();
-	for (const changes of [{ tags: [] }, { tags: ['摄影', '风景'] }, { tags: ['作品_ep1'] }, { cw: '' }, { hasReplyVisibleContent: true }, { visibility: 'followers' }, { visibility: 'specified' }]) {
+	for (const changes of [{ tags: [] }, { tags: ['摄影', '风景'] }, { tags: ['作品_ep1'] }, { cw: '' }, { hasReplyVisibleContent: true }, { visibility: 'followers' }, { visibility: 'specified' }, { privateAudience: 'self' }, { files: [{ isSensitive: true }] }]) {
 		expect(receiptTopic({ ...note, ...changes } as entities.Note, [])).toBeNull();
 	}
 });

@@ -23,6 +23,39 @@ class Rules(unittest.TestCase):
                 cat = q.index([("1", title, "", "a", "anime")])
                 self.assertIsNone(q.match("anime", "《进击的巨人》" + suffix, cat), suffix)
 
+    def test_edition_conflicts_do_not_link_the_base_title(self):
+        base = q.index([("1", "进击的巨人", "", "a", "anime")])
+        for suffix in ["前传", "后传", "外传", " II", " OVA", "（OAD）", " #进击的巨人第二季",
+                       " #进击的巨人_ep2", " #进击的巨人_S2", " #进击的巨人最终章",
+                       " #进击的巨人S2", " #进击的巨人后半季", " #进击的巨人番外篇"]:
+            self.assertIsNone(q.match("anime", "《进击的巨人》" + suffix, base), suffix)
+        second = q.index([("2", "进击的巨人 第2季", "", "b", "anime")])
+        for text in ["《进击的巨人 第二季》", "《进击的巨人》第二季"]:
+            self.assertEqual(q.match("anime", text + " #进击的巨人S2", second), ("2", "b"))
+            self.assertEqual(q.match("anime", text + " #进击的巨人_S2", second), ("2", "b"))
+            self.assertIsNone(q.match("anime", text + " #进击的巨人_S3", second))
+            self.assertIsNone(q.match("anime", text + "「最终决战篇」", second))
+            self.assertIsNone(q.match("anime", text + " #进击的巨人第三季", second))
+            self.assertIsNone(q.match("anime", text + " #进击的巨人第二季后篇", second))
+        side = q.index([("3", "进击的巨人 外传", "", "c", "anime")])
+        self.assertEqual(q.match("anime", "《进击的巨人》外传", side), ("3", "c"))
+
+    def test_screen_medium_must_agree_with_copy(self):
+        film = ("1", "星空", "", "星空电影", "film")
+        series = ("2", "星空", "", "星空剧集", "tv")
+        both = q.index([film, series])
+        tv_text = "电视剧《星空》今日开播 #电影资讯"
+        film_text = "电影《星空》今日公映"
+        self.assertIsNone(q.match("movie", tv_text, q.index([film])))
+        self.assertIsNone(q.match("movie", film_text, q.index([series])))
+        self.assertEqual(q.match("movie", tv_text, both), ("2", "星空剧集"))
+        self.assertEqual(q.match("movie", film_text, both), ("1", "星空电影"))
+        self.assertIsNone(q.match("movie", "日剧《星空》要拍成全新电影了", both))
+        self.assertIsNone(q.match("movie", "网飞剧《星空》登陆大银幕", both))
+        self.assertIsNone(q.match("movie", "真人剧《星空》确认开拍", q.index([film])))
+        self.assertIsNone(q.match("movie", "《星空》发布海报", both))
+        self.assertEqual(q.CATEGORY["movie"], {"film", "tv"})
+
     def test_series(self):
         c = q.index(
             [
@@ -64,6 +97,15 @@ class Rules(unittest.TestCase):
             self.assertEqual(q.match("anime", "《作品》" + ref, c), ("1", "作品"))
         self.assertIsNone(q.match("anime", "《作品》联动《星星》", c))
         self.assertIsNone(q.match("anime", "《作品》第二季片头曲《星星》", c))
+
+    def test_mention_of_side_stories_preserves_topic_not_card(self):
+        catalog = q.index([("1", "魔界战记 7", "", "魔界战记7", "game")])
+        for suffix in ["Steam 版增加四篇外传", "公布「特别行动篇」实机"]:
+            text = "《魔界战记 7》" + suffix
+            self.assertIsNone(q.match("game", text, catalog))
+            enriched = q.enrich("game", text, None)
+            self.assertIn("#魔界战记7", enriched)
+            self.assertNotIn(q.WORK, enriched)
 
     def test_optional_work_fits(self):
         w = ("01234567-aaaa-aaaa-aaaa-012345678901", "沙丘3")

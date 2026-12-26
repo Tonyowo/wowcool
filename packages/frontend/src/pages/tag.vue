@@ -66,9 +66,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<span v-if="overview.posts">{{ i18n.tsx._community.weekActivity({ n: overview.weekPosts }) }}</span>
 							<span v-if="overview.subscribers != null">{{ i18n.tsx._community.subscribers({ n: overview.subscribers }) }}</span>
 						</div>
-						<MkA v-if="work" :class="$style.workLink" :to="'/works/' + work.id">
-							{{ [catalogueName(work.category, work.category), work.year || '', labels.topicWork].filter(Boolean).join(' · ') }} <i class="ti ti-chevron-right" aria-hidden="true"></i>
-						</MkA>
+						<div v-if="work" :class="$style.workActions">
+							<MkA :class="$style.workLink" :to="'/works/' + work.id">
+								{{ [catalogueName(work.category, work.category), work.year || '', labels.topicWork].filter(Boolean).join(' · ') }} <i class="ti ti-chevron-right" aria-hidden="true"></i>
+							</MkA>
+							<MkWorkInterest v-if="$i" :key="work.id" :work="work"/>
+						</div>
 						<MkA v-else-if="!$i && !prefer.s.devMode" :class="$style.more" to="/explore#topics">{{ labels.findTopics }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 						<button v-else-if="prefer.s.devMode" class="_textButton" :class="$style.more" :aria-label="i18n.ts.more" @click="more">{{ match?.category.name ?? cover?.label ?? i18n.ts._community.topic }} <i class="ti ti-chevron-down" aria-hidden="true"></i></button>
 					</template>
@@ -111,6 +114,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div v-if="related.length" :class="$style.related">
 				<MkA v-for="item in related" :key="item" class="_nowrap" :to="topicPath(item)">#{{ item }}</MkA>
 			</div>
+			<MkA v-if="topicRoom" :class="$style.room" :to="'/chat/room/' + topicRoom.id">
+				<i class="ti ti-messages" aria-hidden="true"></i>
+				<strong class="_nowrap">{{ topicRoom.name }}</strong>
+				<small>{{ i18n.tsx.nUsers({ n: topicRoom.memberCount }) }} · {{ roomStatus(topicRoom) }}</small>
+				<i class="ti ti-chevron-right" aria-hidden="true"></i>
+			</MkA>
 			<div v-if="$i" :class="$style.hint">
 				<button v-if="!role && iAmAdmin && overview" class="_textButton" :aria-expanded="managing" @click="managing = !managing"><i class="ti ti-settings-cog" aria-hidden="true"></i> {{ labels.govManage }}</button>
 				<small v-if="!role && (match || work || episode)"><i class="ti ti-eye-off" aria-hidden="true"></i> {{ i18n.ts._communitySeason.spoiler }}</small>
@@ -192,6 +201,8 @@ import { url } from '@@/js/config.js';
 import { shareUrl } from '@/utility/share-url.js';
 import { mainRouter, useRouter } from '@/router.js';
 import { useTopicCovers } from '@/composables/use-topic-covers.js';
+import { roomStatus, useInterestRooms } from '@/composables/use-interest-rooms.js';
+import MkWorkInterest from '@/components/MkWorkInterest.vue';
 import MkNote from '@/components/MkNote.vue';
 import MkNotesTimeline from '@/components/MkNotesTimeline.vue';
 import MkButton from '@/components/MkButton.vue';
@@ -232,6 +243,12 @@ const match = computed(() => {
 	return findWork(rows, tagName.value);
 });
 const episode = computed(() => (!match.value || part.value?.work === match.value.tags[0]) ? part.value?.number : undefined);
+const groups = useInterestRooms(() => {
+	const tag = tagName.value;
+	if ($i?.policies.chatAvailability !== 'available' || props.role || part.value || match.value?.character || !tag || [...tag].length < 2 || tag.length > 100) return null;
+	return tag;
+});
+const topicRoom = computed(() => groups.value[0]);
 const tags = computed<string[]>(previous => {
 	const next = match.value && !episode.value && !match.value.character ? match.value.tags : [tagName.value ?? props.tag];
 	return previous?.length === next.length && previous.every((tag, i) => tag === next[i]) ? previous : next;
@@ -561,7 +578,34 @@ definePage(() => ({
 	font-size: .9rem;
 	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 }
+.workActions {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 4px 12px;
+	margin-top: 6px;
+}
+.room {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto auto;
+	align-items: center;
+	gap: 2px 10px;
+	margin-top: 12px;
+	min-height: 44px;
+	font-size: .94em;
+	i:first-child { color: var(--MI_THEME-accent); font-size: 1.25em; }
+	small, i:last-child { color: var(--MI_THEME-muted, var(--MI_THEME-fg)); }
+	&:hover strong { color: var(--MI_THEME-accent); }
+	& + .hint { margin-top: 6px; }
+	@media (max-width: 600px) {
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		i { grid-row: 1 / 3; }
+		i:last-child { grid-column: 3; }
+		small { grid-column: 2; }
+	}
+}
 .workLink {
+	margin-top: 0;
 	gap: 4px;
 	color: var(--MI_THEME-accent);
 	min-height: 28px;

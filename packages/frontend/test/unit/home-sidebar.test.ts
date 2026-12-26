@@ -7,6 +7,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/vue';
 import { nextTick, ref } from 'vue';
 import { globalEvents } from '@/events.js';
+import { roomMatchesTopic, useInterestRooms } from '@/composables/use-interest-rooms.js';
 import HomeSidebar from '@/ui/_common_/home-sidebar.vue';
 import { i18n } from '@/i18n.js';
 
@@ -47,6 +48,64 @@ function room(name: string, memberCount = 2) {
 afterEach(() => {
 	cleanup();
 	vi.resetAllMocks();
+});
+
+describe('topic room links', () => {
+	test('matches the title, without treating a substring or a different season as a match', () => {
+		expect(roomMatchesTopic('哇酷《间谍过家家》交流群', '间谍过家家')).toBe(true);
+		expect(roomMatchesTopic('哇酷漫威影视交流群', '漫威')).toBe(true);
+		expect(roomMatchesTopic('《ＦＡＴＥ》同好群', 'fate')).toBe(true);
+		expect(roomMatchesTopic('哇酷《鬼灭之刃》交流群', '鬼灭之刃第二季')).toBe(false);
+		expect(roomMatchesTopic('哇酷《鬼灭之刃无限城篇》交流群', '鬼灭之刃')).toBe(false);
+		expect(roomMatchesTopic('哇酷《鬼灭之刃》交流群', '鬼灭')).toBe(false);
+		expect(roomMatchesTopic('讨论群', '')).toBe(false);
+	});
+
+	test('applies changes received during lookup before displaying any group', async () => {
+		const pending = Promise.withResolvers<ReturnType<typeof room>[]>();
+		getUsers.mockReturnValueOnce(pending.promise);
+		const view = render({
+			setup: () => ({ rooms: useInterestRooms(() => '作品') }),
+			template: '<div v-for="r in rooms" :key="r.id">{{ r.name }} {{ r.memberCount }}</div>',
+		});
+		globalEvents.emit('chatHomeInvalidated', { roomId: '作品同好群', reason: 'room-deleted' });
+		globalEvents.emit('chatRoomUpdated', { roomId: '作品交流群', patch: { isPaused: true } });
+		globalEvents.emit('chatRoomUpdated', { roomId: '作品', patch: { isJoined: true } });
+		pending.resolve([room('作品同好群'), room('作品交流群'), room('作品')]);
+		await view.findByText('作品 3');
+		expect(view.container.textContent).toBe('作品 3');
+	});
+
+	test('disables requests without permission, cancels previous topics and respects live membership and visibility', async () => {
+		const source = ref<string | null>(null);
+		const view = render({
+			setup: () => ({ rooms: useInterestRooms(() => source.value) }),
+			template: '<div v-for="r in rooms" :key="r.id">{{ r.name }}</div>',
+		});
+		expect(getUsers).not.toHaveBeenCalled();
+		let release!: (rows: unknown[]) => void;
+		getUsers.mockReturnValueOnce(new Promise(resolve => { release = resolve; })).mockResolvedValue([
+			room('哇酷《作品》交流群', 25), { ...room('作品同好群', 3), isJoined: true },
+			room('新作品'), { ...room('作品'), discoverability: 'private' },
+			{ ...room('作品交流群'), isPaused: true }, room('作品讨论群', 200),
+		]);
+		source.value = '旧话题';
+		await nextTick();
+		source.value = '作品';
+		await view.findByText('作品同好群');
+		expect(getUsers).toHaveBeenCalledTimes(2);
+		expect(getUsers.mock.calls[0][3].aborted).toBe(true);
+		expect(getUsers.mock.calls[1].slice(0, 2)).toEqual(['chat/rooms/discover', { query: '作品', limit: 8 }]);
+		release([room('旧话题')]);
+		await nextTick();
+		expect(view.container.textContent).toBe('作品同好群哇酷《作品》交流群');
+		globalEvents.emit('chatHomeInvalidated', { roomId: '作品同好群', reason: 'room-deleted' });
+		await nextTick();
+		expect(view.container.textContent).toBe('哇酷《作品》交流群');
+		source.value = null;
+		await nextTick();
+		expect(view.container.textContent).toBe('');
+	});
 });
 
 describe('community home sidebar', () => {
@@ -215,6 +274,59 @@ describe('community home sidebar', () => {
 		const view = render(HomeSidebar, { ...options, props: { roomsEnabled: true } });
 		await view.findByText('Public');
 		expect(view.queryByText('Hidden')).toBeNull();
+	});
+
+	test('a stalled room source times out without losing directory results or live changes', async () => {
+		vi.useFakeTimers();
+		try {
+			getUsers.mockImplementation(async (endpoint, _, token, signal) => {
+				if (endpoint === 'chat/rooms/owned') return new Promise((resolve, reject) => {
+					signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+				});
+				if (endpoint === 'chat/rooms/discover') return [room('Public'), room('Removed')];
+				return [];
+			});
+			const view = render(HomeSidebar, { ...options, props: { roomsEnabled: true } });
+			globalEvents.emit('chatRoomUpdated', { roomId: 'Removed', patch: { discoverability: 'private' } });
+			await vi.advanceTimersByTimeAsync(8000);
+			expect(view.queryByText('Removed')).toBeNull();
+			expect(view.getByText('Public')).toBeTruthy();
+			globalEvents.emit('chatHomeInvalidated', { roomId: 'Public', reason: 'room-deleted' });
+			await nextTick();
+			expect(view.queryByText('Public')).toBeNull();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	test('applies hidden topics and personalization on the mounted sidebar without refetching the chart', async () => {
+		const key = 'topicPicks:viewer';
+		getUsers.mockImplementation(async endpoint => {
+			if (endpoint === 'hashtags/discover') return ['film', 'anime', 'art'].map(tag => ({ tag, authors: 2, posts: 3 }));
+			if (endpoint === 'i/registry/get-all') return { 'tag:film': 'film', 'tag:art': 'art' };
+			return [];
+		});
+		const apply = async (personal: boolean, hidden: string[]) => {
+			localStorage.setItem(key, JSON.stringify({ personal, hidden }));
+			globalEvents.emit('communityTopicPreferencesChanged');
+			await nextTick();
+		};
+		try {
+			const view = render(HomeSidebar, options);
+			await view.findByText('film');
+			await apply(true, ['film']);
+			expect(view.queryByText('film')).toBeNull();
+			expect(view.getByText('anime').closest('a')?.querySelector('b')?.textContent).toBe('1');
+			await apply(true, ['anime', 'film']);
+			expect(view.queryByText('anime')).toBeNull();
+			await apply(false, []);
+			expect(view.getByText('film')).toBeTruthy();
+			expect(getUsers.mock.calls.filter(([endpoint]) => endpoint === 'hashtags/discover')).toHaveLength(1);
+			expect(getUsers.mock.calls.filter(([endpoint]) => endpoint === 'users/discovery').map(([, params]) => params.interests))
+				.toEqual([['film', 'art'], ['art'], []]);
+		} finally {
+			localStorage.removeItem(key);
+		}
 	});
 
 	test('keeps the same suggestions and search box across reading and profile changes', async () => {

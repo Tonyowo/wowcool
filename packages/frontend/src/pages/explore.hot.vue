@@ -25,7 +25,10 @@ import { computed, provide, onActivated, onUnmounted, ref, shallowRef, watch } f
 import type { entities } from 'misskey-js';
 import MkNote from '@/components/MkNote.vue';
 import { discussionPreferences } from '@/utility/discussion-selection.js';
-import { recommendationFeed } from '@/utility/discussion-picks.js';
+import { discoveryMinimum, fillRecommendations, recommendationFeed, unreadRecommendations } from '@/utility/discussion-picks.js';
+import { useGlobalEvent } from '@/events.js';
+import { readProgress } from '@/utility/watchlist.js';
+import { watchlist } from '@/composables/use-watchlist.js';
 import { canRemember, viewedPosts } from '@/utility/community-history.js';
 import { recentDiscovery } from '@/composables/use-discovery-exposure.js';
 import { useEventVisibility } from '@/composables/use-event-visibility.js';
@@ -79,35 +82,46 @@ provide(pickMenu, note => {
 	}];
 });
 let updated = 0;
+let subscriptionRevision = 0;
 let lastPreferences = '';
 let request: AbortController | undefined;
 
-async function loadSubscriptions(hidden: string[], signal: AbortSignal) {
-	const registry = await misskeyApi<Record<string, unknown>>('i/registry/get-all', { scope: ['client', 'community', 'topics'] }, undefined, signal);
-	const topics = topicNames(Object.values(registry)).filter(t => !hidden.includes(t)).slice(0, 100);
-	const matches: entities.Note[] = [];
-	if (topics.length && !signal.aborted) {
-		const controller = new AbortController();
-		const stop = () => controller.abort();
-		const timer = window.setTimeout(stop, 1500);
-		signal.addEventListener('abort', stop, { once: true });
-		try {
-			const rows = await misskeyApi('notes/search-by-tag', {
-				query: topicQuery(topics), discovery: true, limit: 20,
-			}, undefined, controller.signal);
-			const since = Date.now() - 7 * 86400000;
-			for (const row of rows) {
-				if (Date.parse(row.createdAt) >= since && canRemember(row) && !row.renoteId && !row.replyId &&
-					!row.channelId && !row.tags?.some(tag => /_ep[1-9][0-9]{0,3}$/u.test(tag))) matches.push(row);
-			}
-		} catch {
-			// Keep the regular chart and topic affinity if the supplement fails.
-		} finally {
-			window.clearTimeout(timer);
-			signal.removeEventListener('abort', stop);
-		}
+// A slow optional discovery source must not hold the main feed for 15 seconds.
+async function optional<T>(signal: AbortSignal, load: (signal: AbortSignal) => Promise<T>) {
+	if (signal.aborted) return;
+	const controller = new AbortController();
+	const stop = () => controller.abort();
+	const timer = window.setTimeout(stop, 1500);
+	signal.addEventListener('abort', stop, { once: true });
+	try {
+		return await load(controller.signal);
+	} catch {
+		return;
+	} finally {
+		window.clearTimeout(timer);
+		signal.removeEventListener('abort', stop);
 	}
-	return { topics, matches };
+}
+
+async function loadSubscriptions(hidden: string[], signal: AbortSignal) {
+	const registry = async (name: string) => misskeyApi<Record<string, unknown>>('i/registry/get-all', {
+		scope: ['client', 'community', name],
+	}, undefined, signal);
+	const [subscriptions, tracking] = await Promise.allSettled([
+		registry('topics'), watchlist.value ?? registry('watchlist').then(readProgress),
+	]);
+	return topicNames([
+		...(subscriptions.status === 'fulfilled' ? Object.values(subscriptions.value) : []),
+		...(tracking.status === 'fulfilled' ? tracking.value.keys() : []),
+	]).filter(t => !hidden.includes(t)).slice(0, 100);
+}
+
+async function fetchTags(topics: string[], limit: number, signal: AbortSignal) {
+	if (!topics.length || signal.aborted) return [];
+	const rows = await misskeyApi('notes/search-by-tag', { query: topicQuery(topics), discovery: true, limit }, undefined, signal);
+	const since = Date.now() - 7 * 86400000;
+	return rows.filter(row => Date.parse(row.createdAt) >= since && canRemember(row) && !row.renoteId && !row.replyId &&
+		!row.channelId && !row.tags?.some(tag => /_ep[1-9][0-9]{0,3}$/u.test(tag)));
 }
 
 async function load() {
@@ -119,36 +133,53 @@ async function load() {
 	loading.value = true;
 	emit('busy', true);
 	error.value = false;
+	const revision = subscriptionRevision;
 	const prefs = discussionPreferences();
 	const { personalize, hidden } = prefs;
 	try {
 		const [discussion, chart, subscriptions] = await Promise.allSettled([
 			misskeyApi('notes/featured', { discussions: true, personalize, limit: 24 }, undefined, signal),
 			misskeyApi('notes/featured', { period: 'week', limit: 50 }, undefined, signal),
-			personalize && $i ? loadSubscriptions(hidden, signal) : { topics: [], matches: [] },
+			personalize && $i ? optional(signal, async deadline => {
+				const topics = await loadSubscriptions(hidden, deadline);
+				const matches = await fetchTags(topics, 20, deadline).catch(() => []);
+				return { topics, matches };
+			}) : undefined,
 		]);
 		if (request !== controller) return;
-		const { topics, matches } = subscriptions.status === 'fulfilled' ? subscriptions.value : { topics: [], matches: [] };
+		const { topics, matches } = subscriptions.status === 'fulfilled' && subscriptions.value ? subscriptions.value : { topics: [], matches: [] };
 		const viewed = personalize ? viewedPosts($i?.id) : new Set<string>();
 		if (personalize) for (const id of recentDiscovery()) viewed.add(id);
 		feedback.refresh();
 		const skipped = new Set(feedback.items.value.map(item => item.post));
 		const reduced = new Set(feedback.items.value.flatMap(item => item.tag ? [item.tag] : []));
 		const eligible = (post: entities.Note) => !skipped.has(post.id) && post.userId !== $i?.id && !post.deletedAt && allowed(post) && !authorFilter.excludes(post.userId);
-		const next = recommendationFeed(
+		let next = recommendationFeed(
 			chart.status === 'fulfilled' ? chart.value.filter(eligible) : [],
 			discussion.status === 'fulfilled' ? discussion.value.filter(eligible) : [],
 			{ interests: topics, hidden, viewed, reduced },
 			matches.filter(eligible),
 		);
+		interests.value = topics;
+		const fresh = unreadRecommendations(next, { hidden, reduced, viewed });
+		if ($i && fresh.length < discoveryMinimum) {
+			// Render the leading cards immediately. Only append below them.
+			if (!posts.value.length && fresh.length) posts.value = fresh;
+			const rows = await optional(signal, async deadline => {
+				const board = await misskeyApi('hashtags/discover', {}, undefined, deadline);
+				const tags = topicNames(board.map(row => row.tag)).filter(tag => !hidden.includes(tag) && !reduced.has(tag));
+				return fetchTags(tags.slice(0, 16), 30, deadline);
+			});
+			if (request !== controller) return;
+			if (rows?.length) next = fillRecommendations(next, rows.filter(eligible), { hidden, reduced, viewed });
+		}
 		if (!next.length && (discussion.status === 'rejected' || chart.status === 'rejected')) {
 			error.value = true;
 			return;
 		}
-		interests.value = topics;
 		posts.value = next;
 		lastPreferences = JSON.stringify(prefs);
-		updated = Date.now();
+		updated = revision === subscriptionRevision ? Date.now() : 0;
 	} catch {
 		if (request === controller) error.value = true;
 	} finally {
@@ -161,6 +192,10 @@ async function load() {
 }
 
 watch(() => props.refresh, load, { immediate: true });
+useGlobalEvent('communityTopicsChanged', () => {
+	subscriptionRevision++;
+	updated = 0;
+});
 onActivated(() => {
 	if (!loading.value && (Date.now() - updated >= 5 * 60000 || lastPreferences !== JSON.stringify(discussionPreferences()))) void load();
 });

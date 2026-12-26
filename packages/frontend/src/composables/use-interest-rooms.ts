@@ -1,0 +1,126 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+import { computed, shallowRef, watch } from 'vue';
+import type { entities } from 'misskey-js';
+import { $i } from '@/i.js';
+import { useGlobalEvent } from '@/events.js';
+import { roomJoinBlock } from '@/pages/chat/room-join-cta.js';
+import { i18n } from '@/i18n.js';
+import { authorFilter } from '@/utility/author-filter.js';
+import { misskeyApi } from '@/utility/misskey-api.js';
+
+function isVisibleRoom(room: entities.ChatRoom) {
+	if (room.discoverability !== 'public' || room.isPaused || !room.name.trim() || authorFilter.excludes(room.ownerId)) return false;
+	if (/^(?:test|测试|測試)(?:群|群聊|组|組|room)?[\s_0-9-]*$/iu.test(room.name.trim())) return false;
+	// A capacity limit prevents joining, not opening an existing conversation.
+	if (room.isJoined || room.ownerId === $i?.id) return true;
+	return !roomJoinBlock(room) && (room.invitationExists || (room.allowJoinRequest && room.joinPolicy !== 'invite_only'));
+}
+
+export function roomStatus(room: entities.ChatRoom) {
+	const labels = i18n.ts._communityLayout;
+	if (room.isJoined || room.ownerId === $i?.id) return labels.joinedRoom;
+	if (room.invitationExists) return labels.inviteRoom;
+	if (room.joinRequestExists) return labels.pendingRoom;
+	return labels.requestRoom;
+}
+
+// Search also matches substrings of descriptions. Only link an explicit title or a full group name.
+export function roomMatchesTopic(name: string, tag: string) {
+	const title = tag.trim().normalize('NFKC').toLowerCase();
+	if ([...title].length < 2) return false;
+	const group = name.trim().normalize('NFKC').toLowerCase();
+	const subject = group.replace(/^哇酷\s*/u, '').replace(/\s*(?:交流|同好|讨论|討論)群$/u, '').trim();
+	return group === title || subject === title || subject === '《' + title + '》' || subject === title + '影视';
+}
+
+export function useInterestRooms(source: () => boolean | string | null | undefined) {
+	const candidates = shallowRef<entities.ChatRoom[]>([]);
+	// Events may arrive before the directory. Replay them in order over the snapshot.
+	let pending: Map<string, (Partial<entities.ChatRoom> | null)[]> | undefined;
+
+	watch(source, async (enabled, _, onCleanup) => {
+		candidates.value = [];
+		if (!enabled || !$i) return;
+		const viewer = $i.id;
+		const tag = typeof enabled === 'string' ? enabled : null;
+		const controller = new AbortController();
+		pending = new Map();
+		const changes = pending;
+		// On timeout use whichever source responded. Navigation invalidates both.
+		const timer = window.setTimeout(() => controller.abort(), 8000);
+		onCleanup(() => {
+			window.clearTimeout(timer);
+			pending = undefined;
+			controller.abort();
+		});
+		// Only the general sidebar includes the viewer's own groups.
+		const [directory, owned] = await Promise.all([
+			misskeyApi('chat/rooms/discover', tag ? { limit: 8, query: tag } : { limit: 30 }, undefined, controller.signal).catch(() => []),
+			tag ? [] : misskeyApi('chat/rooms/owned', { limit: 12 }, undefined, controller.signal).catch(() => []),
+		]);
+		window.clearTimeout(timer);
+		if (pending !== changes) return;
+		pending = undefined;
+		if ($i?.id !== viewer) return;
+		const merged = new Map(directory.map(room => [room.id, room]));
+		for (const room of owned) {
+			if (room.ownerId === viewer) merged.set(room.id, room);
+		}
+		for (const [id, patches] of changes) {
+			for (const patch of patches) {
+				const room = merged.get(id);
+				if (!room || !patch) {
+					merged.delete(id);
+					break;
+				}
+				merged.set(id, applyUpdate(room, patch));
+			}
+		}
+		candidates.value = [...merged.values()].filter(room => room.discoverability === 'public');
+	}, { immediate: true });
+
+	function applyUpdate(room: entities.ChatRoom, patch: Partial<entities.ChatRoom>) {
+		const updated = { ...room, ...patch };
+		// Join/leave signals may arrive twice, with or without the server's count.
+		if (patch.memberCount == null && patch.isJoined != null && patch.isJoined !== !!room.isJoined) {
+			updated.memberCount = Math.max(1, room.memberCount + (patch.isJoined ? 1 : -1));
+		}
+		return updated;
+	}
+
+	function updateRoom(roomId: string, patch: Partial<entities.ChatRoom> | null) {
+		if (pending) {
+			const changes = pending.get(roomId) ?? [];
+			changes.push(patch);
+			pending.set(roomId, changes);
+			return;
+		}
+		if (!candidates.value.some(room => room.id === roomId)) return;
+		candidates.value = patch
+			? candidates.value.map(room => room.id === roomId ? applyUpdate(room, patch) : room)
+			: candidates.value.filter(room => room.id !== roomId);
+	}
+
+	useGlobalEvent('chatRoomUpdated', ({ roomId, patch }) => updateRoom(roomId, patch));
+	useGlobalEvent('chatJoinRequestResolved', ({ roomId, accepted }) => updateRoom(roomId, { isJoined: accepted, joinRequestExists: false }));
+	useGlobalEvent('chatHomeInvalidated', ({ roomId, reason }) => {
+		if (roomId && reason === 'room-left') updateRoom(roomId, { isJoined: false });
+		if (roomId && reason === 'room-deleted') updateRoom(roomId, null);
+	});
+	useGlobalEvent('authorExcluded', id => {
+		candidates.value = candidates.value.filter(room => room.ownerId !== id);
+	});
+
+	return computed(() => {
+		const key = source();
+		if (!key) return [];
+		const rooms = candidates.value.filter(isVisibleRoom);
+		if (typeof key !== 'string') return rooms.sort((a, b) => b.memberCount - a.memberCount);
+		return rooms.filter(room => roomMatchesTopic(room.name, key))
+			.sort((a, b) => Number(!!b.isJoined) - Number(!!a.isJoined) || b.memberCount - a.memberCount);
+	});
+}

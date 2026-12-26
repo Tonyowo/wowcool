@@ -5,7 +5,8 @@
 
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { defineComponent, h } from 'vue';
-import { cleanup, render, waitFor } from '@testing-library/vue';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/vue';
+import NewsTopic from '@/components/MkNoteDetailed.topic.vue';
 import { suggestedTopics, topicBoards, topicName, topicNames, topicPath, topicQuery } from '@/utility/community-topics.js';
 import { useTopicSubscriptions } from '@/composables/use-topic-subscriptions.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -86,4 +87,57 @@ test('topic boards separate author count, new activity and creation, and respect
 test('preserves server rotation across single-author topics even after hiding one', () => {
 	const rows = [3, 1, 83].map(posts => ({ tag: String(posts), authors: 1, posts, latest: posts, created: null, participated: false }));
 	expect(topicBoards(rows, ['3']).hot.map(row => row.tag)).toEqual(['1', '83']);
+});
+
+test('only single-author news labels yield to specific topics, keeping all in recent activity', () => {
+	const rows = ['游戏资讯', '电影资讯', '番剧资讯', '动画电影', '我的摄影'].map((tag, i) => ({
+		tag, authors: i === 1 ? 2 : 1, latest: 10 - i, posts: 7, created: null, participated: false,
+	}));
+	const board = topicBoards(rows, []);
+	expect(board.hot.map(row => row.tag)).toEqual(['电影资讯', '动画电影', '我的摄影', '游戏资讯', '番剧资讯']);
+	expect(board.active).toEqual(rows);
+});
+
+describe('news topic subscription', () => {
+	async function mountTopic() {
+		const view = render(NewsTopic, {
+			props: { tag: '摄影' },
+			global: { stubs: { MkA: { props: ['to'], template: '<a :href="to"><slot/></a>' } } },
+		});
+		const btn = view.getByRole('button');
+		await waitFor(() => expect(btn.hasAttribute('disabled')).toBe(false));
+		await fireEvent.click(btn);
+		return view;
+	}
+
+	test('resolves a merged topic and subscribes once without an extra tap', async () => {
+		const api = vi.mocked(misskeyApi);
+		api.mockResolvedValueOnce({}).mockResolvedValueOnce({ canonical: '相片' });
+		const view = await mountTopic();
+		await waitFor(() => expect(view.getByRole('button').getAttribute('aria-pressed')).toBe('true'));
+		expect(api).toHaveBeenCalledTimes(3);
+		expect(api).toHaveBeenLastCalledWith('i/registry/set', {
+			scope: ['client', 'community', 'topics'], key: 'tag:相片', value: '相片',
+		}, undefined, expect.any(AbortSignal));
+	});
+
+	test('never removes a pre-existing subscription through an alias', async () => {
+		const api = vi.mocked(misskeyApi);
+		api.mockResolvedValueOnce({ 'tag:相片': '相片' }).mockResolvedValueOnce({ canonical: '相片' });
+		const view = await mountTopic();
+		await waitFor(() => expect(view.getByRole('button').getAttribute('aria-pressed')).toBe('true'));
+		expect(api).toHaveBeenCalledTimes(2);
+	});
+
+	test('leaving an article cancels its pending lookup without saving', async () => {
+		const api = vi.mocked(misskeyApi);
+		const pending = Promise.withResolvers<{ canonical: string }>();
+		api.mockResolvedValueOnce({}).mockReturnValueOnce(pending.promise);
+		const view = await mountTopic();
+		view.unmount();
+		pending.resolve({ canonical: '摄影' });
+		await pending.promise;
+		expect(api.mock.calls[1][3]?.aborted).toBe(true);
+		expect(api).toHaveBeenCalledTimes(2);
+	});
 });

@@ -46,7 +46,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<button v-else-if="error" type="button" class="_textButton" @click="recommend">{{ i18n.ts.retry }}</button>
 		<template v-else>
 			<small v-if="embedded && !authors.length">{{ i18n.ts._communityGrowth.noPeople }}</small>
-			<small v-else-if="embedded && topics.length && authors.length && !authors.some(item => item.tag)">{{ i18n.ts._communityGrowth.noMatches }}</small>
+				<small v-else-if="embedded && interests.length && authors.length && !authors.some(item => item.tag)">{{ i18n.ts._communityGrowth.noMatches }}</small>
 			<MkCreatorRow v-for="(item, index) in authors" v-show="index >= offset && index < offset + 3" :key="item.user.id + (item.note?.id ?? '')" :item="item" compact/>
 			<div v-if="embedded" :class="$style.creatorLinks">
 				<button type="button" class="_button" @click="emit('expand')"><i class="ti ti-adjustments-horizontal" aria-hidden="true"></i> {{ i18n.ts._communityGrowth.editInterests }}</button>
@@ -80,44 +80,32 @@ SPDX-License-Identifier: AGPL-3.0-only
 import XQuickSearch from './quick-search.vue';
 import { computed, ref, shallowRef, watch } from 'vue';
 import { version } from '@@/js/config.js';
-import type { entities } from 'misskey-js';
 import { $i } from '@/i.js';
-import { useGlobalEvent } from '@/events.js';
 import { useRouter } from '@/router.js';
 import { instance } from '@/instance.js';
-import { roomJoinBlock } from '@/pages/chat/room-join-cta.js';
+import { roomStatus, useInterestRooms } from '@/composables/use-interest-rooms.js';
 import { i18n } from '@/i18n.js';
 import MkCreatorRow from '@/components/MkCreatorRow.vue';
 import { useCreatorSuggestions } from '@/composables/use-creator-suggestions.js';
 import { useTopicSubscriptions } from '@/composables/use-topic-subscriptions.js';
-import { miLocalStorage } from '@/local-storage.js';
-import { topicPath, topicBoards, topicNames } from '@/utility/community-topics.js';
+import { useGlobalEvent } from '@/events.js';
+import { discussionPreferences } from '@/utility/discussion-selection.js';
+import { topicPath, topicBoards } from '@/utility/community-topics.js';
 import type { TopicActivity } from '@/utility/community-topics.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 
 const emit = defineEmits<{ expand: [] }>();
 const props = defineProps<{ embedded?: boolean; roomsEnabled?: boolean }>();
-const candidates = shallowRef<entities.ChatRoom[]>([]);
-const rooms = computed(() => candidates.value.filter(isVisibleRoom).sort((a, b) => b.memberCount - a.memberCount).slice(0, 3));
-
-function isVisibleRoom(room: entities.ChatRoom) {
-	if (room.discoverability !== 'public' || room.isPaused || !room.name.trim()) return false;
-	if (/^(?:test|测试|測試)(?:群|群聊|组|組|room)?[\s_0-9-]*$/iu.test(room.name.trim())) return false;
-	// A capacity limit prevents joining, not opening an existing conversation.
-	if (room.isJoined || room.ownerId === $i?.id) return true;
-	return !roomJoinBlock(room) && (room.invitationExists || (room.allowJoinRequest && room.joinPolicy !== 'invite_only'));
-}
-
-function roomStatus(room: entities.ChatRoom) {
-	const labels = i18n.ts._communityLayout;
-	if (room.isJoined || room.ownerId === $i?.id) return labels.joinedRoom;
-	if (room.invitationExists) return labels.inviteRoom;
-	if (room.joinRequestExists) return labels.pendingRoom;
-	return labels.requestRoom;
-}
+const directory = useInterestRooms(() => props.roomsEnabled);
+const rooms = computed(() => directory.value.slice(0, 3));
 
 const source = computed(() => instance.repositoryUrl || (instance.providesTarball ? '/tarball/misskey-' + version + '.tar.gz' : null));
-const trends = shallowRef<TopicActivity[]>([]);
+const prefs = shallowRef(discussionPreferences());
+useGlobalEvent('communityTopicPreferencesChanged', () => {
+	prefs.value = discussionPreferences();
+});
+const activity = shallowRef<TopicActivity[]>([]);
+const trends = computed(() => topicBoards(activity.value, prefs.value.hidden).hot.slice(0, 5));
 const offset = ref(0);
 
 function nextBatch() {
@@ -130,53 +118,9 @@ watch(() => props.embedded, async (embedded, _, onCleanup) => {
 	onCleanup(() => controller.abort());
 	try {
 		const rows = await misskeyApi('hashtags/discover', {}, undefined, controller.signal);
-		if (controller.signal.aborted) return;
-		const hidden = miLocalStorage.getItemAsJson(`topicPicks:${$i.id}`)?.hidden;
-		trends.value = topicBoards(rows, Array.isArray(hidden) ? topicNames(hidden) : []).hot.slice(0, 5);
+		if (!controller.signal.aborted) activity.value = rows;
 	} catch { /* Keep the topic directory accessible offline. */ }
 }, { immediate: true });
-
-watch(() => props.roomsEnabled, async (enabled, _, onCleanup) => {
-	candidates.value = [];
-	if (!enabled || !$i) return;
-	const viewer = $i.id;
-	const controller = new AbortController();
-	onCleanup(() => controller.abort());
-	// Suggestions exclude members and applicants. The public directory still excludes owners.
-	const [directory, owned] = await Promise.all([
-		misskeyApi('chat/rooms/discover', { limit: 30 }, undefined, controller.signal).catch(() => []),
-		misskeyApi('chat/rooms/owned', { limit: 12 }, undefined, controller.signal).catch(() => []),
-	]);
-	if (controller.signal.aborted || $i?.id !== viewer) return;
-	const merged = new Map(directory.map(room => [room.id, room]));
-	for (const room of owned) {
-		if (room.ownerId === viewer) merged.set(room.id, room);
-	}
-	candidates.value = [...merged.values()].filter(room => room.discoverability === 'public');
-}, { immediate: true });
-
-function updateRoom(roomId: string, patch: Partial<entities.ChatRoom>) {
-	if (!candidates.value.some(room => room.id === roomId)) return;
-	candidates.value = candidates.value.map(room => {
-		if (room.id !== roomId) return room;
-		const updated = { ...room, ...patch };
-		// Join/leave signals may arrive twice, with or without the server's count.
-		if (patch.memberCount == null && patch.isJoined != null && patch.isJoined !== !!room.isJoined) {
-			updated.memberCount = Math.max(1, room.memberCount + (patch.isJoined ? 1 : -1));
-		}
-		return updated;
-	});
-}
-
-useGlobalEvent('chatRoomUpdated', ({ roomId, patch }) => updateRoom(roomId, patch));
-useGlobalEvent('chatJoinRequestResolved', ({ roomId, accepted }) => updateRoom(roomId, { isJoined: accepted, joinRequestExists: false }));
-useGlobalEvent('chatHomeInvalidated', ({ roomId, reason }) => {
-	if (roomId && reason === 'room-left') updateRoom(roomId, { isJoined: false });
-	if (roomId && reason === 'room-deleted') candidates.value = candidates.value.filter(room => room.id !== roomId);
-});
-useGlobalEvent('authorExcluded', id => {
-	candidates.value = candidates.value.filter(room => room.ownerId !== id);
-});
 
 const router = useRouter();
 const searching = computed(() => router.currentRef.value.route.path === '/search');
@@ -185,7 +129,12 @@ const discovering = computed(() => {
 	return searching.value || (route.route.path === '/explore' && route.props.get('initialTab') === 'topics');
 });
 const { topics, loading, failed, refresh } = useTopicSubscriptions();
-const { people: authors, busy: pending, error, recommend } = useCreatorSuggestions(() => loading.value ? null : topics.value);
+const interests = computed<string[]>(previous => {
+	const next = prefs.value.personalize ? topics.value.filter(tag => !prefs.value.hidden.includes(tag)) : [];
+	if (next.length === topics.value.length) return topics.value;
+	return previous?.length === next.length && previous.every((tag, index) => tag === next[index]) ? previous : next;
+});
+const { people: authors, busy: pending, error, recommend } = useCreatorSuggestions(() => loading.value ? null : interests.value);
 watch(authors, list => { if (offset.value >= list.length) offset.value = 0; });
 </script>
 

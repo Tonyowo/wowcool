@@ -4,7 +4,7 @@
  */
 
 import { expect, test } from 'vitest';
-import { editorialTitle, editorialWorkSearch, exactEditorialWork, notePreviewCards, workPath } from '@/utility/work-path.js';
+import { discussionTopic, editorialTitle, editorialSearchTerm, exactEditorialWork, notePreviewCards, workPath } from '@/utility/work-path.js';
 
 test('only local work links with valid routes become cards', () => {
 	const origin = 'https://example.test';
@@ -36,16 +36,75 @@ test('a search hint restores title spacing and preserves a specific season or pa
 		['攻壳机动队第二季', '《攻壳机动队》第三季和第二季', '攻壳机动队第二季'],
 		['examplepart2', '《Example》 Part 2 开播', 'Example Part 2'],
 		['黎明', '《黎明》第二季', '黎明第二季'],
+		['萤火虫的出嫁', '《萤火虫的出嫁》（ホタルの嫁入り）第2季确定', '萤火虫的出嫁第2季'],
+		['青之芦苇', '《青之芦苇》第二季的后半部分', '青之芦苇第二季 后半部分'],
+		['星空', '《星空》第3季（后篇）开播', '星空第3季 后篇'],
+		['星空', '《星空》第三季（下）开播', '星空第三季 下'],
+		['星空', '《星空》终章开播', '星空终章'],
+		['星空', '《星空》外传上线', '星空外传'],
+		['咒术回战', '《咒术回战》第四季「死灭回游 后篇」定档', '咒术回战第四季 死灭回游 后篇'],
+		['间谍过家家', '《间谍过家家》第二部剧场版公开海报', '间谍过家家第二部剧场版'],
+		['电锯人', '《电锯人 刺客篇》接续《蕾塞篇》的故事', '电锯人 刺客篇'],
+		['复仇者联盟5', '《复仇者联盟 5：毁灭之日》上映', '复仇者联盟5'],
+		['电影节', '独立电影《Memorial》在当地首映', 'Memorial'],
 		['sunmoon', '配乐《光》与电影《Sun & Moon》', 'Sun & Moon'],
 	]) {
-		expect(editorialWorkSearch(topic, text)).toBe('/works?q=' + encodeURIComponent(title));
+		expect(editorialSearchTerm(topic, text)).toBe(title);
 	}
 });
 
 test('ignore ambiguous topics, unavailable titles and already-linked news', () => {
-	expect(editorialWorkSearch(null, '《作品》')).toBeNull();
-	expect(editorialWorkSearch('2026', '年末总结')).toBeNull();
-	expect(editorialWorkSearch('作品', '《作品》 https://example.test/works/00000000-1234-5678-9000-000000000000', 'https://example.test')).toBeNull();
+	expect(editorialSearchTerm(null, '《作品》')).toBeNull();
+	expect(editorialSearchTerm('2026', '年末总结')).toBeNull();
+	expect(editorialSearchTerm('电影票房', '北美电影票房迎来里程碑 #电影票房')).toBeNull();
+	expect(editorialSearchTerm('Steam', '同时发售《星空》和《银河》 #Steam')).toBeNull();
+	expect(editorialSearchTerm('星空第二季', '《星空》第三季开播 #星空第二季')).toBeNull();
+	expect(editorialSearchTerm('星空', '《星空》第一季与《星空》第二季')).toBeNull();
+	expect(editorialSearchTerm('影视', '据《综艺》报道，首映现场人潮拥挤')).toBeNull();
+	expect(editorialSearchTerm('电影资讯', '平台 https://example.test/《不可信》')).toBeNull();
+	expect(editorialSearchTerm('作品', '《作品》 https://example.test/works/00000000-1234-5678-9000-000000000000', 'https://example.test')).toBeNull();
+});
+
+test('a mismatched season or part never becomes a quick subscription or a work search', () => {
+	for (const [topic, body] of [
+		['星空第二季', '《星空》第三季开播'],
+		['星空第二季', '《星空》宣布第三季制作决定'],
+		['星空_S2', '《星空 第三季》开播'],
+		['星空前篇', '《星空》后篇公开'],
+		['星空第二季上篇', '《星空》第2季（下）'],
+		['星空后传', '《星空》宣布推出前传'],
+		['星空_ep2', '《星空》第二集'],
+	]) {
+		const text = body + ' #番剧资讯 #' + topic;
+		expect(discussionTopic(['番剧资讯', topic], undefined, text)).toBeNull();
+		expect(editorialSearchTerm(topic, text)).toBeNull();
+		expect(editorialTitle('anime', text)).toBeNull();
+	}
+	const matching = '《星空》第二季（后篇）开播 #番剧资讯 #星空_S2';
+	expect(discussionTopic(['番剧资讯', '星空_S2'], undefined, matching)).toBe('星空_S2');
+	expect(editorialSearchTerm('星空_S2', matching)).toBe('星空第二季 后篇');
+	expect(discussionTopic(['星空', '星空_S2'], '星空')).toBeNull();
+	expect(editorialSearchTerm('星空', '《星空》宣布第三季开播')).toBe('星空 第三季');
+});
+
+test('Latin aliases and credits must match whole words even when surrounded by Chinese', () => {
+	const query = { query: '星空', category: 'game' };
+	const work = { title: '星空', category: 'game', mediaInfo: '开发：Itch', aliases: 'Tea' };
+	const text = '《星空》登陆 Steam 和 Switch';
+	expect(exactEditorialWork(query, [work], text)).toBeUndefined();
+	expect(exactEditorialWork(query, [work], text + '，由Itch开发')).toBe(work);
+	expect(exactEditorialWork(query, [work], text + '，英文名为 Tea。')).toBe(work);
+});
+
+test('TV announcements are distinct from film adaptations and ambiguous crossovers', () => {
+	for (const kind of ['电视剧', '网飞剧', '真人剧', '港剧', '台剧', '泰剧']) {
+		expect(editorialTitle('movie', kind + '《星空》首播 #电影资讯')?.category).toBe('tv');
+		expect(editorialTitle('movie', kind + '《星空》将登上大银幕')).toBeNull();
+	}
+	expect(editorialTitle('movie', '《星空》重返大银幕')?.category).toBe('film');
+	expect(editorialTitle('movie', '《沙丘3》的中国首映礼定档。导演和主演聊了这次怎么拍保罗的终章。')?.query).toBe('沙丘3');
+	expect(editorialTitle('movie', '《勇敢者游戏3：失控世界》今天在美国、日本院线上映，系列迎来最终章！')?.category).toBe('film');
+	expect(editorialTitle('movie', '《星空》公布海报，宣布推出最终章')).toBeNull();
 });
 
 test('only unique same-medium exact titles resolve after a catalogue sync', () => {
@@ -61,10 +120,17 @@ test('only unique same-medium exact titles resolve after a catalogue sync', () =
 	expect(exactEditorialWork(query, [{ ...work, aliases: 'Lunar Legend' }], '《Lunar Legend》')).toBeUndefined();
 	expect(exactEditorialWork(query, [{ ...work, aliases: '月之传说' }], '《Lunar Legend》（月之传说）')).toBeTruthy();
 	expect(editorialTitle('movie', '电视剧《漫长的季节》首播')?.category).toBe('tv');
+	expect(editorialTitle('movie', '网剧《漫长的季节》开播 #电影资讯')?.category).toBe('tv');
+	expect(editorialTitle('movie', '日剧《星空》要拍成全新电影了')).toBeNull();
+	expect(editorialTitle('movie', '据《综艺》报道，新片将于周五公映')).toBeNull();
 	expect(editorialTitle('alice', '《Lunar Legend》')).toBeNull();
 });
 
 test('do not infer series, seasons, episodes, adaptations, multi-title or split-part news', () => {
+	for (const suffix of ['前传', '后传', '终章', '的终章', '新动画', '电影版', '（原名）前传', ' 预告 #星空终章', ' 预告 #星空前传',
+		'宣布推出前传', '确认制作后传', '将推出电影版', '终于迎来了最终章', '预告 #星空_S2', '预告 #星空_ep2']) {
+		expect(editorialTitle('anime', '《星空》' + suffix)).toBeNull();
+	}
 	for (const suffix of ['最终季', ' 第 2 季', '第二季度', '第三集', '（后篇）', '完結編', '第2部', ' Part 2', 'Part2', '第2クール', 'S2', ' 预告 #进击的巨人第二季', ' 预告 #进击的巨人S2', ' Ⅱ', '剧场版', '动画化', '联动', '和《另一部》']) {
 		expect(editorialTitle('anime', '《进击的巨人》' + suffix)).toBeNull();
 	}

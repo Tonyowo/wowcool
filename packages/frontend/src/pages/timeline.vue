@@ -11,8 +11,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<i class="ti ti-circle-check" aria-hidden="true"></i>
 			<div>
 				<strong>{{ weekLabels.published }}</strong>
-				<MkA class="_link" :to="published">{{ weekLabels.openPost }}</MkA>
-				<MkA v-if="publishedTopic" class="_link _nowrap" :class="$style.activity" :to="topicPath(publishedTopic)">#{{ publishedTopic }} · {{ i18n.ts._communityContent.discussion }}</MkA>
+				<MkA class="_link" :to="notePage({ id: published })">{{ weekLabels.openPost }}</MkA>
+				<MkA v-if="feedback" class="_link" :class="$style.activity" :to="feedback.to">
+					<i class="ti" :class="feedback.kind === 'reply' ? 'ti-message-circle' : 'ti-heart'" aria-hidden="true"></i>
+					{{ feedback.kind === 'reply' ? weekLabels.replyTip : weekLabels.likeTip }}
+				</MkA>
+				<MkA v-else-if="publishedTopic" class="_link _nowrap" :class="$style.activity" :to="topicPath(publishedTopic)">#{{ publishedTopic }} · {{ i18n.ts._communityContent.discussion }}</MkA>
 				<MkA v-else-if="!privatePost" :class="$style.activity" to="/my/messages?tab=interactions">{{ weekLabels.findActivity }}</MkA>
 			</div>
 			<button type="button" class="_button" :aria-label="i18n.ts.close" @click="published = ''"><i class="ti ti-x" aria-hidden="true"></i></button>
@@ -120,7 +124,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 import XPlazaDiscussion from './plaza-discussion.vue';
 import { editorialRun } from '@/utility/discussion-picks.js';
 import XArt from './gallery/discovery.vue';
-import { nextTick, defineAsyncComponent, computed, markRaw, watch, inject, provide, useTemplateRef, ref, onMounted, onActivated, onDeactivated } from 'vue';
+import { defineAsyncComponent, computed, markRaw, watch, inject, provide, useTemplateRef, ref, onMounted, onActivated, onDeactivated } from 'vue';
+import { getScrollPosition } from '@@/js/scroll.js';
+import { useStream } from '@/stream.js';
 import type { Tab } from '@/components/global/MkPageHeader.tabs.vue';
 import type { MenuItem } from '@/types/menu.js';
 import type { BasicTimelineType } from '@/timelines.js';
@@ -135,10 +141,10 @@ import { instance } from '@/instance.js';
 import { categoryIcon } from '@/utility/interest-directory.js';
 import { i18n } from '@/i18n.js';
 import { notePage } from '@@/js/note.js';
-import { canGuide, dailyTopics, finishGuide, receiptTopic, weekDay } from '@/utility/first-week.js';
+import { canGuide, dailyTopics, finishGuide, receiptInteraction, receiptTopic, weekDay } from '@/utility/first-week.js';
 import { discussionPreferences } from '@/utility/discussion-selection.js';
 import { topicName, topicPath } from '@/utility/community-topics.js';
-import { $i, notesCount } from '@/i.js';
+import { $i } from '@/i.js';
 import { definePage } from '@/page.js';
 import { antennasCache, userListsCache } from '@/cache.js';
 import { useReadingPosition } from '@/composables/use-reading-position.js';
@@ -185,7 +191,7 @@ const XWelcome = defineAsyncComponent(() => import('./timeline.welcome.vue'));
 const suggestPeople = computed(() => communityHome.value && src.value === 'home' && $i?.followingCount === 0);
 const tipKey = `interactionTip:${$i?.id}` as const;
 const tip = ref(false);
-if ($i && weekDay($i) >= 0 && !$i.notesCount) {
+if ($i && !$i.notesCount && canGuide($i, 'published')) {
 	try {
 		tip.value = !miLocalStorage.getItem(tipKey);
 	} catch { /* Storage unavailable. */ }
@@ -206,6 +212,19 @@ const weekLabels = i18n.ts._communityLayout;
 const published = ref('');
 const privatePost = ref(false);
 const publishedTopic = ref<string | null>(null);
+const feedback = ref<ReturnType<typeof receiptInteraction>>(null);
+watch(published, (postId, _, cleanup) => {
+	feedback.value = null;
+	if (!postId || !$i || privatePost.value || !store.s.realtimeMode) return;
+	const accountId = $i.id;
+	const stream = useStream().useChannel('main');
+	stream.on('notification', item => {
+		if (feedback.value?.kind === 'reply') return;
+		const link = receiptInteraction(item, accountId, postId);
+		if (link) feedback.value = link;
+	});
+	cleanup(() => stream.dispose());
+});
 let activeTimeline = true;
 onDeactivated(() => {
 	activeTimeline = false;
@@ -222,21 +241,23 @@ function closeTopics() {
 	if ($i) finishGuide($i, 'topics');
 }
 
-useGlobalEvent('notePosted', note => {
+useGlobalEvent('notePosted', (note, receipt) => {
 	if (!$i || !note || note.userId !== $i.id) return;
 	dismissTip();
-	if (!activeTimeline || !communityHome.value || featured.value || notesCount !== 0 || note.replyId || note.renoteId || note.channelId || !canGuide($i, 'published')) return;
-	privatePost.value = note.visibility === 'specified';
+	if (!receipt || receipt.inline || !activeTimeline || !communityHome.value || featured.value ||
+		!rootEl.value?.isConnected || getScrollPosition(rootEl.value) > 2) return;
+	receipt.inline = true;
+	privatePost.value = note.visibility === 'specified' || note.privateAudience === 'self';
 	const prefs = discussionPreferences();
-	publishedTopic.value = prefs.personalize ? receiptTopic(note, prefs.hidden) : null;
+	publishedTopic.value = !privatePost.value && prefs.personalize ? receiptTopic(note, prefs.hidden) : null;
 	showTopics.value = false;
-	published.value = notePage(note);
-	void nextTick(() => {
-		if ($i && activeTimeline && published.value && !featured.value) finishGuide($i, 'published');
-	});
+	published.value = note.id;
 });
 useGlobalEvent('noteDeleted', id => {
-	if (published.value === notePage({ id })) published.value = '';
+	if (published.value === id) published.value = '';
+});
+useGlobalEvent('noteUpdated', note => {
+	if (published.value === note.id) published.value = '';
 });
 
 const labels = i18n.ts._communityGrowth;
@@ -293,7 +314,8 @@ const selected = computed<TimelinePageSrc | 'featured'>({
 	},
 });
 const fallbackEl = useTemplateRef('fallbackEl');
-useReadingPosition(useTemplateRef('rootEl'), () => selected.value, distance => {
+const rootEl = useTemplateRef('rootEl');
+useReadingPosition(rootEl, () => selected.value, distance => {
 	if (!featured.value) return tlComponent.value?.loadOlder(distance);
 	if (fallbackEl.value) return fallbackEl.value.loadOlder();
 	if (recommendations.canFetchOlder.value && !recommendations.fetchingOlder.value && !recommendations.fetchOlderFailed.value) return recommendations.fetchOlder();

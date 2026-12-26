@@ -4,7 +4,7 @@
  */
 
 import { expect, test } from 'vitest';
-import { recommendationFeed, editorialRun, catchUp, discussionPicks, rankInterests } from '@/utility/discussion-picks.js';
+import { fillRecommendations, recommendationFeed, editorialRun, catchUp, discussionPicks, rankInterests } from '@/utility/discussion-picks.js';
 
 const pool = ['film', 'film', 'anime', 'game'].map((tag, i) => ({ id: String(i), userId: String(i), tags: [tag] }));
 
@@ -17,6 +17,15 @@ test('prefers unread posts and a different topic, retaining the full feed', () =
 test('suppresses duplicate articles across cards, keeping distinct episodes', () => {
 	const posts = ['1&utm_source=test', '1', '2', '2&fbclid=x'].map((q, i) => ({ ...pool[i], text: 'https://example.org/watch?episode=' + q }));
 	expect(discussionPicks(posts, { displayed: [posts[0]], limit: 2 })).toEqual([posts[2]]);
+});
+
+test('independent comments on the same work are not duplicate articles', () => {
+	const link = '[月光](https://wowcool.moe/works/12345678-1234-1234-1234-123456789abc)';
+	const a = { ...pool[0], text: '最后十分钟让我想起一件很久以前的事。\n' + link };
+	const b = { ...pool[1], text: '画面质感很棒，内嵌字幕对新手很友好。\n' + link };
+	const options = { hidden: [], reduced: new Set<string>(), viewed: new Set<string>(), interests: ['film'] };
+	expect(recommendationFeed([a, b, { ...a, id: 'copy' }], [], options)).toEqual([a, b]);
+	expect(fillRecommendations([], [a, b], { ...options, viewed: new Set([a.id]) })).toEqual([b]);
 });
 
 test('respects hidden episode series and repeated text even when authors differ', () => {
@@ -88,4 +97,57 @@ test('gives unanswered originals a chance within a shared interest only', () => 
 	const posts = [news, { ...peer, id: 'quote', renoteId: 'other' }, { ...peer, id: 'locked', hasReplyVisibleContent: true, repliesCount: 99 }, peer];
 	expect(rankInterests(posts, ['tag0'], [], now)[0]).toBe(peer);
 	expect(rankInterests(posts, [], [], now)[0]).toBe(news);
+});
+
+test('reduced topics do not leapfrog a fresh post just for a change of author', () => {
+	const options = { interests: [], hidden: [], viewed: new Set<string>(), reduced: new Set(['game']) };
+	const [a, b, , c] = pool;
+	const repeated = { ...b, userId: a.userId };
+	expect(recommendationFeed([a, c, repeated], [], options)).toEqual([a, repeated, c]);
+	const url = 'https://example.org/film';
+	expect(recommendationFeed([{ ...a, text: url }], [], { ...options, hidden: ['film'] },
+		[{ ...pool[2], text: url }])).toHaveLength(1);
+});
+
+test('fills sparse feeds with varied, sourced stories, respecting title, edition, hidden and feedback', () => {
+	const options = { hidden: ['hidden'], viewed: new Set(['read']), reduced: new Set(['skip']) };
+	const story = (id: string, userId: string, title: string, tags: string[] = []) => ({
+		id, userId, user: { verification: { kind: 'official' } }, tags,
+		text: title + '今天放出首张制作海报，预计会在明年五月上映。这是导演的第一部长片，采用了传统的手绘技法。 https://example.org/story/' + id,
+	});
+	const rows = [
+		story('a', 'film', '《月光》第1季'), story('duplicate', 'anime', '《月光》第1季'), story('b', 'anime', '《月光》第2季'),
+		story('skip', 'game', '《游戏》', ['skip']), story('read', 'game', '《竞技》'), story('old', 'film', '《竞技》'),
+		story('generic', 'film', '新资讯汇总'), story('hidden', 'game', '《月光》', ['hidden']), story('c', 'film', '《海边》'),
+	];
+	const other = { id: 'member', userId: 'new', text: '这个周末去看了一个新展览，推荐给喜欢漫画的朋友。' };
+	expect(fillRecommendations([other], rows, options).map(row => row.id)).toEqual(['member', 'a', 'b', 'c']);
+	expect(fillRecommendations(rows.slice(0, 5), [], { ...options, viewed: new Set(), reduced: new Set() })).toEqual(rows.slice(0, 5));
+});
+
+test('related multi-source stories use the external article, keeping a shared catalogue page available', () => {
+	const options = { interests: ['film'], hidden: [], viewed: new Set<string>(), reduced: new Set<string>() };
+	const link = 'https://example.org/works/12345678-1234-1234-1234-123456789abc';
+	const source = 'https://press.test/news/one?utm_source=social';
+	const news = (id: string, article: string) => ({
+		id, userId: id, text: '《' + id + '》新预告 ' + article + ' ' + link, tags: ['film'], user: { verification: { kind: 'official' } },
+	});
+	const original = news('电影版', source);
+	const followup = news('电视剧', 'https://press.test/news/two');
+	const same = news('电影预告', 'https://press.test/news/one');
+	expect(recommendationFeed([original], [], options, [same, followup])).toEqual([original, followup]);
+	expect(recommendationFeed([], [], { ...options, viewed: new Set([original.id]) }, [original, same, followup])).toEqual([followup]);
+});
+
+test.each([
+	['《月光》（Moon）第一季', '《月光》（Moon）第二季'],
+	['《月光》第 1 季', '《月光》第 2 季'],
+	['《进击的巨人》最终季 完结篇 前篇', '《进击的巨人》最终季 完结篇 后篇'],
+	['《月光》「冬之篇」', '《月光》「春之篇」'],
+])('preserves different editions of %s and %s in sparse recommendations', (first, second) => {
+	const rows = [first, second].map((title, index) => ({
+		id: String(index), userId: 'author-' + index, user: { verification: { kind: 'official' } },
+		text: title + '公开了新一版预告和最新主视觉图，同时宣布下周将公布制作团队的长篇访谈和全新制作花絮。 https://example.org/' + index,
+	}));
+	expect(fillRecommendations([], rows, { hidden: [], viewed: new Set(), reduced: new Set() })).toEqual(rows);
 });

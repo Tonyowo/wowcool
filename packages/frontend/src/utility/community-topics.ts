@@ -44,8 +44,10 @@ export type TopicActivity = {
 export function topicBoards(rows: readonly TopicActivity[], hidden: readonly string[]) {
 	const excluded = new Set(hidden);
 	const visible = rows.filter(row => !excluded.has(row.tag));
-	// The server balances authors before stripping their identities. Preserve tie order.
-	const hot = [...visible].sort((a, b) => b.authors - a.authors);
+	// Keep multi-author conversations first. For ties, generic one-desk
+	// labels yield to more specific topics without changing server rotation.
+	const desk = (row: TopicActivity) => Number(row.authors === 1 && /^(?:番剧|游戏|电影)资讯$/u.test(row.tag));
+	const hot = [...visible].sort((a, b) => b.authors - a.authors || desk(a) - desk(b));
 	const active = [...visible].sort((a, b) => b.latest - a.latest);
 	const fresh = visible.filter(row => row.created != null).sort((a, b) => (b.created ?? 0) - (a.created ?? 0));
 	return { hot, active, fresh };

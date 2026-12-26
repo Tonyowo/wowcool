@@ -15,7 +15,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<span :class="$style.stars" aria-hidden="true"><span :style="{ width: score.average * 10 + '%' }">★★★★★</span>★★★★★</span>
 					<small>{{ i18n.tsx._kuping.voters({ n: score.count }) }} <i v-if="inlineScore" class="ti" :class="expanded ? 'ti-chevron-up' : 'ti-chevron-right'" aria-hidden="true"></i></small>
 				</component>
-				<small v-else :class="$style.unrated"><span aria-hidden="true">☆☆☆☆☆</span> {{ kp.noScore }}</small>
+				<div v-else :class="$style.unrated">
+					<div v-if="$i && !entry.score" :class="$style.quickScore" role="group" :aria-label="kp.myScore">
+						<button
+							v-for="star in 5" :key="star" type="button" class="_button"
+							:aria-label="kp.myScore + ' ' + star * 2 + ' / 10'" :title="star * 2 + ' / 10'"
+							:class="{ [$style.filled]: editing && draft.score >= star * 2 - 1 }" :disabled="locked" @click="pickScore(star * 2)"
+						>
+							<svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round">
+								<path :d="starPath" fill="none"/>
+								<path v-if="editing && draft.score >= star * 2 - 1" :d="starPath" fill="currentColor" :clip-path="draft.score === star * 2 - 1 ? 'inset(0 50% 0 0)' : undefined"/>
+							</svg>
+						</button>
+					</div>
+					<small>{{ kp.noScore }}</small>
+				</div>
 			</div>
 		</div>
 	</div>
@@ -58,7 +72,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<label v-for="n in 10" :key="n">
 						<input v-model="draft.score" type="radio" name="rating" :value="n" :aria-label="String(n)" :disabled="busy"/>
 						<svg viewBox="0 0 24 24" aria-hidden="true">
-							<path d="M12 2 15.1 8.5 22 9.5 17 14.5 18.2 21.5 12 18.2 5.8 21.5 7 14.5 2 9.5 8.9 8.5Z" :fill="draft.score >= n ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+							<path :d="starPath" :fill="draft.score >= n ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
 						</svg>
 					</label>
 				</div>
@@ -103,6 +117,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<i class="ti ti-pencil" aria-hidden="true"></i> {{ kp.journal }}<template v-if="entry.status === 'paused' || entry.status === 'dropped'"> · {{ kp[entry.status] }}</template>
 		</button>
 		<slot name="alerts"/>
+	</div>
+	<div v-if="$i && !focus" v-show="section !== 'subtitles' && !editing">
+		<XSubtitles :key="work.id" :workId="work.id" compact @showAll="selectSection('subtitles', true)"/>
 	</div>
 	<slot name="description"/>
 </section>
@@ -189,15 +206,17 @@ const sorts = ['latest', 'hot', 'following'] as const;
 const visibleSorts = $i ? sorts : sorts.slice(0, 2);
 const thread = shallowRef<HTMLElement | null>(null);
 
-async function selectSection(key: keyof typeof sections) {
-	if (section.value === key) return;
+async function selectSection(key: keyof typeof sections, focusTab = false) {
+	if (section.value === key && !focusTab) return;
 	section.value = key;
 	await nextTick();
+	if (focusTab) thread.value?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')?.focus({ preventScroll: true });
 	// Keep the heading and first action visible when switching below a long synopsis.
 	thread.value?.scrollIntoView({ block: 'start' });
 }
 
 const sort = ref<typeof sorts[number]>('latest');
+const starPath = 'M12 2 15.1 8.5 22 9.5 17 14.5 18.2 21.5 12 18.2 5.8 21.5 7 14.5 2 9.5 8.9 8.5Z';
 const props = defineProps<{ work: entities.WorksShowResponse; review?: string; reply?: string }>();
 const sortLabels = { latest: kp.recentReviews, hot: kp.popularReviews, following: kp.friendsTab };
 const states = ['want', 'doing', 'done'] as const;
@@ -414,6 +433,14 @@ async function closeEditor() {
 	editing.value = false;
 }
 
+// The five summary stars set an editable draft on the ten-point scale.
+// Only submitting the editor can publish it, even when a review already exists.
+async function pickScore(value: number) {
+	if (locked.value || entry.value.score) return;
+	if (!editing.value) await edit();
+	if (editing.value && !locked.value) draft.value.score = value;
+}
+
 async function edit() {
 	if (editing.value) return closeEditor();
 	if (!await pleaseLogin()) return;
@@ -602,7 +629,22 @@ void load();
 	strong { font-size: 24px; color: color-mix(in srgb, var(--MI_THEME-fg) 35%, var(--MI_THEME-warn)); }
 	small { font-size: 13px; }
 }
-.unrated span { font-size: 17px; color: var(--home-muted, var(--MI_THEME-fg)); }
+.quickScore {
+	display: flex;
+	width: min(100%, 180px);
+	svg { width: 1.25em; height: 1.25em; vertical-align: middle; }
+	button {
+		flex: 1;
+		font-size: 20px;
+		min-height: 42px;
+		color: var(--MI_THEME-fgTransparentWeak);
+		&:focus-visible { outline: 2px solid var(--MI_THEME-accent); border-radius: 6px; }
+		&.filled { color: var(--MI_THEME-warn); }
+		@media (hover: hover) {
+			&:enabled:hover, &:enabled:has(~ button:hover) { color: var(--MI_THEME-warn); }
+		}
+	}
+}
 .stars {
 	white-space: nowrap;
 	display: inline-block;

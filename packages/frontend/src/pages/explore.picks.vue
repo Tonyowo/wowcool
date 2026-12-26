@@ -59,6 +59,7 @@ import type { entities } from 'misskey-js';
 import MkButton from '@/components/MkButton.vue';
 import MkNote from '@/components/MkNote.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
+import { globalEvents } from '@/events.js';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { miLocalStorage } from '@/local-storage.js';
@@ -66,6 +67,8 @@ import { toast } from '@/os.js';
 import { suggestedTopics, topicBoards, topicNames, topicPath, topicQuery } from '@/utility/community-topics.js';
 import { useEventVisibility } from '@/composables/use-event-visibility.js';
 import { discussionPicks, rankInterests } from '@/utility/discussion-picks.js';
+import { provideDiscovery, recentDiscovery } from '@/composables/use-discovery-exposure.js';
+import { recommendationFeedback } from '@/utility/recommendation-feedback.js';
 import { viewedPosts } from '@/utility/community-history.js';
 import { topicMix } from '@/utility/community-growth.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -86,9 +89,12 @@ try {
 	if (Array.isArray(saved?.hidden)) hidden.value = topicNames(saved.hidden);
 } catch { /* Use the defaults if browser storage is unavailable. */ }
 
+provideDiscovery(() => personal.value && $i ? 'topics' : null);
+
 function save() {
 	try {
 		miLocalStorage.setItemAsJson(key, { personal: personal.value, hidden: hidden.value });
+		globalEvents.emit('communityTopicPreferencesChanged');
 	} catch {
 		toast(i18n.ts._communitySearch.storageError);
 	}
@@ -139,12 +145,17 @@ async function load() {
 	try {
 		const [matches, trending] = await Promise.all([fetchTags(interests.value), fetchTags(recent.value)]);
 		if (controller !== request) return;
-		const mixed = topicMix(matches, trending, hidden.value).filter(allowed);
+		const feedback = recommendationFeedback($i?.id ?? 'guest').items.value;
+		const skipped = new Set(feedback.map(rule => rule.post));
+		const reduced = new Set(feedback.flatMap(rule => rule.tag ? [rule.tag] : []));
+		const viewed = viewedPosts(personal.value ? $i?.id : undefined);
+		if (personal.value && $i) for (const id of recentDiscovery()) viewed.add(id);
+		const mixed = topicMix(matches, trending, hidden.value).filter(post => !skipped.has(post.id) && allowed(post));
 		const rankedPosts = personal.value && $i
 			? rankInterests(mixed.filter(post => post.userId !== $i?.id), props.preferred, interests.value)
 			: mixed;
 		posts.value = discussionPicks(rankedPosts, {
-			limit: mixed.length, hidden: hidden.value, viewed: viewedPosts(personal.value ? $i?.id : undefined),
+			limit: mixed.length, hidden: hidden.value, viewed, reduced,
 		});
 		count.value = 12;
 	} catch {

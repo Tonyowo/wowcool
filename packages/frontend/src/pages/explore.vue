@@ -109,7 +109,7 @@ import MkButton from '@/components/MkButton.vue';
 import { topicName, topicPath } from '@/utility/community-topics.js';
 import { discussionPost } from '@/utility/discussion-post.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { useGlobalEvent } from '@/events.js';
+import { globalEvents, useGlobalEvent } from '@/events.js';
 import frame from './library/library.module.scss';
 import feed from './community-feed.module.scss';
 import XHomeSidebar from '@/ui/_common_/home-sidebar.vue';
@@ -143,6 +143,7 @@ function togglePersonal(value: boolean) {
 		const key = `topicPicks:${$i.id}` as const;
 		miLocalStorage.setItemAsJson(key, { ...miLocalStorage.getItemAsJson(key), personal: value });
 		personal.value = value;
+		globalEvents.emit('communityTopicPreferencesChanged');
 		reload();
 	} catch {
 		os.toast(i18n.ts._communitySearch.storageError);

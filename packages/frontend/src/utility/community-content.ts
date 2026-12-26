@@ -12,13 +12,6 @@ export function postTextLength(text: string): number {
 	return Array.from(text).length;
 }
 
-// Only link an explicit, unambiguous topic. Never guess a work or merge seasons.
-export function discussionTopic(tags: readonly string[]) {
-	if (tags.some(tag => /_ep\d+$/iu.test(tag))) return null;
-	const specific = [...new Set(tags.filter(tag => tag && !/(?:资讯|新闻)$|^(?:电影|番剧|游戏|动漫|动画|漫画)$/u.test(tag)))];
-	return specific.length === 1 ? specific[0] : null;
-}
-
 export function recentTopics(userId: string, append: string[] = []): string[] {
 	try {
 		const key = `recentTopics:${userId}` as const;

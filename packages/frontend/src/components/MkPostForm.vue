@@ -259,6 +259,7 @@ import MkPostFormReplyVisibleDialog from '@/components/MkPostFormReplyVisibleDia
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
 import { ensureSignin, notesCount, incNotesCount } from '@/i.js';
+import { postReceipt } from '@/utility/first-week.js';
 import { getAccounts, getAccountMenu } from '@/accounts.js';
 import { deepClone } from '@/utility/clone.js';
 import MkRippleEffect from '@/components/MkRippleEffect.vue';
@@ -1618,7 +1619,15 @@ async function post(ev?: PointerEvent) {
 					return;
 				}
 
-				globalEvents.emit('notePosted', createdNote!);
+				const receipt = postReceipt($i, notesCount, createdNote);
+				globalEvents.emit('notePosted', createdNote!, receipt);
+				if (receipt && !receipt.inline && createdNote) {
+					const noteId = createdNote.id;
+					os.toast(i18n.ts._communityLayout.published, {
+						label: i18n.ts._communityLayout.openPost,
+						run: () => creatorRouter.push('/notes/:noteId/:initialTab?', { params: { noteId } }),
+					}, 'post-receipt');
+				}
 				if (createdNote?.visibility === 'public' && !createdNote.renoteId && !createdNote.channelId) props.workEssay?.onPublished(createdNote.text ?? '');
 				emit('posted');
 

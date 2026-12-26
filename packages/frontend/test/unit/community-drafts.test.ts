@@ -51,6 +51,14 @@ describe('device drafts', () => {
 		expect(drafts.map(x => x.key)).toEqual(['topic:abc:a', 'topic:xyz:a', 'note:a']);
 	});
 
+	test('keeps subtitle editions and batches separate from regular posts and other accounts', () => {
+		const rows = getDeviceDrafts({
+			'subtitle:edition-0:a': draft, 'subtitle:edition-3:a': draft, 'subtitle:other-3:a': draft,
+			'subtitle:edition-3:b': draft, 'subtitle:a': draft, 'note:a': draft,
+		}, 'a');
+		expect(rows.map(row => row.key)).toEqual(['subtitle:edition-0:a', 'subtitle:edition-3:a', 'subtitle:other-3:a', 'note:a']);
+	});
+
 	test('rejects incomplete targets instead of turning replies into standalone posts', () => {
 		expect(getDeviceDrafts({ 'reply:a': draft, 'renote:a': draft, 'note:b:a': draft, 'cloud:a': draft }, 'a')).toEqual([]);
 	});

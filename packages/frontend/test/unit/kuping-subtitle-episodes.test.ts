@@ -7,6 +7,7 @@ import { defineComponent } from 'vue';
 import { afterEach, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/vue';
 import { i18n } from '@/i18n.js';
+import SubtitleList from '@/pages/kuping-subtitle-list.vue';
 import Subtitles from '@/pages/kuping-subtitles.vue';
 
 const { api, post, write, replace, confirm } = vi.hoisted(() => ({
@@ -48,14 +49,122 @@ afterEach(() => {
 	vi.resetAllMocks();
 });
 
+function preview() {
+	return render(defineComponent({
+		components: { SubtitleList },
+		props: ['active', 'workId'],
+		emits: ['all'],
+		template: '<KeepAlive><SubtitleList v-if="active" :workId="workId" compact @showAll="$emit(\'all\')"/></KeepAlive>',
+	}), { props: { active: true, workId: row.work.id }, global: { stubs: {
+		MkA: { props: ['to'], template: '<a :href="to"><slot/></a>' },
+		MkUserName: true, MkAvatar: true, MkTime: true, MkLoading: true, MkError: true,
+	} } });
+}
+
+test('work previews link to the exact public file batch and video episode without starting playback or editing', async () => {
+	api.mockResolvedValue([
+		{ ...row, state: 'draft' }, { ...row, state: 'hidden' }, { ...row, work: { id: 'sibling' } },
+		row, { ...row, id: 'video', format: 'Video/Hardsub', latest: 3 }, { ...row, id: 'other' },
+	]);
+	const view = preview();
+	const links = await view.findAllByRole('link');
+	expect(links.map(link => link.getAttribute('href'))).toEqual([
+		'/works/subtitles/edition?episode=0', '/works/subtitles/video?episode=3',
+	]);
+	expect(links[0].textContent).toContain(labels.batch);
+	expect(links[1].textContent).toContain(labels.video);
+	expect(links[1].textContent).toContain(i18n.tsx._watchlist.episode({ n: 3 }));
+	expect(api).toHaveBeenCalledOnce();
+	expect(api).toHaveBeenCalledWith('works/subtitles', { workId: row.work.id, mine: false, state: 'public', offset: 0 }, undefined, expect.any(AbortSignal));
+	await fireEvent.click(view.getByRole('button', { name: i18n.ts.showMore }));
+	expect(view.emitted('all')).toHaveLength(1);
+	expect(write).not.toHaveBeenCalled();
+	expect(post).not.toHaveBeenCalled();
+});
+
+test('work previews never keep another season, a late response or inaccessible entries on return', async () => {
+	const pending = Promise.withResolvers<unknown>();
+	api.mockReturnValueOnce(pending.promise).mockResolvedValueOnce([{ ...row, id: 'season2', work: { id: 'two' } }])
+		.mockResolvedValueOnce([]).mockRejectedValueOnce(new Error('offline'));
+	const view = preview();
+	await view.rerender({ workId: 'two' });
+	expect(api.mock.calls[0][3].aborted).toBe(true);
+	pending.resolve([row]);
+	expect((await view.findByRole('link')).getAttribute('href')).toBe('/works/subtitles/season2?episode=0');
+	expect(view.queryByRole('button')).toBeNull();
+	for (const attempts of [3, 4]) {
+		await view.rerender({ active: false });
+		await view.rerender({ active: true });
+		expect(api).toHaveBeenCalledTimes(attempts);
+		expect(view.container.textContent).toBe('');
+	}
+});
+
 test('detail, edit and share all target the selected episode, including a batch', async () => {
 	const view = openPage({ subtitleId: row.id, selected: '1' });
 	const edit = await view.findByText(i18n.ts.edit);
 	expect(edit.getAttribute('href')).toBe('/works/subtitles/edit/edition?episode=1');
+	expect(api).toHaveBeenCalledTimes(1);
+	api.mockResolvedValueOnce({ ...row.work, tag: '星空第二季' });
+	await fireEvent.click(view.getByText(labels.share));
+	await waitFor(() => expect(post).toHaveBeenCalledWith({
+		initialText: expect.stringContaining('/works/subtitles/edition?episode=1'),
+		initialHashtags: '#星空第二季', localDraftKey: 'subtitle:edition-1:group',
+	}));
+	expect(api).toHaveBeenLastCalledWith('works/show', { workId: row.work.id }, undefined, expect.any(AbortSignal));
 	await fireEvent.click(view.getByText(labels.batch));
 	expect(edit.getAttribute('href')).toBe('/works/subtitles/edit/edition?episode=0');
 	await fireEvent.click(view.getByText(labels.share));
-	expect(post).toHaveBeenCalledWith({ initialText: expect.stringContaining('/works/subtitles/edition?episode=0') });
+	expect(post).toHaveBeenLastCalledWith({
+		initialText: expect.stringContaining('/works/subtitles/edition?episode=0'),
+		initialHashtags: '#星空第二季', localDraftKey: 'subtitle:edition-0:group',
+	});
+	expect(api).toHaveBeenCalledTimes(2);
+	expect(write).not.toHaveBeenCalled();
+});
+
+test('manual sharing stays locked until the composer closes', async () => {
+	const view = openPage({ subtitleId: row.id, selected: '1' });
+	const share = await view.findByText(labels.share);
+	const editor = Promise.withResolvers<void>();
+	post.mockReturnValueOnce(editor.promise);
+	api.mockResolvedValueOnce({ ...row.work, tag: '星空第二季' });
+	await fireEvent.click(share);
+	await waitFor(() => expect(post).toHaveBeenCalledOnce());
+	expect(share.hasAttribute('disabled')).toBe(true);
+	await fireEvent.click(share);
+	expect(post).toHaveBeenCalledOnce();
+	editor.resolve();
+	await waitFor(() => expect(share.hasAttribute('disabled')).toBe(false));
+});
+
+test('a delayed topic lookup never opens a stale share after changing episodes', async () => {
+	const view = openPage({ subtitleId: row.id, selected: '1' });
+	const share = await view.findByText(labels.share);
+	const lookup = Promise.withResolvers<object>();
+	api.mockReturnValueOnce(lookup.promise);
+	await fireEvent.click(share);
+	await fireEvent.click(share);
+	expect(api).toHaveBeenCalledTimes(2);
+	await fireEvent.click(view.getByText(labels.batch));
+	lookup.resolve({ ...row.work, tag: '星空第二季' });
+	await waitFor(() => expect(share.hasAttribute('disabled')).toBe(false));
+	expect(post).not.toHaveBeenCalled();
+});
+
+test('a different work or a failed lookup never guesses a hashtag or blocks manual sharing', async () => {
+	const view = openPage({ subtitleId: 'another' }, { ...row, id: 'another' });
+	const share = await view.findByText(labels.share);
+	api.mockResolvedValueOnce({ id: 'another-work', tag: '星空第一季' }).mockRejectedValueOnce(new Error('offline'));
+	for (let index = 1; index <= 2; index++) {
+		await fireEvent.click(share);
+		await waitFor(() => expect(share.hasAttribute('disabled')).toBe(false));
+		expect(post).toHaveBeenCalledTimes(index);
+		expect(post).toHaveBeenLastCalledWith({
+			initialText: expect.stringContaining('/works/subtitles/another?episode=3'),
+			initialHashtags: undefined, localDraftKey: 'subtitle:another-3:group',
+		});
+	}
 	expect(write).not.toHaveBeenCalled();
 });
 
@@ -63,6 +172,35 @@ test('a missing episode never silently opens the last edited entry', async () =>
 	const view = openPage({ editionId: row.id, selected: '2' });
 	expect(await view.findByText(labels.missing)).toBeTruthy();
 	expect(view.container.querySelector('form')).toBeNull();
+});
+
+test('a single batch needs no episode picker and still exposes its selected version and source', async () => {
+	const view = openPage({ subtitleId: row.id, selected: '0' }, { ...row, entries: [row.entries[2]] });
+	const link = await view.findByText(labels.get);
+	expect(link.getAttribute('href')).toBe(row.entries[2].url);
+	expect(view.getByText(labels.batch + ' · v1').getAttribute('aria-live')).toBe('polite');
+	expect(view.queryByRole('group', { name: labels.episode })).toBeNull();
+});
+
+test.each([{ state: 'hidden' }, { state: 'draft' }, { id: 'wrong-edition' }, { entries: [] }])('an inaccessible or mismatched public detail exposes no actions %o', async data => {
+	const view = openPage({ subtitleId: row.id }, { ...row, ...data });
+	await view.findByText(labels.missing);
+	expect(view.queryByText(labels.get)).toBeNull();
+	expect(view.queryByText(labels.share)).toBeNull();
+	expect(view.container.querySelector('form')).toBeNull();
+});
+
+test('episode selection reveals the active button inside the list without moving the document', async () => {
+	const view = openPage({ subtitleId: row.id, selected: '0' });
+	const list = await view.findByRole('group', { name: labels.episode });
+	Object.defineProperties(list, { clientHeight: { value: 188 }, scrollHeight: { value: 420 } });
+	list.getBoundingClientRect = () => new DOMRect(0, 120, 320, 188);
+	const target = view.getByText(i18n.tsx._watchlist.episode({ n: 3 }));
+	target.getBoundingClientRect = () => new DOMRect(0, 372, 80, 40);
+	await fireEvent.click(target);
+	expect(list.scrollTop).toBe(104);
+	expect(window.scrollY).toBe(0);
+	expect(view.getByText(labels.get).getAttribute('href')).toBe(row.entries[0].url);
 });
 
 test('reopening a clean editor reloads the requested episode and current edition revision', async () => {
@@ -159,8 +297,12 @@ test.each([
 	const action = await view.findByText(format === 'SRT' ? labels.get : labels.openVideo);
 	expect(action.getAttribute('href')).toBe(row.entries[0].url);
 	expect(action.getAttribute('rel')).toContain('noreferrer');
+	api.mockResolvedValueOnce({ ...row.work, tag: '星空第二季' });
 	await fireEvent.click(view.getByText(labels.share));
-	expect(post).toHaveBeenCalledWith({ initialText: expect.stringContaining(name) });
+	await waitFor(() => expect(post).toHaveBeenCalledWith({
+		initialText: expect.stringContaining(name),
+		initialHashtags: '#星空第二季', localDraftKey: 'subtitle:edition-3:group',
+	}));
 	expect(write).not.toHaveBeenCalled();
 });
 

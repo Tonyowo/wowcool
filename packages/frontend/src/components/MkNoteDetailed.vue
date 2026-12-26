@@ -116,7 +116,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div v-if="(editorialTopics.length || workSearch) && (!hasCw || showContent)" :class="$style.editorialTopics">
 						<Mfm v-if="editorialTopics.length" :text="appearNote.text ?? ''" :parsedNodes="editorialTopics" :author="appearNote.user"/>
 						<MkA v-if="workSearch" class="_link" :class="$style.workSearch" :to="workSearch">
-							<i class="ti ti-search" aria-hidden="true"></i> {{ i18n.ts._communityGuide.findWork }}
+							<i class="ti ti-search" aria-hidden="true"></i> {{ i18n.ts._communityGuide.findWork }}<span class="_nowrap">· {{ searchTerm }}</span>
 						</MkA>
 					</div>
 					<div v-if="(!hasCw || showContent) && appearNote.files && appearNote.files.length > 0">
@@ -253,7 +253,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<div v-else-if="archived" :class="$style.deleted">{{ i18n.ts._communityViewing.archivedEmpty }}</div>
 							<div v-else :class="$style.startDiscussion">
 								<button type="button" class="_button" @click="reply()"><i class="ti ti-message-circle" aria-hidden="true"></i> {{ i18n.ts._communityContent.firstComment }}</button>
-								<MkA v-if="relatedTopic" class="_link" :to="'/tags/' + encodeURIComponent(relatedTopic)">#{{ relatedTopic }} · {{ i18n.ts._communityContent.discussion }}</MkA>
+								<XNewsTopic v-if="standalone && relatedTopic" :key="relatedTopic" :tag="relatedTopic"/>
+								<MkA v-else-if="relatedTopic" class="_link" :to="topicPath(relatedTopic)">#{{ relatedTopic }} · {{ i18n.ts._communityContent.discussion }}</MkA>
 							</div>
 						</template>
 						<template #default="{ items }">
@@ -343,8 +344,10 @@ import { DI } from '@/di.js';
 import type { Keymap } from '@/utility/hotkey.js';
 
 // コンポーネント外部の依存関係
-import { discussionTopic, orderComments, otherComments, replyLocation } from '@/utility/community-content.js';
-import { editorialTitle, editorialWorkSearch, exactEditorialWork } from '@/utility/work-path.js';
+import { orderComments, otherComments, replyLocation } from '@/utility/community-content.js';
+import { topicName, topicPath } from '@/utility/community-topics.js';
+import { discussionTopic, editorialTitle, editorialSearchTerm, exactEditorialWork } from '@/utility/work-path.js';
+import XNewsTopic from './MkNoteDetailed.topic.vue';
 import MkCommentThread from '@/components/MkCommentThread.vue';
 import MkNoteSub from '@/components/MkNoteSub.vue';
 import MkNoteSimple from '@/components/MkNoteSimple.vue';
@@ -433,34 +436,53 @@ const visible = computed(() => !hidden.value && !muted.value && !hideByPlugin &&
 
 const episodeWarning = useEpisodeWarning(() => appearNote.tags, showContent);
 const hasCw = computed(() => episodeWarning.value || appearNote.cw != null);
-const publicNews = computed(() => $i && visible.value && !appearNote.user.host && appearNote.user.verification?.kind === 'official' &&
+const publicNews = computed(() => $i && !archived.value && visible.value && !appearNote.user.host && appearNote.user.verification?.kind === 'official' &&
 	appearNote.visibility === 'public' && !appearNote.replyId && !appearNote.renoteId && !appearNote.channelId &&
 	!appearNote.hasReplyVisibleContent && !hasCw.value && !appearNote.tags?.some(tag => /_ep\d+$/iu.test(tag)));
-const relatedTopic = computed(() => publicNews.value ? discussionTopic(appearNote.tags ?? []) : null);
+const articleTitle = computed(() => publicNews.value && appearNote.text ? editorialTitle(appearNote.user.username, appearNote.text) : null);
+const relatedTopic = computed(() => {
+	const tag = publicNews.value && discussionTopic(appearNote.tags ?? [], articleTitle.value?.query, appearNote.text ?? '');
+	return tag ? topicName(tag) : null;
+});
+const searchTerm = computed(() => publicNews.value && appearNote.text
+	? editorialSearchTerm(articleTitle.value?.query ?? relatedTopic.value, appearNote.text) : null);
 const candidate = computed(() => {
-	if (!publicNews.value || prefer.r.dataSaver.value.disableUrlPreview || !props.standalone || !appearNote.text || appearNote.text.includes('/works/') || previews.value.length >= 3) return null;
-	return editorialTitle(appearNote.user.username, appearNote.text);
+	if (!publicNews.value || prefer.r.dataSaver.value.disableUrlPreview || !props.standalone || !appearNote.text || appearNote.text.includes(window.location.origin + '/works/')) return null;
+	// A hint derived from a tag can only enable search. Never turn it into a work card.
+	if (articleTitle.value && previews.value.length < 3) return { ...articleTitle.value, limit: 2 };
+	return searchTerm.value ? { query: searchTerm.value, limit: 1 } : null;
 });
 const relatedWork = ref<Misskey.entities.WorksSearchResponse[number]>();
+// An empty result for the exact title and medium is not a useful shortcut.
+const searchingWork = ref(false);
+const noMatch = ref(false);
 watch(candidate, async (query, _, cleanup) => {
 	relatedWork.value = undefined;
+	noMatch.value = false;
+	searchingWork.value = !!query;
 	if (!query) return;
 	const controller = new AbortController();
-	const timer = window.setTimeout(() => controller.abort(), 8000);
+	const timer = window.setTimeout(() => {
+		searchingWork.value = false;
+		controller.abort();
+	}, 8000);
 	cleanup(() => {
 		window.clearTimeout(timer);
 		controller.abort();
 	});
 	try {
-		const rows = await misskeyApi('works/search', { ...query, limit: 2 }, undefined, controller.signal);
-		if (!controller.signal.aborted) relatedWork.value = exactEditorialWork(query, rows, appearNote.text ?? '');
+		const rows = await misskeyApi('works/search', query, undefined, controller.signal);
+		if (controller.signal.aborted) return;
+		noMatch.value = rows.length === 0;
+		if ('category' in query && articleTitle.value) relatedWork.value = exactEditorialWork(articleTitle.value, rows, appearNote.text ?? '');
 	} catch {
 		// Preserve the article and its search link when the catalogue is unavailable.
 	} finally {
+		if (!controller.signal.aborted) searchingWork.value = false;
 		window.clearTimeout(timer);
 	}
 }, { immediate: true });
-const workSearch = computed(() => relatedWork.value ? null : editorialWorkSearch(candidate.value?.query ?? relatedTopic.value, appearNote.text ?? ''));
+const workSearch = computed(() => searchingWork.value || relatedWork.value || noMatch.value || !searchTerm.value ? null : '/works?q=' + encodeURIComponent(searchTerm.value));
 const appearNoteIsEdited = computed(() => appearNote.updatedAt != null);
 const selectedEmoji = computed(() => !liked.value ? $appearNote.myReaction : null);
 const reactionLabel = computed(() => selectedEmoji.value
@@ -676,8 +698,11 @@ const keymap = {
 
 .workSearch {
 	display: inline-flex;
+	min-width: 0;
 	align-items: center;
 	gap: 4px;
+	max-width: 100%;
+	white-space: nowrap;
 	min-height: 32px;
 	font-size: .92em;
 }
@@ -948,12 +973,13 @@ const keymap = {
 
 .startDiscussion {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	justify-items: center;
 	padding: 8px 16px;
 	overflow-wrap: anywhere;
 
-	> * { padding-block: 12px; }
-	i { color: var(--MI_THEME-accent); margin-inline-end: 4px; }
+	> button, > a { padding-block: 12px; }
+	> button i { color: var(--MI_THEME-accent); margin-inline-end: 4px; }
 }
 
 .commentFilters {

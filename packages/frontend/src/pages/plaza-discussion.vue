@@ -6,40 +6,47 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div v-if="picks.length" class="_panel" :class="$style.panel">
 	<strong>{{ i18n.ts._communityLayout.discussions }}</strong>
-	<MkA v-for="pick in picks" :key="pick.id" :to="'/notes/' + pick.id" :class="$style.link">
-		<MkAvatar :user="pick.user" linkDisabled :class="$style.avatar"/>
-		<div>
-			<div :class="$style.byline">
-				<strong class="_nowrap">{{ pick.user.name || pick.user.username }}</strong>
-				<MkTime :time="pick.createdAt"/>
-			</div>
-			<div :class="$style.summary">{{ getNoteSummary(pick).replace(/\s+/gu, ' ') }}</div>
-		</div>
-	</MkA>
 	<button class="_button" type="button" :aria-label="i18n.ts.close" @click="dismiss"><i class="ti ti-x" aria-hidden="true"></i></button>
+	<template v-for="pick in picks" :key="pick.id">
+		<MkA :id="prefix + pick.id" :to="'/notes/' + pick.id" :class="$style.link">
+			<MkAvatar :user="pick.user" :link="false" :class="$style.avatar"/>
+			<div>
+				<div :class="$style.byline">
+					<strong class="_nowrap">{{ pick.user.name || pick.user.username }}</strong>
+					<MkTime :time="pick.createdAt"/>
+				</div>
+				<div :class="$style.summary">{{ getNoteSummary(pick).replace(/\s+/gu, ' ') }}</div>
+			</div>
+		</MkA>
+		<button class="_button" type="button" :class="$style.comment" :aria-label="i18n.ts._community.comment" :aria-describedby="prefix + pick.id" :title="i18n.ts._community.comment" @click="comment(pick)">
+			<i class="ti ti-message-circle" aria-hidden="true"></i>
+		</button>
+	</template>
 </div>
 </template>
 
 <script lang="ts" setup>
-import { computed, onUnmounted, shallowRef } from 'vue';
+import { computed, onActivated, onUnmounted, shallowRef, useId } from 'vue';
 import type { entities } from 'misskey-js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { discussionPreferences, selectDiscussions } from '@/utility/discussion-selection.js';
-import { canRemember } from '@/utility/community-history.js';
-import { recentDiscovery } from '@/composables/use-discovery-exposure.js';
-import { recommendationFeedback } from '@/utility/recommendation-feedback.js';
-import { authorFilter } from '@/utility/author-filter.js';
-import { parseEpisode } from '@/utility/watchlist.js';
 import { getNoteSummary } from '@/utility/get-note-summary.js';
 import { useGlobalEvent } from '@/events.js';
 import { i18n } from '@/i18n.js';
 import { $i } from '@/i.js';
+import * as os from '@/os.js';
 
 const props = defineProps<{ notes: entities.Note[] }>();
+const prefix = useId() + '-discussion-';
 const key = 'wowcool:plaza-discussion:' + $i?.id;
 const candidates = shallowRef<entities.Note[]>([]);
-const controller = new AbortController();
-const prefs = discussionPreferences();
+const removed = new Set<string>();
+const prefs = shallowRef(discussionPreferences());
+let request: AbortController | undefined;
+
+function comment(note: entities.Note) {
+	void os.post({ reply: note, commentContext: { targetId: note.id, topLevel: true } });
+}
 
 function dismissed() {
 	try {
@@ -50,29 +57,41 @@ function dismissed() {
 }
 
 function dismiss() {
+	request?.abort();
 	candidates.value = [];
 	try {
 		sessionStorage.setItem(key, '1');
 	} catch { /* Storage can be disabled. */ }
 }
 
-const picks = computed(() => {
-	if (!candidates.value.length) return [];
-	return selectDiscussions(candidates.value.filter(post => !authorFilter.excludes(post.userId)), props.notes, prefs);
-});
+const picks = computed(() => selectDiscussions(candidates.value, props.notes, prefs.value));
 
-if ($i && !dismissed()) {
-	misskeyApi('notes/featured', { discussions: true, personalize: prefs.personalize, limit: 8 }, undefined, controller.signal).then(rows => {
-		const recent = prefs.personalize ? recentDiscovery() : new Set<string>();
-		const skips = recommendationFeedback($i?.id ?? 'guest').items.value;
-		candidates.value = rows.filter(n => !recent.has(n.id) && !skips.some(item => item.post === n.id || (item.tag && n.tags?.includes(item.tag))) &&
-			canRemember(n) && !n.user.host && !n.renoteId && !n.replyId && !n.channelId &&
-			n.user.verification?.kind !== 'official' && !n.tags?.some(tag => parseEpisode(tag)) && !authorFilter.excludes(n.userId));
-	}).catch(() => { /* Keep the timeline usable offline. */ });
+async function load() {
+	request?.abort();
+	candidates.value = [];
+	if (!$i || dismissed()) return;
+	const controller = request = new AbortController();
+	const timer = window.setTimeout(() => controller.abort(), 15000);
+	removed.clear();
+	try {
+		const rows = await misskeyApi('notes/featured', { discussions: true, personalize: prefs.value.personalize, limit: 8 }, undefined, controller.signal);
+		if (!controller.signal.aborted) candidates.value = rows.filter(note => !removed.has(note.id));
+	} catch { /* Keep the timeline usable offline. */ } finally {
+		window.clearTimeout(timer);
+		if (request === controller) request = undefined;
+	}
 }
-onUnmounted(() => controller.abort());
+
+void load();
+onActivated(() => {
+	const previous = prefs.value.personalize;
+	prefs.value = discussionPreferences();
+	if (previous !== prefs.value.personalize) void load();
+});
+onUnmounted(() => request?.abort());
 
 function removePost(id: string) {
+	if (request) removed.add(id);
 	candidates.value = candidates.value.filter(post => post.id !== id);
 }
 
@@ -86,17 +105,25 @@ useGlobalEvent('authorExcluded', id => {
 <style lang="scss" module>
 .panel {
 	display: grid;
-	grid-template-columns: minmax(0, 1fr) 40px;
+	grid-template-columns: minmax(0, 1fr) 44px;
 	align-items: center;
 	padding: 4px 12px 14px 16px;
 	> strong { font-size: .93em; }
 	gap: 8px;
-	button { grid-area: 1 / 2; width: 40px; height: 40px; }
+	> button { width: 44px; height: 44px; border-radius: 50%; }
+}
+
+.comment {
+	color: var(--MI_THEME-fgTransparentWeak);
+	font-size: 1.2em;
+	&:hover, &:focus-visible {
+		color: var(--MI_THEME-accent);
+		background: var(--MI_THEME-accentedBg);
+	}
 }
 
 .link {
-	grid-column: 1 / -1;
-	padding: 4px 4px 4px 0;
+	padding: 4px 0;
 	min-height: 44px;
 	min-width: 0;
 	display: grid;

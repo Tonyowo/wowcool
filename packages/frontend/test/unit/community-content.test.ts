@@ -10,7 +10,8 @@ import type { ChatHistoryItem } from '@/pages/chat/history-items.js';
 import { conversationKey, pinnedFirst } from '@/pages/chat/history-items.js';
 import { availableChatHomeTab } from '@/pages/chat/home.route.js';
 import { excludedNotificationTypes } from '@/utility/notification-categories.js';
-import { appendTopics, discussionTopic, isTallImage, orderComments, otherComments, postTextLength, recentTopics, removeActivityNote } from '@/utility/community-content.js';
+import { appendTopics, isTallImage, orderComments, otherComments, postTextLength, recentTopics, removeActivityNote } from '@/utility/community-content.js';
+import { discussionTopic } from '@/utility/work-path.js';
 
 test('counts the complete post in Unicode code points, including topics', () => {
 	expect(postTextLength('字'.repeat(2999) + '😀')).toBe(3000);
@@ -111,4 +112,14 @@ test('a long conversation cannot crowd out comments with broader reactions', () 
 	const thread = { reactionCount: 0, repliesCount: 50 };
 	const voted = { reactionCount: 4, repliesCount: 0 };
 	expect(orderComments([thread, voted], true)).toEqual([voted, thread]);
+});
+
+test('news can select only one existing hashtag with an exact unambiguous title', () => {
+	const tags = ['游戏资讯', '黑神话悟空', '国产游戏', '山西'];
+	expect(discussionTopic(tags, '黑神话：悟空')).toBe('黑神话悟空');
+	expect(discussionTopic(tags, undefined)).toBeNull();
+	expect(discussionTopic(tags, '黑神话')).toBeNull();
+	expect(discussionTopic([...tags, '黑神话悟空_ep2'], '黑神话：悟空')).toBeNull();
+	expect(discussionTopic([...tags, '黑神话悟空第二季'], '黑神话：悟空')).toBeNull();
+	expect(discussionTopic(['game', 'Ｇａｍｅ'], 'Game')).toBeNull();
 });
