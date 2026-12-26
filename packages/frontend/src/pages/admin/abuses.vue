@@ -46,8 +46,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</section>
 
 		<div class="_panel _gaps_s" :class="$style.controls">
-			<h2>{{ labels.queue }}</h2>
-			<div :class="$style.inputs">
+			<div :class="$style.heading">
+				<h2>{{ labels.queue }}</h2>
+				<button type="button" class="_button" :class="$style.toggle" :aria-expanded="expanded" @click="expanded = !expanded">
+					<i class="ti ti-adjustments-horizontal" aria-hidden="true"></i>{{ i18n.ts.filter }}
+				</button>
+			</div>
+			<small v-if="!expanded && selectedFilters.length" :class="$style.filters">{{ selectedFilters.join(' · ') }}</small>
+			<div v-if="expanded" :class="$style.inputs">
 				<MkSelect v-model="state" :items="stateDef">
 					<template #label>{{ i18n.ts.state }}</template>
 				</MkSelect>
@@ -119,6 +125,13 @@ const origins = [
 const { model: reporterOrigin, def: reporterOriginDef } = useMkSelect({ items: [...origins], initialValue: 'combined' });
 const { model: targetUserOrigin, def: targetUserOriginDef } = useMkSelect({ items: [...origins], initialValue: 'combined' });
 
+const expanded = ref(false);
+const selectedFilters = computed(() => [
+	state.value !== 'unresolved' && state.value !== 'reviewable' && stateDef.find(item => item.value === state.value)?.label,
+	targetUserOrigin.value !== 'combined' && labels.targetSource + ' · ' + origins.find(item => item.value === targetUserOrigin.value)?.label,
+	reporterOrigin.value !== 'combined' && labels.reporterSource + ' · ' + origins.find(item => item.value === reporterOrigin.value)?.label,
+].filter(Boolean));
+
 const paginator = markRaw(new Paginator('admin/abuse-user-reports', {
 	limit: 10,
 	computedParams: computed(() => ({
@@ -156,6 +169,7 @@ onActivated(activate);
 onDeactivated(() => { active = false; });
 
 function selectQueue(key: 'unresolved' | 'reviewable') {
+	expanded.value = false;
 	state.value = key;
 	reporterOrigin.value = 'combined';
 	targetUserOrigin.value = 'combined';
@@ -197,6 +211,12 @@ definePage(() => ({
 </script>
 
 <style module lang="scss">
+@use "./filter-toggle.module.scss" as *;
+
+.filters {
+	color: var(--MI_THEME-accent);
+}
+
 .overview, .controls {
 	padding: clamp(12px, 3vw, 20px);
 

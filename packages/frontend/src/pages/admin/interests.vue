@@ -8,12 +8,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div class="_spacer _gaps" :class="$style.page">
 		<SearchMarker path="/admin/interests" :label="i18n.ts._interestDirectory.title" :keywords="['interest', 'topics']" icon="ti ti-category">
 			<div class="_gaps">
-				<XWorkSync :categories="savedRows"/>
-				<MkInfo>{{ labels.help }}</MkInfo>
-				<div :class="$style.tools">
-					<MkButton rounded :disabled="busy || !!draft || rows.length >= 96" @click="edit()"><i class="ti ti-plus" aria-hidden="true"></i> {{ i18n.ts.add }}</MkButton>
-					<MkButton v-if="missing.length" rounded :disabled="busy || !!draft || rows.length + missing.length > 96" @click="addMissing">{{ i18n.ts._kuping.addMedia }} · {{ missing.map(row => row.name).join('、') }}</MkButton>
-					<MkButton primary rounded :disabled="busy || !!draft || !dirty" @click="save"><i class="ti ti-check" aria-hidden="true"></i> {{ i18n.ts.save }}</MkButton>
+				<div v-show="!draft" class="_gaps">
+					<XWorkSync :categories="savedRows"/>
+					<div :class="$style.tabs">
+						<button class="_button" :aria-pressed="!showAll" @click="showAll = false">{{ labels.main }}</button>
+						<button class="_button" :aria-pressed="showAll" @click="showAll = true">{{ labels.directory }} · {{ rows.length }}</button>
+					</div>
+					<div v-if="showAll || missing.length || dirty" :class="$style.tools">
+						<MkButton v-if="showAll" rounded :disabled="busy || rows.length >= 96" @click="edit()"><i class="ti ti-plus" aria-hidden="true"></i> {{ i18n.ts.add }}</MkButton>
+						<MkButton v-if="missing.length" rounded :disabled="busy || rows.length + missing.length > 96" @click="addMissing">{{ i18n.ts._kuping.addMedia }} · {{ missing.map(row => row.name).join('、') }}</MkButton>
+						<MkButton v-if="dirty" primary rounded :disabled="busy" @click="save"><i class="ti ti-check" aria-hidden="true"></i> {{ i18n.ts.save }}</MkButton>
+					</div>
 				</div>
 				<section v-if="draft" class="_panel _gaps" :class="$style.form">
 					<MkInput v-model="draft.name" :maxLength="24"><template #label>{{ i18n.ts.name }}</template></MkInput>
@@ -48,7 +53,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<MkButton small rounded @click="entries.splice(index, 1)">{{ i18n.ts.remove }}</MkButton>
 					</div>
 					<MkButton rounded :disabled="entries.length >= 12" @click="entries.push(entry())"><i class="ti ti-plus" aria-hidden="true"></i> {{ hub.add }}</MkButton>
-					<MkSwitch v-if="!draft.parent" v-model="draft.featured"><template #label>{{ labels.featured }}</template></MkSwitch>
 					<MkSwitch v-model="draft.home"><template #label>{{ labels.home }}</template></MkSwitch>
 					<MkSwitch v-model="draft.hidden"><template #label>{{ i18n.ts.hide }}</template></MkSwitch>
 					<div class="_buttons">
@@ -56,7 +60,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<MkButton primary rounded @click="apply">{{ i18n.ts.apply }}</MkButton>
 					</div>
 				</section>
+				<section v-else-if="!showAll" class="_panel" :class="$style.panel">
+					<p :class="$style.usage">{{ labels.usage }}</p>
+					<button v-for="item in mainRows" :key="item.row.id" class="_button" :class="$style.main" :disabled="busy" @click="edit(item.row)">
+						<i :class="categoryIcon(item.row.icon)" aria-hidden="true"></i>
+						<span>
+							<strong>{{ item.name }}</strong><template v-if="item.row.name !== item.name"> · {{ item.row.name }}</template>
+							<small v-if="item.row.topics.length">{{ item.row.topics.slice(0, 3).map(tag => '#' + tag).join('  ') }}</small>
+						</span>
+						<i v-if="item.hidden" class="ti ti-eye-off" :title="i18n.ts.hide" :aria-label="i18n.ts.hide"></i>
+						<i class="ti ti-pencil" :aria-label="i18n.ts.edit"></i>
+					</button>
+				</section>
 				<template v-else>
+					<MkInfo>{{ labels.help }}</MkInfo>
 					<MkInput v-model="filterText" type="search">
 						<template #label>{{ i18n.ts.search }} · {{ labels.topics }} / {{ labels.keywords }}</template>
 					</MkInput>
@@ -85,7 +102,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, ref } from 'vue';
 import type { Category, Work } from '@/utility/interest-directory.js';
 import { parseEpisode } from '@/utility/watchlist.js';
-import { workCategories, workTags, categoryIcons, categoryIcon, validWorks, mergeCategories, starterCategories } from '@/utility/interest-directory.js';
+import { catalogueIds, catalogueName, workCategories, workTags, categoryIcons, categoryIcon, validWorks, mergeCategories, starterCategories } from '@/utility/interest-directory.js';
 import { topicNames, topicName } from '@/utility/community-topics.js';
 import { i18n } from '@/i18n.js';
 import { fetchInstance } from '@/instance.js';
@@ -116,6 +133,14 @@ const defaults = starterCategories();
 const meta = await misskeyApi('admin/meta');
 const rows = ref<Category[]>(meta.interestCategories ?? defaults);
 const roots = computed(() => rows.value.filter(row => !row.parent));
+const showAll = ref(false);
+// Use the original rows when editing, including entries hidden by a parent.
+const mainRows = computed(() => catalogueIds.flatMap(id => {
+	const row = rows.value.find(item => item.id === id);
+	if (!row) return [];
+	const hidden = row.hidden || roots.value.some(parent => parent.id === row.parent && parent.hidden);
+	return [{ row, name: catalogueName(id, row.name), hidden }];
+}));
 const filterText = ref('');
 const groups = computed(() => {
 	const term = filterText.value.trim().toLowerCase().replace(/^#/, '');
@@ -306,7 +331,40 @@ definePage(() => ({ title: labels.title, icon: 'ti ti-category' }));
 
 .page { --MI_SPACER-w: 720px; --MI_SPACER-min: 12px; }
 .tools, .row, .name, .icons { display: flex; align-items: center; }
-.tools { justify-content: space-between; }
+.tools { justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.tabs {
+	display: flex;
+	border-bottom: 1px solid var(--MI_THEME-divider);
+	button { position: relative; min-height: 46px; flex: 1; }
+	button[aria-pressed=true] {
+		color: var(--MI_THEME-accent);
+		font-weight: 600;
+		&::after {
+			content: '';
+			position: absolute;
+			bottom: 0;
+			left: calc(50% - 16px);
+			width: 32px;
+			height: 3px;
+			border-radius: 4px;
+			background: currentColor;
+		}
+	}
+}
+.usage { color: var(--MI_THEME-muted, var(--MI_THEME-fg)); font-size: .93em; line-height: 1.6; margin: 8px; }
+.main {
+	display: flex;
+	align-items: center;
+	width: 100%;
+	text-align: start;
+	padding: 14px 8px;
+	gap: 12px;
+	border-top: 1px solid var(--MI_THEME-divider);
+	span { flex: 1; min-width: 0; }
+	small { display: block; margin-top: 6px; color: var(--MI_THEME-muted, var(--MI_THEME-fg)); overflow-wrap: anywhere; }
+	> i:first-child { color: var(--MI_THEME-accent); font-size: 18px; }
+	&:hover, &:focus-visible { background: var(--MI_THEME-accentedBg); }
+}
 .panel { padding: 4px 10px; }
 .form { padding: 18px; }
 .form select {

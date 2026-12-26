@@ -3854,6 +3854,9 @@ _communitySeason:
   create: "イベント・特集カードを作成"
 
 _interestDirectory:
+  main: "作品カテゴリ"
+  directory: "全カテゴリ"
+  usage: "初回の興味選択と作品一覧に使うカテゴリです。その他のカテゴリは話題の関連付けとおすすめに使われます。"
   icon: "カテゴリアイコン"
   cover: "カバー画像URL"
   title: "興味カテゴリ"
@@ -4503,6 +4506,15 @@ _honors:
   approval: "フォロー承認制"
   bot: "Bot"
 _subtitles:
+  file: "字幕ファイル"
+  video: "字幕付き動画"
+  videoMode: "字幕の種類"
+  burned: "焼き付け（常時表示）"
+  selectable: "切り替え可能"
+  videoSpec: "動画の仕様"
+  videoLink: "動画リンク"
+  openVideo: "動画を開く"
+  videoRights: "この動画と字幕の両方を共有する権利があります。"
   title: "字幕"
   manage: "字幕管理"
   permission: "字幕の公開を許可"
@@ -4994,6 +5006,7 @@ _communityDiscovery:
   entries: "みんなの作品"
 
 _communityLibrary:
+  emptyArt: "お気に入りの作品はありません。"
   artwork: "作品"
   createdFolders: "作成したもの"
   savedFolders: "保存したもの"

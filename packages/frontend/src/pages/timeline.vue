@@ -36,7 +36,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</MkTip>
 		<MkPostForm v-if="!communityHome && showFixedPostForm && desktopVisited && $i" v-show="!mobileLayout" :autofocus="false" :class="$style.postForm" class="_panel" fixed style="margin-bottom: var(--MI-margin);"/>
 		<div v-if="featured && homeInterests.length" :class="$style.interests">
-			<MkA v-for="item in homeInterests" :key="item.id" class="_nowrap" :to="'/explore#' + categoryHash(item.id)">
+			<MkA v-for="item in homeInterests" :key="item.id" class="_nowrap" :to="topicPath(item.tag)">
 				<i :class="categoryIcon(item.icon)" aria-hidden="true"></i> {{ item.name }}
 			</MkA>
 		</div>
@@ -132,12 +132,12 @@ import MkPostForm from '@/components/MkPostForm.vue';
 import * as os from '@/os.js';
 import { store } from '@/store.js';
 import { instance } from '@/instance.js';
-import { categoryHash, categoryIcon } from '@/utility/interest-directory.js';
+import { categoryIcon } from '@/utility/interest-directory.js';
 import { i18n } from '@/i18n.js';
 import { notePage } from '@@/js/note.js';
 import { canGuide, dailyTopics, finishGuide, receiptTopic, weekDay } from '@/utility/first-week.js';
 import { discussionPreferences } from '@/utility/discussion-selection.js';
-import { topicPath } from '@/utility/community-topics.js';
+import { topicName, topicPath } from '@/utility/community-topics.js';
 import { $i, notesCount } from '@/i.js';
 import { definePage } from '@/page.js';
 import { antennasCache, userListsCache } from '@/cache.js';
@@ -274,7 +274,10 @@ async function toggleTopics(enabled: boolean) {
 	}
 }
 
-const homeInterests = computed(() => instance.interestCategories?.filter(item => item.home) ?? []);
+const homeInterests = computed(() => (instance.interestCategories ?? []).flatMap(item => {
+	const tag = item.home && topicName(item.topics[0] ?? item.keywords[0] ?? item.name);
+	return tag ? [{ id: item.id, icon: item.icon, name: item.name, tag }] : [];
+}));
 const fewPosts = computed(() => {
 	const notes = recommendations.items.value;
 	return notes.length > 0 && (notes.length < 10 || new Set(notes.slice(0, 10).map(note => note.userId)).size < 5);

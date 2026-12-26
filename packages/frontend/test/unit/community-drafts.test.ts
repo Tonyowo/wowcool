@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'vitest';
 import type { entities } from 'misskey-js';
 import type { StoredDrafts } from '@/utility/community-drafts.js';
-import { getDeviceDrafts, isRestorableDraft } from '@/utility/community-drafts.js';
+import { getDeviceDrafts, isRestorableDraft, matchesCloudDraft } from '@/utility/community-drafts.js';
 import { excludedNotificationTypes } from '@/utility/notification-categories.js';
 
 const draft: StoredDrafts[string] = {
@@ -96,6 +96,26 @@ describe('device drafts', () => {
 		expect(isRestorableDraft({ ...cloud, replyId: 'missing' }, 'a')).toBe(false);
 		expect(isRestorableDraft({ ...cloud, channelId: 'missing' }, 'a')).toBe(false);
 		expect(isRestorableDraft({ ...cloud, isActuallyScheduled: true }, 'a')).toBe(false);
+	});
+
+	test('only skips a conflict prompt for the same saved revision, audience, content and targets', () => {
+		const copy = { ...draft, ownerId: 'a', data: { ...draft.data, cloudRevision: 1 } };
+		const cloud = {
+			userId: 'a', text: 'draft', revision: 1, privateAudience: undefined, localOnly: false, visibility: 'public',
+			channelId: null, replyId: null, renoteId: null, cw: null, scheduledAt: null, reactionAcceptance: null,
+			visibleUserIds: [], fileIds: [], hashtag: '',
+		} as unknown as entities.NoteDraft;
+		expect(matchesCloudDraft(copy, cloud)).toBe(true);
+		for (const changes of [
+			{ cloudRevision: undefined }, { cloudRevision: 2 }, { publishUnknown: true }, { publicationId: 'pending' },
+			{ text: 'changed' }, { hashtags: 'art' }, { useCw: true }, { privateAudience: 'self' as const },
+			{ localOnly: true }, { quoteId: 'other' }, { visibleUserIds: ['b'] }, { files: [{ id: 'new' } as entities.DriveFile] },
+		]) {
+			expect(matchesCloudDraft({ ...copy, data: { ...copy.data, ...changes } }, cloud)).toBe(false);
+		}
+		for (const changes of [{ userId: 'b' }, { replyId: 'other' }, { channelId: 'channel' }, { isActuallyScheduled: true }]) {
+			expect(matchesCloudDraft(copy, { ...cloud, ...changes })).toBe(false);
+		}
 	});
 });
 

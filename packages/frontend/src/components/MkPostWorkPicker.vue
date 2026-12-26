@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <MkModalWindow ref="dialog" :width="460" :height="510" @close="dialog?.close()" @esc="dialog?.close()" @closed="emit('closed')">
-	<template #header>{{ i18n.ts._kuping.insertWork }}</template>
+	<template #header>{{ title ?? i18n.ts._kuping.insertWork }}</template>
 	<div :class="$style.search">
 		<MkInput v-model="query" type="search" autofocus :ariaLabel="i18n.ts._kuping.search" :maxLength="120" :placeholder="i18n.ts._kuping.search">
 			<template #prefix><i class="ti ti-search" aria-hidden="true"></i></template>
@@ -35,6 +35,7 @@ import { i18n } from '@/i18n.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 
 type Work = entities.WorksSearchResponse[number];
+defineProps<{ title?: string }>();
 const emit = defineEmits<{
 	(ev: 'closed'): void;
 	(ev: 'selected', work: Work): void;

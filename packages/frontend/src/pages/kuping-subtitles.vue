@@ -12,7 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 	</template>
 	<div :class="feed.feed">
-		<MkError v-if="failed" @retry="load"/>
+		<MkError v-if="failed" @retry="load()"/>
 		<MkLoading v-else-if="loading"/>
 		<div v-else-if="!subtitleId && !$i?.canPublishSubtitles" class="_panel" :class="$style.panel">{{ l.denied }}</div>
 		<XList v-else-if="manage" :key="initialState" :drafts="initialState === 'draft'"/>
@@ -32,49 +32,70 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<strong><MkUserName :user="row.user"/></strong>
 						<small><MkTime :time="entry.date"/> · {{ entry.version }}</small>
 					</div>
-					<MkA v-if="row.user.id === $i?.id && $i?.canPublishSubtitles" :to="'/works/subtitles/edit/' + row.id" :class="$style.link">{{ i18n.ts.edit }}</MkA>
+					<MkA v-if="row.user.id === $i?.id && $i?.canPublishSubtitles" :to="'/works/subtitles/edit/' + row.id + '?episode=' + episode" :class="$style.link"><i class="ti ti-pencil" aria-hidden="true"></i> {{ i18n.ts.edit }}</MkA>
 				</div>
-				<div :class="$style.tags"><span v-for="(tag, index) in [row.language, row.format, row.source]" :key="index">{{ tag }}</span></div>
+				<div :class="$style.tags"><span v-for="(tag, index) in editionTags" :key="index">{{ tag }}</span></div>
 				<strong>{{ l.episode }}</strong>
 				<div :class="$style.episodes">
-					<button v-for="item in sorted" :key="item.episode" class="_button" :aria-pressed="item === entry" @click="episode = item.episode">{{ label(item.episode) }}</button>
+					<button v-for="item in sorted" :key="item.episode" class="_button" :aria-pressed="item === entry" @click="selectDetail(item.episode)">{{ label(item.episode) }}</button>
 				</div>
 				<div v-if="entry.note" class="_gaps_s">
 					<strong>{{ l.note }}</strong>
 					<div :class="$style.note">{{ entry.note }}</div>
 				</div>
 				<div :class="$style.actions">
-					<a :class="$style.primary" :href="entry.url" target="_blank" rel="noopener noreferrer nofollow ugc">{{ l.get }} <i class="ti ti-external-link" aria-hidden="true"></i></a>
+					<a :class="$style.primary" :href="entry.url" target="_blank" rel="noopener noreferrer nofollow ugc">{{ video ? l.openVideo : l.get }} <i class="ti ti-external-link" aria-hidden="true"></i></a>
 					<button class="_button" @click="share"><i class="ti ti-share" aria-hidden="true"></i> {{ l.share }}</button>
 				</div>
 				<small>{{ hostname }}</small>
 			</section>
 			<form v-else class="_panel _gaps" :class="$style.panel" @submit.prevent="save('public')">
 				<fieldset :disabled="saving" class="_gaps">
-					<div :class="$style.editionFields">
-						<label v-for="key in fields" :key="key">{{ l[key] }}
-							<input v-model="form[key]" required maxlength="32" :readonly="!!row && row.state !== 'draft'" :placeholder="examples[key]">
-						</label>
+					<div v-if="row && row.state !== 'draft'" :class="$style.tags">
+						<span v-for="(tag, index) in editionTags" :key="index">{{ tag }}</span>
 					</div>
-					<div v-if="row && row.state !== 'draft'" :class="$style.episodes">
-						<button v-for="item in sorted" :key="item.episode" type="button" class="_button" :aria-pressed="item.episode === episode" @click="switchTo(item.episode)">{{ label(item.episode) }}</button>
-						<button v-if="nextEpisode" type="button" class="_button" @click="switchTo(nextEpisode)">+ {{ l.add }}</button>
-					</div>
+					<template v-else>
+						<div :class="$style.kinds">
+							<button type="button" class="_button" :aria-pressed="!video" @click="changeType(false)"><i class="ti ti-file-text" aria-hidden="true"></i>{{ l.file }}</button>
+							<button type="button" class="_button" :aria-pressed="video" @click="changeType(true)"><i class="ti ti-video" aria-hidden="true"></i>{{ l.video }}</button>
+						</div>
+						<div :class="$style.editionFields">
+							<label>{{ l.language }}<input v-model="resource.language" required maxlength="32" placeholder="ZH / JA"></label>
+							<label v-if="video">{{ l.videoMode }}
+								<select v-model="movie.format">
+									<option :value="videoFormats[0]">{{ l.burned }}</option>
+									<option :value="videoFormats[1]">{{ l.selectable }}</option>
+								</select>
+							</label>
+							<label v-else>{{ l.format }}<input v-model="file.format" required maxlength="32" placeholder="ASS / SRT / VTT"></label>
+							<label>{{ video ? l.videoSpec : l.source }}<input v-model="resource.source" required maxlength="32" :placeholder="video ? '1080p MP4' : 'WEB-DL'"></label>
+						</div>
+					</template>
 					<div :class="$style.editionFields">
 						<label>{{ l.episode }}
 							<select :value="episode" required @change="changeEpisode">
-								<option :value="0">{{ l.batch }}</option>
-								<option v-for="n in choices" :key="n" :value="n">{{ label(n) }}</option>
+								<template v-if="row && row.state !== 'draft'">
+									<optgroup :label="l.edit">
+										<option v-for="item in sorted" :key="item.episode" :value="item.episode">{{ label(item.episode) }}</option>
+									</optgroup>
+									<optgroup v-if="available.length" :label="l.add">
+										<option v-for="n in available" :key="n" :value="n">{{ label(n) }}</option>
+									</optgroup>
+								</template>
+								<template v-else>
+									<option :value="0">{{ l.batch }}</option>
+									<option v-for="n in choices" :key="n" :value="n">{{ label(n) }}</option>
+								</template>
 							</select>
 						</label>
-						<label>{{ l.version }}<input v-model="version" maxlength="32" placeholder="v1"></label>
+						<label>{{ l.version }}<input v-model="resource.version" maxlength="32" placeholder="v1"></label>
 					</div>
-					<label>{{ l.link }}<input v-model="link" :required="confirmed" type="url" maxlength="2048" pattern="https://.+" placeholder="https://"></label>
-					<label>{{ l.note }}<textarea v-model="note" rows="3" maxlength="500"></textarea></label>
-					<MkSwitch v-model="confirmed" :ariaLabel="l.rights">{{ l.rights }}</MkSwitch>
+					<label>{{ video ? l.videoLink : l.link }}<input v-model="resource.link" :required="confirmed" type="url" maxlength="2048" pattern="https://.+" placeholder="https://"></label>
+					<label>{{ l.note }}<textarea v-model="resource.note" rows="3" maxlength="500"></textarea></label>
+					<MkSwitch v-model="confirmed" :ariaLabel="rights">{{ rights }}</MkSwitch>
 					<div :class="$style.actions">
-						<button v-if="!row || row.state === 'draft'" type="button" class="_button" @click="save('draft')">{{ l.save }}</button>
-						<button type="submit" class="_button" :class="$style.primary" :disabled="!confirmed || !link.trim()">{{ row?.state === 'hidden' ? l.restore : heading }}</button>
+						<button v-if="!row || row.state === 'draft'" type="button" class="_button" :disabled="!validEdition" @click="save('draft')">{{ l.save }}</button>
+						<button type="submit" class="_button" :class="$style.primary" :disabled="!confirmed || !resource.link.trim() || !validEdition">{{ row?.state === 'hidden' ? l.restore : heading }}</button>
 					</div>
 				</fieldset>
 			</form>
@@ -85,9 +106,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue';
+import { computed, onActivated, onBeforeUnmount, onDeactivated, reactive, ref, shallowRef, watch } from 'vue';
 import type { entities } from 'misskey-js';
 import { url } from '@@/js/config.js';
+import { isVideoFormat, subtitleFormatLabel, videoFormats } from '@/utility/subtitle-format.js';
 import { i18n } from '@/i18n.js';
 import { $i } from '@/i.js';
 import { definePage } from '@/page.js';
@@ -108,29 +130,64 @@ const heading = computed(() => manage.value ? l.manage : props.subtitleId ? l.de
 const work = shallowRef<Edition['work']>();
 const row = shallowRef<Edition>();
 const sorted = computed(() => [...row.value?.entries ?? []].sort((a, b) => a.episode - b.episode));
-const episode = ref(1);
-const entry = computed(() => row.value?.entries.find(e => e.episode === episode.value));
 const choices = computed(() => Math.min(99999, work.value?.total || Math.max(100, (sorted.value.at(-1)?.episode ?? 0) + 1)));
 const hostname = computed(() => entry.value?.url ? new URL(entry.value.url).hostname : '');
-const nextEpisode = computed(() => {
+const available = computed(() => {
 	const used = new Set(sorted.value.map(item => item.episode));
-	for (let n = 1; n <= choices.value; n++) if (!used.has(n)) return n;
-	return 0;
+	const options: number[] = [];
+	for (let n = 1; n <= choices.value; n++) if (!used.has(n)) options.push(n);
+	if (!used.has(0)) options.push(0);
+	return options;
 });
-const fields = ['language', 'format', 'source'] as const;
-const examples = { language: 'ZH / JA', format: 'ASS', source: 'WEB-DL' };
-const form = reactive({ language: '', format: 'ASS', source: 'WEB-DL' });
-const version = ref('');
-const link = ref('');
-const note = ref('');
+const video = ref(false);
+let switchedType = false;
+
+function initialResource(isVideo: boolean) {
+	return { episode: 1, language: '', format: isVideo ? videoFormats[0] : 'ASS', source: isVideo ? '' : 'WEB-DL', link: '', note: '', version: 'v1' };
+}
+
+const file = reactive(initialResource(false));
+const movie = reactive(initialResource(true));
+const resource = computed(() => video.value ? movie : file);
+const episode = computed(() => resource.value.episode);
+const entry = computed(() => row.value?.entries.find(e => e.episode === episode.value));
+const entryChanged = computed(() => resource.value.link !== (entry.value?.url ?? '') ||
+	resource.value.note !== (entry.value?.note ?? '') || resource.value.version !== (entry.value?.version ?? 'v1'));
+const rights = computed(() => video.value ? l.videoRights : l.rights);
+const editionTags = computed(() => row.value ? [row.value.language, subtitleFormatLabel(row.value.format), row.value.source] : []);
+const validEdition = computed(() => {
+	const format = resource.value.format.trim();
+	return !!resource.value.language.trim() && !!resource.value.source.trim() && !!format && video.value === isVideoFormat(format);
+});
 const confirmed = ref(false);
 const failed = ref(false);
 const loading = ref(false);
 const saving = ref(false);
 let request: AbortController | undefined;
 
+function changeType(isVideo: boolean) {
+	if (isVideo === video.value) return;
+	if (!switchedType) {
+		const target = isVideo ? movie : file;
+		target.episode = episode.value;
+		target.language = resource.value.language;
+		switchedType = true;
+	}
+	video.value = isVideo;
+	confirmed.value = false;
+}
+
 function label(n: number) {
 	return n ? i18n.tsx._watchlist.episode({ n }) : l.batch;
+}
+
+function selectDetail(n: number) {
+	resource.value.episode = n;
+	if (router !== mainRouter) return;
+	// The same URL can be opened again from a list. Restore manual selection only on this history entry.
+	try {
+		window.history.replaceState({ ...window.history.state, subtitleSelection: { id: props.subtitleId, episode: n } }, '');
+	} catch { /* The current selection is still usable when history writes are unavailable. */ }
 }
 
 function changeEpisode(event: Event) {
@@ -143,44 +200,50 @@ function changeEpisode(event: Event) {
 async function switchTo(n: number) {
 	if (n === episode.value) return;
 	if (!row.value || row.value.state === 'draft') {
-		episode.value = n;
+		resource.value.episode = n;
 		return;
 	}
-	if ((link.value !== (entry.value?.url ?? '') || note.value !== (entry.value?.note ?? '') || version.value !== (entry.value?.version ?? 'v1')) &&
-		(await os.confirm({ type: 'warning', text: i18n.ts._kuping.discardReview })).canceled) return;
+	if (entryChanged.value && (await os.confirm({ type: 'warning', text: i18n.ts._kuping.discardReview })).canceled) return;
 	select(n);
 }
 
 function select(n: number) {
-	episode.value = n;
-	version.value = entry.value?.version ?? 'v1';
-	link.value = entry.value?.url ?? '';
-	note.value = entry.value?.note ?? '';
+	resource.value.episode = n;
+	resource.value.version = entry.value?.version ?? 'v1';
+	resource.value.link = entry.value?.url ?? '';
+	resource.value.note = entry.value?.note ?? '';
 	confirmed.value = false;
 }
 
-async function load() {
+async function load(keepEpisode?: number) {
 	request?.abort();
 	const current = request = new AbortController();
 	loading.value = true;
 	failed.value = false;
 	work.value = undefined;
 	row.value = undefined;
+	switchedType = false;
+	video.value = false;
+	Object.assign(file, initialResource(false));
+	Object.assign(movie, initialResource(true));
 	try {
 		if (manage.value || (!props.subtitleId && !$i?.canPublishSubtitles)) return;
 		if (props.workId) {
 			const result = await misskeyApi('works/show', { workId: props.workId }, undefined, current.signal);
 			if (current.signal.aborted) return;
 			work.value = result;
-			Object.assign(form, examples, { language: '' });
 			select(1);
 		} else {
 			const [result] = await misskeyApi('works/subtitles', { id: props.subtitleId ?? props.editionId, mine: !!props.editionId }, undefined, current.signal);
 			if (!result || current.signal.aborted) return;
+			const selected = result.entries.find(item => keepEpisode == null ? String(item.episode) === props.selected : item.episode === keepEpisode);
+			if ((props.selected != null || keepEpisode != null) && !selected) return;
 			row.value = result;
 			work.value = result.work;
-			for (const field of fields) form[field] = result[field];
-			const selected = props.subtitleId && props.selected ? result.entries.find(item => item.episode === Number(props.selected)) : null;
+			video.value = isVideoFormat(result.format);
+			resource.value.language = result.language;
+			resource.value.format = result.format;
+			resource.value.source = result.source;
 			select(selected?.episode ?? result.entries[0].episode);
 		}
 	} catch {
@@ -191,18 +254,22 @@ async function load() {
 }
 
 async function save(state: 'public' | 'draft') {
-	if (!work.value || saving.value || (state === 'public' && !confirmed.value)) return;
+	if (!work.value || saving.value || !validEdition.value || (state === 'public' && !confirmed.value)) return;
 	saving.value = true;
 	const current = request;
 	try {
 		const result = await os.apiWithDialog('works/save-subtitle', {
-			workId: work.value.id, id: row.value?.id, revision: row.value?.revision, ...form,
-			state, episode: episode.value, note: note.value, version: version.value, url: link.value, confirmed: confirmed.value,
+			workId: work.value.id, id: row.value?.id, revision: row.value?.revision,
+			language: resource.value.language, format: resource.value.format, source: resource.value.source,
+			state, episode: episode.value, note: resource.value.note, version: resource.value.version, url: resource.value.link, confirmed: confirmed.value,
 		}, undefined, {
 			SUBTITLE_CONFLICT: { text: l.conflict }, SUBTITLE_DENIED: { text: l.denied }, INVALID_SUBTITLE: { text: l.invalid },
 		});
 		if (current?.signal.aborted) return;
-		if (state === 'public') router.replace('/works/subtitles/:subtitleId', { params: { subtitleId: result.id } });
+		confirmed.value = false;
+		refreshOnReturn = true;
+		if (!active) return;
+		if (state === 'public') router.replace('/works/subtitles/:subtitleId', { params: { subtitleId: result.id }, query: { episode: String(episode.value) } });
 		else router.replace('/works/subtitles/manage', { query: { state: 'draft' } });
 	} catch { /* apiWithDialog keeps the form intact on error. */ } finally {
 		saving.value = false;
@@ -212,7 +279,8 @@ async function save(state: 'public' | 'draft') {
 function share() {
 	if (!row.value) return;
 	const r = row.value;
-	void os.post({ initialText: '《' + r.work.title + '》' + l.title + ' · ' + label(episode.value) + ' · ' + r.language + ' · ' + r.source + '\n' + url + '/works/subtitles/' + r.id + '?episode=' + episode.value });
+	const caption = ['《' + r.work.title + '》' + l.title, label(episode.value), ...editionTags.value].join(' · ');
+	void os.post({ initialText: caption + '\n' + url + '/works/subtitles/' + r.id + '?episode=' + episode.value });
 }
 
 function back() {
@@ -221,7 +289,27 @@ function back() {
 	else router.replace('/works');
 }
 
-watch(() => [props.workId, props.editionId, props.subtitleId, props.selected], load, { immediate: true });
+// Reload cached details and pristine edits without losing unfinished work.
+let active = true;
+let refreshOnReturn = false;
+onDeactivated(() => {
+	active = false;
+	if (row.value && (props.subtitleId || (!saving.value && row.value.state !== 'draft' && !entryChanged.value))) refreshOnReturn = true;
+});
+onActivated(() => {
+	active = true;
+	if (!refreshOnReturn) {
+		// An editor cached under one episode may contain changes to another.
+		if (props.editionId && row.value && row.value.state !== 'draft' && !saving.value && props.selected != null) {
+			void switchTo(Number(props.selected));
+		}
+		return;
+	}
+	refreshOnReturn = false;
+	const previous = router === mainRouter ? window.history.state?.subtitleSelection : null;
+	void load(props.subtitleId && previous?.id === props.subtitleId ? previous.episode : undefined);
+});
+watch(() => [props.workId, props.editionId, props.subtitleId, props.selected], () => load(), { immediate: true });
 onBeforeUnmount(() => request?.abort());
 definePage(() => ({ title: heading.value, icon: 'ti ti-badge-cc' }));
 </script>
@@ -231,7 +319,13 @@ definePage(() => ({ title: heading.value, icon: 'ti ti-badge-cc' }));
 	padding: clamp(16px, 4vw, 26px);
 	overflow-wrap: anywhere;
 	small { opacity: .75; }
-	fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+	fieldset {
+		border: 0;
+		margin: 0;
+		padding: 0;
+		min-width: 0;
+		@media (max-width: 480px) { row-gap: 10px; }
+	}
 	label { display: grid; align-content: start; gap: 8px; min-width: 0; font-size: .95em; }
 	label > input, select, textarea {
 		border: 1px solid var(--MI_THEME-divider);
@@ -247,16 +341,38 @@ definePage(() => ({ title: heading.value, icon: 'ti ti-badge-cc' }));
 	gap: 14px;
 	> i, .link { margin-left: auto; }
 }
-.link { color: var(--MI_THEME-accent); }
+.link { display: inline-flex; align-items: center; gap: 5px; flex: none; min-height: 44px; color: var(--MI_THEME-accent); }
 .cover { width: 58px; flex: none; }
 .avatar.avatar { width: 44px; height: 44px; flex: none; }
-.tags, .episodes, .actions {
+.tags, .episodes, .actions, .kinds {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 8px;
 	align-items: center;
 	> * { padding: 0 12px; display: flex; align-items: center; justify-content: center; min-height: 40px; gap: 6px; background: var(--MI_THEME-bg); border-radius: 10px; }
 	> [aria-pressed=true] { background: var(--MI_THEME-accentedBg); color: var(--MI_THEME-accent); font-weight: 600; }
+}
+.kinds {
+	border-bottom: 1px solid var(--MI_THEME-divider);
+	> button {
+		position: relative;
+		flex: 1;
+		min-height: 44px;
+		padding: 0 4px;
+		background: none;
+		&[aria-pressed=true] {
+			background: none;
+			&::after {
+				content: '';
+				position: absolute;
+				bottom: 0;
+				width: 32px;
+				height: 3px;
+				border-radius: 4px;
+				background: currentColor;
+			}
+		}
+	}
 }
 .tags span { min-height: 30px; font-size: .9em; }
 .episodes { max-height: 188px; overflow-y: auto; }
@@ -270,9 +386,9 @@ definePage(() => ({ title: heading.value, icon: 'ti ti-badge-cc' }));
 	gap: 12px;
 	grid-template-columns: repeat(auto-fit, minmax(min(116px, 100%), 1fr));
 	@media (max-width: 450px) {
-		grid-template-columns: 1fr 1fr;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
 		> label:nth-child(3) { grid-column: 1 / -1; }
-		input, select { font-size: 16px; }
+		input, select { font-size: 16px; padding-inline: 7px; }
 	}
 }
 .note { white-space: pre-wrap; line-height: 1.7; }

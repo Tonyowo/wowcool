@@ -94,7 +94,7 @@ export function starterCategories(): Category[] {
 }
 
 // Keep the complete ti-* names above so the production icon subset includes every choice.
-const catalogueIds = ['film', 'tv', 'anime', 'game'] as const;
+export const catalogueIds = ['film', 'tv', 'anime', 'game'] as const;
 
 export function catalogueCategory(id: string, parent?: string) {
 	return catalogueIds.find(category => category === id) ?? catalogueIds.find(category => category === parent);

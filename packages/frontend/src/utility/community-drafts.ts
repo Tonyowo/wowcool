@@ -74,3 +74,25 @@ export function isRestorableDraft(draft: Misskey.entities.NoteDraft, accountId: 
 		&& (!draft.renoteId || (draft.renote?.id === draft.renoteId && !draft.renote.isHidden))
 		&& (!draft.channelId || draft.channel?.id === draft.channelId);
 }
+
+// Saving to the cloud also writes a device copy. A revision alone does not
+// prove equality because further edits on this device keep that revision.
+export function matchesCloudDraft(copy: StoredDrafts[string], draft: Misskey.entities.NoteDraft): boolean {
+	const data = copy.data;
+	if (copy.ownerId !== draft.userId || !Number.isSafeInteger(draft.revision) || draft.revision < 1 || data?.cloudRevision !== draft.revision) return false;
+	// Preserve the choice for an unfinished publish or device-specific editor state.
+	if (data.publishUnknown || data.publicationId || data.editRevision != null || data.essayTitle || data.poll || draft.poll) return false;
+	const recipients = data.visibleUserIds ?? [];
+	return (copy.channelId ?? null) === draft.channelId
+		&& (copy.replyId ?? null) === draft.replyId
+		&& (copy.renoteId ?? data.quoteId) === draft.renoteId
+		&& (data.quoteId == null || data.quoteId === draft.renoteId)
+		&& data.text === (draft.text ?? '')
+		&& (data.hashtags ?? '') === (draft.hashtag ?? '')
+		&& data.useCw === (draft.cw != null) && data.cw === draft.cw
+		&& data.visibility === draft.visibility && data.privateAudience === draft.privateAudience
+		&& data.localOnly === draft.localOnly && data.reactionAcceptance === draft.reactionAcceptance
+		&& data.scheduledAt === draft.scheduledAt && !draft.isActuallyScheduled
+		&& recipients.length === draft.visibleUserIds.length && recipients.every((id, i) => id === draft.visibleUserIds[i])
+		&& data.files?.length === draft.fileIds.length && data.files.every((file, i) => file?.id === draft.fileIds[i]);
+}

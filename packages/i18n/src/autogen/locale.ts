@@ -14375,6 +14375,18 @@ export interface Locale extends ILocale {
     };
     "_interestDirectory": {
         /**
+         * 作品カテゴリ
+         */
+        "main": string;
+        /**
+         * 全カテゴリ
+         */
+        "directory": string;
+        /**
+         * 初回の興味選択と作品一覧に使うカテゴリです。その他のカテゴリは話題の関連付けとおすすめに使われます。
+         */
+        "usage": string;
+        /**
          * カテゴリアイコン
          */
         "icon": string;
@@ -16955,6 +16967,42 @@ export interface Locale extends ILocale {
     };
     "_subtitles": {
         /**
+         * 字幕ファイル
+         */
+        "file": string;
+        /**
+         * 字幕付き動画
+         */
+        "video": string;
+        /**
+         * 字幕の種類
+         */
+        "videoMode": string;
+        /**
+         * 焼き付け（常時表示）
+         */
+        "burned": string;
+        /**
+         * 切り替え可能
+         */
+        "selectable": string;
+        /**
+         * 動画の仕様
+         */
+        "videoSpec": string;
+        /**
+         * 動画リンク
+         */
+        "videoLink": string;
+        /**
+         * 動画を開く
+         */
+        "openVideo": string;
+        /**
+         * この動画と字幕の両方を共有する権利があります。
+         */
+        "videoRights": string;
+        /**
          * 字幕
          */
         "title": string;
@@ -18856,6 +18904,10 @@ export interface Locale extends ILocale {
         "entries": string;
     };
     "_communityLibrary": {
+        /**
+         * お気に入りの作品はありません。
+         */
+        "emptyArt": string;
         /**
          * 作品
          */

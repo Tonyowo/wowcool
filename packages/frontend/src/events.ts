@@ -50,6 +50,7 @@ type Events = {
 	galleryBookmarkChanged: (id: string, saved: boolean) => void;
 	gallerySeriesSaved: (key: string, saved: boolean) => void;
 	notePosted: (note: Misskey.entities.Note) => void;
+	publishedDraftSettled: (owner: string, draftId: string, revision: number, removed: boolean) => void;
 	noteUpdated: (note: Misskey.entities.Note) => void;
 	myReactionChanged: (noteId: string, reaction: string | null) => void;
 	favoriteChanged: (noteId: string, saved: boolean) => void;

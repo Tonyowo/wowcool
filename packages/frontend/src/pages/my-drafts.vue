@@ -6,50 +6,51 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <PageWithHeader>
 	<template #header>
-		<div :class="[feed.bar, layout.bar, $style.bar]">
-			<button class="_button" :aria-label="i18n.ts.goBack" @click="back"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
-			<strong>{{ i18n.ts._communityViewing.draftBox }}</strong>
-			<button v-if="drafts.length > 1" class="_button" :disabled="opening" @click="resume(drafts[0])">{{ i18n.ts._community.resume }}</button>
-		</div>
+		<MkProfileHeader :class="[layout.bar, $style.bar]" :title="i18n.ts._communityViewing.draftBox" fallback="/my">
+			<button v-if="tab === 'local' && drafts.length" class="_button" :class="$style.manage" :disabled="opening" :aria-pressed="manage" @click="manage = !manage">{{ manage ? i18n.ts.done : i18n.ts.manage }}</button>
+			<button v-else-if="tab !== 'local' && !cloud?.showControls" class="_button" :aria-label="i18n.ts.reload" :disabled="opening" @click="reloadCloud"><i class="ti ti-refresh" aria-hidden="true"></i></button>
+		</MkProfileHeader>
 	</template>
 	<div :class="[layout.body, $style.section]">
 		<div :class="$style.shortcuts">
-			<strong>{{ i18n.ts._community.localDrafts }}</strong>
-			<button class="_button" @click="openCloud(false)">{{ i18n.ts._community.cloudDrafts }}</button>
-			<button class="_button" @click="openCloud(true)">{{ i18n.ts.scheduled }}</button>
-			<button v-if="drafts.length" class="_button" :class="$style.manage" :aria-label="i18n.ts.manage" :aria-pressed="manage" @click="manage = !manage"><i class="ti ti-dots" aria-hidden="true"></i></button>
+			<button v-for="item in tabs" :key="item.key" class="_button" :aria-pressed="item.key === tab" :disabled="opening" @click="selectTab(item.key)">{{ item.title }}</button>
 		</div>
-		<MkResult v-if="!drafts.length" type="empty" emptyIcon="ti-file-pencil" :text="i18n.ts._drafts.noDrafts">
-			<MkButton inline rounded primary @click="newPost">{{ i18n.ts._community.newPost }}</MkButton>
-		</MkResult>
-		<article v-for="draft in drafts" :key="draft.key" :class="$style.draft">
-			<button class="_button" :class="$style.resume" :disabled="opening" @click="resume(draft)">
-				<span :class="$style.copy">
-					<span :class="$style.meta">
-						<time v-if="Number.isFinite(Date.parse(draft.updatedAt)) && differentDay(draft.updatedAt, Date.now())">{{ dayLabel(draft.updatedAt) }} {{ timeLabel(draft.updatedAt) }}</time>
-						<MkTime v-else :time="draft.updatedAt"/>
-						· {{ audienceLabel(draft.privateAudience ?? draft.visibility) }}
-						{{ draft.editId ? i18n.ts.edit : draft.replyId ? i18n.ts.reply : draft.renoteId ? i18n.ts.quote : draft.channelId ? i18n.ts.channel : '' }}
+		<MkNoteDraftsList v-if="tab !== 'local'" :key="tab" ref="cloud" :scheduled="tab === 'scheduled'" :opening="opening" @restore="resumeCloud" @deleted="loadCount"/>
+		<template v-else>
+			<MkResult v-if="!drafts.length" type="empty" emptyIcon="ti-file-pencil" :text="i18n.ts._drafts.noDrafts">
+				<MkButton inline rounded primary @click="newPost">{{ i18n.ts._community.newPost }}</MkButton>
+			</MkResult>
+			<article v-for="draft in drafts" :key="draft.key" :class="$style.draft">
+				<button class="_button" :class="$style.resume" :disabled="opening" @click="resume(draft, $event)">
+					<span :class="$style.copy">
+						<span :class="$style.meta">
+							<time v-if="Number.isFinite(Date.parse(draft.updatedAt)) && differentDay(draft.updatedAt, Date.now())">{{ dayLabel(draft.updatedAt) }} {{ timeLabel(draft.updatedAt) }}</time>
+							<MkTime v-else :time="draft.updatedAt"/>
+							· {{ audienceLabel(draft.privateAudience ?? draft.visibility) }}
+							{{ draft.editId ? i18n.ts.edit : draft.replyId ? i18n.ts.reply : draft.renoteId ? i18n.ts.quote : draft.channelId ? i18n.ts.channel : '' }}
+						</span>
+						<strong :class="$style.preview">{{ draft.preview == null ? i18n.ts._community.privateDraft : draft.preview || i18n.ts.draft }}</strong>
+						<span v-if="draft.hashtags" class="_nowrap" :class="$style.tags">{{ appendTopics('', draft.hashtags) }}</span>
 					</span>
-					<strong :class="$style.preview">{{ draft.preview == null ? i18n.ts._community.privateDraft : draft.preview || i18n.ts.draft }}</strong>
-					<span v-if="draft.hashtags" class="_nowrap" :class="$style.tags">{{ appendTopics('', draft.hashtags) }}</span>
-				</span>
-				<MkDriveFileThumbnail v-if="draft.cover && !shouldHideFileByDefault(draft.cover)" :file="draft.cover" fit="cover" :class="$style.cover"/>
-			</button>
-			<button v-if="manage" class="_button" :class="$style.remove" :disabled="opening" :aria-label="i18n.ts.delete" @click="remove(draft)"><i class="ti ti-trash" aria-hidden="true"></i></button>
-		</article>
-		<p>{{ i18n.ts._community.localInfo }}</p>
+					<MkDriveFileThumbnail v-if="draft.cover && !shouldHideFileByDefault(draft.cover)" :file="draft.cover" fit="cover" :class="$style.cover"/>
+					<span v-if="!manage" :class="$style.action">{{ i18n.ts._community.resume }} <i class="ti ti-chevron-right" aria-hidden="true"></i></span>
+				</button>
+				<button v-if="manage" class="_button" :class="$style.remove" :disabled="opening" :aria-label="i18n.ts.delete" @click="remove(draft)"><i class="ti ti-trash" aria-hidden="true"></i></button>
+			</article>
+			<p>{{ i18n.ts._community.localInfo }}</p>
+		</template>
+		<p v-if="tab !== 'local' && count != null" :class="$style.count">{{ i18n.ts.draftsAndScheduledNotes }} · {{ count }} / {{ me.policies.noteDraftLimit }}</p>
 	</div>
 </PageWithHeader>
 </template>
 
 <script lang="ts" setup>
-import { defineAsyncComponent, onActivated, onMounted, onUnmounted, ref } from 'vue';
+import { nextTick, onActivated, onMounted, onUnmounted, ref, useTemplateRef } from 'vue';
 import { dayLabel, differentDay, timeLabel } from './library/dates.js';
 import layout from './library/library.module.scss';
-import feed from './community-feed.module.scss';
 import type { entities } from 'misskey-js';
-import { mainRouter, useRouter } from '@/router.js';
+import MkProfileHeader from '@/components/MkProfileHeader.vue';
+import MkNoteDraftsList from '@/components/MkNoteDraftsList.vue';
 import { appendTopics } from '@/utility/community-content.js';
 import { shouldHideFileByDefault } from '@/utility/sensitive-file.js';
 import MkDriveFileThumbnail from '@/components/MkDriveFileThumbnail.vue';
@@ -69,22 +70,49 @@ const drafts = ref<Draft[]>([]);
 const opening = ref(false);
 const manage = ref(false);
 
-const router = useRouter();
+const tabs = [
+	{ key: 'local', title: i18n.ts._community.localDrafts },
+	{ key: 'cloud', title: i18n.ts._community.cloudDrafts },
+	{ key: 'scheduled', title: i18n.ts._drafts.schedule },
+] as const;
+type Tab = typeof tabs[number]['key'];
+const tab = ref<Tab>('local');
+const cloud = useTemplateRef('cloud');
+const count = ref<number | null>(null);
+let request = 0;
 
-function back() {
-	if (router === mainRouter && window.history.state?.fromApp) window.history.back();
-	else router.replace('/my');
+async function loadCount() {
+	const id = ++request;
+	const result = await misskeyApi('notes/drafts/count').catch(() => null);
+	if (id === request) count.value = result;
+}
+
+function selectTab(next: Tab) {
+	if (tab.value === next) return;
+	if (next !== 'local' && tab.value === 'local') void loadCount();
+	manage.value = false;
+	tab.value = next;
+}
+
+function reloadCloud() {
+	if (!cloud.value) return;
+	void loadCount();
+	void cloud.value.refresh();
 }
 
 function refresh() {
 	drafts.value = getDeviceDrafts(readDrafts(), me.id);
+	if (!drafts.value.length) manage.value = false;
 }
 
 onMounted(() => {
 	refresh();
 	window.addEventListener('storage', refresh);
 });
-onActivated(refresh);
+onActivated(() => {
+	refresh();
+	reloadCloud();
+});
 onUnmounted(() => window.removeEventListener('storage', refresh));
 
 async function newPost() {
@@ -107,8 +135,9 @@ function unavailable() {
 	return os.alert({ type: 'warning', text: i18n.ts._community.draftUnavailable });
 }
 
-async function resume(draft: Draft) {
+async function resume(draft: Draft, event: MouseEvent) {
 	if (opening.value) return;
+	const trigger = event.currentTarget;
 	opening.value = true;
 	try {
 		const load = (noteId?: string) => noteId ? misskeyApi('notes/show', { noteId }) : undefined;
@@ -126,22 +155,30 @@ async function resume(draft: Draft) {
 	} catch {
 		await unavailable();
 	} finally {
-		opening.value = false;
-		refresh();
+		finishEditing(trigger);
 	}
 }
 
-function openCloud(scheduled: boolean) {
-	const { dispose } = os.popup(defineAsyncComponent(() => import('@/components/MkNoteDraftsDialog.vue')), {
-		scheduled,
-	}, {
-		restore: async (draft: entities.NoteDraft) => {
-			if (!isRestorableDraft(draft, me.id)) return await unavailable();
-			await os.post({ initialDraft: draft, channel: draft.channel, reply: draft.reply, renote: draft.renote });
-			refresh();
-		},
-		closed: () => dispose(),
+function finishEditing(trigger: EventTarget | null) {
+	opening.value = false;
+	refresh();
+	void nextTick(() => {
+		if (trigger instanceof HTMLElement && trigger.isConnected && window.document.activeElement === window.document.body) trigger.focus({ preventScroll: true });
 	});
+}
+
+async function resumeCloud(draft: entities.NoteDraft, event: MouseEvent) {
+	if (opening.value) return;
+	if (!isRestorableDraft(draft, me.id)) return await unavailable();
+	const trigger = event.currentTarget;
+	opening.value = true;
+	try {
+		await os.post({ initialDraft: draft, channel: draft.channel, reply: draft.reply, renote: draft.renote });
+	} finally {
+		finishEditing(trigger);
+		void loadCount();
+		void cloud.value?.refreshDraft(draft.id);
+	}
 }
 
 definePage(() => ({
@@ -153,10 +190,11 @@ definePage(() => ({
 <style lang="scss" module>
 .bar {
 	--home-width: var(--home-library-width, 770px);
-	grid-template-columns: 90px 1fr 90px;
-	border-bottom: 1px solid var(--MI_THEME-divider);
-	> button:first-child { width: 54px; }
-	> button:last-child { font-size: 14px; color: var(--MI_THEME-accent); font-weight: 600; }
+	& > .manage {
+		font-size: .93rem;
+		color: var(--MI_THEME-accent);
+		font-weight: 600;
+	}
 }
 
 .section {
@@ -164,22 +202,33 @@ definePage(() => ({
 	p { font-size: .93rem; color: var(--MI_THEME-muted, var(--MI_THEME-fg)); }
 }
 
+.count { text-align: center; }
+
 .shortcuts {
 	display: flex;
-	align-items: center;
-	gap: 8px;
-	margin-bottom: 5px;
-	font-size: 13px;
+	gap: 4px;
+	font-size: .93rem;
 	flex-wrap: wrap;
-	strong { color: var(--MI_THEME-accent); background: var(--MI_THEME-accentedBg); border-radius: 18px; padding: 7px 12px; }
-	button { min-height: 44px; padding-inline: 8px; }
+	button {
+		min-height: 40px;
+		padding-inline: clamp(6px, 2.5vw, 12px);
+		border-radius: 99px;
+		&[aria-pressed=true] {
+			color: var(--MI_THEME-accent);
+			background: var(--MI_THEME-accentedBg);
+			font-weight: 600;
+		}
+		@media (hover: hover) {
+			&:hover { color: var(--MI_THEME-accent); }
+		}
+	}
 }
 
-.shortcuts .manage {
-	margin-left: auto;
-	width: 44px;
-	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
-	&[aria-pressed=true] { color: var(--MI_THEME-accent); }
+.action {
+	flex: none;
+	max-width: 35%;
+	color: var(--MI_THEME-accent);
+	font-size: .93rem;
 }
 
 .draft {
@@ -204,7 +253,7 @@ definePage(() => ({
 .meta, .tags { display: block; font-size: 13px; color: var(--MI_THEME-muted, var(--MI_THEME-fg)); }
 .tags { color: var(--MI_THEME-accent); }
 .resume .cover { flex: none; width: 80px; height: 80px; border-radius: 10px; overflow: clip; }
-.remove { width: 36px; min-height: 44px; color: var(--MI_THEME-muted, var(--MI_THEME-fg)); }
+.remove { width: 44px; min-height: 44px; color: var(--MI_THEME-muted, var(--MI_THEME-fg)); }
 .remove:hover { color: var(--MI_THEME-error); }
 .preview {
 	font-size: 1.07rem;

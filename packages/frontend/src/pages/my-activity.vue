@@ -47,18 +47,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</div>
 		</template>
-		<div v-if="tab === 'saved'" :class="$style.tools">
-			<span><i class="ti ti-lock" aria-hidden="true"></i> {{ i18n.ts._community.privateSaves }}</span>
-			<button v-if="!art && records.length > 1" class="_button" :title="i18n.ts.sort" @click="sort">
+		<div v-if="tab === 'saved' || records.length || query" :class="$style.tools">
+			<span v-if="tab === 'saved'" :title="i18n.ts._community.privateSaves">
+				<i class="ti ti-lock" aria-hidden="true"></i>
+				<span :class="{ [$style.privacy]: !art && records.length > 1 }">{{ i18n.ts._community.privateSaves }}</span>
+			</span>
+			<div v-if="!art && (records.length || query)" :class="$style.filter">
+				<i class="ti ti-search" aria-hidden="true"></i>
+				<input v-model="query" type="search" :aria-label="library.browse" :placeholder="library.browse" maxlength="100"/>
+			</div>
+			<button v-if="tab === 'saved' && !art && records.length > 1" class="_button" :title="i18n.ts.sort" @click="sort">
 				<i class="ti ti-arrows-sort" aria-hidden="true"></i> {{ favorites.order.value === 'newest' ? i18n.ts._order.newest : i18n.ts._order.oldest }}
 			</button>
 		</div>
-		<div v-if="!art && (records.length || query)" :class="$style.filter">
-			<i class="ti ti-search" aria-hidden="true"></i>
-			<input v-model="query" type="search" :aria-label="library.browse" :placeholder="library.browse" maxlength="100"/>
-		</div>
 		<MkPagination v-if="art" key="art" :paginator="artwork">
-			<template #empty><MkResult type="empty" emptyIcon="ti-photo" :text="i18n.ts._kuping.emptyShelf"/></template>
+			<template #empty><MkResult type="empty" emptyIcon="ti-photo" :text="library.emptyArt"/></template>
 			<template #default="{ items: works }">
 				<div :class="$style.art">
 					<MkGalleryPostPreview v-for="post in works" :key="post.id" :post="post" compact/>
@@ -69,7 +72,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkResult v-if="!items.length && !failed && enabled" type="empty" emptyIcon="ti-history" :text="labels.noViews">
 				<MkA class="_link" to="/explore">{{ i18n.ts._community.recommended }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 			</MkResult>
-			<MkResult v-else-if="items.length && !filtered.length && visible.length === items.length" type="empty" emptyIcon="ti-search" :text="library.noResults">
+			<MkResult v-else-if="items.length && !filtered.length && !historyBusy" type="empty" emptyIcon="ti-search" :text="visible.length < items.length ? library.noMatch : library.noResults">
 				<button v-if="query" class="_textButton" @click="query = ''">{{ i18n.ts.clear }}</button>
 			</MkResult>
 			<template v-for="(entry, index) in filtered" :key="entry.id">
@@ -103,7 +106,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</template>
 			<template #default>
 				<div>
-					<MkResult v-if="!filtered.length && !morePages" type="empty" emptyIcon="ti-search" :text="library.noResults">
+					<MkResult v-if="!filtered.length && query.trim()" type="empty" emptyIcon="ti-search" :text="morePages ? library.noMatch : library.noResults">
 						<button v-if="query" class="_textButton" @click="query = ''">{{ i18n.ts.clear }}</button>
 					</MkResult>
 					<template v-for="(entry, index) in filtered" :key="entry.id">
@@ -417,11 +420,21 @@ definePage(() => ({ title: current.value.title, icon: 'ti ' + current.value.icon
 .tools button { min-height: 40px; }
 .manage { color: var(--MI_THEME-accent); }
 
+@media (max-width: 520px) {
+	.privacy {
+		position: absolute;
+		clip-path: inset(50%);
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+	}
+}
 .filter {
 	display: flex;
 	align-items: center;
 	gap: 9px;
-	margin-top: 8px;
+	flex: 1 1 145px;
+	min-width: 0;
 	padding-inline: 14px;
 	min-height: 42px;
 	background: var(--MI_THEME-bg);

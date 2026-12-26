@@ -4,33 +4,38 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader :actions="headerActions" :tabs="headerTabs">
+<PageWithHeader :actions="headerActions">
 	<div class="_spacer" style="--MI_SPACER-w: 900px;">
 		<div class="_gaps">
-			<div :class="$style.inputs">
-				<small :class="$style.scope">{{ iAmAdmin ? i18n.ts._communityPanel.adminAccess : i18n.ts._communityPanel.staffAccess }}</small>
-				<MkButton style="margin-left: auto" @click="resetQuery">{{ i18n.ts.reset }}</MkButton>
-			</div>
-			<div :class="[$style.inputs, $style.filters]">
-				<MkSelect v-model="sort" :items="sortDef" style="flex: 1;">
-					<template #label>{{ i18n.ts.sort }}</template>
-				</MkSelect>
-				<MkSelect v-model="state" :items="stateDef" style="flex: 1;">
-					<template #label>{{ i18n.ts.state }}</template>
-				</MkSelect>
-				<MkSelect v-model="origin" :items="originDef" style="flex: 1;">
-					<template #label>{{ i18n.ts.instance }}</template>
-				</MkSelect>
-			</div>
-			<div :class="$style.inputs">
-				<MkInput v-model="searchUsername" style="flex: 1;" type="text" :spellcheck="false">
-					<template #prefix>@</template>
-					<template #label>{{ i18n.ts.username }}</template>
+			<div :class="$style.toolbar">
+				<MkInput v-model="searchUsername" type="search" :ariaLabel="i18n.ts.username" :placeholder="i18n.ts.username" autocapitalize="off" :spellcheck="false">
+					<template #prefix><i class="ti ti-search" aria-hidden="true"></i></template>
 				</MkInput>
-				<MkInput v-if="origin !== 'local'" v-model="searchHost" style="flex: 1;" type="text" :spellcheck="false">
+				<button type="button" class="_button" :class="$style.toggle" :aria-expanded="expanded" @click="expanded = !expanded">
+					<i class="ti ti-adjustments-horizontal" aria-hidden="true"></i>{{ i18n.ts.filter }}
+				</button>
+			</div>
+			<div v-if="expanded" class="_panel _gaps_s" :class="$style.options">
+				<div :class="$style.filters">
+					<MkSelect v-model="sort" :items="sortDef">
+						<template #label>{{ i18n.ts.sort }}</template>
+					</MkSelect>
+					<MkSelect v-model="state" :items="stateDef">
+						<template #label>{{ i18n.ts.state }}</template>
+					</MkSelect>
+					<MkSelect v-if="!parsedAccount" v-model="origin" :items="originDef">
+						<template #label>{{ i18n.ts.instance }}</template>
+					</MkSelect>
+				</div>
+				<MkInput v-if="!parsedAccount && origin !== 'local'" v-model="searchHost" type="search" :ariaLabel="i18n.ts.host" autocapitalize="off" :spellcheck="false">
 					<template #prefix>@</template>
 					<template #label>{{ i18n.ts.host }}</template>
 				</MkInput>
+				<small :class="$style.scope">{{ iAmAdmin ? i18n.ts._communityPanel.adminAccess : i18n.ts._communityPanel.staffAccess }}</small>
+			</div>
+			<div v-if="filters.length" :class="$style.current">
+				<small>{{ filters.join(' · ') }}</small>
+				<button type="button" class="_textButton" @click="resetQuery">{{ i18n.ts.reset }}</button>
 			</div>
 
 			<MkPagination v-slot="{items}" :paginator="paginator">
@@ -46,14 +51,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, markRaw, ref, watchEffect } from 'vue';
+import { computed, markRaw, ref, watch, watchEffect } from 'vue';
 import { defaultMemoryStorage } from '@/memory-storage';
-import MkButton from '@/components/MkButton.vue';
+import { host } from '@@/js/config.js';
 import MkInput from '@/components/MkInput.vue';
 import MkSelect from '@/components/MkSelect.vue';
 import MkPagination from '@/components/MkPagination.vue';
 import * as os from '@/os.js';
-import { lookupUser } from '@/utility/admin-lookup.js';
+import { parseUserFilter } from './user-filter.js';
 import { iAmAdmin } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
@@ -110,15 +115,40 @@ const {
 });
 const searchUsername = ref(storedQuery.username ?? '');
 const searchHost = ref(storedQuery.hostname ?? '');
+const expanded = ref(false);
+const parsedAccount = computed(() => parseUserFilter(searchUsername.value, host));
+const activeOrigin = computed(() => parsedAccount.value?.origin ?? origin.value);
+const activeHost = computed(() => parsedAccount.value?.hostname ?? (origin.value === 'local' ? '' : searchHost.value.trim().replace(/^@/, '')));
+const filters = computed(() => [
+	sort.value !== '+createdAt' && sortDef.find(item => item.value === sort.value)?.label,
+	state.value !== 'all' && stateDef.find(item => item.value === state.value)?.label,
+	activeOrigin.value !== 'local' && originDef.find(item => item.value === activeOrigin.value)?.label,
+	!parsedAccount.value && activeHost.value,
+].filter(Boolean));
+
+// Debounce only the request. Closing the filters can unmount the host input.
+const query = computed(() => ({
+	sort: sort.value,
+	state: state.value,
+	origin: activeOrigin.value,
+	username: parsedAccount.value?.username ?? searchUsername.value.trim().replace(/^@/, ''),
+	hostname: activeHost.value,
+}));
+const appliedQuery = ref(query.value);
+watch(query, (next, previous, onCleanup) => {
+	if ((!next.username && !next.hostname) || next.sort !== previous.sort || next.state !== previous.state || next.origin !== previous.origin) {
+		appliedQuery.value = next;
+		return;
+	}
+	const timer = window.setTimeout(() => {
+		appliedQuery.value = next;
+	}, 250);
+	onCleanup(() => window.clearTimeout(timer));
+});
+
 const paginator = markRaw(new Paginator('admin/show-users', {
 	limit: 10,
-	computedParams: computed(() => ({
-		sort: sort.value,
-		state: state.value,
-		origin: origin.value,
-		username: searchUsername.value.trim().replace(/^@/, ''),
-		hostname: origin.value === 'local' ? '' : searchHost.value.trim().replace(/^@/, ''),
-	})),
+	computedParams: computed(() => appliedQuery.value),
 	offsetMode: true,
 }));
 
@@ -150,20 +180,12 @@ function resetQuery() {
 	searchHost.value = '';
 }
 
-const headerActions = computed(() => [
-	...(iAmAdmin ? [{
+const headerActions = computed(() => iAmAdmin ? [{
 	asFullButton: true,
 	icon: 'ti ti-user-plus',
 	text: i18n.ts.addUser,
 	handler: addUser,
-}] : []), {
-	asFullButton: true,
-	icon: 'ti ti-user-search',
-	text: i18n.ts.usernameOrUserId,
-	handler: lookupUser,
-}]);
-
-const headerTabs = computed(() => []);
+}] : []);
 
 watchEffect(() => {
 	defaultMemoryStorage.setItem('admin-users-query', JSON.stringify({
@@ -182,22 +204,42 @@ definePage(() => ({
 </script>
 
 <style lang="scss" module>
-.scope {
+@use "./filter-toggle.module.scss" as *;
+
+.toolbar, .current {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.toolbar > :first-child, .current small {
 	flex: 1;
-	align-self: center;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.options {
+	padding: 14px;
+}
+
+.current button {
+	min-height: 36px;
+	padding-inline: 8px;
+}
+
+.scope, .current small {
 	color: var(--MI_THEME-fgTransparentWeak);
 	line-height: 1.6;
 }
 
-.inputs {
-	display: flex;
-	gap: 8px;
-	flex-wrap: wrap;
+.filters {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 10px;
 }
 
 @media (max-width: 480px) {
 	.filters {
-		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 
 		> :first-child { grid-column: 1 / -1; }

@@ -268,7 +268,7 @@ import { localReactionAcceptance, restrictAudience, splitAudience } from '@/util
 import { cleanPublishedDraft } from '@/utility/published-drafts.js';
 import type { StoredDrafts } from '@/utility/community-drafts.js';
 import { genId } from '@/utility/id.js';
-import { readDrafts, isRestorableDraft } from '@/utility/community-drafts.js';
+import { readDrafts, isRestorableDraft, matchesCloudDraft } from '@/utility/community-drafts.js';
 import { useComposerOffline } from '@/composables/use-composer-offline.js';
 import { matchesSession } from '@/utility/account-session.js';
 import { miLocalStorage } from '@/local-storage.js';
@@ -1899,7 +1899,8 @@ async function restoreDeviceDraft({ data }: StoredDrafts[string]) {
 async function restoreCloudDraft(draft: Misskey.entities.NoteDraft) {
 	if (!isRestorableDraft(draft, $i.id) || isEditing.value || draft.fileIds.some((id, index) => draft.files?.[index]?.id !== id)) throw new Error('Unavailable draft');
 	const copy = readDrafts()[`cloud:${draft.id}:${$i.id}`];
-	const useCopy = copy != null && copy.ownerId === $i.id && !(await os.confirm({ type: 'question', text: i18n.ts._community.draftConflict })).canceled;
+	const useCopy = copy != null && copy.ownerId === $i.id && !matchesCloudDraft(copy, draft)
+		&& !(await os.confirm({ type: 'question', text: i18n.ts._community.draftConflict })).canceled;
 	if (useCopy) {
 		await restoreDeviceDraft(copy);
 	} else {

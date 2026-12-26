@@ -5,27 +5,27 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <section class="_panel" :class="$style.panel">
-	<div v-if="$i?.canPublishSubtitles" :class="$style.tools">
-		<MkA v-if="workId" to="/works/subtitles/manage">{{ l.manage }}</MkA>
+	<div v-if="$i?.canPublishSubtitles" :class="$style.toolbar">
+		<MkA v-if="workId" to="/works/subtitles/manage"><i class="ti ti-badge-cc" aria-hidden="true"></i> {{ l.manage }}</MkA>
+		<div v-else :class="[feed.tabs, $style.tabs]">
+			<button v-for="key in states" :key="key" class="_button" :aria-pressed="state === key" @click="state = key">{{ l[key] }}</button>
+		</div>
 		<button class="_button" :class="feed.pill" @click="start"><i class="ti ti-plus" aria-hidden="true"></i> {{ l.publish }}</button>
 	</div>
-	<div v-if="!workId" :class="feed.tabs">
-		<button v-for="key in states" :key="key" class="_button" :aria-pressed="state === key" @click="state = key">{{ l[key] }}</button>
-	</div>
 	<article v-for="row in rows" :key="row.id" :class="$style.row">
-		<MkA :class="$style.info" :to="base + (workId ? row.id : 'edit/' + row.id)">
+		<MkA :class="$style.info" :to="editionPath(row, !workId && row.state !== 'public')">
 			<MkAvatar v-if="workId" :user="row.user" :class="$style.avatar" :link="false"/>
 			<XCover v-else :work="row.work" :class="$style.cover"/>
 			<div class="_gaps_s">
 				<strong><MkUserName v-if="workId" :user="row.user"/><template v-else>{{ row.work.title }}</template></strong>
-				<span>{{ row.language }} · {{ row.format }} · {{ row.source }}</span>
+				<span>{{ row.language }} · {{ subtitleFormatLabel(row.format) }} · {{ row.source }}</span>
 				<small>{{ row.latest ? i18n.tsx._watchlist.episode({ n: row.latest }) : l.batch }} · <MkTime :time="row.updatedAt"/></small>
 			</div>
 			<i class="ti ti-chevron-right" aria-hidden="true"></i>
 		</MkA>
 		<div v-if="!workId && row.state === 'public'" :class="$style.tools">
-			<MkA :to="base + row.id">{{ l.detail }}</MkA>
-			<button class="_textButton" :disabled="busy" @click="hide(row)">{{ l.hide }}</button>
+			<MkA :to="editionPath(row, true)"><i class="ti ti-pencil" aria-hidden="true"></i> {{ l.edit }}</MkA>
+			<button class="_button" :disabled="busy" @click="hide(row)"><i class="ti ti-eye-off" aria-hidden="true"></i> {{ l.hide }}</button>
 		</div>
 	</article>
 	<MkError v-if="failed" @retry="load"/>
@@ -36,8 +36,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { onActivated, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
+import { defineAsyncComponent, onActivated, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import type { entities } from 'misskey-js';
+import { subtitleFormatLabel } from '@/utility/subtitle-format.js';
 import { i18n } from '@/i18n.js';
 import { $i } from '@/i.js';
 import { useRouter } from '@/router.js';
@@ -57,6 +58,10 @@ const busy = ref(false);
 const failed = ref(false);
 const more = ref(false);
 let request: AbortController | undefined;
+
+function editionPath(row: entities.WorksSubtitlesResponse[number], editing: boolean) {
+	return base + (editing ? 'edit/' : '') + row.id + '?episode=' + row.latest;
+}
 
 async function load() {
 	if (busy.value) return;
@@ -92,15 +97,12 @@ async function hide(row: entities.WorksSubtitlesResponse[number]) {
 	} catch { /* shown by apiWithDialog */ }
 }
 
-async function start() {
+function start() {
 	if (props.workId) return router.push('/works/subtitles/new/:workId', { params: { workId: props.workId } });
-	const result = await os.inputText({ title: l.choose });
-	if (result.canceled || !result.result?.trim()) return;
-	const works = await os.apiWithDialog('works/search', { query: result.result.trim(), limit: 20 }).catch(() => null);
-	if (!works) return;
-	if (!works.length) return os.alert({ type: 'info', text: i18n.ts.nothing });
-	const chosen = await os.select({ title: l.choose, items: works.map(w => ({ label: w.title + (w.year ? ' · ' + w.year : ''), value: w.id })) });
-	if (!chosen.canceled && chosen.result) router.push('/works/subtitles/new/:workId', { params: { workId: chosen.result } });
+	const { dispose } = os.popup(defineAsyncComponent(() => import('@/components/MkPostWorkPicker.vue')), { title: l.choose }, {
+		selected: work => router.push('/works/subtitles/new/:workId', { params: { workId: work.id } }),
+		closed: () => dispose(),
+	});
 }
 
 watch(state, reload, { immediate: true });
@@ -109,18 +111,32 @@ onBeforeUnmount(() => request?.abort());
 </script>
 
 <style lang="scss" module>
-.panel { padding: 0 20px; }
-.tools {
+.panel { padding: 0 clamp(12px, 4vw, 20px); }
+.tools, .toolbar {
 	display: flex;
 	align-items: center;
-	justify-content: end;
-	gap: 20px;
-	min-height: 48px;
+	justify-content: space-between;
+	gap: 8px;
+	min-height: var(--community-header-height, 58px);
 	color: var(--MI_THEME-accent);
 	font-size: .93em;
+	> a, > button { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; }
 }
-.row, .tools + div { border-top: 1px solid var(--MI_THEME-divider); }
+.tabs.tabs {
+	min-width: 0;
+	justify-content: flex-start;
+	border-radius: 0;
+	button { padding-inline: clamp(6px, 2vw, 16px); font-size: .95rem; }
+}
+.tools {
+	min-height: 44px;
+	justify-content: flex-end;
+	gap: 22px;
+	> button { color: var(--MI_THEME-fg); }
+}
+.row { border-top: 1px solid var(--MI_THEME-divider); }
 .row:first-child { border: 0; }
+.row:has(.tools) .info { padding-bottom: 0; }
 .info {
 	display: flex;
 	align-items: center;

@@ -7,18 +7,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 <section class="_panel" :class="$style.card">
 	<div :class="$style.row">
 		<h2><i class="ti ti-playlist" aria-hidden="true"></i> {{ labels.discuss }}</h2>
-		<button type="button" class="_button" :class="$style.more" :aria-expanded="expanded" @click="toggle">
+		<button v-if="count > 6" type="button" class="_button" :class="$style.more" :aria-expanded="expanded" @click="expanded = !expanded">
 			{{ work.total ? fmt.expandEpisodes({ n: count }) : i18n.ts.all }} <i class="ti" :class="expanded ? 'ti-chevron-up' : 'ti-chevron-down'" aria-hidden="true"></i>
 		</button>
 	</div>
 	<div v-if="watchFailed" role="alert">{{ i18n.ts._community.topicSyncError }} <button class="_textButton" @click="refreshProgress">{{ i18n.ts.retry }}</button></div>
-	<div v-if="$i" :class="$style.row">
+	<div v-if="$i && current" :class="$style.row">
 		<strong>{{ watched ? fmt.throughEpisode({ n: watched }) : labels.notStarted }}</strong>
-		<button type="button" class="_textButton" :disabled="disabled" :aria-expanded="editing" @click="edit">{{ kp.editProgress }} <i class="ti ti-chevron-down" aria-hidden="true"></i></button>
+		<button type="button" class="_textButton" :disabled="disabled" :aria-expanded="editing" @click="editing = !editing">{{ i18n.ts.manage }} <i class="ti" :class="editing ? 'ti-chevron-up' : 'ti-chevron-down'" aria-hidden="true"></i></button>
 	</div>
-	<progress v-if="$i" :value="watched" :max="Math.max(count, watched)" :aria-label="labels.progress"></progress>
+	<progress v-if="$i && current && watched" :value="watched" :max="Math.max(count, watched)" :aria-label="labels.progress"></progress>
 	<div v-if="editing && current" :class="$style.row">
-		<button type="button" class="_textButton" :disabled="disabled" @click="mark(0)">{{ labels.notStarted }}</button>
+		<button v-if="watched" type="button" class="_textButton" :disabled="disabled" @click="mark(0)">{{ labels.notStarted }}</button>
 		<button type="button" class="_textButton" :disabled="disabled" @click="stop">{{ labels.stop }}</button>
 	</div>
 	<select v-if="expanded && count > pageSize" :value="page" :aria-label="kp.episodeRange" @change="select(Number(($event.target as HTMLSelectElement).value) * pageSize + 1)">
@@ -33,7 +33,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span v-if="showTitle || selected <= watched || current?.protect === false">{{ info.title }}</span>
 			<button v-else type="button" class="_textButton" @click="showTitle = true">{{ kp.revealTitle }}</button>
 		</template>
-		<small>{{ kp[info.state] }} <time v-if="info.day" :datetime="info.day">{{ info.day }}</time></small>
+		<small v-if="info.state !== 'episodeUnknown'">{{ kp[info.state] }} <time v-if="info.day" :datetime="info.day">{{ info.day }}</time></small>
 	</div>
 	<div :class="$style.controls">
 		<button v-if="info.canMark && selected !== watched" type="button" class="_textButton" :disabled="disabled" @click="mark(selected)"><i class="ti ti-check" aria-hidden="true"></i> {{ labels.watched }}</button>
@@ -75,8 +75,9 @@ const selected = computed(() => Math.min(props.count, choice.value ?? Math.max(w
 const info = computed(() => episodeInfo(props.work, selected.value, props.today));
 const page = computed(() => Math.floor((selected.value - 1) / pageSize));
 const numbers = computed(() => {
-	const start = expanded.value ? page.value * pageSize + 1 : Math.max(1, Math.min(selected.value - 2, props.count - 11));
-	return Array.from({ length: Math.min(expanded.value ? pageSize : 12, props.count - start + 1) }, (_, i) => start + i);
+	// Keep the same buttons in place when changing the selection within a range.
+	const start = page.value * pageSize + 1;
+	return Array.from({ length: Math.min(pageSize, props.count - start + 1) }, (_, i) => start + i);
 });
 refreshProgress();
 onActivated(refreshProgress);
@@ -99,24 +100,14 @@ function select(n: number) {
 	choice.value = n;
 }
 
-function edit() {
-	editing.value = !editing.value;
-	if (editing.value && !expanded.value) toggle();
-	else if (!editing.value) expanded.value = false;
-}
-
-function toggle() {
-	expanded.value = !expanded.value;
-	if (!expanded.value) editing.value = false;
-}
-
 async function mark(n: number) {
 	if (!await pleaseLogin() || disabled.value) return;
+	const following = n === 0 && !current.value;
 	await saveProgress(props.work.tag, { watched: n, protect: current.value?.protect ?? true });
 	if (!watchFailed.value) {
 		editing.value = false;
 		expanded.value = false;
-		choice.value = undefined;
+		if (!following) choice.value = undefined;
 	}
 }
 
