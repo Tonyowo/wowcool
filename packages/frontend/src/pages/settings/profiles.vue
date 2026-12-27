@@ -14,6 +14,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				{{ i18n.ts._preferencesBackup.autoBackup }}
 				<input type="checkbox" role="switch" :checked="store.r.enablePreferencesAutoCloudBackup.value" :disabled="saving" @change="toggleAutoBackup"/>
 			</label>
+			<p v-if="!store.r.enablePreferencesAutoCloudBackup.value && store.r.preferencesBackupPausedFor.value === accountId" class="_caption" role="status">{{ i18n.ts._communityPreferences.backupPaused }}</p>
 		</div>
 		<MkLoading v-if="loading"/>
 		<MkResult v-else-if="failed" type="error">
@@ -55,6 +56,7 @@ import MkInfo from '@/components/MkInfo.vue';
 import { enableStoragePersistence, getStoragePersistenceStatusRef, storagePersistenceSupported } from '@/utility/storage.js';
 import { getPreferencesProfileMenu, backupCurrentProfile, restoreFromCloudBackup, deleteCloudBackup, listCloudBackups, setAutoBackup } from '@/preferences/utility.js';
 
+const accountId = $i!.id;
 const checkSession = settingsSession($i!);
 const storagePersisted = await getStoragePersistenceStatusRef();
 const showStorage = computed(() => storagePersistenceSupported && !storagePersisted.value);
@@ -85,7 +87,7 @@ async function backup(enableAuto = false) {
 	saving.value = true;
 	try {
 		if (!await backupCurrentProfile()) return;
-		if (enableAuto) await setAutoBackup(true);
+		if (enableAuto && checkSession()) await setAutoBackup(true);
 		await load();
 	} finally {
 		saving.value = false;
@@ -121,7 +123,7 @@ async function del(name: string) {
 		if (!await deleteCloudBackup(name)) return;
 		backups.value = backups.value.filter(item => item.name !== name);
 	} catch {
-		// apiWithDialog already displayed the error. Keep the backup available.
+		await os.alert({ type: 'error', text: i18n.ts.tryAgain });
 	} finally {
 		saving.value = false;
 	}

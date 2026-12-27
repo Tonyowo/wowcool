@@ -5,12 +5,15 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import { DI } from '@/di-symbols.js';
-import type { MiRegistryItem, RegistryItemsRepository } from '@/models/_.js';
-import { IdentifiableError } from '@/misc/identifiable-error.js';
+import { MiRegistryItem, type RegistryItemsRepository } from '@/models/_.js';
 import type { MiUser } from '@/models/User.js';
 import { IdService } from '@/core/IdService.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { bindThis } from '@/decorators.js';
+
+function isBackup(domain: string | null, scope: string[]) {
+	return !domain && scope.length === 3 && scope[0] === 'client' && scope[1] === 'preferences' && scope[2] === 'backups';
+}
 
 @Injectable()
 export class RegistryApiService {
@@ -23,10 +26,55 @@ export class RegistryApiService {
 	) {
 	}
 
-	@bindThis
-	public async set(userId: MiUser['id'], domain: string | null, scope: string[], key: string, value: any) {
-		// TODO: 作成できるキーの数を制限する
+	public backupVersion(item: MiRegistryItem): string | undefined {
+		// Include the row ID so a delete followed by a same-name create invalidates pending requests.
+		return isBackup(item.domain, item.scope) ? item.id + ':' + item.updatedAt.toISOString() : undefined;
+	}
 
+	private async changeBackup(userId: string, scope: string[], key: string, expected: string | null | undefined, change: { value: any } | null) {
+		if (expected === undefined) return false;
+		return this.registryItemsRepository.manager.transaction(async manager => {
+			// The registry has no unique constraint and an absent row cannot be locked FOR UPDATE.
+			await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`preferences-backup:${userId}:${key}`]);
+			const repo = manager.getRepository(MiRegistryItem);
+			const items = await repo.createQueryBuilder('item')
+				.where('item.domain IS NULL')
+				.andWhere('item.userId = :userId AND item.key = :key AND item.scope = :scope', { userId, key, scope })
+				.orderBy('item.updatedAt', 'DESC').addOrderBy('item.id', 'DESC')
+				.getMany();
+			const current = items[0];
+			if (expected !== (current ? this.backupVersion(current) : null)) return false;
+
+			if (!change) {
+				if (!current) return false;
+				await repo.delete(items.map(item => item.id));
+			} else if (current) {
+				const updatedAt = new Date(Math.max(Date.now(), current.updatedAt.getTime() + 1));
+				await repo.update(current.id, { value: change.value, updatedAt });
+			} else {
+				await repo.insert({ id: this.idService.gen(), updatedAt: new Date(), userId, domain: null, scope, key, value: change.value });
+			}
+			return true;
+		});
+	}
+
+	@bindThis
+	public async set(userId: MiUser['id'], domain: string | null, scope: string[], key: string, value: any, expectedBackupVersion?: string | null) {
+		if (isBackup(domain, scope)) {
+			if (domain === '' || !await this.changeBackup(userId, scope, key, expectedBackupVersion, { value })) return false;
+		} else {
+			await this.setItem(userId, domain, scope, key, value);
+		}
+
+		if (domain == null) {
+			// TODO: サードパーティアプリが傍受出来てしまうのでどうにかする
+			this.globalEventService.publishMainStream(userId, 'registryUpdated', { scope, key, value });
+		}
+		return true;
+	}
+
+	private async setItem(userId: MiUser['id'], domain: string | null, scope: string[], key: string, value: any) {
+		// TODO: 作成できるキーの数を制限する
 		const query = this.registryItemsRepository.createQueryBuilder('item');
 		if (domain) {
 			query.where('item.domain = :domain', { domain: domain });
@@ -55,15 +103,6 @@ export class RegistryApiService {
 				value: value,
 			});
 		}
-
-		if (domain == null) {
-			// TODO: サードパーティアプリが傍受出来てしまうのでどうにかする
-			this.globalEventService.publishMainStream(userId, 'registryUpdated', {
-				scope: scope,
-				key: key,
-				value: value,
-			});
-		}
 	}
 
 	@bindThis
@@ -74,6 +113,7 @@ export class RegistryApiService {
 			.andWhere('item.key = :key', { key: key })
 			.andWhere('item.scope = :scope', { scope: scope });
 
+		if (isBackup(domain, scope)) query.orderBy('item.updatedAt', 'DESC').addOrderBy('item.id', 'DESC');
 		const item = await query.limit(1).getOne();
 
 		return item;
@@ -86,6 +126,9 @@ export class RegistryApiService {
 		query.andWhere('item.userId = :userId', { userId: userId });
 		query.andWhere('item.scope = :scope', { scope: scope });
 
+		if (isBackup(domain, scope)) {
+			query.distinctOn(['item.key']).orderBy('item.key').addOrderBy('item.updatedAt', 'DESC').addOrderBy('item.id', 'DESC');
+		}
 		const items = await query.getMany();
 
 		return items;
@@ -99,6 +142,9 @@ export class RegistryApiService {
 		query.andWhere('item.userId = :userId', { userId: userId });
 		query.andWhere('item.scope = :scope', { scope: scope });
 
+		if (isBackup(domain, scope)) {
+			query.distinctOn(['item.key']).orderBy('item.key').addOrderBy('item.updatedAt', 'DESC').addOrderBy('item.id', 'DESC');
+		}
 		const items = await query.getMany();
 
 		return items.map(x => x.key);
@@ -131,7 +177,8 @@ export class RegistryApiService {
 	}
 
 	@bindThis
-	public async remove(userId: MiUser['id'], domain: string | null, scope: string[], key: string) {
+	public async remove(userId: MiUser['id'], domain: string | null, scope: string[], key: string, expectedBackupVersion?: string) {
+		if (isBackup(domain, scope)) return domain !== '' && this.changeBackup(userId, scope, key, expectedBackupVersion, null);
 		const query = this.registryItemsRepository.createQueryBuilder().delete();
 		if (domain) {
 			query.where('domain = :domain', { domain: domain });
@@ -143,5 +190,6 @@ export class RegistryApiService {
 		query.andWhere('scope = :scope', { scope: scope });
 
 		await query.execute();
+		return true;
 	}
 }

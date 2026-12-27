@@ -278,7 +278,10 @@ export async function mainBoot() {
 
 			let disconnected = false;
 			stream.on('_connected_', () => {
-				if (disconnected && !window.document.hidden) void refreshCurrentAccount(true);
+				if (disconnected && !window.document.hidden) {
+					void refreshCurrentAccount(true);
+					scheduleChatRefresh();
+				}
 				disconnected = false;
 			});
 			let reloadDialogShowing = false;

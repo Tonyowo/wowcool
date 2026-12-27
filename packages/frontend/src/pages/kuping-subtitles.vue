@@ -21,7 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<XCover :work="work" :class="$style.cover"/>
 				<div class="_gaps_s">
 					<strong>{{ work.title }}</strong>
-					<small>{{ [work.year || '', work.total ? i18n.tsx._kuping.episodes({ n: work.total }) : ''].filter(Boolean).join(' · ') }}</small>
+					<small v-if="work.year || work.total">{{ [work.year || '', work.total ? i18n.tsx._kuping.episodes({ n: work.total }) : ''].filter(Boolean).join(' · ') }}</small>
 				</div>
 				<i class="ti ti-chevron-right" aria-hidden="true"></i>
 			</MkA>
@@ -359,7 +359,6 @@ definePage(() => ({ title: heading.value, icon: 'ti ti-badge-cc' }));
 		margin: 0;
 		padding: 0;
 		min-width: 0;
-		@media (max-width: 480px) { row-gap: 10px; }
 	}
 	label { display: grid; align-content: start; gap: 8px; min-width: 0; font-size: .95em; }
 	label > input, select, textarea {
@@ -368,6 +367,21 @@ definePage(() => ({ title: heading.value, icon: 'ti ti-badge-cc' }));
 		border-radius: 12px; background: var(--MI_THEME-bg); color: inherit; font: inherit;
 		&:focus { outline: 2px solid var(--MI_THEME-accent); }
 		&:read-only:not(select) { opacity: .8; }
+	}
+	@media (max-width: 480px) {
+		&.row {
+			padding-block: var(--MI-marginHalf);
+			gap: var(--MI-marginHalf);
+			.cover { width: 38px; }
+		}
+		label { gap: 4px; }
+		label > input, select, textarea {
+			min-height: var(--MI-touchTarget);
+			font-size: max(16px, 1rem);
+			padding-block: 8px;
+		}
+		// WebKit can ignore min-height on native selects.
+		select { height: max(var(--MI-touchTarget), 2.75em); }
 	}
 }
 .row {
@@ -423,7 +437,7 @@ definePage(() => ({ title: heading.value, icon: 'ti ti-badge-cc' }));
 	@media (max-width: 450px) {
 		grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
 		> label:nth-child(3) { grid-column: 1 / -1; }
-		input, select { font-size: 16px; padding-inline: 7px; }
+		input, select { padding-inline: 7px; }
 	}
 }
 .note { white-space: pre-wrap; line-height: 1.7; }

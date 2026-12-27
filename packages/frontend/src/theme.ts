@@ -76,7 +76,7 @@ class ThemeManager extends EventEmitter<ThemeManagerEvents> {
 		this.isPreviewMode = false;
 
 		// テーマを更新
-		// Preferences can contain an older snapshot of a bundled WowCool theme.
+		// Preferences can contain an older snapshot of a bundled wowcool theme.
 		const selected = wowCoolThemes.find(theme => theme.id === newTheme.id) ?? newTheme;
 		this._theme = deepClone(selected);
 		const compiled = this.compile(selected);

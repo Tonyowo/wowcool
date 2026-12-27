@@ -1,4 +1,4 @@
-# WowCool 正式部署与上线验收清单
+# wowcool 正式部署与上线验收清单
 
 2026-12-17 · 第六阶段 · 适用于当前 custom 工作区、单机 Docker Compose、现有反向代理、PostgreSQL、Redis 和 R2。配套使用[邀请内测执行单](wowcool-beta.md)和[运维与恢复手册](wowcool-operations.md)。
 

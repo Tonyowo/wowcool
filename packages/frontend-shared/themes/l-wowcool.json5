@@ -1,7 +1,7 @@
 {
 	id: 'e999c9dd-7192-4816-9989-ead6d3345295',
-	name: 'WowCool Light',
-	author: 'WowCool',
+	name: 'wowcool Light',
+	author: 'wowcool',
 	base: 'light',
 
 	props: {

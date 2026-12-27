@@ -21,7 +21,7 @@ vi.mock('@/composables/use-note-capture.js', () => ({ useNoteCapture: () => ({ s
 vi.mock('@/composables/use-watchlist.js', () => ({ useEpisodeWarning: () => false }));
 vi.mock('@/os.js', () => ({ alert: vi.fn() }));
 vi.mock('@/utility/temporary-hide.js', () => ({ hideList: () => null, matchHiddenNote: () => null }));
-vi.mock('@/instance.js', () => ({ instance: {} }));
+vi.mock('@/instance.js', () => ({ instance: { repositoryUrl: 'https://example.org/source' } }));
 vi.mock('@/components/MkFollowButton.vue', () => ({
 	default: {
 		props: ['user'],
@@ -109,6 +109,14 @@ describe('topic room links', () => {
 });
 
 describe('community home sidebar', () => {
+	test('the footer only links to the community, source and upstream credit', () => {
+		getUsers.mockResolvedValue([]);
+		getTrends.mockResolvedValue([]);
+		const view = render(HomeSidebar, options);
+		const links = view.getByRole('contentinfo').querySelectorAll('a');
+		expect(Array.from(links, link => link.getAttribute('href'))).toEqual(['/about', 'https://example.org/source', '/about-misskey']);
+	});
+
 	test('quick search opens in place and removes only the selected recent term', async () => {
 		getUsers.mockResolvedValue([]);
 		const key = 'communityHistory:viewer:searches';

@@ -117,7 +117,7 @@
 		"privacyTitle": "Privacy policy",
 		"agreement": "I agree to the Terms of service and have read the Privacy policy.",
 		"rules": [
-			"Welcome to WowCool! Find fellow fans by sharing what you watch, draw or play, or a little moment from your day.",
+			"Welcome to wowcool! Find fellow fans by sharing what you watch, draw or play, or a little moment from your day.",
 			"One star or five? Disagree about the work without insulting, discriminating against, harassing or piling on other fans.",
 			"Give everyone a chance to catch up. Warn readers before spoilers, flag them in reviews and keep twists out of titles and covers.",
 			"Sharing fan art or a favorite find? Credit the creator, link the source and get permission when required.",
@@ -128,7 +128,7 @@
 		"terms": [
 			[
 				"Service and accounts",
-				"On WowCool you can share interests, keep track of works and talk about daily life. Register with an email you can access. You can edit your nickname but cannot change your username yourself. Keep passwords and codes private. Minors should read these terms and the privacy policy with a guardian and get permission before registering when required by law."
+				"On wowcool you can share interests, keep track of works and talk about daily life. Register with an email you can access. You can edit your nickname but cannot change your username yourself. Keep passwords and codes private. Minors should read these terms and the privacy policy with a guardian and get permission before registering when required by law."
 			],
 			[
 				"Content and permissions",
@@ -165,7 +165,7 @@
 				"You can edit your profile, clear local history and request account deletion in Settings. Clearing local records leaves server data intact. Deletion is queued. To access, correct, copy or delete data or withdraw consent, send your account and request without a password."
 			]
 		],
-		"revision": "Updated 22 December 2026 · WowCool · Site admin baka酱"
+		"revision": "Updated 22 December 2026 · wowcool · Site admin baka酱"
 	},
 	"ja-JP": {
 		"rulesTitle": "コミュニティルール",
@@ -173,7 +173,7 @@
 		"privacyTitle": "プライバシーポリシー",
 		"agreement": "利用規約に同意し、プライバシーポリシーを読みました。",
 		"rules": [
-			"WowCool へようこそ！アニメの感想、イラスト、ゲームの話、今日のちょっとした幸せも、仲間と分かち合いましょう。",
+			"wowcool へようこそ！アニメの感想、イラスト、ゲームの話、今日のちょっとした幸せも、仲間と分かち合いましょう。",
 			"辛口の評価も推しへの満点も大歓迎。好みの違いを尊重し、暴言、差別、嫌がらせ、集団攻撃はやめましょう。",
 			"まだ追いついていない人にも驚きを残しておきましょう。ネタバレは事前に知らせ、レビューでは専用の設定を使い、タイトルや表紙では伏せてください。",
 			"二次創作やおすすめの作品を紹介するときは作者と出典を明記し、必要な許可を得てください。",
@@ -184,7 +184,7 @@
 		"terms": [
 			[
 				"サービスとアカウント",
-				"WowCool は好きな作品を記録し、趣味や日常を語り合う場です。受信可能なメールアドレスで登録してください。ユーザー名は登録後に自分で変更できません。表示名は変更できます。パスワードや認証コードは大切に管理してください。未成年の方は保護者と一緒に規約とプライバシーポリシーを読み、法令上必要な場合は登録前に同意を得てください。"
+				"wowcool は好きな作品を記録し、趣味や日常を語り合う場です。受信可能なメールアドレスで登録してください。ユーザー名は登録後に自分で変更できません。表示名は変更できます。パスワードや認証コードは大切に管理してください。未成年の方は保護者と一緒に規約とプライバシーポリシーを読み、法令上必要な場合は登録前に同意を得てください。"
 			],
 			[
 				"投稿と利用許諾",
@@ -221,6 +221,6 @@
 				"プロフィールの変更、端末の履歴消去、設定からの退会申請ができます。端末の履歴消去ではサーバーのデータは削除されません。退会処理には時間がかかります。開示、訂正、複製、削除や同意撤回はアカウントとご要望をご連絡ください。パスワードは不要です。"
 			]
 		],
-		"revision": "2026年12月22日更新 · WowCool · 管理担当 baka酱"
+		"revision": "2026年12月22日更新 · wowcool · 管理担当 baka酱"
 	}
 }

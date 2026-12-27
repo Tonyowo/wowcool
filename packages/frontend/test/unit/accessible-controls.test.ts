@@ -9,12 +9,14 @@ import MkRadios from '@/components/MkRadios.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkTextarea from '@/components/MkTextarea.vue';
+import MkCodeEditor from '@/components/MkCodeEditor.vue';
 import MkSelect from '@/components/MkSelect.vue';
 import { popupMenu } from '@/os.js';
 
 vi.mock('@/os.js', () => ({ popupMenu: vi.fn() }));
 vi.mock('@/utility/autocomplete.js', () => ({ Autocomplete: class {} }));
 vi.mock('@/utility/haptic.js', () => ({ haptic: vi.fn() }));
+vi.mock('@/components/MkCode.core.vue', () => ({ default: { template: '<span/>' } }));
 const global = { directives: { tooltip: {}, adaptiveBorder: {} } };
 
 beforeEach(() => {
@@ -42,6 +44,47 @@ test('text fields expose independent visible labels, hints and explicit override
 	const body = view.getByRole('textbox', { name: 'Body' });
 	expect(title.getAttribute('aria-labelledby')).not.toEqual(body.getAttribute('aria-labelledby'));
 	expect(view.getByRole('textbox', { name: 'Search users' })).toBeTruthy();
+});
+
+test('Enter works on a numpad and virtual keyboard without submitting IME candidates', async () => {
+	const enter = vi.fn();
+	const view = render({
+		components: { MkInput, MkTextarea, Mfm: { template: '<span/>' } },
+		directives: { panel: {} },
+		methods: { enter },
+		template: '<MkInput modelValue="" @enter="enter"/><MkTextarea modelValue="" @enter="enter"/>',
+	});
+	for (const field of view.getAllByRole('textbox')) {
+		enter.mockClear();
+		await fireEvent.keyDown(field, { key: 'Enter', code: 'Enter', isComposing: true });
+		await fireEvent.keyDown(field, { key: 'Process', code: 'Enter' });
+		await fireEvent.keyDown(field, { key: 'Enter', code: 'NumpadEnter', keyCode: 229 });
+		expect(enter).not.toHaveBeenCalled();
+		for (const code of ['Enter', 'NumpadEnter', '']) {
+			await fireEvent.keyDown(field, { key: 'Enter', code });
+		}
+		expect(enter).toHaveBeenCalledTimes(3);
+	}
+});
+
+test('numpad Enter preserves code indentation and manual save without changing read-only text', async () => {
+	const view = render(MkCodeEditor, { props: { modelValue: '  文字', manualSave: true, readonly: true }, global });
+	const field = view.getByRole('textbox') as HTMLTextAreaElement;
+	const save = view.getByRole('button') as HTMLButtonElement;
+	const key = { key: 'Enter', code: 'NumpadEnter' };
+	field.setSelectionRange(4, 4);
+	await fireEvent.keyDown(field, key);
+	expect(field.value).toBe('  文字');
+	await view.rerender({ readonly: false });
+	await fireEvent.keyDown(field, { ...key, isComposing: true });
+	expect(field.value).toBe('  文字');
+	expect(save.disabled).toBe(true);
+	await fireEvent.keyDown(field, key);
+	expect(field.value).toBe('  文字\n  ');
+	expect(save.disabled).toBe(false);
+	expect(view.emitted('update:modelValue')).toBeUndefined();
+	await fireEvent.click(save);
+	expect(view.emitted('update:modelValue')).toEqual([['  文字\n  ']]);
 });
 
 test('switch help is independently operable and cannot toggle the switch', async () => {

@@ -107,7 +107,7 @@ describe('ThemeManager', () => {
 		window.localStorage.clear();
 	});
 
-	test('refreshes saved WowCool palettes and isolates custom theme previews', async () => {
+	test('refreshes saved wowcool palettes and isolates custom theme previews', async () => {
 		const { themeManager } = await loadThemeModule();
 		for (const theme of [light, dark]) {
 			themeManager.updateTheme({ ...theme, props: { ...theme.props, primaryButton: '#123456' } });
@@ -222,7 +222,7 @@ describe('ThemeManager', () => {
 	});
 });
 
-test('WowCool defaults keep readable text and controls on both surfaces', () => {
+test('wowcool defaults keep readable text and controls on both surfaces', () => {
 	for (const [base, selected] of [[lightTheme, light], [darkTheme, dark]] as const) {
 		const palette = compile({ ...selected, props: { ...base.props, ...selected.props } });
 		for (const surface of ['panel', 'bg']) {
@@ -251,7 +251,7 @@ test('WowCool defaults keep readable text and controls on both surfaces', () => 
 	}
 });
 
-test('WowCool uses red destructive actions with readable white labels in both modes', () => {
+test('wowcool uses red destructive actions with readable white labels in both modes', () => {
 	for (const [base, selected] of [[lightTheme, light], [darkTheme, dark]] as const) {
 		const palette = compile({ ...selected, props: { ...base.props, ...selected.props } });
 		assert.equal(tinycolor(palette.dangerButton).toHexString(), '#d32f2f');
@@ -263,7 +263,7 @@ test('WowCool uses red destructive actions with readable white labels in both mo
 	}
 });
 
-test('WowCool guest colors survive compilation and keep the logo on white', () => {
+test('wowcool guest colors survive compilation and keep the logo on white', () => {
 	const day = compile({ ...light, props: { ...lightTheme.props, ...light.props } });
 	const night = compile({ ...dark, props: { ...darkTheme.props, ...dark.props } });
 	assert.equal(day.guestButton, day.brand);
@@ -284,7 +284,7 @@ test('warning text and achievement icons retain contrast across light and dark p
 	}
 });
 
-test('custom themes inherit primary button colors without a WowCool override', () => {
+test('custom themes inherit primary button colors without a wowcool override', () => {
 	for (const base of [lightTheme, darkTheme]) {
 		const palette = compile({ ...base, props: { ...base.props, accent: '#7623ab', fgOnAccent: '#fefefe', renote: '#229e82' } });
 		assert.equal(tinycolor(palette.renote).toHexString(), '#229e82');
@@ -298,7 +298,7 @@ test('custom themes inherit primary button colors without a WowCool override', (
 	}
 });
 
-describe('WowCool legacy default migration', () => {
+describe('wowcool legacy default migration', () => {
 	test('updates both stored defaults without changing the installed theme', async () => {
 		const { migrateSelectedTheme } = await import('@/preferences/theme-migration.js');
 		for (const [key, id, theme] of [
@@ -319,7 +319,7 @@ describe('WowCool legacy default migration', () => {
 	});
 });
 
-test('WowCool offers five distinct readable palettes per mode and hides legacy choices', async () => {
+test('wowcool offers five distinct readable palettes per mode and hides legacy choices', async () => {
 	const choices = await getBuiltinThemes();
 	assert.isTrue(isLegacyTheme(miLight));
 	assert.isTrue(isLegacyTheme(miVivid));

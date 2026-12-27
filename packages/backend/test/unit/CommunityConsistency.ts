@@ -6,6 +6,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 import { Test } from '@nestjs/testing';
 import bcrypt from 'bcryptjs';
+import { Response } from 'node-fetch';
 import type { TestingModule } from '@nestjs/testing';
 import { RateLimiterService } from '@/server/api/RateLimiterService.js';
 import { LoggerService } from '@/core/LoggerService.js';
@@ -237,6 +238,30 @@ describe('community consistency with PostgreSQL transactions', () => {
 		expect(await members.existsBy({ roomId: room.id, userId: b.id })).toBe(false);
 		if (updated.ownerId === b.id) {
 			expect(await members.existsBy({ roomId: room.id, userId: owner.id })).toBe(true);
+		}
+	});
+
+	test('email validation providers receive the exact normalized address and keep existing query parameters', async () => {
+		const address = 'alice+test@example.com';
+		const send = vi.spyOn(email['httpRequestService'], 'send')
+			.mockResolvedValueOnce(new Response(JSON.stringify({ email_address: address })))
+			.mockResolvedValueOnce(new Response(JSON.stringify({ email: address, success: true })));
+		const meta = email['meta'];
+		const original = { ...meta };
+		try {
+			Object.assign(meta, { enableActiveEmailValidation: true, enableVerifymailApi: true, verifymailAuthKey: 'test&=+' });
+			await expect(email.validateEmailForAccount(' ALICE+TEST@example.com ')).resolves.toEqual({ available: true, reason: null });
+			const verification = new URL(send.mock.calls[0][0]);
+			expect(verification.pathname).toBe('/api/alice%2Btest@example.com');
+			expect(verification.searchParams.get('key')).toBe('test&=+');
+
+			Object.assign(meta, { enableVerifymailApi: false, enableTruemailApi: true, truemailInstance: 'https://example.org/check?mode=fast', truemailAuthKey: 'test' });
+			await expect(email.validateEmailForAccount(address)).resolves.toEqual({ available: true, reason: null });
+			const query = new URL(send.mock.calls[1][0]).searchParams;
+			expect(query.get('mode')).toBe('fast');
+			expect(query.get('email')).toBe(address);
+		} finally {
+			Object.assign(meta, original);
 		}
 	});
 

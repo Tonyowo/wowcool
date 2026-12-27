@@ -11,7 +11,7 @@ const read = file => readFileSync(file, 'utf8');
 const docs = JSON.parse(read('packages/frontend/src/utility/community-documents.json'));
 const direct = loadDirectLocales();
 const languages = ['zh-CN', 'zh-TW', 'en-US', 'ja-JP'];
-const keys = new Set();
+const keys = new Set(['_communityGuide.basedOnMisskey', '_communityGuide.publicTest', '_communityGuide.openSourceLicense']);
 const files = ['MkSignupDialog.rules', 'MkSignupDialog.form', 'MkSignin', 'MkSigninDialog', 'MkSignin.input', 'MkSignin.password', 'MkSignin.passkey', 'MkSignin.totp', 'MkForgotPassword.form', 'MkVisitorDashboard', '../pages/signup-complete', '../pages/verify-email', '../pages/reset-password'];
 for (const file of files) {
 	const source = read('packages/frontend/src/components/' + file + '.vue');
@@ -34,6 +34,9 @@ function shape(value, reference, path) {
 assert.deepEqual(docs['zh-CN'].rules, JSON.parse(read('docs/wowcool/community-rules.zh-CN.json')));
 for (const lang of languages) {
 	shape(docs[lang], docs['zh-CN'], lang);
+	for (const name of JSON.stringify([docs[lang], direct[lang]._accountMail]).match(/wowcool/gi) ?? []) {
+		assert.equal(name, 'wowcool', lang + ' brand spelling in community documents or account email');
+	}
 	for (const key of keys) {
 		const get = code => key.split('.').reduce((node, part) => node?.[part], direct[code]);
 		const text = get(lang);
@@ -44,7 +47,7 @@ for (const lang of languages) {
 	}
 	for (const kind of ['rules', 'privacy', 'terms']) {
 		const html = read('built/_frontend_vite_/community/v1/' + kind + '-' + lang + '.html');
-		assert(html.includes('<html lang="' + lang + '">') && html.includes(docs[lang][kind + 'Title']), lang + kind);
+		assert(html.includes('<html lang="' + lang + '">') && html.includes('<title>' + docs[lang][kind + 'Title'] + ' · wowcool</title>'), lang + kind);
 		for (const line of docs[lang][kind].flat()) assert(html.includes(line), lang + kind + ' stale build');
 	}
 }

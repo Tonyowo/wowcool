@@ -47,6 +47,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import tools from './tools.module.scss';
 import { watch, computed, ref } from 'vue';
 import JSON5 from 'json5';
+import { deepEqual } from '@/utility/deep-equal.js';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
@@ -68,58 +69,68 @@ const key = computed(() => props.path.split('/').at(-1)!);
 const value = ref<any>(null);
 const valueForEditor = ref<string>('');
 
-function fetchValue() {
-	misskeyApi('i/registry/get-detail', {
-		scope: scope.value,
-		key: key.value,
-		domain: props.domain === '@' ? null : props.domain,
-	}).then(res => {
+const target = computed(() => ({
+	scope: scope.value, key: key.value, domain: props.domain === '@' ? null : props.domain,
+}));
+
+async function fetchValue() {
+	const entry = target.value;
+	value.value = null;
+	try {
+		const res = await misskeyApi('i/registry/get-detail', entry);
+		if (entry !== target.value) return;
 		value.value = res;
 		valueForEditor.value = JSON5.stringify(res.value, null, '\t');
-	});
+	} catch {
+		if (entry === target.value) await os.alert({ type: 'error', text: i18n.ts.tryAgain });
+	}
 }
 
 async function save() {
+	const entry = target.value;
+	const previous = value.value;
+	const text = valueForEditor.value;
+	let parsed;
 	try {
-		JSON5.parse(valueForEditor.value);
-	} catch (err) {
-		os.alert({
-			type: 'error',
-			text: i18n.ts.invalidValue,
-		});
+		parsed = JSON5.parse(text);
+	} catch {
+		await os.alert({ type: 'error', text: i18n.ts.invalidValue });
 		return;
 	}
-	os.confirm({
-		type: 'warning',
-		text: i18n.ts.saveConfirm,
-	}).then(({ canceled }) => {
-		if (canceled) return;
-		os.apiWithDialog('i/registry/set', {
-			scope: scope.value,
-			key: key.value,
-			value: JSON5.parse(valueForEditor.value),
-			domain: props.domain === '@' ? null : props.domain,
+	const { canceled } = await os.confirm({ type: 'warning', text: i18n.ts.saveConfirm });
+	if (canceled || entry !== target.value || previous !== value.value || text !== valueForEditor.value) return;
+	try {
+		await os.apiWithDialog('i/registry/set', {
+			...entry, value: parsed, expectedBackupVersion: previous.backupVersion,
 		});
-	});
+	} catch {
+		return; // apiWithDialog already displayed the error.
+	}
+	if (!previous.backupVersion || entry !== target.value) return;
+	// Never replace edits made during the request or adopt a concurrent writer's revision.
+	try {
+		const current = await misskeyApi('i/registry/get-detail', entry);
+		if (entry !== target.value || previous !== value.value) return;
+		if (deepEqual(current.value as typeof parsed, parsed)) value.value = current;
+		else await os.alert({ type: 'warning', text: i18n.ts._communityPreferences.backupConflict });
+	} catch {
+		if (entry === target.value) await os.alert({ type: 'error', text: i18n.ts.tryAgain });
+	}
 }
 
-function del() {
-	os.confirm({
-		type: 'warning',
-		danger: true,
-		okText: i18n.ts.delete,
-		text: i18n.ts.deleteConfirm,
-	}).then(({ canceled }) => {
-		if (canceled) return;
-		os.apiWithDialog('i/registry/remove', {
-			scope: scope.value,
-			key: key.value,
-			domain: props.domain === '@' ? null : props.domain,
-		});
+async function del() {
+	const entry = target.value;
+	const previous = value.value;
+	const { canceled } = await os.confirm({
+		type: 'warning', danger: true, okText: i18n.ts.delete, text: i18n.ts.deleteConfirm,
 	});
+	if (canceled || entry !== target.value || previous !== value.value) return;
+	await os.apiWithDialog('i/registry/remove', {
+		...entry, expectedBackupVersion: previous.backupVersion,
+	}).catch(() => { /* apiWithDialog */ });
 }
 
-watch(() => props.path, fetchValue, { immediate: true });
+watch(target, fetchValue, { immediate: true });
 
 const headerActions = computed(() => []);
 

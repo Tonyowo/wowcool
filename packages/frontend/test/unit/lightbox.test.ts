@@ -36,7 +36,11 @@ function setup(content: Partial<Content> = {}) {
 			activated: true,
 			pixelatedZoom: false,
 		},
-		global: { stubs: { MkLoading: true, MkCondensedLine: { template: '<span><slot /></span>' } } },
+		global: { stubs: {
+			MkLoading: true,
+			MkCondensedLine: { template: '<span><slot /></span>' },
+			MkError: { template: '<button @click="$emit(\'retry\')">Retry</button>' },
+		} },
 	});
 	const root = result.container.firstElementChild as HTMLElement;
 	const main = root.firstElementChild as HTMLElement;
@@ -88,6 +92,66 @@ beforeEach(() => {
 afterEach(() => {
 	cleanup();
 	vi.restoreAllMocks();
+});
+
+describe('Lightbox image loading', () => {
+	test('keeps the preview visible until decoding finishes, even after the image load event', async () => {
+		const decoded = Promise.withResolvers<void>();
+		vi.spyOn(HTMLImageElement.prototype, 'decode').mockReturnValue(decoded.promise);
+		const view = setup({ thumbnailUrl: '/thumbnail.png' });
+		const [thumbnail, original] = view.main.querySelectorAll('img');
+		await fireEvent.load(thumbnail);
+		await fireEvent.load(original);
+		expect(thumbnail.isConnected).toBe(true);
+		expect(original.style.visibility).toBe('hidden');
+		decoded.resolve();
+		await decoded.promise;
+		await nextTick();
+		expect(thumbnail.isConnected).toBe(false);
+		expect(original.style.visibility).toBe('');
+	});
+
+	test('shows a decoded original without waiting for the thumbnail to load', async () => {
+		vi.spyOn(HTMLImageElement.prototype, 'decode').mockResolvedValue();
+		const view = setup({ thumbnailUrl: '/thumbnail.png' });
+		const [thumbnail, original] = view.main.querySelectorAll('img');
+		await fireEvent.load(original);
+		expect(thumbnail.isConnected).toBe(false);
+		expect(original.style.visibility).toBe('');
+	});
+
+	test('decoding errors keep the thumbnail and allow retrying the original', async () => {
+		vi.spyOn(HTMLImageElement.prototype, 'decode').mockRejectedValueOnce(new Error('bad image')).mockResolvedValue();
+		const view = setup({ thumbnailUrl: '/thumbnail.png' });
+		const [thumbnail, original] = view.main.querySelectorAll('img');
+		await fireEvent.load(thumbnail);
+		await fireEvent.load(original);
+		expect(thumbnail.isConnected).toBe(true);
+		await fireEvent.click(view.getByText('Retry'));
+		const replacement = view.main.querySelectorAll('img')[1];
+		expect(replacement).not.toBe(original);
+		await fireEvent.load(replacement);
+		expect(thumbnail.isConnected).toBe(false);
+		expect(replacement.style.visibility).toBe('');
+		expect(view.queryByText('Retry')).toBeNull();
+	});
+
+	test('a late decode from a failed attempt cannot hide the retrying preview', async () => {
+		const first = Promise.withResolvers<void>();
+		vi.spyOn(HTMLImageElement.prototype, 'decode').mockReturnValueOnce(first.promise).mockResolvedValue();
+		const view = setup({ thumbnailUrl: '/thumbnail.png' });
+		const [thumbnail, original] = view.main.querySelectorAll('img');
+		await fireEvent.load(thumbnail);
+		await fireEvent.load(original);
+		await fireEvent.error(original);
+		await fireEvent.click(view.getByText('Retry'));
+		first.resolve();
+		await first.promise;
+		await nextTick();
+		expect(thumbnail.isConnected).toBe(true);
+		await fireEvent.load(view.main.querySelectorAll('img')[1]);
+		expect(thumbnail.isConnected).toBe(false);
+	});
 });
 
 test('keeps one set of controls outside the sliding track and updates the original image', async () => {

@@ -29,8 +29,8 @@ export function communityPages() {
 			const links = Object.entries(languages).map(([key, name]) => `<a lang="${key}" href="${kind}-${key}.html"${key === code ? ' aria-current="page"' : ''}>${name}</a>`);
 			const nav = kinds.map(key => `<a href="${key}-${code}.html"${key === kind ? ' aria-current="page"' : ''}>${data[`${key}Title`]}</a>`);
 			pages[`community/v1/${kind}-${code}.html`] = `<!doctype html>
-<html lang="${code}"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="/vite/wowcool.png"><link rel="apple-touch-icon" href="/vite/wowcool.png"><title>${title} · WowCool</title><style>${styles}</style>
-<main><header><a href="/"><img src="/vite/wowcool.png" width="52" alt="WowCool"></a><nav>${links.join('')}</nav></header>
+<html lang="${code}"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="/vite/wowcool.png"><link rel="apple-touch-icon" href="/vite/wowcool.png"><title>${title} · wowcool</title><style>${styles}</style>
+<main><header><a href="/"><img src="/vite/wowcool.png" width="52" alt="wowcool"></a><nav>${links.join('')}</nav></header>
 <h1>${title}</h1><nav>${nav.join('')}</nav>${body}</main></html>`;
 		}
 	}

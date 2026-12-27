@@ -32,6 +32,7 @@ type AnyOf<T extends Record<PropertyKey, unknown>> = T[keyof T];
 export type StreamEvents = {
 	_connected_: void;
 	_disconnected_: void;
+	connected: (payload: { id: string }) => void;
 } & BroadcastEvents;
 
 export interface IStream extends EventEmitter<StreamEvents> {
@@ -400,6 +401,8 @@ class NonSharedConnection<Channel extends AnyOf<Channels> = AnyOf<Channels>> ext
 			channel: this.channel,
 			id: this.id,
 			params: this.params,
+			// A chat subscription is ready only after server-side membership checks.
+			...((this.channel === 'chatRoom' || this.channel === 'chatUser') ? { pong: true } : {}),
 		});
 	}
 

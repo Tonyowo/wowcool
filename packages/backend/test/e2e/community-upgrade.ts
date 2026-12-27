@@ -11,6 +11,7 @@ import { loadConfig } from '@/config.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { WorkSyncService } from '@/core/WorkSyncService.js';
 import { MiChatRoom } from '@/models/ChatRoom.js';
+import { MiRegistryItem } from '@/models/RegistryItem.js';
 import { MiRole } from '@/models/Role.js';
 import { MiRoleAssignment } from '@/models/RoleAssignment.js';
 import { MiWorkSync } from '@/models/WorkSync.js';
@@ -51,6 +52,52 @@ describe('community upgrade', () => {
 	});
 
 	afterAll(async () => { await redis.quit(); await db.destroy(); });
+
+	test('settings backup writes reject conflicts, missing versions and stale requests after recreation', async () => {
+		const owner = await signup();
+		const entry = { scope: ['client', 'preferences', 'backups'], key: 'desktop' };
+		const write = (expectedBackupVersion: string | null, value: number) => api('i/registry/set', { ...entry, expectedBackupVersion, value }, owner);
+		const remove = (expectedBackupVersion: string) => api('i/registry/remove', { ...entry, expectedBackupVersion }, owner);
+		const read = async () => {
+			const { body, status } = await api('i/registry/get-detail', entry, owner);
+			expect(status).toBe(200);
+			expect(body.backupVersion).toEqual(expect.any(String));
+			return body.backupVersion!;
+		};
+		const race = async (version: string | null) => {
+			const writes = await Promise.all([write(version, 1), write(version, 2)]);
+			expect(writes.map(r => r.status).sort()).toEqual([204, 409]);
+			expect(castAsError(writes.find(r => r.status === 409)!.body as unknown as Record<string, unknown>).error.code).toBe('BACKUP_VERSION_CONFLICT');
+		};
+		await race(null);
+		const first = await read();
+		const registry = db.getRepository(MiRegistryItem);
+		const legacyId = idService.gen();
+		await registry.save({ ...entry, userId: owner.id, id: legacyId, updatedAt: new Date(0), domain: null, value: 'old' });
+		expect((await api('i/registry/keys', { scope: entry.scope }, owner)).body).toEqual([entry.key]);
+		expect((await api('i/registry/keys-with-type', { scope: entry.scope }, owner)).body).toEqual({ desktop: 'number' });
+		expect((await api('i/registry/get-all', { scope: entry.scope }, owner)).body).toEqual({ desktop: expect.any(Number) });
+		await race(first);
+		expect(await registry.existsBy({ id: legacyId })).toBe(true);
+		const second = await read();
+		expect(second).not.toBe(first);
+		expect((await api('i/registry/set', { ...entry, value: 3 }, owner)).status).toBe(409);
+		expect((await api('i/registry/set', { ...entry, domain: '', value: 3 }, owner)).status).toBe(409);
+		expect((await api('i/registry/remove', entry, owner)).status).toBe(409);
+		expect((await remove(first)).status).toBe(409);
+		expect((await remove(second)).status).toBe(204);
+		expect(await registry.existsBy({ id: legacyId })).toBe(false);
+		expect((await write(second, 4)).status).toBe(409);
+		expect((await write(null, 5)).status).toBe(204);
+		expect(await read()).not.toBe(second);
+		expect((await remove(second)).status).toBe(409);
+		expect((await api('i/registry/get', entry, owner)).body).toBe(5);
+
+		const regular = { ...entry, scope: ['client', 'preferences'] };
+		expect((await api('i/registry/set', { ...regular, value: 3 }, owner)).status).toBe(204);
+		expect((await api('i/registry/get-detail', regular, owner)).body.backupVersion).toBeUndefined();
+		expect((await api('i/registry/remove', regular, owner)).status).toBe(204);
+	});
 
 	test('community feed keeps both windows, respects the cursor and checks privacy on cache hits', async ({ onTestFinished }) => {
 		const reader = await signup();

@@ -26,9 +26,11 @@ export default function(app: App) {
 	app.component('WidgetFederation', defineAsyncComponent(() => import('./WidgetFederation.vue')));
 	app.component('WidgetPostForm', defineAsyncComponent(() => import('./WidgetPostForm.vue')));
 	app.component('WidgetSlideshow', defineAsyncComponent(() => import('./WidgetSlideshow.vue')));
-	app.component('WidgetServerMetric', defineAsyncComponent(() => import('./server-metric/index.vue')));
 	app.component('WidgetOnlineUsers', defineAsyncComponent(() => import('./WidgetOnlineUsers.vue')));
-	app.component('WidgetJobQueue', defineAsyncComponent(() => import('./WidgetJobQueue.vue')));
+	if (iAmAdmin) {
+		app.component('WidgetServerMetric', defineAsyncComponent(() => import('./server-metric/index.vue')));
+		app.component('WidgetJobQueue', defineAsyncComponent(() => import('./WidgetJobQueue.vue')));
+	}
 	app.component('WidgetInstanceCloud', defineAsyncComponent(() => import('./WidgetInstanceCloud.vue')));
 	app.component('WidgetButton', defineAsyncComponent(() => import('./WidgetButton.vue')));
 	app.component('WidgetAiscript', defineAsyncComponent(() => import('./WidgetAiscript.vue')));
@@ -64,9 +66,8 @@ export const widgets = [
 	'unixClock',
 	'postForm',
 	'slideshow',
-	'serverMetric',
 	'onlineUsers',
-	...(iAmAdmin ? ['jobQueue' as const] : []),
+	...(iAmAdmin ? ['serverMetric', 'jobQueue'] as const : []),
 	'button',
 	'aiscript',
 	'aiscriptApp',

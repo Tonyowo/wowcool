@@ -1,6 +1,6 @@
 {
 	"name": "misskey",
-	"description": "哇酷 WowCool · 基于 Misskey 深度定制的中文二次元兴趣社区",
+	"description": "哇酷 wowcool · 基于 Misskey 深度定制的中文二次元兴趣社区",
 	"homepage": "https://wowcool.moe/",
 	"version": "2026.12.0",
 	"codename": "nasubi",

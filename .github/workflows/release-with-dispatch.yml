@@ -32,6 +32,7 @@ permissions:
 
 jobs:
   get-pr:
+    if: github.repository == 'misskey-dev/misskey'
     runs-on: ubuntu-latest
     outputs:
       pr_number: ${{ steps.get_pr.outputs.pr_number }}

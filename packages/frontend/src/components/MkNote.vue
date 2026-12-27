@@ -186,7 +186,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<i class="ti ti-message-circle" aria-hidden="true"></i>
 					<span v-if="appearNote.repliesCount > 0" :class="$style.footerButtonCount">{{ appearNote.repliesCount > 999 ? '999+' : number(appearNote.repliesCount) }}</span>
 				</MkA>
-				<button v-else :class="$style.footerButton" class="_button" :aria-label="compact ? i18n.ts.reply : i18n.ts._community.comment" aria-haspopup="dialog" @click="reply()">
+				<button v-else :class="$style.footerButton" class="_button" :aria-label="compact ? i18n.ts.reply : i18n.ts._community.comment" aria-haspopup="dialog" @click="reply(undefined, $event.currentTarget)">
 					<i class="ti ti-message-circle" aria-hidden="true"></i><span v-if="!compact" :class="$style.actionLabel">{{ i18n.ts._community.comment }}</span>
 					<p v-if="!compact && !discussion && appearNote.repliesCount > 0" :class="$style.footerButtonCount">{{ appearNote.repliesCount > 999 ? '999+' : number(appearNote.repliesCount) }}</p>
 				</button>
@@ -1434,15 +1434,16 @@ const keymap = {
 	}
 
 	.footer {
-		margin-block: 0 -8px;
+		// Keep the first action inside the comment column's horizontal clip.
+		margin: 0 0 -8px;
 		max-width: 220px;
-		margin-inline-start: -8px;
 		font-size: .94em;
 	}
 
 	.footerButton {
 		scroll-margin-block: calc(var(--MI-stickyTop, 0px) + 12px) max(calc(var(--MI-stickyBottom, 0px) + 12px), 76px);
 		color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+		&:focus-visible { outline-offset: -3px; }
 		> i { font-size: 1.15rem; }
 		&.liked { color: var(--MI_THEME-love); }
 		&.reacted { color: var(--MI_THEME-accent); }
@@ -1452,10 +1453,6 @@ const keymap = {
 		flex-direction: row;
 		gap: 3px;
 		padding-inline: 0;
-	}
-
-	@container (max-width: 200px) {
-		.footer { margin-inline-start: calc(-1 * (var(--comment-avatar, 36px) + var(--comment-gap, 12px))); }
 	}
 }
 

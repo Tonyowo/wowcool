@@ -1,4 +1,4 @@
-# WowCool 上线与恢复手册
+# wowcool 上线与恢复手册
 
 适用于仓库 Compose 示例中的单主 PostgreSQL、Redis 和 web。所有命令从部署目录运行，使用实际的 Compose 项目名和配置。宿主机需要 Bash、Docker Compose、sha256sum 或 shasum。脚本不会自动安装定时任务、覆盖已有数据库或删除旧备份。
 

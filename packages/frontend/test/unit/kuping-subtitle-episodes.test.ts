@@ -324,6 +324,30 @@ test('file and video retain separate URLs, version notes and sources during comp
 	expect(link.value).toBe('https://example.org/3');
 });
 
+test('new subtitle releases need separate rights confirmation for video and file but not for note edits', async () => {
+	const view = openPage({ workId: row.work.id });
+	await fireEvent.update(await view.findByPlaceholderText('ZH / JA'), 'ZH');
+	await fireEvent.update(view.getByPlaceholderText('https://'), 'https://example.org/subs.ass');
+	const rights = view.getByRole('checkbox') as HTMLInputElement;
+	const submit = view.container.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+	await fireEvent.click(rights);
+	await fireEvent.update(view.container.querySelector('textarea')!, 'Updated timing');
+	expect(rights.checked).toBe(true);
+	expect(submit.disabled).toBe(false);
+	await fireEvent.click(view.getByText(labels.video));
+	await fireEvent.update(view.getByPlaceholderText('1080p MP4'), '1080p');
+	await fireEvent.update(view.getByPlaceholderText('https://'), 'https://example.org/episode.mp4');
+	expect(rights.checked).toBe(false);
+	expect(submit.disabled).toBe(true);
+	await fireEvent.click(rights);
+	expect(submit.disabled).toBe(false);
+	await fireEvent.click(view.getByText(labels.file));
+	expect(view.getByDisplayValue('Updated timing')).toBeTruthy();
+	expect(rights.checked).toBe(false);
+	expect(submit.disabled).toBe(true);
+	expect(write).not.toHaveBeenCalled();
+});
+
 test('new file and video editions share the initial selection but keep their own language and episode', async () => {
 	const view = openPage({ workId: row.work.id });
 	const language = await view.findByPlaceholderText('ZH / JA');

@@ -3,10 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import type { RegistryItemsRepository } from '@/models/_.js';
-import { DI } from '@/di-symbols.js';
 import { RegistryApiService } from '@/core/RegistryApiService.js';
 import { ApiError } from '../../../error.js';
 
@@ -15,6 +13,12 @@ export const meta = {
 	kind: 'write:account',
 
 	errors: {
+		backupConflict: {
+			message: 'Settings backup has changed. Reload before retrying.',
+			code: 'BACKUP_VERSION_CONFLICT',
+			id: '9294ff61-9aa4-4291-9c68-23a93a2dc591',
+			httpStatusCode: 409,
+		},
 		noSuchKey: {
 			message: 'No such key.',
 			code: 'NO_SUCH_KEY',
@@ -30,6 +34,7 @@ export const paramDef = {
 		scope: { type: 'array', default: [], items: {
 			type: 'string', pattern: /^[a-zA-Z0-9_]+$/.toString().slice(1, -1),
 		} },
+		expectedBackupVersion: { type: 'string', minLength: 1, maxLength: 128 },
 		domain: { type: 'string', nullable: true },
 	},
 	required: ['key', 'scope'],
@@ -41,7 +46,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private registryApiService: RegistryApiService,
 	) {
 		super(meta, paramDef, async (ps, me, accessToken) => {
-			await this.registryApiService.remove(me.id, accessToken != null ? accessToken.id : (ps.domain ?? null), ps.scope, ps.key);
+			const saved = await this.registryApiService.remove(me.id, accessToken != null ? accessToken.id : (ps.domain ?? null), ps.scope, ps.key, ps.expectedBackupVersion);
+			if (!saved) throw new ApiError(meta.errors.backupConflict);
 		});
 	}
 }

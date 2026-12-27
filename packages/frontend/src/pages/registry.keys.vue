@@ -66,6 +66,7 @@ function fetchKeys() {
 }
 
 async function createKey() {
+	const domain = props.domain;
 	const { canceled, result } = await os.form(i18n.ts._registry.createKey, {
 		key: {
 			type: 'string',
@@ -83,18 +84,20 @@ async function createKey() {
 		},
 	});
 
-	if (canceled) return;
+	if (canceled || props.domain !== domain) return;
 
 	os.apiWithDialog('i/registry/set', {
 		scope: result.scope.split('/'),
+		domain: domain === '@' ? null : domain,
+		expectedBackupVersion: domain === '@' && result.scope === 'client/preferences/backups' ? null : undefined,
 		key: result.key,
 		value: JSON5.parse(result.value),
 	}).then(() => {
 		fetchKeys();
-	});
+	}).catch(() => { /* apiWithDialog */ });
 }
 
-watch(() => props.path, fetchKeys, { immediate: true });
+watch(() => [props.path, props.domain], fetchKeys, { immediate: true });
 
 const headerActions = computed(() => []);
 

@@ -6503,11 +6503,11 @@ export interface Locale extends ILocale {
     };
     "_preferencesProfile": {
         /**
-         * プロファイル名
+         * 設定の名前
          */
         "profileName": string;
         /**
-         * このデバイスを識別する名前を設定してください。
+         * バックアップが上書きされないよう、端末ごとに違う名前を付けてください。
          */
         "profileNameDescription": string;
         /**
@@ -11973,6 +11973,18 @@ export interface Locale extends ILocale {
         "recent": string;
     };
     "_communityGuide": {
+        /**
+         * Misskey をベースに独自開発
+         */
+        "basedOnMisskey": string;
+        /**
+         * 公開テスト中
+         */
+        "publicTest": string;
+        /**
+         * ライセンス
+         */
+        "openSourceLicense": string;
         /**
          * 既読にする
          */
@@ -18343,6 +18355,14 @@ export interface Locale extends ILocale {
          */
         "backupSettings": string;
         /**
+         * 別の端末でバックアップが変更または削除されたため、操作を中止しました。最新の状態を確認してから、もう一度お試しください。
+         */
+        "backupConflict": string;
+        /**
+         * クラウドのバックアップが変更または削除されたため、自動バックアップを一時停止しました。内容を確認してから再度有効にしてください。
+         */
+        "backupPaused": string;
+        /**
          * オフにすると、アップロード時にランダムなファイル名が付きます。
          */
         "fileNames": string;
@@ -23360,7 +23380,7 @@ export interface Locale extends ILocale {
          */
         "signup": string;
         /**
-         * WowCool へようこそ！最近ハマっているアニメやゲームはありますか？メールアドレスを確認したら、仲間と語り合いましょう。
+         * wowcool へようこそ！最近ハマっているアニメやゲームはありますか？メールアドレスを確認したら、仲間と語り合いましょう。
          */
         "welcome": string;
         /**

@@ -33,6 +33,7 @@ export type Keys = (
 	'scratchpad' |
 	'debug' |
 	'preferences' |
+	`preferencesBackupDevice:${string}` |
 	'latestPreferencesUpdate' |
 	'isSafeMode' |
 	`chatPins:${string}` |

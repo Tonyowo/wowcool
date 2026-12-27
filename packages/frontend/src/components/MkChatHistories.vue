@@ -275,7 +275,7 @@ async function fetchHistory() {
 
 	try {
 		const load = (room: boolean) => collectChatHistory(
-			untilId => misskeyApi('chat/history', { room, limit: 100, untilId }),
+			untilId => misskeyApi('chat/history', { room, limit: 100, untilId }, undefined, AbortSignal.timeout?.(15000)),
 			$i.id, () => isActivated,
 		);
 		const [userMessages, roomMessages] = await Promise.all([load(false), load(true)]);
@@ -291,6 +291,7 @@ async function fetchHistory() {
 			}));
 		applyFilter();
 	} catch {
+		if (refreshQueued || !isActivated) return;
 		fetchError.value = true;
 		emit('loadFailed');
 	} finally {

@@ -22,6 +22,10 @@ import type { Config } from '@/config.js';
 import { UserListService } from '@/core/UserListService.js';
 import { FilterUnionByProperty, groupedNotificationTypes, obsoleteNotificationTypes } from '@/types.js';
 import { trackPromise } from '@/misc/promise-tracker.js';
+import { checkWordMute } from '@/misc/check-word-mute.js';
+import type { Packed } from '@/misc/json-schema.js';
+
+const hardWordMuteTypes = new Set<MiNotification['type']>(['reply', 'mention', 'quote', 'note', 'pollEnded']);
 
 // These events stay in the inbox and the live in-app stream.
 const inAppOnly = new Set<MiNotification['type']>([
@@ -145,30 +149,41 @@ export class NotificationService implements OnApplicationShutdown {
 			}
 		}
 
-		const createdAt = new Date();
-		let notification: FilterUnionByProperty<MiNotification, 'type', T>;
-		let redisId: string;
+		const notification = {
+			id: this.idService.gen(),
+			createdAt: new Date(),
+			type,
+			...(notifierId ? { notifierId } : {}),
+			...data,
+		} as unknown as FilterUnionByProperty<MiNotification, 'type', T>;
+
+		// Use only the recipient's visible text, including reply-gated and private posts.
+		// Check before XADD so muted items cannot create unread badges.
+		let preview: Packed<'Notification'> | null = null;
+		if (hardWordMuteTypes.has(type) && profile.hardMutedWords?.length) {
+			preview = await this.notificationEntityService.pack(notification, notifieeId, {});
+			if (preview == null) return null;
+			if ('note' in preview && preview.note.userId !== notifieeId && !preview.note.isHidden) {
+				for (const note of [preview.note, preview.note.reply, preview.note.renote]) {
+					if (note == null || note.isHidden || note.deletedAt) continue;
+					if (await checkWordMute(note, { id: notifieeId }, profile.hardMutedWords)) return null;
+				}
+			}
+		}
 
 		do {
-			notification = {
-				id: this.idService.gen(),
-				createdAt,
-				type: type,
-				...(notifierId ? {
-					notifierId,
-				} : {}),
-				...data,
-			} as unknown as FilterUnionByProperty<MiNotification, 'type', T>;
-
 			try {
-				redisId = (await this.redisClient.xadd(
+				await this.redisClient.xadd(
 					`notificationTimeline:${notifieeId}`,
 					'MAXLEN', '~', this.config.perUserNotificationsMaxCount.toString(),
 					this.toXListId(notification.id),
-					'data', JSON.stringify(notification)))!;
+					'data', JSON.stringify(notification));
 			} catch (e) {
 				// The ID specified in XADD is equal or smaller than the target stream top item で失敗することがあるのでリトライ
-				if (e instanceof ReplyError) continue;
+				if (e instanceof ReplyError) {
+					notification.id = this.idService.gen();
+					continue;
+				}
 				throw e;
 			}
 
@@ -176,9 +191,11 @@ export class NotificationService implements OnApplicationShutdown {
 			// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
 		} while (true);
 
-		const packed = await this.notificationEntityService.pack(notification, notifieeId, {});
+		const packed = preview ?? await this.notificationEntityService.pack(notification, notifieeId, {});
 
 		if (packed == null) return null;
+		// XADD retries can change the final ID after the mute check.
+		if (preview != null) packed.id = notification.id;
 
 		// Publish notification event
 		this.globalEventService.publishMainStream(notifieeId, 'notification', packed);

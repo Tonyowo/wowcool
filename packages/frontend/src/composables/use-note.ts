@@ -304,9 +304,12 @@ export function useNote(
 		subscribeManuallyToNoteCapture();
 	}
 
-	async function reply(initialAction?: 'emoji') {
+	async function reply(initialAction?: 'emoji', trigger?: EventTarget | null) {
 		if (archived.value) return;
 		if (props.mock) return;
+		// A keyboard shortcut can originate on the card itself or one of its controls.
+		const active = window.document.activeElement;
+		const opener = trigger ?? (els.rootEl?.value?.contains(active) ? active : null);
 		const isLoggedIn = await pleaseLogin({ noteId: appearNote.id, action: 'reply', openOnRemote: pleaseLoginContext });
 		if (!isLoggedIn) return;
 		subscribeManuallyToNoteCapture();
@@ -318,8 +321,9 @@ export function useNote(
 			} : undefined,
 			initialAction,
 			channel: appearNote.channel,
-		}).then(() => {
-			focus();
+		}, opener).then(() => {
+			// Let MkModal restore focus unless the original control disappeared.
+			if (!(opener instanceof HTMLElement && opener.isConnected)) els.rootEl?.value?.focus({ preventScroll: true });
 		});
 	}
 

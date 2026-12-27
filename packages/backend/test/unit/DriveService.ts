@@ -7,6 +7,8 @@ process.env.NODE_ENV = 'test';
 
 import { afterAll, beforeAll, beforeEach, describe, test, expect, vi } from 'vitest';
 import { randomUUID, createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { MiDriveFile } from '@/models/DriveFile.js';
 import type { DataSource } from 'typeorm';
 import type { MiMeta } from '@/models/Meta.js';
 import { DI } from '@/di-symbols.js';
@@ -133,6 +135,38 @@ describe('DriveService', () => {
 	});
 
 	describe('Object storage', () => {
+		test.each([0, 1, 2])('failed object %i prevents registration and rolls back only successful objects in the original bucket', async failedIndex => {
+			const meta = app.get<MiMeta>(DI.meta);
+			const original = { ...meta };
+			const alt = { data: Buffer.from('preview'), ext: 'webp', type: 'image/webp' };
+			const error = new Error('upload failed');
+			const upload = vi.spyOn(driveService['s3Service'], 'upload');
+			const remove = vi.spyOn(driveService['s3Service'], 'delete').mockResolvedValue({ $metadata: {} });
+			if (failedIndex === 1) remove.mockRejectedValueOnce(new Error('delete failed'));
+			const insert = vi.spyOn(driveService['driveFilesRepository'], 'insertOne').mockResolvedValue(new MiDriveFile());
+			vi.spyOn(driveService, 'generateAlts').mockResolvedValue({ thumbnail: alt, webpublic: alt });
+			try {
+				Object.assign(meta, { useObjectStorage: true, objectStorageBucket: 'original' });
+				for (let i = 0; i < 3; i++) {
+					upload.mockImplementationOnce(async () => {
+						if (i === failedIndex) throw error;
+						await Promise.resolve();
+						meta.objectStorageBucket = 'changed';
+						return { $metadata: {}, Bucket: 'original' };
+					});
+				}
+				await expect(driveService['save'](new MiDriveFile(), fileURLToPath(import.meta.url), 'test.png', 'image/png', 'hash', 42)).rejects.toBe(error);
+				expect(upload).toHaveBeenCalledTimes(3);
+				expect(insert).not.toHaveBeenCalled();
+				expect(remove.mock.calls.map(([, params]) => params)).toEqual(
+					upload.mock.calls.filter((_, index) => index !== failedIndex).map(([, params]) => ({ Bucket: 'original', Key: params.Key })),
+				);
+			} finally {
+				Object.assign(meta, original);
+				vi.restoreAllMocks();
+			}
+		});
+
 		test('partial R2 cleanup stays queued, respects bucket changes and records success only once', async () => {
 			const db = app.get<DataSource>(DI.db);
 			const { MediaCleanup1797429908551 } = await import('../../migration/1797429908551-MediaCleanup.js');

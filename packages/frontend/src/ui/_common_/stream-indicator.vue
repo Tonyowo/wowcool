@@ -40,9 +40,11 @@ function reload() {
 
 if (store.s.realtimeMode) {
 	useStream().on('_disconnected_', onDisconnected);
+	useStream().on('_connected_', resetDisconnected);
 
 	onUnmounted(() => {
 		useStream().off('_disconnected_', onDisconnected);
+		useStream().off('_connected_', resetDisconnected);
 	});
 }
 </script>

@@ -64,11 +64,12 @@ async function createKey() {
 
 	os.apiWithDialog('i/registry/set', {
 		scope: result.scope.split('/'),
+		expectedBackupVersion: result.scope === 'client/preferences/backups' ? null : undefined,
 		key: result.key,
 		value: JSON5.parse(result.value),
 	}).then(() => {
 		fetchScopes();
-	});
+	}).catch(() => { /* apiWithDialog */ });
 }
 
 fetchScopes();

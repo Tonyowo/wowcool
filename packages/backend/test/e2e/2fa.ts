@@ -10,7 +10,7 @@ import * as crypto from 'node:crypto';
 import { encode as encodeToCbor } from 'cbor2';
 import * as OTPAuth from 'otpauth';
 import { loadConfig } from '@/config.js';
-import { api, signup, sendEnvUpdateRequest } from '../utils.js';
+import { api, castAsError, signup, sendEnvUpdateRequest } from '../utils.js';
 import type {
 	AuthenticationResponseJSON,
 	AuthenticatorAssertionResponseJSON,
@@ -519,5 +519,57 @@ describe('2要素認証', () => {
 			password,
 			token: otpToken(registerResponse.body.secret),
 		}, alice);
+	});
+
+	test('の設定完了後は、同じ一時シークレットで i/2fa/done を再度実行できない。', async () => {
+		const registerResponse = await api('i/2fa/register', {
+			password,
+		}, alice);
+		assert.strictEqual(registerResponse.status, 200);
+
+		const doneResponse = await api('i/2fa/done', {
+			token: otpToken(registerResponse.body.secret),
+		}, alice);
+		assert.strictEqual(doneResponse.status, 200);
+
+		const doneAgainResponse = await api('i/2fa/done', {
+			token: otpToken(registerResponse.body.secret),
+		}, alice);
+		assert.strictEqual(doneAgainResponse.status, 400);
+		assert.strictEqual(castAsError(doneAgainResponse.body).error.code, 'TWO_FACTOR_SETUP_EXPIRED');
+
+		// 後片付け
+		await api('i/2fa/unregister', {
+			password,
+			token: otpToken(registerResponse.body.secret),
+		}, alice);
+	});
+
+	test('の設定解除後は、以前の一時シークレットで i/2fa/done を実行できない。', async () => {
+		const registerResponse = await api('i/2fa/register', {
+			password,
+		}, alice);
+		assert.strictEqual(registerResponse.status, 200);
+
+		const doneResponse = await api('i/2fa/done', {
+			token: otpToken(registerResponse.body.secret),
+		}, alice);
+		assert.strictEqual(doneResponse.status, 200);
+
+		const unregisterResponse = await api('i/2fa/unregister', {
+			token: otpToken(registerResponse.body.secret),
+			password,
+		}, alice);
+		assert.strictEqual(unregisterResponse.status, 204);
+
+		const doneAgainResponse = await api('i/2fa/done', {
+			token: otpToken(registerResponse.body.secret),
+		}, alice);
+		assert.strictEqual(doneAgainResponse.status, 400);
+		assert.strictEqual(castAsError(doneAgainResponse.body).error.code, 'TWO_FACTOR_SETUP_EXPIRED');
+
+		const iResponse = await api('i', {}, alice);
+		assert.strictEqual(iResponse.status, 200);
+		assert.strictEqual(iResponse.body.twoFactorEnabled, false);
 	});
 });

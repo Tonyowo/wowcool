@@ -4,18 +4,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader v-model:tab="tab" :actions="headerActions" :tabs="headerTabs" :swipable="true">
+<PageWithHeader v-model:tab="tab" :tabs="headerTabs">
 	<div v-if="tab === 'overview'" class="_spacer" style="--MI_SPACER-w: 600px; --MI_SPACER-min: 20px;">
 		<XOverview/>
 	</div>
-	<div v-else-if="tab === 'emojis'" class="_spacer" style="--MI_SPACER-w: 1000px; --MI_SPACER-min: 20px;">
-		<XEmojis/>
-	</div>
 	<div v-else-if="instance.federation !== 'none' && tab === 'federation'" class="_spacer" style="--MI_SPACER-w: 1000px; --MI_SPACER-min: 20px;">
 		<XFederation/>
-	</div>
-	<div v-else-if="tab === 'charts'" class="_spacer" style="--MI_SPACER-w: 1000px; --MI_SPACER-min: 20px;">
-		<MkInstanceStats/>
 	</div>
 </PageWithHeader>
 </template>
@@ -24,13 +18,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, defineAsyncComponent, ref, watch } from 'vue';
 import { instance } from '@/instance.js';
 import { i18n } from '@/i18n.js';
-import { claimAchievement } from '@/utility/achievements.js';
 import { definePage } from '@/page.js';
 
 const XOverview = defineAsyncComponent(() => import('@/pages/about.overview.vue'));
-const XEmojis = defineAsyncComponent(() => import('@/pages/about.emojis.vue'));
 const XFederation = defineAsyncComponent(() => import('@/pages/about.federation.vue'));
-const MkInstanceStats = defineAsyncComponent(() => import('@/components/MkInstanceStats.vue'));
 
 const props = withDefaults(defineProps<{
 	initialTab?: string;
@@ -40,33 +31,18 @@ const props = withDefaults(defineProps<{
 
 const tab = ref('overview');
 
-watch(tab, () => {
-	if (tab.value === 'charts') {
-		claimAchievement('viewInstanceChart');
-	}
-});
-
-const headerActions = computed(() => []);
-
-const headerTabs = computed(() => [{
+const headerTabs = computed(() => instance.federation === 'none' ? [] : [{
 	key: 'overview',
 	title: i18n.ts.overview,
 }, {
-	key: 'emojis',
-	title: i18n.ts.customEmojis,
-	icon: 'ti ti-icons',
-}, ...(instance.federation !== 'none' ? [{
 	key: 'federation',
 	title: i18n.ts.federation,
 	icon: 'ti ti-whirl',
-}] : []), {
-	key: 'charts',
-	title: i18n.ts._communityGuide.stats,
-	icon: 'ti ti-chart-line',
 }]);
 
-watch(() => props.initialTab, key => {
-	tab.value = headerTabs.value.some(item => item.key === key) ? key : 'overview';
+// Old #emojis and #charts bookmarks should still show a usable About page.
+watch([() => props.initialTab, headerTabs], ([key, tabs]) => {
+	tab.value = tabs.some(item => item.key === key) ? key : 'overview';
 }, { immediate: true });
 
 definePage(() => ({

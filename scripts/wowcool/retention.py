@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: syuilo and misskey-project
 # SPDX-License-Identifier: AGPL-3.0-only
 
-"""Retention for the WowCool rc2 incremental Vite deployment layout. Dry by default."""
+"""Retention for the wowcool rc2 incremental Vite deployment layout. Dry by default."""
 import argparse
 import fcntl
 import hashlib

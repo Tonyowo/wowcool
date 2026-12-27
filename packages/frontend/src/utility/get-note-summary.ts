@@ -28,6 +28,8 @@ export const getNoteSummary = (note?: Misskey.entities.Note | Misskey.entities.N
 	 * Renoteの有無を表示するかどうか
 	 */
 	showRenote?: boolean;
+	/** Hide matching text, including nested reply and quote previews. */
+	isMuted?: (note: Misskey.entities.Note | Misskey.entities.NoteDraft) => boolean;
 }): string => {
 	const _opts = Object.assign({
 		showFiles: true,
@@ -53,6 +55,10 @@ export const getNoteSummary = (note?: Misskey.entities.Note | Misskey.entities.N
 		('reply' in note && note.reply?.tags?.some(tag => parseEpisode(tag))) ||
 		('renote' in note && note.renote?.tags?.some(tag => parseEpisode(tag)))) return i18n.ts._portfolio.spoiler;
 
+	if (_opts.isMuted?.(note)) {
+		return i18n.tsx.userSaysSomething({ name: note.user.name ?? note.user.username });
+	}
+
 	let summary = '';
 
 	// 本文
@@ -75,7 +81,7 @@ export const getNoteSummary = (note?: Misskey.entities.Note | Misskey.entities.N
 	// 返信のとき
 	if (_opts.showReply && note.replyId) {
 		if (note.reply) {
-			summary += `\n\nRE: ${getNoteSummary(note.reply)}`;
+			summary += `\n\nRE: ${getNoteSummary(note.reply, { isMuted: _opts.isMuted })}`;
 		} else {
 			summary += '\n\nRE: ...';
 		}
@@ -84,7 +90,7 @@ export const getNoteSummary = (note?: Misskey.entities.Note | Misskey.entities.N
 	// Renoteのとき
 	if (_opts.showRenote && note.renoteId) {
 		if (note.renote) {
-			summary += `\n\nRN: ${getNoteSummary(note.renote)}`;
+			summary += `\n\nRN: ${getNoteSummary(note.renote, { isMuted: _opts.isMuted })}`;
 		} else {
 			summary += '\n\nRN: ...';
 		}

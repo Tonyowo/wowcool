@@ -2673,7 +2673,7 @@ declare module '../api.js' {
     /**
      * No description provided.
      *
-     * **Credential required**: *Yes* / **Permission**: *read:drive*
+     * **Credential required**: *Yes* / **Permission**: *read:chat*
      */
     request<E extends 'drive/files/attached-chat-messages', P extends Endpoints[E]['req']>(
       endpoint: E,
@@ -4398,7 +4398,7 @@ declare module '../api.js' {
     /**
      * No description provided.
      *
-     * **Credential required**: *Yes* / **Permission**: *write:account*
+     * **Credential required**: *Yes* / **Permission**: *write:notes*
      */
     request<E extends 'notes/drafts/create', P extends Endpoints[E]['req']>(
       endpoint: E,
@@ -4409,7 +4409,7 @@ declare module '../api.js' {
     /**
      * No description provided.
      *
-     * **Credential required**: *Yes* / **Permission**: *write:account*
+     * **Credential required**: *Yes* / **Permission**: *write:notes*
      */
     request<E extends 'notes/drafts/delete', P extends Endpoints[E]['req']>(
       endpoint: E,
@@ -4431,7 +4431,7 @@ declare module '../api.js' {
     /**
      * No description provided.
      *
-     * **Credential required**: *Yes* / **Permission**: *write:account*
+     * **Credential required**: *Yes* / **Permission**: *write:notes*
      */
     request<E extends 'notes/drafts/update', P extends Endpoints[E]['req']>(
       endpoint: E,

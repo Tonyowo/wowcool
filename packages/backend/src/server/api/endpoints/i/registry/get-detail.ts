@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { RegistryApiService } from '@/core/RegistryApiService.js';
 import { ApiError } from '../../../error.js';
@@ -23,6 +23,10 @@ export const meta = {
 	res: {
 		type: 'object',
 		properties: {
+			backupVersion: {
+				type: 'string',
+				optional: true,
+			},
 			updatedAt: {
 				type: 'string',
 				optional: false,
@@ -59,6 +63,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			}
 
 			return {
+				backupVersion: this.registryApiService.backupVersion(item),
 				updatedAt: item.updatedAt.toISOString(),
 				value: item.value,
 			};

@@ -351,6 +351,8 @@ const roomJoinCta = computed(() => room.value == null ? getRoomJoinCta({
 }, $i.policies.chatAvailability) : getRoomJoinCta(room.value, $i.policies.chatAvailability));
 
 let pendingRead: string | null = null;
+let subscriptionReady = false;
+let firstSubscription = true;
 let resumeCursor: string | null | undefined;
 
 function catchUp() {
@@ -358,9 +360,13 @@ function catchUp() {
 	if (!scroller || locating) return;
 	awayFromLatest.value = !nearLatest(scroller.scrollTop);
 	if (awayFromLatest.value || !isActivated || window.document.hidden || tab.value !== 'chat') return;
-	if (pendingRead) connection.value?.send('read', { id: pendingRead });
-	pendingRead = null;
 	showIndicator.value = false;
+	// The WebSocket queue is flushed before channels are resubscribed. Wait
+	// until the conversation is connected and all missing pages are in view.
+	if (pendingRead && subscriptionReady && resumeCursor === undefined && connection.value && navigator.onLine !== false && useStream().state === 'connected') {
+		connection.value.send('read', { id: pendingRead });
+		pendingRead = null;
+	}
 }
 
 watch(timelineEl, (element, _, onCleanup) => {
@@ -493,7 +499,9 @@ async function initialize() {
 	const LIMIT = 20;
 
 	if (initializing.value || disposed) return;
-	roomVersion++;
+	cancelRecovery();
+	subscriptionReady = false;
+	firstSubscription = true;
 	resumeCursor = undefined;
 
 	initializing.value = true;
@@ -510,13 +518,12 @@ async function initialize() {
 	pendingRead = null;
 	connection.value?.dispose();
 	connection.value = null;
-	window.document.removeEventListener('visibilitychange', rememberCursor);
 	fetchError.value = null;
 
 	if (props.userId) {
 		const result = await Promise.all([
-			misskeyApi('chat/peer', { userId: props.userId }),
-			misskeyApi('chat/messages/user-timeline', { userId: props.userId, limit: LIMIT }),
+			misskeyApi('chat/peer', { userId: props.userId }, undefined, AbortSignal.timeout?.(15000)),
+			misskeyApi('chat/messages/user-timeline', { userId: props.userId, limit: LIMIT }, undefined, AbortSignal.timeout?.(15000)),
 		]).catch(err => {
 			fetchError.value = toFetchError(err);
 			return null;
@@ -545,7 +552,7 @@ async function initialize() {
 		connection.value.on('react', onReact);
 		connection.value.on('unreact', onUnreact);
 	} else if (props.roomId) {
-		const r = await misskeyApi('chat/rooms/show', { roomId: props.roomId }).catch(err => {
+		const r = await misskeyApi('chat/rooms/show', { roomId: props.roomId }, undefined, AbortSignal.timeout?.(15000)).catch(err => {
 			fetchError.value = toFetchError(err);
 			return null;
 		});
@@ -580,7 +587,7 @@ async function initialize() {
 		room.value = r;
 		if (r.isJoined) {
 			requestRejected.value = false;
-			const timeline = await misskeyApi('chat/messages/room-timeline', { roomId: r.id, limit: LIMIT }).catch(err => {
+			const timeline = await misskeyApi('chat/messages/room-timeline', { roomId: r.id, limit: LIMIT }, undefined, AbortSignal.timeout?.(15000)).catch(err => {
 				fetchError.value = toFetchError(err);
 				return null;
 			});
@@ -591,8 +598,7 @@ async function initialize() {
 
 			messages.value = timeline.map(x => normalizeMessage(x));
 			canFetchMore.value = messages.value.length === LIMIT;
-			await loadPinnedMessage();
-			if (disposed) return;
+			// The pinned-message watcher loads separately. Never delay the subscription.
 
 			connection.value = useStream().useChannel('chatRoom', {
 				roomId: room.value.id,
@@ -605,10 +611,13 @@ async function initialize() {
 		}
 	}
 
-	window.document.addEventListener('visibilitychange', rememberCursor);
-
 	initialized.value = true;
 	initializing.value = false;
+	// The first timeline page can predate the server's channel subscription.
+	if (connection.value) {
+		rememberCursor();
+		if (useStream().state === 'connected') onConnected();
+	}
 	if (recheckMembership) {
 		recheckMembership = false;
 		checkMembership();
@@ -623,7 +632,7 @@ onActivated(() => {
 });
 
 onDeactivated(() => {
-	rememberCursor();
+	cancelRecovery();
 	isActivated = false;
 });
 
@@ -670,7 +679,7 @@ async function loadPinnedMessage() {
 	}
 	if (pinnedMessage.value?.id !== messageId) pinnedMessage.value = null;
 	try {
-		const message = await misskeyApi('chat/messages/show', { messageId });
+		const message = await misskeyApi('chat/messages/show', { messageId }, undefined, AbortSignal.timeout?.(15000));
 		if (version !== pinVersion || disposed || !room.value?.isJoined || !belongsToCurrentContext(message) || deletedMessageIds.has(messageId)) return;
 		if (message.replyId && deletedMessageIds.has(message.replyId)) message.replyPreview = null;
 		pinnedMessage.value = message;
@@ -686,7 +695,7 @@ async function refreshPermission() {
 	if (!isActivated || disposed || !user.value) return;
 	const request = ++directRequest;
 	try {
-		const updated = await misskeyApi('chat/peer', { userId: props.userId });
+		const updated = await misskeyApi('chat/peer', { userId: props.userId }, undefined, AbortSignal.timeout?.(15000));
 		if (!disposed && isActivated && request === directRequest && updated.user.id === user.value?.id) {
 			user.value = updated.user;
 			hasApprovalFromOtherUser.value = updated.hasReplyApproval;
@@ -707,6 +716,18 @@ watch(() => room.value?.speakMutedUntil, (until, _, onCleanup) => {
 	onCleanup(() => window.clearTimeout(timer));
 });
 
+function clearRoomTimeline() {
+	cancelRecovery();
+	subscriptionReady = false;
+	connection.value?.dispose();
+	connection.value = null;
+	pendingRead = null;
+	messages.value = [];
+	pinnedMessage.value = null;
+	returnStack.value = [];
+	fromSearch.value = awayFromLatest.value = showIndicator.value = false;
+}
+
 async function refreshRoomState() {
 	if (!initialized.value || !isActivated || props.roomId == null || disposed) return;
 	if (refreshingRoom) {
@@ -715,12 +736,12 @@ async function refreshRoomState() {
 	}
 	refreshingRoom = true;
 	const version = ++roomVersion;
+	const roomId = props.roomId;
+	const current = () => version === roomVersion && !disposed && isActivated && props.roomId === roomId && room.value?.id === roomId;
 
 	try {
-		const updatedRoom = await misskeyApi('chat/rooms/show', {
-			roomId: props.roomId,
-		});
-		if (version !== roomVersion || disposed || !isActivated) return;
+		const updatedRoom = await misskeyApi('chat/rooms/show', { roomId }, undefined, AbortSignal.timeout?.(15000));
+		if (!current()) return;
 		if (updatedRoom.isJoined && !connection.value) {
 			await initialize();
 			return;
@@ -728,15 +749,16 @@ async function refreshRoomState() {
 		if (updatedRoom.isJoined) requestRejected.value = false;
 		room.value = updatedRoom;
 		emitChatRoomUpdated(updatedRoom.id, updatedRoom);
-		if (!updatedRoom.isJoined) {
-			returnStack.value = [];
-			fromSearch.value = awayFromLatest.value = showIndicator.value = false;
-			pendingRead = null;
-			connection.value?.dispose();
-			connection.value = null;
-		}
-	} catch {
-		// Keep the last known room state until the next refresh.
+		if (!updatedRoom.isJoined) clearRoomTimeline();
+	} catch (err) {
+		// Private rooms disappear from rooms/show after removal. A timeout
+		// or a stale response must not evict a conversation that is still valid.
+		if (!current() || (err as { code?: string } | null)?.code !== 'NO_SUCH_ROOM') return;
+		clearRoomTimeline();
+		room.value = null;
+		tab.value = 'chat';
+		initialized.value = false;
+		fetchError.value = 'notFound';
 	} finally {
 		refreshingRoom = false;
 		if (recheckMembership) {
@@ -845,6 +867,25 @@ function rememberCursor() {
 	if (initialized.value && resumeCursor === undefined) resumeCursor = messages.value[0]?.id ?? null;
 }
 
+let recoveryVersion = 0;
+let retryTimer: number | undefined;
+let subscriptionTimer: number | undefined;
+const retryDelays = [1500, 3000, 6000, 12000, 24000];
+let retryAttempt = 0;
+
+function cancelRecovery() {
+	rememberCursor();
+	recoveryVersion++;
+	directRequest++;
+	roomVersion++;
+	window.clearTimeout(subscriptionTimer);
+	window.clearTimeout(retryTimer);
+}
+
+function onVisibilityChange() {
+	if (window.document.hidden) cancelRecovery();
+}
+
 async function recoverMessages(current: NormalizedChatMessage[], valid: () => boolean) {
 	// Cursorless timeline requests mark the conversation read on the server.
 	// Use a nonzero date predating chat when the conversation was empty.
@@ -852,8 +893,8 @@ async function recoverMessages(current: NormalizedChatMessage[], valid: () => bo
 		const cursor: string | null = resumeCursor;
 		const page = cursor ? { limit: 100, sinceId: cursor } : { limit: 100, sinceDate: Date.UTC(2020, 0, 1) };
 		const rows = props.userId
-			? await misskeyApi('chat/messages/user-timeline', { userId: props.userId, ...page })
-			: await misskeyApi('chat/messages/room-timeline', { roomId: props.roomId!, ...page });
+			? await misskeyApi('chat/messages/user-timeline', { userId: props.userId, ...page }, undefined, AbortSignal.timeout?.(15000))
+			: await misskeyApi('chat/messages/room-timeline', { roomId: props.roomId!, ...page }, undefined, AbortSignal.timeout?.(15000));
 		if (!valid()) return;
 		const scroller = getScrollContainer(timelineEl.value);
 		const anchor = scroller && !nearLatest(scroller.scrollTop) && !locating ? messageElements.get(current[0]?.id) : null;
@@ -866,11 +907,16 @@ async function recoverMessages(current: NormalizedChatMessage[], valid: () => bo
 			}
 		}
 		const next = rows.at(-1)?.id;
-		resumeCursor = rows.length === page.limit && next && (!cursor || next > cursor) ? next : undefined;
+		const advanced = next != null && (!cursor || next > cursor);
+		const more = rows.length === page.limit && advanced;
+		// A successful send over HTTP can arrive while the socket is still
+		// offline. Keep the last contiguous server cursor until it reconnects.
+		resumeCursor = more || !subscriptionReady || useStream().state !== 'connected' ? (advanced ? next : cursor) : undefined;
 		await nextTick();
 		if (!valid()) return;
 		if (scroller && anchor?.isConnected && top != null && !locating) scroller.scrollTop += anchor.getBoundingClientRect().top - top;
 		catchUp();
+		if (!more) return;
 	}
 }
 
@@ -878,20 +924,55 @@ async function recoverMessages(current: NormalizedChatMessage[], valid: () => bo
 let refreshingReplies = false;
 let refreshAgain = false;
 
-async function refreshReplies() {
-	if (disposed || !isActivated || !initialized.value || window.document.hidden) return;
+function onDisconnected() {
+	subscriptionReady = false;
+	firstSubscription = false;
+	cancelRecovery();
+}
+
+function onConnected() {
+	if (!connection.value) {
+		void refreshReplies();
+		return;
+	}
+	// A denied subscription has no confirmation (e.g. removed from a room).
+	// Recheck permissions over HTTP without acknowledging any messages.
+	window.clearTimeout(subscriptionTimer);
+	subscriptionTimer = window.setTimeout(() => void refreshReplies(), 2500);
+}
+
+function onSubscribed({ id }: { id: string }) {
+	if (id !== connection.value?.id || subscriptionReady || useStream().state !== 'connected') return;
+	window.clearTimeout(subscriptionTimer);
+	subscriptionReady = true;
+	// An in-flight HTTP snapshot may predate the subscription.
+	if (refreshingReplies) cancelRecovery();
+	const initial = firstSubscription;
+	firstSubscription = false;
+	void refreshReplies(false, initial);
+}
+
+async function refreshReplies(retry = false, initial = false) {
+	if (disposed || !isActivated || window.document.hidden || navigator.onLine === false) return;
+	if (!initialized.value) {
+		if (fetchError.value === 'error' && !props.inviteCode) void initialize();
+		return;
+	}
+	window.clearTimeout(retryTimer);
+	if (!retry) retryAttempt = 0;
 	if (refreshingReplies) {
 		refreshAgain = true;
 		return;
 	}
 	refreshingReplies = true;
 	rememberCursor();
+	const version = recoveryVersion;
 	const current = messages.value;
+	const valid = () => version === recoveryVersion && !disposed && isActivated && !window.document.hidden && current === messages.value && (!props.roomId || isJoinedRoom.value);
 	try {
-		await refreshPermission();
-		const valid = () => !disposed && isActivated && !window.document.hidden && current === messages.value && (!props.roomId || isJoinedRoom.value);
-		await recoverMessages(current, valid).catch(() => { /* Retry the same cursor on reconnect. */ });
-		if (!valid()) return;
+		if (!initial) await refreshPermission();
+		await recoverMessages(current, valid);
+		if (initial || !valid()) return;
 		formEl.value?.refreshReply();
 		const sources = new Set<string>();
 		for (const item of [pinnedMessage.value, ...current]) {
@@ -902,16 +983,25 @@ async function refreshReplies() {
 			const messageIds = ids.slice(i, i + 100);
 			const page = { messageIds, limit: messageIds.length };
 			const found = props.userId
-				? await misskeyApi('chat/messages/user-timeline', { userId: props.userId, ...page })
-				: await misskeyApi('chat/messages/room-timeline', { roomId: props.roomId!, ...page });
+				? await misskeyApi('chat/messages/user-timeline', { userId: props.userId, ...page }, undefined, AbortSignal.timeout?.(15000))
+				: await misskeyApi('chat/messages/room-timeline', { roomId: props.roomId!, ...page }, undefined, AbortSignal.timeout?.(15000));
 			if (!valid() || found.some(item => !messageIds.includes(item.id))) return;
 			const present = new Set(found.map(item => item.id));
 			for (const id of messageIds) {
 				if (!present.has(id)) onDeleted(id);
 			}
 		}
-	} catch {
-		// A failed membership or history check is not evidence of deletion.
+	} catch (err) {
+		// Only retry interrupted reads. A failed check is not evidence of deletion.
+		const code = (err as { code?: unknown } | null)?.code;
+		if (!valid() || refreshAgain) return;
+		// The timeline also returns NO_SUCH_ROOM for public groups after
+		// removal. Query room info so those groups keep their join action.
+		if (props.roomId && code === 'NO_SUCH_ROOM') {
+			await refreshRoomState();
+		} else if (retryAttempt < retryDelays.length && (typeof code !== 'string' || code === 'INTERNAL_ERROR' || code === 'RATE_LIMIT_EXCEEDED')) {
+			retryTimer = window.setTimeout(() => void refreshReplies(true), retryDelays[retryAttempt++]);
+		}
 	} finally {
 		refreshingReplies = false;
 		if (refreshAgain) {
@@ -943,9 +1033,11 @@ useGlobalEvent('chatJoinRequestResolved', ({ roomId, accepted }) => {
 });
 
 onMounted(() => {
-	window.addEventListener('offline', rememberCursor);
-	useStream().on('_disconnected_', rememberCursor);
-	useStream().on('_connected_', refreshReplies);
+	window.document.addEventListener('visibilitychange', onVisibilityChange);
+	window.addEventListener('offline', cancelRecovery);
+	useStream().on('_disconnected_', onDisconnected);
+	useStream().on('connected', onSubscribed);
+	useStream().on('_connected_', onConnected);
 	initialize();
 });
 
@@ -959,11 +1051,13 @@ onActivated(() => {
 
 onBeforeUnmount(() => {
 	disposed = true;
-	window.removeEventListener('offline', rememberCursor);
-	useStream().off('_disconnected_', rememberCursor);
-	useStream().off('_connected_', refreshReplies);
+	cancelRecovery();
+	window.removeEventListener('offline', cancelRecovery);
+	useStream().off('_disconnected_', onDisconnected);
+	useStream().off('connected', onSubscribed);
+	useStream().off('_connected_', onConnected);
 	connection.value?.dispose();
-	window.document.removeEventListener('visibilitychange', rememberCursor);
+	window.document.removeEventListener('visibilitychange', onVisibilityChange);
 	window.clearTimeout(highlightTimeoutHandle);
 });
 

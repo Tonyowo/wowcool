@@ -18,7 +18,7 @@ export const meta = {
 
 	requireCredential: true,
 
-	kind: 'read:drive',
+	kind: 'read:chat',
 
 	res: {
 		type: 'array',
@@ -66,8 +66,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private queryService: QueryService,
 		private roleService: RoleService,
 	) {
-		super(meta, paramDef, async (ps, me) => {
-			const isModerator = await this.roleService.isModerator(me);
+		super(meta, paramDef, async (ps, me, token) => {
+			// A delegated chat reader must not inherit the file manager's moderation access.
+			const isModerator = token == null && await this.roleService.isModerator(me);
 
 			if (!isModerator) {
 				await this.chatService.checkChatAvailability(me.id, 'read');

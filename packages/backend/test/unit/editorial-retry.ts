@@ -12,18 +12,19 @@ import { PublishingCooldown } from '@/core/NoteCreateService.js';
 import { PostScheduledNoteProcessorService } from '@/queue/processors/PostScheduledNoteProcessorService.js';
 
 function setup() {
-	const draft = { id: 'one', revision: 1, user: { isSuspended: false }, scheduledAt: new Date(), isActuallyScheduled: true, text: 'original' };
-	const query = { where: vi.fn().mockReturnThis(), andWhere: vi.fn().mockReturnThis(), getExists: async () => false };
+	const draft = { id: 'one', userId: 'author', revision: 1, user: { isSuspended: false, isDeleted: false, movedToUri: null as string | null }, scheduledAt: new Date(), isActuallyScheduled: true, text: 'original' };
+	const query = { where: vi.fn().mockReturnThis(), andWhere: vi.fn().mockReturnThis(), getExists: vi.fn().mockResolvedValue(false) };
+	const update = vi.fn().mockResolvedValue({ affected: 1 });
 	const remove = vi.fn().mockResolvedValue({});
 	const publish = vi.fn().mockResolvedValue({ id: 'published' });
 	const notify = vi.fn();
 	const processor = new PostScheduledNoteProcessorService(
-		{ findOne: async () => draft, delete: remove, manager: { createQueryBuilder: () => query } } as never,
+		{ findOne: async () => draft, delete: remove, update, manager: { createQueryBuilder: () => query } } as never,
 		{ fetchAndCreate: publish } as never,
 		{ createNotification: notify } as never,
 		{ logger: { createSubLogger: () => ({}) } } as never,
 	);
-	return { draft, processor, publish, notify, remove };
+	return { draft, processor, publish, notify, remove, update, query };
 }
 
 test('a scheduled post survives two cooldowns and worker restart with one completion', async () => {
@@ -69,4 +70,34 @@ test('a delayed job respects edits, cancellation and suspension', async () => {
 	await run();
 	expect(notify.mock.calls[0][1]).toBe('scheduledNotePostFailed');
 	expect(publish).not.toHaveBeenCalled();
+});
+
+test.each(['suspended', 'moved', 'restricted'])('a %s account keeps its draft without a stale schedule', async status => {
+	const { processor, draft, publish, notify, remove, update, query } = setup();
+	draft.user.isSuspended = status === 'suspended';
+	if (status === 'moved') draft.user.movedToUri = 'https://example.org/@other';
+	if (status === 'restricted') query.getExists.mockResolvedValue(true);
+	await processor.process({ data: { noteDraftId: draft.id, revision: 1 } } as never);
+	expect(publish).not.toHaveBeenCalled();
+	expect(remove).not.toHaveBeenCalled();
+	expect(update).toHaveBeenCalledWith({
+		id: draft.id, userId: draft.userId, revision: 1, isActuallyScheduled: true, scheduledAt: draft.scheduledAt,
+	}, { revision: 2, isActuallyScheduled: false, scheduledAt: null });
+	expect(notify).toHaveBeenCalledExactlyOnceWith(draft.userId, 'scheduledNotePostFailed', { noteDraftId: draft.id });
+});
+
+test('a deleted account and a concurrently rescheduled draft get no stale failure notice', async () => {
+	const { processor, draft, publish, notify, update, remove } = setup();
+	const run = () => processor.process({ data: { noteDraftId: draft.id, revision: 1 } } as never);
+	draft.user.isDeleted = true;
+	await run();
+	expect(update).not.toHaveBeenCalled();
+	draft.user.isDeleted = false;
+	draft.user.isSuspended = true;
+	update.mockResolvedValueOnce({ affected: 0 });
+	await run();
+	expect(update).toHaveBeenCalledTimes(1);
+	expect(publish).not.toHaveBeenCalled();
+	expect(remove).not.toHaveBeenCalled();
+	expect(notify).not.toHaveBeenCalled();
 });

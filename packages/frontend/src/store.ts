@@ -114,6 +114,10 @@ export const store = markRaw(new Pizzax('base', {
 		where: 'device',
 		default: false,
 	},
+	preferencesBackupPausedFor: {
+		where: 'device',
+		default: null as string | null,
+	},
 	showPreferencesAutoCloudBackupSuggestion: {
 		where: 'device',
 		default: true,

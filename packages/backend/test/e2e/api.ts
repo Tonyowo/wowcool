@@ -31,12 +31,17 @@ describe('API', () => {
 	}, 1000 * 60 * 2);
 
 	describe('General validation', () => {
+		test('guests cannot use the general test endpoint', async () => {
+			const res = await api('test', { required: true });
+			assert.strictEqual(res.status, 401);
+		});
+
 		test('wrong type', async () => {
 			const res = await api('test', {
 				required: true,
 				// @ts-expect-error string must be string
 				string: 42,
-			});
+			}, bob);
 			assert.strictEqual(res.status, 400);
 		});
 
@@ -44,7 +49,7 @@ describe('API', () => {
 			// @ts-expect-error required is required
 			const res = await api('test', {
 				string: 'a',
-			});
+			}, bob);
 			assert.strictEqual(res.status, 400);
 		});
 
@@ -52,7 +57,7 @@ describe('API', () => {
 			const res = await api('test', {
 				required: true,
 				id: '',
-			});
+			}, bob);
 			assert.strictEqual(res.status, 400);
 		});
 
@@ -60,7 +65,7 @@ describe('API', () => {
 			const res = await api('test', {
 				required: true,
 				id: '8wvhjghbxu',
-			});
+			}, bob);
 			assert.strictEqual(res.status, 200);
 		});
 
@@ -68,7 +73,7 @@ describe('API', () => {
 			const res = await api('test', {
 				required: true,
 				string: 'a',
-			});
+			}, bob);
 			assert.strictEqual(res.status, 200);
 			assert.strictEqual(res.body.default, 'hello');
 		});
@@ -77,7 +82,7 @@ describe('API', () => {
 			const res = await api('test', {
 				required: true,
 				nullableDefault: null,
-			});
+			}, bob);
 			assert.strictEqual(res.status, 200);
 			assert.strictEqual(res.body.nullableDefault, null);
 		});
@@ -86,10 +91,34 @@ describe('API', () => {
 			const res = await api('test', {
 				required: true,
 				nullableDefault: undefined,
-			});
+			}, bob);
 			assert.strictEqual(res.status, 200);
 			assert.strictEqual(res.body.nullableDefault, 'hello');
 		});
+	});
+
+	test('app permissions for scheduled drafts and chat attachment history match the underlying content', async () => {
+		const basic = { token: await createAppToken(bob, ['write:account', 'read:drive']) };
+		const writer = { token: await createAppToken(bob, ['write:notes']) };
+		const reader = { token: await createAppToken(bob, ['read:chat']) };
+
+		const saved = await api('notes/drafts/create', { text: 'draft' }, writer);
+		assert.strictEqual(saved.status, 200);
+		const draftId = saved.body.createdDraft.id;
+		assert.strictEqual((await api('notes/drafts/create', { text: 'other' }, basic)).status, 403);
+		assert.strictEqual((await api('notes/drafts/update', { draftId, text: 'other' }, basic)).status, 403);
+		assert.strictEqual((await api('notes/drafts/delete', { draftId }, basic)).status, 403);
+		assert.strictEqual((await api('notes/drafts/update', { draftId, text: 'updated' }, writer)).status, 200);
+		assert.strictEqual((await api('notes/drafts/delete', { draftId }, writer)).status, 204);
+
+		const file = await uploadFile(bob);
+		assert.ok(file.body);
+		const params = { fileId: file.body.id };
+		assert.strictEqual((await api('drive/files/attached-chat-messages', params, basic)).status, 403);
+		assert.strictEqual((await api('drive/files/attached-chat-messages', params, reader)).status, 200);
+		const delegated = { token: await createAppToken(alice, ['read:chat']) };
+		assert.strictEqual((await api('drive/files/attached-chat-messages', params, delegated)).status, 400);
+		assert.strictEqual((await api('drive/files/attached-chat-messages', params, alice)).status, 200);
 	});
 
 	test('管理者専用のAPIのアクセス制限', async () => {

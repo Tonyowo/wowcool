@@ -1639,8 +1639,8 @@ _settings:
     sendOnEnter: "Enterで送信"
 
 _preferencesProfile:
-  profileName: "プロファイル名"
-  profileNameDescription: "このデバイスを識別する名前を設定してください。"
+  profileName: "設定の名前"
+  profileNameDescription: "バックアップが上書きされないよう、端末ごとに違う名前を付けてください。"
   profileNameDescription2: "例: 「メインPC」、「スマホ」など"
   manageProfiles: "プロファイルの管理"
   shareSameProfileBetweenDevicesIsNotRecommended: "複数のデバイスで同一のプロファイルを共有することは推奨しません。"
@@ -3179,6 +3179,9 @@ _creationHub:
   recent: "新着"
 
 _communityGuide:
+  basedOnMisskey: "Misskey をベースに独自開発"
+  publicTest: "公開テスト中"
+  openSourceLicense: "ライセンス"
   markRead: "既読にする"
   findWork: "作品検索"
   help: "ヘルプとお問い合わせ"
@@ -4858,6 +4861,8 @@ _communityPreferences:
   otherThemes: "その他の配色"
   equipment: "アカウントとヘルプ"
   backupSettings: "設定のバックアップと復元"
+  backupConflict: "別の端末でバックアップが変更または削除されたため、操作を中止しました。最新の状態を確認してから、もう一度お試しください。"
+  backupPaused: "クラウドのバックアップが変更または削除されたため、自動バックアップを一時停止しました。内容を確認してから再度有効にしてください。"
   fileNames: "オフにすると、アップロード時にランダムなファイル名が付きます。"
   detectMedia: "画像と動画のセンシティブな内容を自動判定します。オフでもコミュニティの設定によりマークされる場合があります。"
   chimeTone: "木琴"
@@ -6141,7 +6146,7 @@ _accountMail:
   fallback: "ボタンが使えない場合は、次のリンクをブラウザーに貼り付けてください。"
   time: "操作日時（中国標準時）"
   signup: "登録メールアドレスの確認"
-  welcome: "WowCool へようこそ！最近ハマっているアニメやゲームはありますか？メールアドレスを確認したら、仲間と語り合いましょう。"
+  welcome: "wowcool へようこそ！最近ハマっているアニメやゲームはありますか？メールアドレスを確認したら、仲間と語り合いましょう。"
   register: "確認して登録"
   ignore: "リンクの有効期限は30分です。登録に心当たりがない場合はこのメールを無視してください。リンクは共有しないでください。"
   reset: "パスワードの再設定"

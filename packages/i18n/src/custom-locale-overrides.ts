@@ -16,6 +16,11 @@ type Language = typeof languages[number];
  */
 export const customLocaleOverrides = {
 	'en-US': {
+		_preferencesProfile: {
+			profileName: 'Settings name',
+			profileNameDescription: 'Use a different name for each device to keep their backups separate.',
+			profileNameDescription2: 'For example, “My phone” and “Home computer”.',
+		},
 		draftsAndScheduledNotes: 'Cloud drafts and scheduled posts',
 		_profile: { metadataDescription: 'Add up to 16 profile fields.' },
 		serverRules: 'Community rules',
@@ -1102,6 +1107,8 @@ export const customLocaleOverrides = {
 			accountDataGroup: 'Account and data',
 			deviceTools: 'Device maintenance',
 			backupSettings: 'Back up and restore settings',
+			backupConflict: 'This backup was changed or deleted on another device. We stopped the operation to protect your settings. Check the latest backup and try again.',
+			backupPaused: 'The cloud backup was changed or deleted. Automatic backups are paused. Check the latest backup before turning them back on.',
 			fileNames: 'When off, files are given random names on upload.',
 			detectMedia: 'Flag potentially sensitive images and videos. Community rules may still require labels when this is off.',
 			noticeSounds: 'Notifications and sounds',
@@ -2035,6 +2042,9 @@ export const customLocaleOverrides = {
 			recent: 'Latest',
 		},
 		_communityGuide: {
+			basedOnMisskey: 'Customized from Misskey',
+			publicTest: 'Public testing',
+			openSourceLicense: 'License',
 			help: 'Help and feedback',
 			news: 'Announcements',
 			markRead: 'Mark as read',
@@ -2544,7 +2554,7 @@ export const customLocaleOverrides = {
 			fallback: 'If the button does not work, copy this link into your browser.',
 			time: 'Time (UTC+8)',
 			signup: 'Confirm your email address',
-			welcome: 'Welcome to WowCool! Confirm your email, then tell us what you’re watching or which game you can’t put down. You might just find your people.',
+			welcome: 'Welcome to wowcool! Confirm your email, then tell us what you’re watching or which game you can’t put down. You might just find your people.',
 			register: 'Confirm and sign up',
 			ignore: 'This link expires in 30 minutes. If you did not sign up, ignore this email. Do not share this link.',
 			reset: 'Reset your password',
@@ -2603,6 +2613,11 @@ export const customLocaleOverrides = {
 		},
 	},
 	'zh-CN': {
+		_preferencesProfile: {
+			profileName: '设置名称',
+			profileNameDescription: '不同设备用不同的名字，备份时就不会互相覆盖。',
+			profileNameDescription2: '例如「我的手机」「家里的电脑」。',
+		},
 		draftsAndScheduledNotes: '云端草稿与定时发布共用额度',
 		_followRequest: { recieved: '收到的申请', sent: '发出的申请' },
 		noFollowRequests: '暂无关注申请',
@@ -3746,6 +3761,8 @@ export const customLocaleOverrides = {
 			accountDataGroup: '账号与数据',
 			deviceTools: '设备维护',
 			backupSettings: '设置备份与恢复',
+			backupConflict: '其他设备已更改或删除这份备份，本次操作已取消。请核对最新备份后再试。',
+			backupPaused: '云端备份已更改或删除，自动备份已暂停。请先核对，再重新开启。',
 			fileNames: '关闭后，上传时会随机生成文件名。',
 			detectMedia: '自动标记可能敏感的图片和视频。关闭后，社区规则仍可能要求标记。',
 			noticeSounds: '通知与提示音',
@@ -4713,6 +4730,9 @@ export const customLocaleOverrides = {
 			recent: '最新',
 		},
 		_communityGuide: {
+			basedOnMisskey: '基于 Misskey 深度定制',
+			publicTest: '公开测试',
+			openSourceLicense: '开源许可',
 			help: '帮助与反馈',
 			news: '社区公告',
 			markRead: '标为已读',
@@ -5295,6 +5315,11 @@ export const customLocaleOverrides = {
 		},
 	},
 	'zh-TW': {
+		_preferencesProfile: {
+			profileName: '設定名稱',
+			profileNameDescription: '為每台裝置取不同的名稱，避免備份互相覆蓋。',
+			profileNameDescription2: '例如「我的手機」「家裡的電腦」。',
+		},
 		draftsAndScheduledNotes: '雲端草稿與排程發佈共用額度',
 		_followRequest: { recieved: '收到的申請', sent: '送出的申請' },
 		followRequests: '關注申請',
@@ -6083,6 +6108,9 @@ export const customLocaleOverrides = {
 			recent: '最新',
 		},
 		_communityGuide: {
+			basedOnMisskey: '基於 Misskey 深度客製',
+			publicTest: '公開測試',
+			openSourceLicense: '開源授權',
 			help: '幫助與回饋',
 			news: '社群公告',
 			markRead: '標為已讀',
@@ -6565,6 +6593,8 @@ export const customLocaleOverrides = {
 			accountDataGroup: '帳號與資料',
 			deviceTools: '裝置維護',
 			backupSettings: '設定備份與還原',
+			backupConflict: '其他裝置已變更或刪除這份備份，本次操作已取消。請確認最新備份後再試。',
+			backupPaused: '雲端備份已變更或刪除，自動備份已暫停。請先確認，再重新開啟。',
 			fileNames: '關閉後，上傳時會隨機產生檔名。',
 			detectMedia: '自動標記可能敏感的圖片和影片。關閉後，社群規則仍可能要求標記。',
 			noticeSounds: '通知與提示音',

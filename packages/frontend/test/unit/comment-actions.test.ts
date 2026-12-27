@@ -128,6 +128,7 @@ describe('comment actions', () => {
 		expect(button.textContent).toContain('1');
 		await fireEvent.click(button);
 		expect(actions.reply).toHaveBeenCalledOnce();
+		expect(actions.reply).toHaveBeenCalledWith(undefined, button);
 
 		await view.rerender({ discussion: { count: 2, latest: 'latest' } });
 		const label = i18n.tsx._communityContent.newReplies({ count: 2 });
@@ -166,7 +167,9 @@ describe('comment actions', () => {
 		await fireEvent.keyDown(card, { key: 'Enter' });
 		expect(push).toHaveBeenCalledOnce();
 		await fireEvent.keyDown(card, { key: 'r' });
-		expect(actions.reply).toHaveBeenCalledOnce();
+		expect(actions.reply).toHaveBeenCalledWith();
+		await fireEvent.click(reply);
+		expect(actions.reply).toHaveBeenLastCalledWith(undefined, reply);
 	});
 
 	test('keeps comment actions in post order with an accessible reply bubble', async () => {

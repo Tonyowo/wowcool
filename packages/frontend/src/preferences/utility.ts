@@ -25,13 +25,14 @@ function canAutoBackup() {
 	return prefer.profile.name != null && prefer.profile.name.trim() !== '';
 }
 
-export async function setAutoBackup(enabled: boolean) {
-	if (store.s.enablePreferencesAutoCloudBackup === enabled) return true;
+export async function setAutoBackup(enabled: boolean, conflict = false) {
+	const pausedFor = conflict ? $i?.id ?? null : null;
+	if (store.s.enablePreferencesAutoCloudBackup === enabled && store.s.preferencesBackupPausedFor === pausedFor) return true;
 	try {
-		await store.updateDevice(() => ({ enablePreferencesAutoCloudBackup: enabled }));
+		await store.updateDevice(() => ({ enablePreferencesAutoCloudBackup: enabled, preferencesBackupPausedFor: pausedFor }));
 		return true;
 	} catch {
-		await os.alert({ type: 'error', text: i18n.ts._preferencesBackups.cannotSave });
+		if (!conflict) await os.alert({ type: 'error', text: i18n.ts._preferencesBackups.cannotSave });
 		return false;
 	}
 }
@@ -53,17 +54,18 @@ async function confirmPause(name: string, title: string) {
 async function changeBackup(pause: boolean, action: () => void | Promise<void>) {
 	if (!activeAccount()) return false;
 	if (pause && !await setAutoBackup(false)) return false;
-	let completed = false;
 	try {
 		if (automaticWrite) await automaticWrite.catch(() => {});
 		if (!activeAccount()) return false;
 		await action();
-		completed = true;
 		return true;
-	} finally {
-		if (!completed && pause && $i && matchesSession($i, () => miLocalStorage.getItemAsJson('account'))) {
-			await setAutoBackup(true);
+	} catch (error) {
+		if (pause && $i && matchesSession($i, () => miLocalStorage.getItemAsJson('account'))) {
+			// A conflict must never transiently re-enable the background timer.
+			if (conflict(error)) await setAutoBackup(false, true);
+			else await setAutoBackup(true);
 		}
+		throw error;
 	}
 }
 
@@ -153,6 +155,34 @@ function importProfile() {
 	input.click();
 }
 
+const backupScope = ['client', 'preferences', 'backups'];
+
+function conflict(error: unknown) {
+	return isRecord(error) && error.code === 'BACKUP_VERSION_CONFLICT';
+}
+
+// Restoring a profile also restores its ID. Keep device ownership outside
+// exported preferences so a restored copy cannot silently take over uploads.
+function writer() {
+	const key = `preferencesBackupDevice:${$i!.id}` as const;
+	const existing = miLocalStorage.getItem(key);
+	if (existing) return existing;
+	const id = crypto.randomUUID();
+	miLocalStorage.setItem(key, id);
+	return id;
+}
+
+async function readBackup(key: string) {
+	try {
+		const remote = await misskeyApi('i/registry/get-detail', { scope: backupScope, key }, undefined, AbortSignal.timeout(15000));
+		if (!remote.backupVersion) throw new Error('Missing backup version');
+		return { version: remote.backupVersion, value: remote.value };
+	} catch (error) {
+		if (isRecord(error) && error.code === 'NO_SUCH_KEY') return null;
+		throw error;
+	}
+}
+
 export async function backupCurrentProfile(): Promise<boolean> {
 	if (!activeAccount()) return false;
 	if (!canAutoBackup()) await renameProfile();
@@ -160,8 +190,9 @@ export async function backupCurrentProfile(): Promise<boolean> {
 	const name = prefer.profile.name;
 
 	try {
-		const backups = await listCloudBackups();
-		if (backups.some(item => item.name === name)) {
+		const remote = await readBackup(name);
+		if (!activeAccount() || name !== prefer.profile.name) return false;
+		if (remote) {
 			const { canceled } = await os.confirm({
 				type: 'warning',
 				title: name,
@@ -171,21 +202,33 @@ export async function backupCurrentProfile(): Promise<boolean> {
 			if (canceled) return false;
 		}
 		if (!activeAccount() || name !== prefer.profile.name) return false;
-		await writeBackup();
+		await writeBackup(remote?.version ?? null);
 		if (!activeAccount()) return false;
 		os.success();
 		return true;
-	} catch {
-		os.alert({ type: 'error', title: i18n.ts.error, text: i18n.ts.tryAgain });
+	} catch (error) {
+		await os.alert({ type: 'error', title: i18n.ts.error, text: conflict(error) ? i18n.ts._communityPreferences.backupConflict : i18n.ts.tryAgain });
 		return false;
 	}
 }
 
-async function writeBackup() {
+function backupSnapshot() {
+	return { ...prefer.profile, backupWriter: writer() };
+}
+
+// PostgreSQL jsonb may reorder object keys. Preserve array order and the exact JSON data.
+function backupContent(value: unknown) {
+	return JSON.stringify(value, (_key, entry: unknown) => isRecord(entry)
+		? Object.fromEntries(Object.keys(entry).sort().map(key => [key, entry[key]]))
+		: entry);
+}
+
+async function writeBackup(expectedBackupVersion: string | null, value = backupSnapshot()) {
 	await misskeyApi('i/registry/set', {
-		scope: ['client', 'preferences', 'backups'],
+		scope: backupScope,
 		key: prefer.profile.name,
-		value: prefer.profile,
+		value,
+		expectedBackupVersion,
 	}, undefined, AbortSignal.timeout(15000));
 }
 
@@ -208,38 +251,61 @@ async function updateExistingBackup() {
 	const current = () => store.s.enablePreferencesAutoCloudBackup && name === prefer.profile.name && id === prefer.profile.id &&
 		matchesSession(account, () => miLocalStorage.getItemAsJson('account'));
 	if (!current()) return false;
-	const remote = await misskeyApi('i/registry/get', {
-		scope: ['client', 'preferences', 'backups'],
-		key: name,
-	}, undefined, AbortSignal.timeout(15000));
-	if (!current() || !isRecord(remote) || remote.id !== id || remote.name !== name) return false;
-	await writeBackup();
-	return true;
+	const remote = await readBackup(name);
+	if (!current()) return false;
+	const value = remote?.value;
+	if (!remote || !isRecord(value) || !validProfile(value, name) || value.id !== id ||
+		(value.backupWriter != null && value.backupWriter !== writer()) || Number(value.modifiedAt) > prefer.profile.modifiedAt) {
+		await setAutoBackup(false, true);
+		return false;
+	}
+	const snapshot = backupSnapshot();
+	const sent = backupContent(snapshot);
+	try {
+		await writeBackup(remote.version, snapshot);
+		return true;
+	} catch (error) {
+		if (!conflict(error)) throw error;
+		if (!current()) return false;
+		// Another tab may have saved the identical snapshot. Verify once without retrying the write.
+		const latest = await readBackup(name).catch(() => null);
+		if (current() && latest && latest.version !== remote.version && backupContent(latest.value) === sent) return true;
+		if (current()) await setAutoBackup(false, true);
+		return false;
+	}
 }
 
 export async function listCloudBackups() {
-	const keys = await misskeyApi('i/registry/keys', {
-		scope: ['client', 'preferences', 'backups'],
-	});
-
-	return keys.map(k => ({
-		name: k,
-	}));
+	const keys = await misskeyApi('i/registry/keys', { scope: backupScope }, undefined, AbortSignal.timeout(15000));
+	return Array.from(new Set(keys), name => ({ name }));
 }
 
 export async function deleteCloudBackup(key: string) {
+	if (!activeAccount()) return false;
+	const remote = await readBackup(key);
+	if (!activeAccount()) return false;
 	const pause = store.s.enablePreferencesAutoCloudBackup && prefer.profile.name === key;
+	if (!remote) {
+		if (pause) await setAutoBackup(false, true);
+		await os.alert({ type: 'warning', text: i18n.ts._communityPreferences.backupConflict });
+		return true;
+	}
 	const { canceled } = await os.confirm({
 		type: 'warning', danger: true, plainText: true, okText: i18n.ts.delete,
 		text: i18n.tsx.removeAreYouSure({ x: key }) + pauseHint(pause),
 	});
 	if (canceled) return false;
-	return changeBackup(pause, async () => {
-		await os.apiWithDialog('i/registry/remove', {
-			scope: ['client', 'preferences', 'backups'],
-			key,
+	try {
+		return await changeBackup(pause, async () => {
+			await misskeyApi('i/registry/remove', {
+				scope: backupScope, key, expectedBackupVersion: remote.version,
+			}, undefined, AbortSignal.timeout(15000));
 		});
-	});
+	} catch (error) {
+		if (!conflict(error)) throw error;
+		await os.alert({ type: 'warning', text: i18n.ts._communityPreferences.backupConflict });
+		return false;
+	}
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -286,9 +352,12 @@ async function restoreProfile(name: string, read: () => Promise<unknown>, key?: 
 			return;
 		}
 		// An identically named backup may have been replaced on another device.
-		const mustPause = store.s.enablePreferencesAutoCloudBackup && (key !== prefer.profile.name || profile.id !== prefer.profile.id);
+		const mustPause = store.s.enablePreferencesAutoCloudBackup && (key !== prefer.profile.name || profile.id !== prefer.profile.id ||
+			(profile.backupWriter != null && profile.backupWriter !== writer()));
 		if (mustPause && !pause && !await confirmPause(name, i18n.ts._preferencesBackup.restoreFromBackup)) return;
-		if (await changeBackup(mustPause, () => miLocalStorage.setItemAsJson('preferences', profile))) unisonReload();
+		const restored = { ...profile };
+		delete restored.backupWriter;
+		if (await changeBackup(mustPause, () => miLocalStorage.setItemAsJson('preferences', restored))) unisonReload();
 	} catch {
 		await os.alert({ type: 'error', title: i18n.ts._preferencesBackups.cannotLoad, text: i18n.ts.tryAgain });
 	}
@@ -296,7 +365,7 @@ async function restoreProfile(name: string, read: () => Promise<unknown>, key?: 
 
 export function restoreFromCloudBackup(name: string) {
 	return restoreProfile(name, () => misskeyApi('i/registry/get', {
-		scope: ['client', 'preferences', 'backups'],
+		scope: backupScope,
 		key: name,
-	}), name);
+	}, undefined, AbortSignal.timeout(15000)), name);
 }

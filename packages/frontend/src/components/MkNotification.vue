@@ -92,20 +92,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkTime v-if="withTime" :time="notification.createdAt" mode="post" :class="$style.headerTime"/>
 		</header>
 		<div>
-			<MkA v-if="summary" :class="[$style.text, { [$style.preview]: inbox }]" :to="destination(summary)" :title="getNoteSummary(summary, { showReply: false })">
-				<Mfm :text="getNoteSummary(summary, { showReply: false })" :plain="true" :nowrap="!inbox" :author="summary.user"/>
+			<MkA v-if="summary" :class="[$style.text, { [$style.preview]: inbox }]" :to="destination(summary)" :title="previewText">
+				<Mfm :text="previewText" :plain="true" :nowrap="!inbox" :author="summary.user"/>
 			</MkA>
-			<MkA v-else-if="notification.type === 'note'" :class="$style.text" :to="notePage(notification.note)" :title="getNoteSummary(notification.note)">
-				<Mfm :text="getNoteSummary(notification.note)" :plain="true" :nowrap="true" :author="notification.note.user"/>
+			<MkA v-else-if="notification.type === 'note'" :class="$style.text" :to="notePage(notification.note)" :title="previewText">
+				<Mfm :text="previewText" :plain="true" :nowrap="true" :author="notification.note.user"/>
 			</MkA>
-			<MkA v-else-if="notification.type === 'pollEnded'" :class="$style.text" :to="notePage(notification.note)" :title="getNoteSummary(notification.note)">
+			<MkA v-else-if="notification.type === 'pollEnded'" :class="$style.text" :to="notePage(notification.note)" :title="previewText">
 				<i class="ti ti-quote" :class="$style.quote"></i>
-				<Mfm :text="getNoteSummary(notification.note)" :plain="true" :nowrap="true" :author="notification.note.user"/>
+				<Mfm :text="previewText" :plain="true" :nowrap="true" :author="notification.note.user"/>
 				<i class="ti ti-quote" :class="$style.quote"></i>
 			</MkA>
-			<MkA v-else-if="notification.type === 'scheduledNotePosted'" :class="$style.text" :to="notePage(notification.note)" :title="getNoteSummary(notification.note)">
+			<MkA v-else-if="notification.type === 'scheduledNotePosted'" :class="$style.text" :to="notePage(notification.note)" :title="previewText">
 				<i class="ti ti-quote" :class="$style.quote"></i>
-				<Mfm :text="getNoteSummary(notification.note)" :plain="true" :nowrap="true" :author="notification.note.user"/>
+				<Mfm :text="previewText" :plain="true" :nowrap="true" :author="notification.note.user"/>
 				<i class="ti ti-quote" :class="$style.quote"></i>
 			</MkA>
 			<div v-else-if="notification.type === 'roleAssigned'" :class="$style.text">
@@ -178,6 +178,7 @@ import * as Misskey from 'misskey-js';
 import MkReactionIcon from '@/components/MkReactionIcon.vue';
 import MkButton from '@/components/MkButton.vue';
 import { getNoteSummary } from '@/utility/get-note-summary.js';
+import { checkWordMute } from '@/utility/check-word-mute.js';
 import { isLikeReaction } from '@/utility/like-reaction.js';
 import { replyLocation } from '@/utility/community-content.js';
 import { notePage } from '@@/js/note.js';
@@ -217,6 +218,15 @@ const summary = computed(() => {
 		default:
 			return undefined;
 	}
+});
+
+const previewText = computed(() => {
+	const item = props.notification;
+	const note = summary.value ?? ('note' in item ? item.note : null);
+	return getNoteSummary(note, {
+		showReply: !summary.value,
+		isMuted: n => checkWordMute(n, $i, $i.mutedWords) !== false,
+	});
 });
 
 const activity = computed(() => {

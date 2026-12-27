@@ -28,7 +28,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<span :class="$style.suffix">
 			<span :class="$style.suffixText"><slot name="suffix"></slot></span>
-			<i :class="to && external ? 'ti ti-external-link' : 'ti ti-chevron-right'"></i>
+			<slot name="indicator">
+				<i :class="to && external ? 'ti ti-external-link' : 'ti ti-chevron-right'" aria-hidden="true"></i>
+			</slot>
 		</span>
 	</component>
 </component>

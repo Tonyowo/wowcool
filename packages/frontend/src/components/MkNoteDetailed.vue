@@ -165,7 +165,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 				<div :class="$style.footer">
 					<span v-if="archived" :class="$style.archive">{{ i18n.ts._communityViewing.archive }} · {{ i18n.ts._communityViewing.readOnly }}</span>
-					<button v-if="!archived" class="_button" :class="$style.footerButton" :aria-label="i18n.ts._community.comment" aria-haspopup="dialog" @click="reply()">
+					<button v-if="!archived" class="_button" :class="$style.footerButton" :aria-label="i18n.ts._community.comment" aria-haspopup="dialog" @click="reply(undefined, $event.currentTarget)">
 						<i class="ti ti-message-circle"></i><span :class="$style.actionLabel">{{ i18n.ts._community.comment }}</span>
 						<p v-if="!standalone && commentCount > 0" :class="$style.footerButtonCount">{{ commentCount > 999 ? '999+' : number(commentCount) }}</p>
 					</button>
@@ -251,7 +251,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<span v-if="commentId" hidden></span>
 							<div v-else-if="archived" :class="$style.deleted">{{ i18n.ts._communityViewing.archivedEmpty }}</div>
 							<div v-else :class="$style.startDiscussion">
-								<button type="button" class="_button" aria-haspopup="dialog" @click="reply()"><i class="ti ti-message-circle" aria-hidden="true"></i> {{ i18n.ts._communityContent.firstComment }}</button>
+								<button type="button" class="_button" aria-haspopup="dialog" @click="reply(undefined, $event.currentTarget)"><i class="ti ti-message-circle" aria-hidden="true"></i> {{ i18n.ts._communityContent.firstComment }}</button>
 								<XNewsTopic v-if="standalone && relatedTopic" :key="relatedTopic" :tag="relatedTopic"/>
 								<MkA v-else-if="relatedTopic" class="_link" :to="topicPath(relatedTopic)">#{{ relatedTopic }} · {{ i18n.ts._communityContent.discussion }}</MkA>
 							</div>
@@ -261,7 +261,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</template>
 					</MkPagination>
 					<div v-if="!standalone && !archived" :class="$style.quickComment">
-						<button class="_button" aria-haspopup="dialog" @click="reply()"><i class="ti ti-message-circle" aria-hidden="true"></i> {{ i18n.ts._community.writeComment }}</button>
+						<button class="_button" aria-haspopup="dialog" @click="reply(undefined, $event.currentTarget)"><i class="ti ti-message-circle" aria-hidden="true"></i> {{ i18n.ts._community.writeComment }}</button>
 					</div>
 				</div>
 				<div v-else-if="tab === 'renotes'" :class="$style.tab_renotes">

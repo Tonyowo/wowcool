@@ -22,9 +22,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 		>
 			<template #default="{ item }">
 				<div :class="[$style.widget, $style.customizeContainer]" data-testid="customize-container">
-					<button :class="$style.customizeContainerConfig" class="_button" @click.prevent.stop="configWidget(item.id)"><i class="ti ti-settings"></i></button>
-					<button :class="$style.customizeContainerRemove" data-testid="customize-container-remove" class="_button" @click.prevent.stop="removeWidget(item)"><i class="ti ti-x"></i></button>
-					<component :is="`widget-${item.name}`" :ref="(el: any) => widgetRefs[item.id] = el" :class="$style.customizeContainerHandleWidget" :widget="item" @updateProps="updateWidget(item.id, $event)"/>
+					<template v-if="isAvailable(item.name)">
+						<button type="button" :aria-label="i18n.ts.settings" :class="$style.customizeContainerConfig" class="_button" @click.prevent.stop="configWidget(item.id)"><i class="ti ti-settings" aria-hidden="true"></i></button>
+						<component :is="`widget-${item.name}`" :ref="(el: any) => widgetRefs[item.id] = el" :class="$style.customizeContainerHandleWidget" :widget="item" @updateProps="updateWidget(item.id, $event)"/>
+					</template>
+					<MkInfo v-else :class="$style.unavailable">{{ widgetLabel(item.name) }} · {{ i18n.ts.unavailable }}</MkInfo>
+					<button type="button" :aria-label="i18n.ts.remove" :class="$style.customizeContainerRemove" data-testid="customize-container-remove" class="_button" @click.prevent.stop="removeWidget(item)"><i class="ti ti-x" aria-hidden="true"></i></button>
 				</div>
 			</template>
 		</MkDraggable>
@@ -52,6 +55,7 @@ import { genId } from '@/utility/id.js';
 import MkSelect from '@/components/MkSelect.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkDraggable from '@/components/MkDraggable.vue';
+import MkInfo from '@/components/MkInfo.vue';
 import { widgets as widgetDefs, federationWidgets } from '@/widgets/index.js';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
@@ -65,13 +69,22 @@ const props = defineProps<{
 
 const _widgetDefs = computed(() => {
 	if (instance.federation === 'none') {
-		return widgetDefs.filter(x => !federationWidgets.includes(x as any));
+		return widgetDefs.filter(x => !federationWidgets.some(name => name === x));
 	} else {
 		return widgetDefs;
 	}
 });
 
-const _widgets = computed(() => props.widgets.filter(x => _widgetDefs.value.includes(x.name as any)));
+function isAvailable(name: string) {
+	return _widgetDefs.value.some(widget => widget === name);
+}
+
+function widgetLabel(name: string) {
+	const label = Object.hasOwn(i18n.ts._widgets, name) ? i18n.ts._widgets[name as typeof widgetDefs[number]] : undefined;
+	return typeof label === 'string' ? label : i18n.ts.widgets;
+}
+
+const _widgets = computed(() => props.widgets.filter(widget => isAvailable(widget.name)));
 
 const emit = defineEmits<{
 	(ev: 'updateWidgets', widgets: Widget[]): void;
@@ -96,7 +109,7 @@ const {
 });
 
 function addWidget() {
-	if (widgetAdderSelected.value == null) return;
+	if (widgetAdderSelected.value == null || !isAvailable(widgetAdderSelected.value)) return;
 
 	emit('addWidget', {
 		name: widgetAdderSelected.value,
@@ -123,7 +136,7 @@ function onContextmenu(widget: Widget, ev: PointerEvent) {
 
 	os.contextMenu([{
 		type: 'label',
-		text: i18n.ts._widgets[widget.name as typeof widgetDefs[number]],
+		text: widgetLabel(widget.name),
 	}, {
 		icon: 'ti ti-settings',
 		text: i18n.ts.settings,
@@ -157,6 +170,12 @@ function onContextmenu(widget: Widget, ev: PointerEvent) {
 .customizeContainer {
 	position: relative;
 	cursor: move;
+
+	> .unavailable {
+		box-sizing: border-box;
+		min-height: 48px;
+		padding-right: 48px;
+	}
 
 	&Config,
 	&Remove {

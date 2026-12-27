@@ -7,6 +7,7 @@ import './check-community-languages.mjs';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { basename } from 'node:path';
+import { wowcoolVersion } from './version.mjs';
 
 const read = file => readFileSync(file, 'utf8');
 const timeline = read('packages/frontend/src/pages/timeline.vue');
@@ -27,10 +28,13 @@ for (const page of ['kuping', 'kuping-sidebar', 'kuping-ranking']) {
 
 const vite = 'built/_frontend_vite_';
 const manifest = JSON.parse(read(vite + '/manifest.json'));
+const about = basename(manifest['src/pages/about.overview.vue'].file);
 const chunks = [...new Set(Object.values(manifest).map(m => m.file).filter(f => /^scripts\/.*\.js$/.test(f)))];
 assert(chunks.length > 0);
 const labels = { 'zh-CN': ['广场', '关注'], 'zh-TW': ['廣場', '追蹤'], 'en-US': ['Local', 'Following'], 'ja-JP': ['ローカル', 'フォロー中'] };
 for (const [lang, [local, home]] of Object.entries(labels)) {
+	const overview = read(vite + '/' + lang + '/' + about);
+	assert(['"', "'", '`'].some(quote => overview.includes(quote + wowcoolVersion + quote)), lang + ' stale wowcool version in About');
 	const js = chunks.map(name => read(vite + '/' + lang + '/' + basename(name))).join('\n');
 	const marker = 'key:`local`,title:"' + local + '"';
 	const pos = js.indexOf(marker);
@@ -47,4 +51,4 @@ if (process.argv[2] === '--production') {
 	assert.equal(read('RELEASE_SHA').trim(), process.argv[3]);
 	assert(existsSync('.config/wowcool-limited-federation'));
 }
-console.log('WowCool release checks passed');
+console.log('wowcool ' + wowcoolVersion + ' release checks passed');

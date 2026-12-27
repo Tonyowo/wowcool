@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/vue';
 import { defineComponent, h, Suspense } from 'vue';
 import Profiles from '@/pages/settings/profiles.vue';
-import { cloudBackup, deleteCloudBackup, getPreferencesProfileMenu, restoreFromCloudBackup } from '@/preferences/utility.js';
+import { backupCurrentProfile, cloudBackup, deleteCloudBackup, getPreferencesProfileMenu, restoreFromCloudBackup } from '@/preferences/utility.js';
 import { store } from '@/store.js';
 import { i18n } from '@/i18n.js';
 
@@ -19,8 +19,24 @@ const { account, profile, api, alert, confirm, save, reload, set, inputText, ren
 }));
 
 vi.mock('@/i.js', () => ({ $i: account }));
-vi.mock('@/store.js', () => ({ store: { updateDevice: (change: () => { enablePreferencesAutoCloudBackup: boolean }) => set('enablePreferencesAutoCloudBackup', change().enablePreferencesAutoCloudBackup), s: { enablePreferencesAutoCloudBackup: false }, r: { enablePreferencesAutoCloudBackup: { value: false } } } }));
-vi.mock('@/local-storage.js', () => ({ miLocalStorage: { getItemAsJson: () => JSON.parse(localStorage.getItem('account') ?? 'null'), setItemAsJson: save } }));
+const version = 'row1:2026-12-27T01:00:00.000Z';
+const detail = { value: profile, backupVersion: version };
+const missing = { code: 'NO_SUCH_KEY' };
+const conflict = { code: 'BACKUP_VERSION_CONFLICT' };
+vi.mock('@/store.js', () => ({ store: {
+	updateDevice: async (change: () => { enablePreferencesAutoCloudBackup: boolean; preferencesBackupPausedFor: string | null }) => {
+		const patch = change();
+		await set('enablePreferencesAutoCloudBackup', patch.enablePreferencesAutoCloudBackup);
+		store.s.preferencesBackupPausedFor = store.r.preferencesBackupPausedFor.value = patch.preferencesBackupPausedFor;
+	},
+	s: { enablePreferencesAutoCloudBackup: false, preferencesBackupPausedFor: null },
+	r: { enablePreferencesAutoCloudBackup: { value: false }, preferencesBackupPausedFor: { value: null } },
+} }));
+vi.mock('@/local-storage.js', () => ({ miLocalStorage: {
+	getItemAsJson: () => JSON.parse(localStorage.getItem('account') ?? 'null'), setItemAsJson: save,
+	getItem: (key: string) => localStorage.getItem(key),
+	setItem: (key: string, value: string) => localStorage.setItem(key, value),
+} }));
 vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: api }));
 vi.mock('@/utility/unison-reload.js', () => ({ unisonReload: reload }));
 vi.mock('@/preferences.js', () => ({ prefer: { profile, renameProfile, s: {} } }));
@@ -42,6 +58,7 @@ function openPanel() {
 beforeEach(() => {
 	localStorage.setItem('account', JSON.stringify(account));
 	setBackup(false);
+	store.s.preferencesBackupPausedFor = store.r.preferencesBackupPausedFor.value = null;
 	set.mockImplementation(async (_key, enabled) => setBackup(enabled));
 });
 
@@ -52,6 +69,7 @@ function setBackup(enabled: boolean) {
 
 afterEach(() => {
 	cleanup();
+	localStorage.removeItem('preferencesBackupDevice:test');
 	localStorage.removeItem('account');
 	vi.restoreAllMocks();
 	vi.resetAllMocks();
@@ -69,7 +87,7 @@ test('restore acts on the selected backup only after confirmation and does not c
 	await fireEvent.click(restore);
 	await waitFor(() => expect(reload).toHaveBeenCalledOnce());
 	expect(confirm.mock.lastCall?.[0].text).toContain(profile.name);
-	expect(api.mock.lastCall).toEqual(['i/registry/get', { scope: ['client', 'preferences', 'backups'], key: profile.name }]);
+	expect(api.mock.lastCall).toEqual(['i/registry/get', { scope: ['client', 'preferences', 'backups'], key: profile.name }, undefined, expect.anything()]);
 	expect(save).toHaveBeenCalledWith('preferences', profile);
 	expect(set).not.toHaveBeenCalled();
 });
@@ -87,16 +105,16 @@ test('switching accounts while fetching a backup leaves the new session untouche
 });
 
 test('a canceled or failed deletion leaves both backups available, retry removes only the selected one', async () => {
-	api.mockResolvedValueOnce(['laptop', profile.name]).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(undefined);
+	api.mockResolvedValueOnce(['laptop', profile.name]).mockResolvedValueOnce(detail).mockResolvedValueOnce(detail).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(detail).mockResolvedValueOnce(undefined);
 	confirm.mockResolvedValueOnce({ canceled: true }).mockResolvedValue({ canceled: false });
 	const page = openPanel();
 	const remove = await page.findByRole('button', { name: i18n.ts.delete + ' desktop' });
 	await fireEvent.click(remove);
 	await waitFor(() => expect(remove.hasAttribute('disabled')).toBe(false));
-	expect(api).toHaveBeenCalledOnce();
+	expect(api).toHaveBeenCalledTimes(2);
 	await fireEvent.click(remove);
 	await waitFor(() => expect(remove.hasAttribute('disabled')).toBe(false));
-	expect(api.mock.lastCall).toEqual(['i/registry/remove', { scope: ['client', 'preferences', 'backups'], key: profile.name }]);
+	expect(api.mock.lastCall).toEqual(['i/registry/remove', { scope: ['client', 'preferences', 'backups'], key: profile.name, expectedBackupVersion: version }, undefined, expect.anything()]);
 	expect(page.getByRole('button', { name: i18n.ts.restore + ' desktop' })).toBeTruthy();
 	await fireEvent.click(remove);
 	await waitFor(() => expect(remove.isConnected).toBe(false));
@@ -150,7 +168,7 @@ test.each([
 test('a failed delete rolls back automatic backup and a successful delete stops logout and scheduled writes', async () => {
 	setBackup(true);
 	confirm.mockResolvedValue({ canceled: false });
-	api.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(undefined);
+	api.mockResolvedValueOnce(detail).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(detail).mockResolvedValueOnce(undefined);
 	await expect(deleteCloudBackup('desktop')).rejects.toThrow('offline');
 	expect(store.s.enablePreferencesAutoCloudBackup).toBe(true);
 	expect(confirm.mock.lastCall?.[0].text).toContain(i18n.ts.off);
@@ -158,13 +176,13 @@ test('a failed delete rolls back automatic backup and a successful delete stops 
 	await expect(deleteCloudBackup('desktop')).resolves.toBe(true);
 	await expect(cloudBackup()).resolves.toBe(false);
 	expect(store.s.enablePreferencesAutoCloudBackup).toBe(false);
-	expect(api.mock.calls.map(args => args[0])).toEqual(['i/registry/remove', 'i/registry/remove']);
+	expect(api.mock.calls.map(args => args[0])).toEqual(['i/registry/get-detail', 'i/registry/remove', 'i/registry/get-detail', 'i/registry/remove']);
 });
 
 test('deleting a different backup and restoring the same profile keep automatic backup on', async () => {
 	setBackup(true);
 	confirm.mockResolvedValue({ canceled: false });
-	api.mockResolvedValueOnce(undefined).mockResolvedValueOnce(profile);
+	api.mockResolvedValueOnce(detail).mockResolvedValueOnce(undefined).mockResolvedValueOnce(profile);
 	await deleteCloudBackup('laptop');
 	await restoreFromCloudBackup('desktop');
 	expect(save).toHaveBeenCalledOnce();
@@ -175,11 +193,12 @@ test('deleting a different backup and restoring the same profile keep automatic 
 test('a failed switch write aborts deletion without removing the cloud copy', async () => {
 	setBackup(true);
 	confirm.mockResolvedValue({ canceled: false });
+	api.mockResolvedValueOnce(detail);
 	set.mockRejectedValueOnce(new Error('quota'));
 	await expect(deleteCloudBackup('desktop')).resolves.toBe(false);
 	expect(store.s.enablePreferencesAutoCloudBackup).toBe(true);
 	expect(alert.mock.lastCall?.[0].text).toBe(i18n.ts._preferencesBackups.cannotSave);
-	expect(api).not.toHaveBeenCalled();
+	expect(api).toHaveBeenCalledOnce();
 });
 
 test('same-name replacement by another device requires a pause confirmation and respects cancellation', async () => {
@@ -238,28 +257,141 @@ test.each(['desktop', ''])('importing a file named "%s" pauses automatic uploads
 	expect(reload).toHaveBeenCalledOnce();
 });
 
-test('automatic uploads cannot replace other devices or recreate deleted keys and can retry after a network failure', async () => {
+test('automatic uploads can retry after a network failure and upgrade legacy snapshots', async () => {
 	setBackup(true);
-	api.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(null).mockResolvedValueOnce({ ...profile, id: 'laptop' }).mockResolvedValueOnce(profile).mockResolvedValueOnce(undefined);
+	api.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(detail).mockResolvedValueOnce(undefined);
 	await expect(cloudBackup()).rejects.toThrow('offline');
-	await expect(cloudBackup()).resolves.toBe(false);
-	await expect(cloudBackup()).resolves.toBe(false);
 	await expect(cloudBackup()).resolves.toBe(true);
-	expect(api.mock.calls.map(args => args[0])).toEqual([...Array(4).fill('i/registry/get'), 'i/registry/set']);
+	expect(api.mock.calls.map(args => args[0])).toEqual(['i/registry/get-detail', 'i/registry/get-detail', 'i/registry/set']);
+	expect(api.mock.lastCall?.[1]).toMatchObject({ expectedBackupVersion: version, value: { ...profile, backupWriter: expect.any(String) } });
+	expect(profile).not.toHaveProperty('backupWriter');
+});
+
+test.each([null, { ...profile, id: 'laptop' }, { ...profile, modifiedAt: 200 }, { ...profile, backupWriter: 'laptop' }])('deleted or replaced backups pause background writes without a blocking dialog', async value => {
+	setBackup(true);
+	if (value) api.mockResolvedValueOnce({ ...detail, value });
+	else api.mockRejectedValueOnce(missing);
+	await expect(cloudBackup()).resolves.toBe(false);
+	await expect(cloudBackup()).resolves.toBe(false);
+	expect(api).toHaveBeenCalledOnce();
+	expect(alert).not.toHaveBeenCalled();
+	expect(store.s.enablePreferencesAutoCloudBackup).toBe(false);
+	expect(store.s.preferencesBackupPausedFor).toBe(account.id);
+	api.mockResolvedValueOnce([]);
+	const page = openPanel();
+	await page.findByText(i18n.ts._communityPreferences.backupPaused);
+});
+
+test('a second tab saving exactly the same backup does not turn off automatic backup', async () => {
+	setBackup(true);
+	localStorage.setItem('preferencesBackupDevice:test', 'browser');
+	api.mockResolvedValueOnce(detail).mockRejectedValueOnce(conflict).mockResolvedValueOnce({
+		backupVersion: 'new', value: { backupWriter: 'browser', ...profile },
+	});
+	await expect(Promise.all([cloudBackup(), cloudBackup()])).resolves.toEqual([true, true]);
+	expect(api.mock.calls.map(args => args[0])).toEqual(['i/registry/get-detail', 'i/registry/set', 'i/registry/get-detail']);
+	expect(set).not.toHaveBeenCalled();
+	expect(store.s.enablePreferencesAutoCloudBackup).toBe(true);
+});
+
+test.each([
+	{ ...profile, backupWriter: 'laptop' },
+	{ ...profile, backupWriter: 'browser', preferences: { animation: [[{}, false, {}]] } },
+	null,
+])('automatic writes never retry a conflicting update or deletion', async value => {
+	setBackup(true);
+	localStorage.setItem('preferencesBackupDevice:test', 'browser');
+	api.mockResolvedValueOnce(detail).mockRejectedValueOnce(conflict);
+	if (value) api.mockResolvedValueOnce({ backupVersion: 'new', value });
+	else api.mockRejectedValueOnce(missing);
+	await expect(Promise.all([cloudBackup(), cloudBackup()])).resolves.toEqual([false, false]);
+	await expect(cloudBackup()).resolves.toBe(false);
+	expect(api.mock.calls.map(args => args[0])).toEqual(['i/registry/get-detail', 'i/registry/set', 'i/registry/get-detail']);
+	expect(store.s.enablePreferencesAutoCloudBackup).toBe(false);
+	expect(alert).not.toHaveBeenCalled();
+});
+
+test('the conflict check compares the snapshot sent before a local change, not the current profile', async () => {
+	setBackup(true);
+	localStorage.setItem('preferencesBackupDevice:test', 'browser');
+	const later = { animation: [[{}, false, {}]] };
+	const original = profile.preferences.animation;
+	api.mockResolvedValueOnce(detail).mockImplementationOnce(async () => {
+		profile.preferences.animation = later.animation;
+		throw conflict;
+	}).mockResolvedValueOnce({ backupVersion: 'new', value: { ...profile, backupWriter: 'browser', preferences: later } });
+	try {
+		await expect(cloudBackup()).resolves.toBe(false);
+		expect(store.s.enablePreferencesAutoCloudBackup).toBe(false);
+	} finally {
+		profile.preferences.animation = original;
+	}
+});
+
+test('a failed conflict check pauses automatic writes without issuing a second upload', async () => {
+	setBackup(true);
+	api.mockResolvedValueOnce(detail).mockRejectedValueOnce(conflict).mockRejectedValueOnce(new Error('offline'));
+	await expect(cloudBackup()).resolves.toBe(false);
+	expect(store.s.enablePreferencesAutoCloudBackup).toBe(false);
+	expect(api.mock.calls.map(args => args[0])).toEqual(['i/registry/get-detail', 'i/registry/set', 'i/registry/get-detail']);
+});
+
+test('a conflicted deletion does not briefly re-enable automatic writes', async () => {
+	setBackup(true);
+	confirm.mockResolvedValue({ canceled: false });
+	api.mockResolvedValueOnce(detail).mockRejectedValueOnce(conflict);
+	await expect(deleteCloudBackup(profile.name)).resolves.toBe(false);
+	expect(set).not.toHaveBeenCalledWith('enablePreferencesAutoCloudBackup', true);
+	expect(store.s.preferencesBackupPausedFor).toBe(account.id);
+	await expect(cloudBackup()).resolves.toBe(false);
+	expect(api).toHaveBeenCalledTimes(2);
+});
+
+test('a versionless response cannot turn an overwrite into a creation request', async () => {
+	api.mockResolvedValue({ value: profile });
+	await expect(backupCurrentProfile()).resolves.toBe(false);
+	await expect(cloudBackup()).resolves.toBe(false);
+	expect(api).toHaveBeenCalledOnce();
+	expect(api.mock.lastCall?.[0]).toBe('i/registry/get-detail');
+});
+
+test('same-name creation uses an explicit null condition, a concurrent change cancels manual overwrite and deletion', async () => {
+	confirm.mockResolvedValue({ canceled: false });
+	api.mockRejectedValueOnce(missing).mockRejectedValueOnce(conflict);
+	await expect(backupCurrentProfile()).resolves.toBe(false);
+	expect(api.mock.lastCall?.[1].expectedBackupVersion).toBeNull();
+	expect(alert.mock.lastCall?.[0].text).toBe(i18n.ts._communityPreferences.backupConflict);
+	for (const action of [backupCurrentProfile, () => deleteCloudBackup(profile.name)]) {
+		api.mockResolvedValueOnce(detail).mockRejectedValueOnce(conflict);
+		await expect(action()).resolves.toBe(false);
+		expect(api.mock.lastCall?.[1].expectedBackupVersion).toBe(version);
+		expect(alert.mock.lastCall?.[0].text).toBe(i18n.ts._communityPreferences.backupConflict);
+	}
+	expect(api).toHaveBeenCalledTimes(6);
+});
+
+test('restoring a snapshot from another device does not import its writer identity', async () => {
+	setBackup(true);
+	api.mockResolvedValueOnce({ ...profile, backupWriter: 'laptop' });
+	confirm.mockResolvedValue({ canceled: false });
+	await restoreFromCloudBackup(profile.name);
+	expect(set).toHaveBeenCalledWith('enablePreferencesAutoCloudBackup', false);
+	expect(save).toHaveBeenCalledWith('preferences', profile);
+	expect(save.mock.lastCall?.[1]).not.toHaveProperty('backupWriter');
 });
 
 test('automatic backup disabled during a pending read cannot write the deleted snapshot', async () => {
 	setBackup(true);
-	const request = Promise.withResolvers<typeof profile>();
-	api.mockReturnValueOnce(request.promise).mockResolvedValueOnce(undefined);
+	const request = Promise.withResolvers<typeof detail>();
+	api.mockReturnValueOnce(request.promise).mockResolvedValueOnce(detail).mockResolvedValueOnce(undefined);
 	confirm.mockResolvedValue({ canceled: false });
 	const pending = cloudBackup();
 	const deletion = deleteCloudBackup('desktop');
 	await waitFor(() => expect(set).toHaveBeenCalledWith('enablePreferencesAutoCloudBackup', false));
-	request.resolve(profile);
+	request.resolve(detail);
 	await expect(pending).resolves.toBe(false);
 	await expect(deletion).resolves.toBe(true);
-	expect(api.mock.calls.map(args => args[0])).toEqual(['i/registry/get', 'i/registry/remove']);
+	expect(api.mock.calls.map(args => args[0])).toEqual(['i/registry/get-detail', 'i/registry/get-detail', 'i/registry/remove']);
 });
 
 test('the switch and restore button stay disabled until turning off automatic backup finishes', async () => {
@@ -279,7 +411,7 @@ test('the switch and restore button stay disabled until turning off automatic ba
 });
 
 test('turning on automatic backup protects an existing snapshot and requires a successful first upload', async () => {
-	api.mockResolvedValueOnce([]).mockResolvedValueOnce([profile.name]).mockResolvedValueOnce([]).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([]).mockResolvedValueOnce(undefined).mockResolvedValueOnce([profile.name]);
+	api.mockResolvedValueOnce([]).mockResolvedValueOnce(detail).mockRejectedValueOnce(missing).mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(missing).mockResolvedValueOnce(undefined).mockResolvedValueOnce([profile.name]);
 	confirm.mockResolvedValueOnce({ canceled: true });
 	const page = openPanel();
 	await page.findByText(i18n.ts._preferencesBackup.noBackupsFoundTitle);

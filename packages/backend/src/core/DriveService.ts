@@ -195,9 +195,11 @@ export class DriveService {
 			//#endregion
 
 			//#region Uploads
+			// Uploads and rollback must use the same bucket even when the settings change in flight.
+			const storage = { ...this.meta };
 			this.registerLogger.info(`uploading original: ${key}`);
 			const uploads = [
-				this.upload(key, fs.createReadStream(path), type, null, name),
+				this.upload(storage, key, fs.createReadStream(path), type, null, name),
 			];
 
 			if (alts.webpublic) {
@@ -205,7 +207,7 @@ export class DriveService {
 				webpublicUrl = `${ baseUrl }/${ webpublicKey }`;
 
 				this.registerLogger.info(`uploading webpublic: ${webpublicKey}`);
-				uploads.push(this.upload(webpublicKey, alts.webpublic.data, alts.webpublic.type, alts.webpublic.ext, name));
+				uploads.push(this.upload(storage, webpublicKey, alts.webpublic.data, alts.webpublic.type, alts.webpublic.ext, name));
 			}
 
 			if (alts.thumbnail) {
@@ -213,10 +215,22 @@ export class DriveService {
 				thumbnailUrl = `${ baseUrl }/${ thumbnailKey }`;
 
 				this.registerLogger.info(`uploading thumbnail: ${thumbnailKey}`);
-				uploads.push(this.upload(thumbnailKey, alts.thumbnail.data, alts.thumbnail.type, alts.thumbnail.ext, `${name}.thumbnail`));
+				uploads.push(this.upload(storage, thumbnailKey, alts.thumbnail.data, alts.thumbnail.type, alts.thumbnail.ext, `${name}.thumbnail`));
 			}
 
-			await Promise.all(uploads);
+			const results = await Promise.allSettled(uploads);
+			const failure = results.find(result => result.status === 'rejected');
+			if (failure) {
+				await Promise.all(results.map(async result => {
+					if (result.status !== 'fulfilled') return;
+					try {
+						await this.deleteObjectStorageFile(result.value, storage);
+					} catch (err) {
+						this.deleteLogger.warn(`Failed to roll back incomplete upload: ${result.value}`, err as Error);
+					}
+				}));
+				throw failure.reason;
+			}
 			//#endregion
 
 			file.url = url;
@@ -385,12 +399,12 @@ export class DriveService {
 	 * Upload to ObjectStorage
 	 */
 	@bindThis
-	private async upload(key: string, stream: fs.ReadStream | Buffer, type: string, ext?: string | null, filename?: string) {
+	private async upload(storage: MiMeta, key: string, stream: fs.ReadStream | Buffer, type: string, ext?: string | null, filename?: string) {
 		if (type === 'image/apng') type = 'image/png';
 		if (!FILE_TYPE_BROWSERSAFE.includes(type)) type = 'application/octet-stream';
 
 		const params = {
-			Bucket: this.meta.objectStorageBucket,
+			Bucket: storage.objectStorageBucket,
 			Key: key,
 			Body: stream,
 			ContentType: type,
@@ -403,22 +417,18 @@ export class DriveService {
 			// 許可されているファイル形式でしか拡張子をつけない
 			ext ? correctFilename(filename, ext) : filename,
 		);
-		if (this.meta.objectStorageSetPublicRead) params.ACL = 'public-read';
+		if (storage.objectStorageSetPublicRead) params.ACL = 'public-read';
 
-		await this.s3Service.upload(this.meta, params)
-			.then(
-				result => {
-					if ('Bucket' in result) { // CompleteMultipartUploadCommandOutput
-						this.registerLogger.debug(`Uploaded: ${result.Bucket}/${result.Key} => ${result.Location}`);
-					} else { // AbortMultipartUploadCommandOutput
-						this.registerLogger.error(`Upload Result Aborted: key = ${key}, filename = ${filename}`);
-					}
-				})
-			.catch(
-				err => {
-					this.registerLogger.error(`Upload Failed: key = ${key}, filename = ${filename}`, err);
-				},
-			);
+		try {
+			await this.s3Service.upload(storage, params);
+			this.registerLogger.debug(`Uploaded: ${storage.objectStorageBucket}/${key}`);
+			return key;
+		} catch (err) {
+			this.registerLogger.error(`Upload failed: ${key}`, err as Error);
+			throw err;
+		} finally {
+			if (!Buffer.isBuffer(stream)) stream.destroy();
+		}
 	}
 
 	// Expire oldest file (without avatar or banner) of remote user
@@ -939,14 +949,14 @@ export class DriveService {
 	}
 
 	@bindThis
-	public async deleteObjectStorageFile(key: string) {
+	public async deleteObjectStorageFile(key: string, storage: MiMeta = this.meta) {
 		try {
 			const param = {
-				Bucket: this.meta.objectStorageBucket,
+				Bucket: storage.objectStorageBucket,
 				Key: key,
 			} as DeleteObjectCommandInput;
 
-			await this.s3Service.delete(this.meta, param);
+			await this.s3Service.delete(storage, param);
 		} catch (err: any) {
 			if (err.name === 'NoSuchKey') {
 				this.deleteLogger.warn(`The object storage had no such key to delete: ${key}. Skipping this.`, err as Error);

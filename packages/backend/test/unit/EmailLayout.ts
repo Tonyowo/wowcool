@@ -8,7 +8,7 @@ import { parse } from 'node-html-parser';
 import { renderEmailLayout } from '@/core/email/EmailLayout.js';
 import { createSignupEmail, createEmailVerificationEmail, createPasswordResetEmail, createAbuseReportEmail } from '@/core/email/EmailTemplates.js';
 
-const site = { name: 'WowCool', url: 'https://example.test', host: 'example.test', logo: 'cid:instance-logo' };
+const site = { name: 'wowcool', url: 'https://example.test', host: 'example.test', logo: 'cid:instance-logo' };
 
 test.each([createSignupEmail, createEmailVerificationEmail, createPasswordResetEmail])('links survive sanitization and CSS inlining', factory => {
 	const url = site.url + '/verify/a?b=1&c=2';

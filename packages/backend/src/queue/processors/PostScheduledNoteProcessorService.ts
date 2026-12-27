@@ -37,16 +37,31 @@ export class PostScheduledNoteProcessorService {
 			where: { id: job.data.noteDraftId },
 			relations: { user: true },
 		});
-		if (draft == null || draft.user == null || draft.scheduledAt == null || !draft.isActuallyScheduled ||
+		if (draft == null || draft.user == null || draft.user.isDeleted || draft.scheduledAt == null || !draft.isActuallyScheduled ||
 			(job.data.revision != null && job.data.revision !== draft.revision)) {
 			return;
 		}
 
-		try {
-			if (draft.user.isSuspended || await restricted(this.noteDraftsRepository.manager, draft.userId, 'publish')) {
+		if (draft.user.isSuspended || draft.user.movedToUri != null || await restricted(this.noteDraftsRepository.manager, draft.userId, 'publish')) {
+			// Keep the editable draft, and never cancel a newer reservation for the same post.
+			const result = await this.noteDraftsRepository.update({
+				id: draft.id,
+				userId: draft.userId,
+				revision: draft.revision,
+				isActuallyScheduled: true,
+				scheduledAt: draft.scheduledAt,
+			}, {
+				revision: draft.revision + 1,
+				isActuallyScheduled: false,
+				scheduledAt: null,
+			});
+			if (result.affected) {
 				this.notificationService.createNotification(draft.userId, 'scheduledNotePostFailed', { noteDraftId: draft.id });
-				return;
 			}
+			return;
+		}
+
+		try {
 			const note = await this.noteCreateService.fetchAndCreate(draft.user, {
 				createdAt: new Date(),
 				fileIds: draft.fileIds,

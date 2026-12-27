@@ -8,6 +8,8 @@ import { cleanup, render } from '@testing-library/vue';
 import { defineComponent, nextTick } from 'vue';
 import type { entities } from 'misskey-js';
 import { checkWordMute } from '@/utility/check-word-mute.js';
+import { getNoteSummary } from '@/utility/get-note-summary.js';
+import { i18n } from '@/i18n.js';
 import { parseRules, renderRules } from '@/utility/word-mute-rules.js';
 import { createHideList, hideList, matchHiddenNote, useTemporaryHide } from '@/utility/temporary-hide.js';
 
@@ -35,6 +37,19 @@ test('ordinary spaces and slash-delimited phrases are literal, advanced rules ke
 	expect(checkWordMute(note({ cw: '游戏', text: '结局' }), null, rules)).toEqual([['游戏', '结局']]);
 	expect(parseRules('', '\n动画 漫画\n/[/i', original)).toBe(3);
 	expect(parseRules('', '', original)).toEqual([]);
+});
+
+test('notification summaries hide muted text and quoted context while retaining episode spoiler protection', () => {
+	const user = { id: 'artist', name: null, username: 'artist' } as entities.UserLite;
+	const isMuted = (item: entities.Note | entities.NoteDraft) => checkWordMute(item, null, [['剧透']]) !== false;
+	const hidden = note({ user, text: '剧透内容' });
+	const context = note({ user, text: '正常内容', replyId: 'parent', reply: hidden, renoteId: 'quote', renote: hidden });
+	const placeholder = i18n.tsx.userSaysSomething({ name: user.username });
+	expect(getNoteSummary(hidden)).toBe('剧透内容');
+	expect(getNoteSummary(note({ user, cw: '剧透' }), { isMuted })).toBe(placeholder);
+	expect(getNoteSummary(context, { isMuted })).toBe(`正常内容\n\nRE: ${placeholder}\n\nRN: ${placeholder}`);
+	expect(getNoteSummary(context, { isMuted, showReply: false })).toBe(`正常内容\n\nRN: ${placeholder}`);
+	expect(getNoteSummary({ ...hidden, tags: ['动画_ep1'] }, { isMuted })).toBe(i18n.ts._portfolio.spoiler);
 });
 
 test('rules expire independently, stay local to an account and cannot be undone by an older toast', () => {

@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: AGPL-3.0-only
--- Run with psql -X -v ON_ERROR_STOP=1 -f interaction-report.sql on the WowCool AID database.
+-- Run with psql -X -v ON_ERROR_STOP=1 -f interaction-report.sql on the wowcool AID database.
 -- Only aggregate results leave the database. No registration, private content or analytics events required.
 BEGIN READ ONLY;
 SET LOCAL statement_timeout = '15s';

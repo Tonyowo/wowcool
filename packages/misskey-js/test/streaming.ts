@@ -64,6 +64,27 @@ describe('Streaming', () => {
 		}
 	});
 
+	test('requests a server confirmation for each chat subscription', async () => {
+		const server = new WS('wss://misskey.test/streaming');
+		const stream = new Stream('https://misskey.test', { token: 'TOKEN' });
+		try {
+			const confirmed = vi.fn();
+			stream.on('connected', confirmed);
+			const room = stream.useChannel('chatRoom', { roomId: 'room' });
+			const peer = stream.useChannel('chatUser', { otherId: 'peer' });
+			await server.connected;
+			for (const channel of [room, peer]) {
+				const msg = JSON.parse(await server.nextMessage as string);
+				expect(msg.body).toMatchObject({ id: channel.id, pong: true });
+				server.send(JSON.stringify({ type: 'connected', body: { id: channel.id } }));
+				expect(confirmed).toHaveBeenLastCalledWith({ id: channel.id });
+			}
+		} finally {
+			stream.close();
+			server.close();
+		}
+	});
+
 	test('useChannel', async () => {
 		const server = new WS('wss://misskey.test/streaming');
 		const stream = new Stream('https://misskey.test', { token: 'TOKEN' });

@@ -69,10 +69,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 				<template v-else>
 					<img
-						v-if="(!originalContentLoaded || !thumbnailContentLoaded) && (content.thumbnailUrl != null)"
+						v-if="thumbnailUrl != null"
 						ref="thumbnailEl"
 						:class="[$style.content, $style.thumbnail]"
-						:src="content.thumbnailUrl"
+						:src="thumbnailUrl"
+						:alt="content.file?.comment ?? ''"
 						draggable="false"
 						@load="thumbnailContentLoaded = true"
 					>
@@ -83,11 +84,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 							:key="loadAttempt"
 							ref="imageEl"
 							:class="[$style.content, { [$style.pixelatedZoom]: pixelatedZoom }]"
+							:style="{ visibility: thumbnailUrl != null ? 'hidden' : undefined }"
 							:src="content.url"
 							:alt="content.file?.comment ?? undefined"
 							draggable="false"
-							@load="originalContentLoaded = true"
-							@error="onMediaError"
+							@load="onImageLoad"
+							@error="imageEl === $event.target && onMediaError()"
 						>
 						<video
 							v-else-if="content.type === 'video'"
@@ -336,6 +338,24 @@ function retryLoad() {
 }
 
 const thumbnailContentLoaded = ref(false);
+const thumbnailUrl = computed(() => {
+	if (originalContentLoaded.value && (props.content.type === 'image' || thumbnailContentLoaded.value)) return null;
+	return props.content.thumbnailUrl;
+});
+
+async function onImageLoad(event: Event) {
+	const image = imageEl.value;
+	if (image == null || image !== event.target) return;
+	// Keep the preview in place until the browser can paint the original.
+	// A retry or a hidden slide may have replaced this image in the meantime.
+	try {
+		if (thumbnailUrl.value != null) await image.decode?.();
+		if (imageEl.value === image && !loadError.value) originalContentLoaded.value = true;
+	} catch {
+		if (imageEl.value === image) onMediaError();
+	}
+}
+
 const enableTransition = ref(false);
 const infoShowing = ref(false);
 const hide = ref(true);
@@ -1327,6 +1347,10 @@ defineExpose({
 	width: 100%;
 	height: 100%;
 	object-fit: contain;
+
+	&:fullscreen {
+		translate: none;
+	}
 }
 
 .videoSized {

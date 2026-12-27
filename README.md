@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="./packages/frontend/public/wowcool.png" width="84" height="84" alt="哇酷 WowCool">
+  <img src="./packages/frontend/public/wowcool.png" width="84" height="84" alt="哇酷 wowcool">
 </p>
 
-<h1 align="center">哇酷 WowCool</h1>
+<h1 align="center">哇酷 wowcool</h1>
 
 <p align="center">
   <strong>分享热爱，遇见同好。</strong><br>
@@ -165,6 +165,17 @@ pnpm dev
 ## 版本与上游
 
 哇酷在 `main` 上独立开发，使用 [`wowcool-v*` 标签](https://github.com/Tonyowo/wowcool/tags)标记自己的发布版本。我们会按需选取 Misskey 的改动。确认某项修复是否已经合入，请查看具体提交和测试记录。
+
+「关于社区」读取 [`wowcool.json`](./wowcool.json) 中的哇酷版本。候选版使用 `X.Y.Z-rc.N` 并显示「公开测试」，正式版使用 `X.Y.Z`。修复问题递增补丁号，兼容的新功能递增次版本号，不兼容的变更递增主版本号。开发中的版本以清单为准，已发布版本以对应标签为准。
+
+<details>
+<summary>准备哇酷版本</summary>
+
+1. 只在 `wowcool.json` 中更新产品版本。根包和 `misskey-js` 版本保留供构建、API 及联邦兼容使用，不能据此判断本站合入了哪些上游补丁。
+2. 运行 `node scripts/wowcool/version.mjs` 查看预期标签。完成构建后运行 `node scripts/wowcool/check-release.mjs`，核对四种语言的页面版本和现有发布检查。
+3. 在发布前用 `node scripts/wowcool/version.mjs --tag wowcool-v1.0.0` 校验拟用标签（示例为正式版）。回归通过后，给对应提交打新标签，保留上一版标签、构建产物和部署提交号 `RELEASE_SHA` 供回滚。仓库工作流会复核推送的标签，不会发布上游 SDK 或镜像。
+
+</details>
 
 <details>
 <summary>在本地对照 Misskey 的 master 分支</summary>

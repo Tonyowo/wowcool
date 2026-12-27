@@ -5,17 +5,31 @@
 
 import * as OTPAuth from 'otpauth';
 import { Inject, Injectable } from '@nestjs/common';
+import { ApiError } from '@/server/api/error.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import type { UserProfilesRepository } from '@/models/_.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { DI } from '@/di-symbols.js';
-import { UserAuthService } from "@/core/UserAuthService.js";
+import { UserAuthService } from '@/core/UserAuthService.js';
 
 export const meta = {
 	requireCredential: true,
 
 	secure: true,
+
+	errors: {
+		setupExpired: {
+			message: 'Two-factor setup expired. Start setup again.',
+			code: 'TWO_FACTOR_SETUP_EXPIRED',
+			id: '4ca1c5e0-b124-4dbd-9aff-064cbb9829c9',
+		},
+		authenticationFailed: {
+			message: 'Account verification failed. Check your credentials and try again.',
+			code: 'AUTHENTICATION_FAILED',
+			id: 'a9c86e32-c37d-4142-9d72-55a4ecf94ed8',
+		},
+	},
 
 	res: {
 		type: 'object',
@@ -55,20 +69,29 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const profile = await this.userProfilesRepository.findOneByOrFail({ userId: me.id });
 
 			if (profile.twoFactorTempSecret == null) {
-				throw new Error('二段階認証の設定が開始されていません');
+				throw new ApiError(meta.errors.setupExpired);
 			}
 
 			if (!await this.userAuthService.validateOtp(profile.userId, profile.twoFactorTempSecret, token)) {
-				throw new Error('not verified');
+				throw new ApiError(meta.errors.authenticationFailed);
 			}
 
 			const backupCodes = Array.from({ length: 5 }, () => new OTPAuth.Secret().base32);
 
-			await this.userProfilesRepository.update(me.id, {
+			// 一時シークレットは一度きりの利用とする
+			const result = await this.userProfilesRepository.update({
+				userId: me.id,
+				twoFactorTempSecret: profile.twoFactorTempSecret,
+			}, {
 				twoFactorSecret: profile.twoFactorTempSecret,
+				twoFactorTempSecret: null,
 				twoFactorBackupSecret: backupCodes,
 				twoFactorEnabled: true,
 			});
+
+			if (result.affected !== 1) {
+				throw new ApiError(meta.errors.setupExpired);
+			}
 
 			// Publish meUpdated event
 			this.globalEventService.publishMainStream(me.id, 'meUpdated', await this.userEntityService.pack(me.id, me, {

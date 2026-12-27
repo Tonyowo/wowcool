@@ -1,4 +1,4 @@
-# 参与哇酷 WowCool
+# 参与哇酷 wowcool
 
 欢迎用中文提交文档、设计和代码改进。哇酷的开发与合入分支是 **[`Tonyowo/wowcool:main`](https://github.com/Tonyowo/wowcool/tree/main)**。创建 Pull Request 时请核对目标仓库，在 Fork 网络里尤其容易选到 Misskey 上游。
 

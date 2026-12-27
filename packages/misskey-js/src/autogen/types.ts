@@ -2194,7 +2194,7 @@ export type paths = {
          * drive/files/attached-chat-messages
          * @description No description provided.
          *
-         *     **Credential required**: *Yes* / **Permission**: *read:drive*
+         *     **Credential required**: *Yes* / **Permission**: *read:chat*
          */
         post: operations['drive___files___attached-chat-messages'];
     };
@@ -3613,7 +3613,7 @@ export type paths = {
          * notes/drafts/create
          * @description No description provided.
          *
-         *     **Credential required**: *Yes* / **Permission**: *write:account*
+         *     **Credential required**: *Yes* / **Permission**: *write:notes*
          */
         post: operations['notes___drafts___create'];
     };
@@ -3622,7 +3622,7 @@ export type paths = {
          * notes/drafts/delete
          * @description No description provided.
          *
-         *     **Credential required**: *Yes* / **Permission**: *write:account*
+         *     **Credential required**: *Yes* / **Permission**: *write:notes*
          */
         post: operations['notes___drafts___delete'];
     };
@@ -3640,7 +3640,7 @@ export type paths = {
          * notes/drafts/update
          * @description No description provided.
          *
-         *     **Credential required**: *Yes* / **Permission**: *write:account*
+         *     **Credential required**: *Yes* / **Permission**: *write:notes*
          */
         post: operations['notes___drafts___update'];
     };
@@ -33012,6 +33012,7 @@ export interface operations {
                 };
                 content: {
                     'application/json': {
+                        backupVersion?: string;
                         updatedAt: string;
                         value: unknown;
                     };
@@ -33207,6 +33208,7 @@ export interface operations {
                     key: string;
                     /** @default [] */
                     scope: string[];
+                    expectedBackupVersion?: string;
                     domain?: string | null;
                 };
             };
@@ -33334,6 +33336,7 @@ export interface operations {
                     value: unknown;
                     /** @default [] */
                     scope: string[];
+                    expectedBackupVersion?: string | null;
                     domain?: string | null;
                 };
             };
