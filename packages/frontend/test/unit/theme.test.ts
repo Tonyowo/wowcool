@@ -333,6 +333,13 @@ test('WowCool offers five distinct readable palettes per mode and hides legacy c
 			const base = mode === 'dark' ? darkTheme : lightTheme;
 			const colors = compile({ ...theme, props: { ...base.props, ...theme.props } });
 			assert.equal(tinycolor(colors.publishButtonFg).toHexString(), '#ffffff');
+			for (const [foreground, surface] of [
+				['switchOffFg', 'switchOffBg'], ['switchOnFg', 'switchOnBg'],
+				...['switchOffBg', 'switchOnBg', 'inputBorder', 'focus'].flatMap(k => [[k, 'panel'], [k, 'bg']]),
+			]) {
+				assert.equal(tinycolor(colors[foreground]).getAlpha(), 1);
+				assert.isAtLeast(tinycolor.readability(colors[foreground], colors[surface]), 3, theme.name + ' ' + foreground + '/' + surface);
+			}
 			for (const surface of [colors.publishButton, colors.publishButtonHover]) {
 				assert.isAtLeast(tinycolor.readability(colors.publishButtonFg, surface), 4.5, theme.name + ' publish');
 			}
@@ -340,7 +347,7 @@ test('WowCool offers five distinct readable palettes per mode and hides legacy c
 				assert.equal(colors.brand, colors.accent);
 				assert.equal(colors.wallpaperTint, tinycolor(light.props.brand).toRgbString());
 			}
-			for (const [text, surface] of [['fg', 'panel'], ['muted', 'panel'], ['accent', 'panel'], ['fgOnAccent', 'accent'], ['primaryButtonFg', 'primaryButton'], ['primaryButtonFg', 'primaryButtonHover']]) {
+			for (const [text, surface] of [['fg', 'panel'], ['fg', 'bg'], ['muted', 'panel'], ['muted', 'bg'], ['muted', 'accentedBg'], ['accent', 'panel'], ['accent', 'accentedBg'], ['link', 'panel'], ['link', 'bg'], ['fgOnAccent', 'accent'], ['primaryButtonFg', 'primaryButton'], ['primaryButtonFg', 'primaryButtonHover']]) {
 				assert.isAtLeast(tinycolor.readability(colors[text], colors[surface]), 4.5, theme.name + ' ' + text);
 			}
 		}

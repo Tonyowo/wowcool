@@ -42,16 +42,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 			@touchcancel.passive="cancelDrag"
 		>
 			<strong>{{ menuTitle }}</strong>
-			<button class="_button" :aria-label="i18n.ts.close" @click="close()"><i class="ti ti-x" aria-hidden="true"></i></button>
+			<button ref="closeButton" type="button" class="_button" :aria-label="i18n.ts.close" @click="close()"><i class="ti ti-x" aria-hidden="true"></i></button>
 		</div>
 		<template v-for="item in (items2 ?? [])">
 			<div v-if="item.type === 'divider'" role="separator" tabindex="-1" :class="$style.divider"></div>
 
-			<div v-else-if="item.type === 'label'" role="menuitem" tabindex="-1" :class="[$style.label]">
+			<div v-else-if="item.type === 'label'" role="presentation" :class="[$style.label]">
 				<span>{{ item.text }}</span>
 			</div>
 
-			<span v-else-if="item.type === 'pending'" role="menuitem" tabindex="0" :class="[$style.pending, $style.item]">
+			<span v-else-if="item.type === 'pending'" role="status" :class="[$style.pending, $style.item]">
 				<span><MkEllipsis/></span>
 			</span>
 
@@ -112,7 +112,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				@mouseenter.passive="onItemMouseEnter"
 				@mouseleave.passive="onItemMouseLeave"
 			>
-				<MkAvatar :user="item.user" :class="$style.avatar"/><MkUserName :user="item.user"/>
+				<MkAvatar :user="item.user" :class="$style.avatar"/><MkUserName :user="item.user" :interactiveBadge="false"/>
 				<div v-if="item.indicate" :class="$style.item_content">
 					<span :class="$style.indicator" class="_blinkingIndicator"><i class="_indicatorCircle"></i></span>
 				</div>
@@ -210,6 +210,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				v-else
 				role="menuitem"
 				tabindex="0"
+				:aria-current="unref(item.active) || undefined"
 				:class="['_button', $style.item, { [$style.danger]: item.danger, [$style.active]: unref(item.active) }]"
 				@click.prevent="unref(item.active) ? close(false) : clicked(item.action, $event)"
 				@mouseenter.passive="onItemMouseEnter"
@@ -292,6 +293,7 @@ const big = isTouchUsing;
 const isNestingMenu = inject<boolean>('isNestingMenu', false);
 
 const itemsEl = useTemplateRef('itemsEl');
+const closeButton = useTemplateRef('closeButton');
 
 const items2 = ref<InnerMenuItem[]>();
 
@@ -300,12 +302,14 @@ const child = useTemplateRef('child');
 const keymap = {
 	'up|k|shift+tab': {
 		allowRepeat: true,
-		callback: () => focusUp(),
+		callback: ev => focusItem('previous', ev.key === 'Tab'),
 	},
 	'down|j|tab': {
 		allowRepeat: true,
-		callback: () => focusDown(),
+		callback: ev => focusItem('next', ev.key === 'Tab'),
 	},
+	'home': () => focusItem('first'),
+	'end': () => focusItem('last'),
 	'esc': {
 		allowRepeat: true,
 		callback: ev => {
@@ -501,28 +505,24 @@ function switchItem(item: MenuSwitch) {
 	}
 }
 
-function focusUp() {
-	if (disposed) return;
-	if (!itemsEl.value?.contains(window.document.activeElement)) return;
+function focusItem(direction: 'first' | 'last' | 'next' | 'previous', includeClose = false) {
+	const root = itemsEl.value;
+	const current = window.document.activeElement;
+	if (disposed || !root?.contains(current)) return;
 
-	const focusableElements = Array.from(itemsEl.value.children).filter(isFocusable);
-	const activeIndex = focusableElements.findIndex(el => el === window.document.activeElement);
-	const targetIndex = (activeIndex !== -1 && activeIndex !== 0) ? (activeIndex - 1) : (focusableElements.length - 1);
-	const targetElement = focusableElements.at(targetIndex) ?? itemsEl.value;
-
-	targetElement.focus();
-}
-
-function focusDown() {
-	if (disposed) return;
-	if (!itemsEl.value?.contains(window.document.activeElement)) return;
-
-	const focusableElements = Array.from(itemsEl.value.children).filter(isFocusable);
-	const activeIndex = focusableElements.findIndex(el => el === window.document.activeElement);
-	const targetIndex = (activeIndex !== -1 && activeIndex !== (focusableElements.length - 1)) ? (activeIndex + 1) : 0;
-	const targetElement = focusableElements.at(targetIndex) ?? itemsEl.value;
-
-	targetElement.focus();
+	// Arrow keys cycle through actions. Tab also reaches the sticky close button.
+	const items = Array.from(root.children).filter(isFocusable);
+	if (includeClose && closeButton.value) items.unshift(closeButton.value);
+	const active = items.findIndex(item => item === current);
+	let target: HTMLElement | undefined;
+	switch (direction) {
+		case 'first': target = items[0]; break;
+		case 'last': target = items.at(-1); break;
+		case 'next': target = items[active + 1] ?? items[0]; break;
+		case 'previous': target = active > 0 ? items[active - 1] : items.at(-1); break;
+	}
+	if (childMenu.value && target !== childTarget.value) closeChild();
+	(target ?? closeButton.value ?? root).focus();
 }
 
 const onGlobalFocusin = (ev: FocusEvent) => {
@@ -531,7 +531,7 @@ const onGlobalFocusin = (ev: FocusEvent) => {
 	nextTick(() => {
 		if (!disposed && itemsEl.value != null && isFocusable(itemsEl.value)) {
 			itemsEl.value.focus({ preventScroll: true });
-			nextTick(() => focusDown());
+			nextTick(() => focusItem('next'));
 		}
 	});
 };
@@ -568,7 +568,7 @@ onMounted(() => {
 		nextTick(() => {
 			if (disposed) return;
 			itemsEl.value?.focus({ preventScroll: true });
-			if (props.focusFirst) focusDown();
+			if (props.focusFirst) focusItem('next');
 		});
 	}
 });
@@ -663,6 +663,7 @@ defineExpose({ close });
 			min-width: 230px;
 
 			> .item {
+				min-height: var(--MI-touchTarget);
 				padding: 6px 20px;
 				font-size: 0.95em;
 				line-height: 24px;
@@ -729,7 +730,7 @@ defineExpose({ close });
 	box-sizing: border-box;
 	white-space: nowrap;
 	font-size: 0.95em;
-	line-height: 20px;
+	line-height: max(20px, 1.4em);
 	text-align: left;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -753,7 +754,7 @@ defineExpose({ close });
 	&:focus-visible {
 		outline: none;
 
-		&:not(:hover):not(:active)::before {
+		&::before {
 			outline: var(--MI_THEME-focus) solid 2px;
 			outline-offset: -2px;
 		}
@@ -939,6 +940,7 @@ defineExpose({ close });
 }
 
 .root.titled > .menu {
+	scroll-padding-block-start: var(--MI-sheetHeader);
 	.item_content_text { white-space: normal; overflow-wrap: anywhere; }
 	padding-top: 0;
 	> .item {
@@ -952,6 +954,7 @@ defineExpose({ close });
 	> .item > .avatar { width: 36px; height: 36px; flex: none; }
 }
 .root.titled.asDrawer > .menu {
+	scroll-padding-block-start: calc(var(--MI-sheetHeader) + 10px);
 	background: var(--MI_THEME-panel);
 	> .item { min-height: 50px; }
 	> .item:has(.item_content_text_caption) { min-height: 68px; }

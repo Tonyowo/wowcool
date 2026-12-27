@@ -5,18 +5,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div class="_selectable">
-	<div :class="$style.label" @click="focus"><slot name="label"></slot></div>
+	<div :id="fieldId + '-label'" :class="$style.label" @click="focus"><slot name="label"></slot></div>
 	<div :class="{ [$style.disabled]: disabled, [$style.focused]: focused, [$style.tall]: tall, [$style.pre]: pre }" style="position: relative;">
 		<textarea
 			ref="inputEl"
 			v-model="v"
-			v-adaptive-border
 			:class="[$style.textarea, { _monospace: code }]"
 			:disabled="disabled"
 			:required="required"
 			:readonly="readonly"
 			:placeholder="placeholder"
-			:aria-label="ariaLabel"
+			:aria-label="ariaLabel || (!$slots.label ? placeholder : undefined)"
+			:aria-labelledby="!ariaLabel && $slots.label ? fieldId + '-label' : undefined"
+			:aria-describedby="$slots.caption ? fieldId + '-caption' : undefined"
 			:pattern="pattern"
 			:autocomplete="autocomplete"
 			:spellcheck="spellcheck"
@@ -26,7 +27,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			@input="onInput"
 		></textarea>
 	</div>
-	<div :class="$style.caption"><slot name="caption"></slot></div>
+	<div :id="fieldId + '-caption'" :class="$style.caption"><slot name="caption"></slot></div>
 	<button v-if="mfmPreview" style="font-size: 0.85em;" class="_textButton" type="button" @click="preview = !preview">{{ i18n.ts.preview }}</button>
 	<div v-if="mfmPreview" v-show="preview" v-panel :class="$style.mfmPreview">
 		<Mfm :text="v"/>
@@ -37,13 +38,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { onMounted, onUnmounted, nextTick, ref, watch, computed, toRefs, useTemplateRef } from 'vue';
+import { useId, onMounted, onUnmounted, nextTick, ref, watch, computed, toRefs, useTemplateRef } from 'vue';
 import { debounce } from 'throttle-debounce';
 import type { SuggestionType } from '@/utility/autocomplete.js';
 import MkButton from '@/components/MkButton.vue';
 import { i18n } from '@/i18n.js';
 import { Autocomplete } from '@/utility/autocomplete.js';
 
+const fieldId = useId();
 const props = defineProps<{
 	modelValue: string | null;
 	required?: boolean;
@@ -100,7 +102,8 @@ function onKeydown(ev: KeyboardEvent) {
 		emit('enter');
 	}
 
-	if (props.code && ev.key === 'Tab') {
+	if (props.code && !props.readonly && !props.disabled && ev.key === 'Tab' && !ev.defaultPrevented &&
+		!ev.shiftKey && !ev.altKey && !ev.ctrlKey && !ev.metaKey) {
 		const pos = inputEl.value?.selectionStart ?? 0;
 		const posEnd = inputEl.value?.selectionEnd ?? v.value.length;
 		v.value = v.value.slice(0, pos) + '\t' + v.value.slice(posEnd);
@@ -171,7 +174,7 @@ onUnmounted(() => {
 .caption {
 	font-size: 0.85em;
 	padding: 8px 0 0 0;
-	color: color(from var(--MI_THEME-fg) srgb r g b / 0.75);
+	color: var(--MI_THEME-muted);
 
 	&:empty {
 		display: none;
@@ -191,14 +194,22 @@ onUnmounted(() => {
 	font: inherit;
 	font-weight: normal;
 	font-size: 1em;
+	@media (pointer: coarse) {
+		font-size: max(16px, 1em);
+	}
 	color: var(--MI_THEME-fg);
 	background: var(--MI-formFieldBg, var(--MI_THEME-panel));
-	border: solid 1px var(--MI-formBorder, var(--MI_THEME-panel));
+	border: solid 1px var(--MI-formBorder, var(--MI_THEME-inputBorder));
 	border-radius: var(--MI-controlRadius, 6px);
 	outline: none;
 	box-shadow: none;
 	box-sizing: border-box;
 	transition: border-color 0.1s ease-out;
+
+	&:focus-visible {
+		outline: 2px solid var(--MI_THEME-focus);
+		outline-offset: 1px;
+	}
 
 	&:hover {
 		border-color: var(--MI_THEME-inputBorderHover) !important;

@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <nav v-if="communityNavigation" v-show="!concealed" ref="rootEl" :class="[$style.root, $style.community]" :aria-label="i18n.ts.navbar">
-	<button v-for="item in primaryItems" :key="item.key" type="button" class="_button" :class="[$style.item, { [$style.post]: item.key === 'publish' }]" :aria-label="item.label" :aria-current="section === item.key ? 'page' : undefined" @click="item.action">
+	<button v-for="item in primaryItems" :key="item.key" type="button" class="_button" :aria-description="item.key === 'messages' && navbarItemDef.messages.indicated ? i18n.ts.unread : undefined" :class="[$style.item, { [$style.post]: item.key === 'publish' }]" :aria-label="item.label" :aria-current="section === item.key ? 'page' : undefined" @click="item.action">
 		<span :class="$style.itemInner">
 			<i aria-hidden="true" :class="[$style.itemIcon, item.icon]"></i>
 			<i v-if="item.key === 'messages' && navbarItemDef.messages.indicated" aria-hidden="true" :class="$style.itemIndicator" class="_indicatorCircle"></i>
@@ -212,7 +212,13 @@ watch(rootEl, (el, _, onCleanup) => {
 		justify-items: center;
 		padding: 6px 2px 5px;
 		gap: 1px;
-		grid-template-rows: 35px 18px;
+		grid-template-rows: 35px minmax(18px, auto);
+		min-width: 0;
+
+		&:focus-visible {
+			border-radius: var(--MI-controlRadius);
+			outline-offset: -3px;
+		}
 
 		&.post .itemInner {
 			width: 36px;
@@ -256,8 +262,8 @@ watch(rootEl, (el, _, onCleanup) => {
 
 	.label {
 		max-width: 100%;
-		font-size: 12px;
-		line-height: 16px;
+		font-size: max(12px, .85rem);
+		line-height: 1.35;
 	}
 }
 </style>

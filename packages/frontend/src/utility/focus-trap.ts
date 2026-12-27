@@ -6,10 +6,11 @@ import { getHTMLElementOrNull } from '@/utility/get-dom-node-or-null.js';
 
 type FocusTrapOptions = {
 	zIndex: number;
+	opener?: HTMLElement | null;
 	hasInteractionWithOtherFocusTrappedEls?: boolean;
 };
 
-const focusTrapElements = new Map<HTMLElement, number>();
+const focusTrapElements = new Map<HTMLElement, FocusTrapOptions>();
 const ignoreElements = [
 	'script',
 	'style',
@@ -25,7 +26,7 @@ function getHighestZIndexElement(): { el: HTMLElement; zIndex: number; } | null 
 	let highestZIndexElement: HTMLElement | null = null;
 	let highestZIndex = -Infinity;
 
-	focusTrapElements.forEach((zIndex, el) => {
+	focusTrapElements.forEach(({ zIndex }, el) => {
 		if (zIndex > highestZIndex) {
 			highestZIndex = zIndex;
 			highestZIndexElement = el;
@@ -36,6 +37,22 @@ function getHighestZIndexElement(): { el: HTMLElement; zIndex: number; } | null 
 		el: highestZIndexElement,
 		zIndex: highestZIndex,
 	};
+}
+
+// When a transient popup opens a dialog, the selected row will be gone by the
+// time that dialog closes. Retain the original trigger instead.
+export function modalOpener(target: HTMLElement | null): HTMLElement | null {
+	const menu = target?.closest('[role="menu"]');
+	if (menu) {
+		for (const [root, { opener }] of focusTrapElements) {
+			if (opener && root.contains(menu)) return opener;
+		}
+	}
+	return target;
+}
+
+export function isTopFocusTrap(el: HTMLElement): boolean {
+	return getHighestZIndexElement()?.el === el && !el.closest('[inert]');
 }
 
 function releaseFocusTrap(el: HTMLElement): void {
@@ -98,16 +115,17 @@ function applyFocusTrap(el: HTMLElement, hasInteractionWithOtherFocusTrappedEls:
 	}
 }
 
-export function focusTrap(el: HTMLElement, { zIndex, hasInteractionWithOtherFocusTrappedEls = false }: FocusTrapOptions): { release: () => void; } {
+export function focusTrap(el: HTMLElement, options: FocusTrapOptions): { release: () => void; } {
 	const highestZIndexElement = getHighestZIndexElement();
+	const { zIndex, hasInteractionWithOtherFocusTrappedEls = false } = options;
 
 	if (highestZIndexElement != null && zIndex < highestZIndexElement.zIndex) {
 		// Keep the lower layer registered so it can become active when the higher layer is released.
-		focusTrapElements.set(el, zIndex);
+		focusTrapElements.set(el, options);
 		applyFocusTrap(highestZIndexElement.el, hasInteractionWithOtherFocusTrappedEls);
 	} else {
 		applyFocusTrap(el, hasInteractionWithOtherFocusTrappedEls);
-		focusTrapElements.set(el, zIndex);
+		focusTrapElements.set(el, options);
 	}
 
 	return {

@@ -23,10 +23,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 				]"
 				:style="getTouchDragStyle(item.id)"
 				:title="item.name"
-				role="button"
-				tabindex="0"
-				@click="onFileClick(item, $event)"
-				@keydown.space.enter.prevent="onFileClick(item, $event)"
 				@contextmenu.prevent.stop="showFileMenu(item, $event)"
 				@touchstart="onItemTouchStart(item, $event)"
 			>
@@ -36,9 +32,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<i class="ti ti-eye-exclamation" style="margin: auto;"></i>
 				</div>
 				<button
+					type="button" class="_button" :class="$style.preview"
+					:aria-label="(isPreviewable(item.type) ? i18n.ts.preview : i18n.ts.menu) + ' · ' + item.name"
+					@click="onFileClick(item, $event)"
+				></button>
+				<button
 					type="button"
 					class="_button"
 					:class="$style.menuButton"
+					aria-haspopup="menu"
+					:aria-description="item.name"
 					:aria-label="i18n.ts.menu"
 					draggable="false"
 					@touchstart.stop
@@ -57,7 +60,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<template v-if="props.showAddButton && props.modelValue.length > 0" #footer>
 			<button
 				type="button"
-				:class="[$style.file, $style.addButton]"
+				:class="[$style.file, $style.addButton]" :aria-label="i18n.ts.add"
 				@click="emit('add', $event)"
 			>
 				<template v-if="composer"><i class="ti ti-photo-plus" aria-hidden="true"></i> {{ i18n.ts.add }}</template>
@@ -235,7 +238,7 @@ async function openPreview(file: Misskey.entities.DriveFile) {
 	});
 }
 
-function onFileClick(file: Misskey.entities.DriveFile, ev: MouseEvent | KeyboardEvent) {
+function onFileClick(file: Misskey.entities.DriveFile, ev: MouseEvent) {
 	if (shouldSuppressActivation()) {
 		return;
 	}
@@ -245,9 +248,7 @@ function onFileClick(file: Misskey.entities.DriveFile, ev: MouseEvent | Keyboard
 		return;
 	}
 
-	if (ev instanceof KeyboardEvent) {
-		showFileMenu(file, ev);
-	}
+	showFileMenu(file, ev);
 }
 
 function showFileMenu(file: Misskey.entities.DriveFile, ev: MouseEvent | PointerEvent | KeyboardEvent): void {
@@ -334,6 +335,8 @@ function showFileMenu(file: Misskey.entities.DriveFile, ev: MouseEvent | Pointer
 
 .file {
 	position: relative;
+	// Keep the preview below MkDraggable’s drop zones during desktop drag.
+	isolation: isolate;
 	display: block;
 	width: 100%;
 	aspect-ratio: 1;
@@ -354,6 +357,14 @@ function showFileMenu(file: Misskey.entities.DriveFile, ev: MouseEvent | Pointer
 		outline: 2px solid var(--MI_THEME-focus);
 		outline-offset: 3px;
 	}
+}
+
+.preview {
+	position: absolute;
+	inset: 0;
+	z-index: 2;
+	cursor: inherit;
+	border-radius: inherit;
 }
 
 .file.fileTouchDragging {

@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<MkAvatar :user="item.user" :class="$style.avatar"/>
 	<div :class="$style.body">
 		<MkA :class="$style.name" :to="userPage(item.user)" :title="'@' + item.user.username">
-			<span class="_nowrap"><MkUserName :user="item.user"/></span>
+			<span class="_nowrap"><MkUserName :user="item.user" :interactiveBadge="false"/></span>
 			<MkAcct v-if="item.tag" class="_nowrap" :class="$style.handle" :user="item.user"/>
 		</MkA>
 		<MkA v-if="item.note && item.tag" :class="$style.work" :to="notePage(item.note)" :title="reason">
@@ -68,36 +68,45 @@ if (props.item.note) useNoteCapture({ note: props.item.note, parentNote: null, f
 .body {
 	flex: 1;
 	min-width: 0;
-	padding-block: 8px;
+	padding-block: 6px;
 }
 
 .work, .detail, .work > span {
 	display: block;
 }
 
+.name, .work {
+	min-height: 24px;
+
+	@media (hover: hover) {
+		&:hover { text-decoration: underline; }
+	}
+}
+
 .name {
 	display: flex;
 	align-items: baseline;
 	gap: 6px;
-	font-size: 14px;
+	font-size: 1rem;
 	font-weight: 600;
 	> span { min-width: 0; }
 }
 
 .handle {
 	max-width: 55%;
-	font-size: 12px;
+	font-size: max(12px, .85rem);
 	font-weight: 400;
 	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 }
 
 .work, .detail {
-	font-size: 13px;
+	font-size: max(13px, .93rem);
 }
 
 .work {
 	min-width: 0;
-	color: var(--MI_THEME-brand, var(--MI_THEME-accent));
+	color: var(--MI_THEME-link);
+	line-height: max(24px, 1.55em);
 }
 
 .detail, .preview {
@@ -120,7 +129,7 @@ if (props.item.note) useNoteCapture({ note: props.item.note, parentNote: null, f
 	}
 
 	.work, .detail {
-		font-size: 12px;
+		font-size: max(12px, .85rem);
 	}
 }
 </style>

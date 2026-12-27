@@ -28,7 +28,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					:class="[$style.item, { [$style.active]: section === item }]"
 					:activeClass="section === null ? $style.active : null"
 					:aria-current="section === item ? 'page' : undefined"
-					:aria-label="navbarItemDef[item].title" :to="navbarItemDef[item].to"
+					:aria-label="navbarItemDef[item].title" :aria-description="navbarItemDef[item].indicated ? i18n.ts.unread : undefined" :to="navbarItemDef[item].to"
 					v-on="navbarItemDef[item].action ? { click: navbarItemDef[item].action } : {}"
 				>
 					<i class="ti-fw" :class="[$style.itemIcon, navbarItemDef[item].icon]" :style="{ viewTransitionName: 'navbar-item-' + item }"></i><span :class="$style.itemText">{{ navbarItemDef[item].title }}</span>
@@ -64,7 +64,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkAvatar :user="$i" :class="$style.avatar" style="view-transition-name: navbar-avatar;"/>
 				<template v-if="community && !iconOnly">
 					<span :class="$style.identity">
-						<strong class="_nowrap"><MkUserName :user="$i"/></strong>
+						<strong class="_nowrap"><MkUserName :user="$i" :interactiveBadge="false"/></strong>
 						<MkAcct class="_nowrap" :user="$i"/>
 					</span>
 				</template>

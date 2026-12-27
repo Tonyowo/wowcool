@@ -35,7 +35,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { nextTick, onMounted, onBeforeUnmount, useId, useTemplateRef } from 'vue';
+import { nextTick, onMounted, useId, useTemplateRef } from 'vue';
 import { instanceName } from '@@/js/config.js';
 import { instance } from '@/instance.js';
 import MkModal from '@/components/MkModal.vue';
@@ -80,25 +80,7 @@ const titleId = useId();
 const active = window.document.activeElement;
 const opener = props.returnFocusTo ?? (active instanceof HTMLElement ? active : null);
 
-function cycleFocus(event: KeyboardEvent) {
-	const root = rootEl.value;
-	if (!root || event.key !== 'Tab' || event.isComposing || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey ||
-		root.closest('[inert]') || !root.getClientRects().length) return;
-	// Registration steps and recovery replace controls while the same window stays open.
-	const controls = [...root.querySelectorAll<HTMLElement>('button, input, select, textarea, a[href], iframe, summary, [tabindex], [contenteditable="true"]')]
-		.filter(el => el.tabIndex >= 0 && !el.matches(':disabled') && !el.closest('[inert]') &&
-			el.getClientRects().length && window.getComputedStyle(el).visibility === 'visible');
-	const current = window.document.activeElement;
-	const first = controls[0] ?? root;
-	const last = controls.at(-1) ?? root;
-	if (!root.contains(current) || current === root || current === (event.shiftKey ? first : last)) {
-		event.preventDefault();
-		(event.shiftKey ? last : first).focus();
-	}
-}
-
 onMounted(() => {
-	window.document.addEventListener('keydown', cycleFocus);
 	void nextTick(() => {
 		const root = rootEl.value;
 		if (root && !root.contains(window.document.activeElement) && !root.closest('[inert]')) {
@@ -106,10 +88,6 @@ onMounted(() => {
 			if (!root.contains(window.document.activeElement)) root.focus({ preventScroll: true });
 		}
 	});
-});
-
-onBeforeUnmount(() => {
-	window.document.removeEventListener('keydown', cycleFocus);
 });
 
 function onClosed() {
@@ -120,13 +98,12 @@ function onClosed() {
 }
 
 function close() {
-	window.document.removeEventListener('keydown', cycleFocus);
 	modal.value?.close();
 }
 
 function onEscape(event: KeyboardEvent) {
 	// The global hotkey handler skips text fields. Let IME candidates handle Escape first.
-	if (event.isComposing || event.keyCode === 229 || event.defaultPrevented) return;
+	if (event.isComposing || event.keyCode === 229 || event.defaultPrevented || event.repeat) return;
 	if (!props.auth && !(event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)) return;
 	event.stopPropagation();
 	emit('esc');

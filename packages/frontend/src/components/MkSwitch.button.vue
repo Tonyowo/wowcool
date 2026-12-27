@@ -42,7 +42,7 @@ const toggle = () => {
 
 <style lang="scss" module>
 .button {
-	--height: 21px;
+	--height: 22px;
 
 	position: relative;
 	display: inline-flex;
@@ -59,6 +59,13 @@ const toggle = () => {
 	cursor: pointer;
 	transition: inherit;
 	user-select: none;
+}
+
+@media (forced-colors: active) {
+	.button { border-color: ButtonText; }
+	.button .knob { background: ButtonText; }
+	.button.buttonChecked { border-color: Highlight !important; }
+	.button .knobChecked { background: Highlight; }
 }
 
 .buttonChecked {

@@ -14,7 +14,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkInfo v-if="!recipient && announcementsStatus === 'active' && announcements.length > 5" warn>{{ i18n.ts._announcement.tooManyActiveAnnouncementDescription }}</MkInfo>
 
 			<details v-if="!recipient && announcementsStatus === 'active'">
-				<summary style="cursor: pointer;">{{ i18n.ts._communitySeason.create }}</summary>
+				<summary :class="$style.create">{{ i18n.ts._communitySeason.create }}</summary>
 				<p>{{ i18n.ts._communitySeason.hint }}</p>
 				<MkSelect v-model="category" :items="categoryItems">
 					<template #label>{{ i18n.ts.category }}</template>
@@ -450,6 +450,7 @@ definePage(() => ({
 	button {
 		flex: 1;
 		min-height: 44px;
+		overflow-wrap: anywhere;
 		border-radius: 22px;
 		&[aria-pressed=true] { background: var(--MI_THEME-accentedBg); color: var(--MI_THEME-accent); font-weight: 600; }
 		&.choose {
@@ -458,6 +459,20 @@ definePage(() => ({
 			color: var(--MI_THEME-accent);
 		}
 	}
+
+	@container adminForm (width < 21rem) {
+		flex-wrap: wrap;
+		button.choose {
+			flex-basis: 100%;
+			border-inline-start: 0;
+			border-top: 1px solid var(--MI_THEME-divider);
+		}
+	}
+}
+
+.create {
+	cursor: pointer;
+	padding-block: 12px;
 }
 
 .recipient {
@@ -479,7 +494,7 @@ definePage(() => ({
 	small {
 		display: block;
 		margin-top: 4px;
-		color: var(--MI_THEME-fgTransparentWeak);
+		color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 	}
 }
 
@@ -512,5 +527,6 @@ definePage(() => ({
 	@media (max-width: 767px) { padding-bottom: 12px; }
 	> :first-child { flex: 1; }
 	> :last-child:not(:first-child) { flex: none; }
+	@container adminForm (width < 20rem) { flex-direction: column; }
 }
 </style>

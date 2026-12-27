@@ -107,6 +107,7 @@ describe('mobile community navigation', () => {
 			$i!.hasUnreadNotification = notifications;
 			await nextTick();
 			expect(messages.querySelector('._indicatorCircle') != null).toBe(chat || notifications);
+			expect(messages.getAttribute('aria-description')).toBe(chat || notifications ? i18n.ts.unread : null);
 			expect(messages.textContent?.trim()).toBe(i18n.ts._community.messages);
 		}
 	});

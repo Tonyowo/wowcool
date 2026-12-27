@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div class="_gaps_m">
 	<div :class="$style.emojis">
-		<div v-for="emoji in emojis" :key="`emojiMute-${emoji}`" :class="$style.emoji" @click="onEmojiClick($event, emoji)">
+		<button v-for="emoji in emojis" :key="`emojiMute-${emoji}`" type="button" class="_button" :class="$style.emoji" :aria-label="i18n.ts.emojiUnmute + ' · ' + emoji" aria-haspopup="menu" @click="onEmojiClick($event, emoji)">
 			<MkCustomEmoji
 				v-if="emoji.startsWith(':')"
 				:name="customEmojiName(emoji)"
@@ -23,7 +23,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				:menuReaction="false"
 				:ignoreMuted="true"
 			></MkEmoji>
-		</div>
+		</button>
 	</div>
 
 	<MkButton primary inline @click="add"><i class="ti ti-plus"></i> {{ i18n.ts.add }}</MkButton>
@@ -122,12 +122,14 @@ function changeSyncEnabled(value: boolean) {
 
 .emoji {
 	display: inline-flex;
-	height: 42px;
+	min-width: 44px;
+	min-height: 44px;
 	padding: 0 6px;
 	font-size: 1.5em;
 	border-radius: 6px;
 	align-items: center;
 	justify-content: center;
 	background: var(--MI_THEME-buttonBg);
+	&:hover, &:focus-visible { background: var(--MI_THEME-accentedBg); }
 }
 </style>

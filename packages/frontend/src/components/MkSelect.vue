@@ -5,37 +5,37 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div>
-	<div :class="$style.label" @click="focus"><slot name="label"></slot></div>
+	<div :id="fieldId + '-label'" :class="$style.label" @click="focus"><slot name="label"></slot></div>
 	<div
 		ref="container"
-		tabindex="0"
+		role="button"
+		aria-haspopup="menu"
+		:aria-expanded="opening"
+		:aria-disabled="disabled || readonly"
+		:aria-labelledby="$slots.label && !ariaLabel ? fieldId + '-label ' + fieldId : undefined"
+		:aria-label="ariaLabel ? [ariaLabel, currentValueText].filter(Boolean).join(' ') : undefined"
+		:aria-describedby="$slots.caption ? fieldId + '-caption' : undefined"
+		:tabindex="disabled ? -1 : 0"
 		:class="[$style.input, { [$style.inline]: inline, [$style.disabled]: disabled, [$style.focused]: focused || opening }]"
 		@focus="focused = true"
 		@blur="focused = false"
-		@mousedown.prevent="show"
-		@keydown.space.enter="show"
+		@click="show"
+		@keydown.space.enter.down.prevent.stop="show"
 	>
 		<div ref="prefixEl" :class="$style.prefix"><slot name="prefix"></slot></div>
 		<div
+			:id="fieldId"
 			ref="inputEl"
-			v-adaptive-border
-			tabindex="-1"
 			:class="$style.inputCore"
-			:disabled="disabled"
-			:required="required"
-			:readonly="readonly"
-			:placeholder="placeholder"
-			@mousedown.prevent="() => {}"
-			@keydown.prevent="() => {}"
 		>
-			<div style="pointer-events: none;">{{ currentValueText ?? '' }}</div>
+			<div>{{ currentValueText ?? placeholder }}</div>
 			<div style="display: none;">
 				<slot></slot>
 			</div>
 		</div>
 		<div ref="suffixEl" :class="$style.suffix"><i class="ti ti-chevron-down" :class="[$style.chevron, { [$style.chevronOpening]: opening }]"></i></div>
 	</div>
-	<div :class="$style.caption"><slot name="caption"></slot></div>
+	<div :id="fieldId + '-caption'" :class="$style.caption"><slot name="caption"></slot></div>
 </div>
 </template>
 
@@ -69,16 +69,18 @@ export type GetMkSelectValueTypesFromDef<T extends MkSelectItem[]> = T[number] e
 </script>
 
 <script lang="ts" setup generic="const ITEMS extends MkSelectItem[], MODELT extends OptionValue">
-import { onMounted, onUnmounted, nextTick, ref, watch, computed, toRefs, useTemplateRef } from 'vue';
+import { useId, onMounted, onUnmounted, nextTick, ref, watch, computed, toRefs, useTemplateRef } from 'vue';
 import type { MenuItem } from '@/types/menu.js';
 import * as os from '@/os.js';
 
+const fieldId = useId();
 const props = defineProps<{
 	items: ITEMS;
 	required?: boolean;
 	readonly?: boolean;
 	disabled?: boolean;
 	placeholder?: string;
+	ariaLabel?: string;
 	autofocus?: boolean;
 	inline?: boolean;
 	small?: boolean;
@@ -160,9 +162,7 @@ watch([model, () => props.items], () => {
 			}
 		}
 	}
-	if (found) {
-		currentValueText.value = found.label;
-	}
+	currentValueText.value = found?.label ?? null;
 }, { immediate: true, deep: true });
 
 function show() {
@@ -226,7 +226,7 @@ function show() {
 .caption {
 	font-size: 0.85em;
 	padding: 8px 0 0 0;
-	color: color(from var(--MI_THEME-fg) srgb r g b / 0.75);
+	color: var(--MI_THEME-muted);
 
 	&:empty {
 		display: none;
@@ -258,8 +258,9 @@ function show() {
 		}
 	}
 
-	&:focus {
-		outline: none;
+	&:focus-visible {
+		border-radius: var(--MI-controlRadius);
+		outline-offset: 2px;
 	}
 
 	&:hover {
@@ -274,16 +275,18 @@ function show() {
 	-webkit-appearance: none;
 	display: flex;
 	align-items: center;
-	height: v-bind("height + 'px'");
+	min-height: v-bind("height + 'px'");
+	padding-block: 5px;
+	overflow-wrap: anywhere;
 	width: 100%;
 	margin: 0;
-	padding: 0 12px;
+	padding-inline: 12px;
 	font: inherit;
 	font-weight: normal;
 	font-size: 1em;
 	color: var(--MI_THEME-fg);
 	background: var(--MI-formFieldBg, var(--MI_THEME-panel));
-	border: solid 1px var(--MI-formBorder, var(--MI_THEME-panel));
+	border: solid 1px var(--MI-formBorder, var(--MI_THEME-inputBorder));
 	border-radius: var(--MI-controlRadius, 6px);
 	outline: none;
 	box-shadow: none;
@@ -303,7 +306,7 @@ function show() {
 	top: 0;
 	padding: 0 12px;
 	font-size: 1em;
-	height: v-bind("height + 'px'");
+	height: 100%;
 	min-width: 16px;
 	max-width: 150px;
 	overflow: hidden;

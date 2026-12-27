@@ -150,3 +150,24 @@ test('the overview only explains missing metrics when a displayed value is unava
 	await fireEvent.click(page.getByRole('button', { name: i18n.ts.reload }));
 	expect(await page.findByText(labels.privacy)).toBeTruthy();
 });
+
+test('manual refresh announces progress and completion without losing focus or duplicating requests', async () => {
+	const pending = Promise.withResolvers<typeof live[]>();
+	load.mockResolvedValueOnce([previous, current, live]).mockReturnValueOnce(pending.promise);
+	api.mockResolvedValue({ originalUsersCount: 11, originalNotesCount: 12 });
+	const page = render(Stats, { global });
+	await page.findByText('10');
+	const refresh = page.getByRole('button', { name: i18n.ts.reload });
+	refresh.focus();
+	await fireEvent.click(refresh);
+	await fireEvent.click(refresh);
+	expect(page.getByRole('status').textContent).toBe(i18n.ts.refreshing);
+	expect(refresh.getAttribute('aria-disabled')).toBe('true');
+	expect(api).toHaveBeenCalledTimes(2);
+	expect(load).toHaveBeenCalledTimes(2);
+	pending.resolve([live, live, { ...live, signups: 25 }]);
+	expect(await page.findByText(i18n.ts._viewFeedback.ok)).toBe(page.getByRole('status'));
+	expect(page.getByText('25')).toBeTruthy();
+	expect(refresh.getAttribute('aria-disabled')).toBe('false');
+	expect(document.activeElement).toBe(refresh);
+});

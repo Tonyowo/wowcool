@@ -173,7 +173,7 @@ test('restoring a cached recommendation panel picks up the preference changed on
 			stubs: { PageWithHeader: PageHeader, MkPageHeader: true },
 		} });
 		await fireEvent.click(view.getByRole('button', { name: i18n.ts._communityGrowth.rankingRule }));
-		const toggle = () => view.getByRole('checkbox', { name: i18n.ts._communityGrowth.topicPersonal }) as HTMLInputElement;
+		const toggle = () => view.getByRole('switch', { name: i18n.ts._communityGrowth.topicPersonal }) as HTMLInputElement;
 		expect(toggle().checked).toBe(false);
 		active.value = false;
 		await nextTick();

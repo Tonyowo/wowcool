@@ -223,12 +223,12 @@ definePage(() => ({
 }
 
 .current button {
-	min-height: 36px;
+	min-height: 44px;
 	padding-inline: 8px;
 }
 
 .scope, .current small {
-	color: var(--MI_THEME-fgTransparentWeak);
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 	line-height: 1.6;
 }
 
@@ -238,12 +238,18 @@ definePage(() => ({
 	gap: 10px;
 }
 
-@media (max-width: 480px) {
+@container adminForm (max-width: 32rem) {
 	.filters {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 
 		> :first-child { grid-column: 1 / -1; }
 	}
+}
+
+@container adminForm (width < 22rem) {
+	.toolbar { flex-wrap: wrap; }
+	.toolbar > :first-child { flex-basis: 100%; }
+	.filters { grid-template-columns: minmax(0, 1fr); }
 }
 
 .users {

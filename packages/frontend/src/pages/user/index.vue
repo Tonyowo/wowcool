@@ -321,4 +321,13 @@ div.staff {
 		i { display: none; }
 	}
 }
+
+@container (width < calc(11rem + 119px)) {
+	.local button { padding-inline: 2px; }
+	.local .sort {
+		flex-basis: 44px;
+		i { display: inline; }
+		span { display: none; }
+	}
+}
 </style>

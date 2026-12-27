@@ -10,7 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<template #footer>
 		<div class="_buttons">
 			<MkButton @click="edit"><i class="ti ti-edit"></i> {{ i18n.ts.edit }}</MkButton>
-			<MkButton danger iconOnly style="margin-left: auto;" @click="del"><i class="ti ti-trash"></i></MkButton>
+			<MkButton danger iconOnly style="margin-left: auto;" :aria-label="i18n.ts.delete + ' · ' + (preset.name || i18n.ts.noName)" aria-haspopup="menu" @click="del"><i class="ti ti-trash" aria-hidden="true"></i></MkButton>
 		</div>
 	</template>
 

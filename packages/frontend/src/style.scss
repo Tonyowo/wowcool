@@ -60,7 +60,7 @@ html {
 	overflow: auto;
 	overflow-wrap: break-word;
 	font-family: 'Hiragino Maru Gothic Pro', "BIZ UDGothic", Roboto, HelveticaNeue, Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
-	font-size: 14px;
+	font-size: max(14px, 87.5%);
 	line-height: 1.35;
 	text-size-adjust: 100%;
 	tab-size: 2;
@@ -72,15 +72,15 @@ html {
 	accent-color: var(--MI_THEME-accent);
 
 	&.f-1 {
-		font-size: 15px;
+		font-size: max(15px, 93.75%);
 	}
 
 	&.f-2 {
-		font-size: 16px;
+		font-size: max(16px, 100%);
 	}
 
 	&.f-3 {
-		font-size: 17px;
+		font-size: max(17px, 106.25%);
 	}
 
 	&:lang(zh) {
@@ -185,6 +185,11 @@ hr {
 
 rt {
 	white-space: initial;
+}
+
+// Use the actual height of nested sticky bars when tabbing within a page.
+:where([data-sticky-container-header-height] :focus-visible) {
+	scroll-margin-block: calc(var(--MI-stickyTop, 0px) + 6px) calc(var(--MI-stickyBottom, 0px) + 6px);
 }
 
 :focus-visible {

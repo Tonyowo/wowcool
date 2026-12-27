@@ -8,6 +8,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<input
 		ref="input"
 		type="checkbox"
+		role="switch"
+		:aria-labelledby="!ariaLabel && !noBody && ($slots.label || $slots.default) ? fieldId : undefined"
+		:aria-describedby="!noBody && $slots.caption ? fieldId + '-caption' : undefined"
 		:aria-label="ariaLabel"
 		:checked="checked"
 		:disabled="disabled"
@@ -18,18 +21,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<span v-if="!noBody" :class="$style.body">
 		<!-- TODO: 無名slotの方は廃止 -->
 		<span :class="$style.label">
-			<span @click="toggle">
+			<span :id="fieldId" @click="toggle">
 				<slot name="label"></slot><slot></slot>
 			</span>
-			<span v-if="helpText" v-tooltip:dialog="helpText" class="_button _help" :class="$style.help"><i class="ti ti-help-circle"></i></span>
+			<button v-if="helpText" v-tooltip:dialog="helpText" type="button" class="_button _help" :class="$style.help" :aria-label="helpText"><i class="ti ti-help-circle" aria-hidden="true"></i></button>
 		</span>
-		<p :class="$style.caption"><slot name="caption"></slot></p>
+		<p :id="fieldId + '-caption'" :class="$style.caption"><slot name="caption"></slot></p>
 	</span>
 </div>
 </template>
 
 <script lang="ts" setup>
-import { computed, unref } from 'vue';
+import { computed, unref, useId } from 'vue';
 import type { Ref } from 'vue';
 import XButton from '@/components/MkSwitch.button.vue';
 import { haptic } from '@/utility/haptic.js';
@@ -48,6 +51,7 @@ const emit = defineEmits<{
 	(ev: 'change', v: boolean): void;
 }>();
 
+const fieldId = useId();
 const checked = computed(() => unref(props.modelValue));
 const toggle = () => {
 	if (props.disabled) return;
@@ -60,13 +64,28 @@ const toggle = () => {
 
 <style lang="scss" module>
 .root {
+	@media (pointer: coarse) {
+		min-height: var(--MI-touchTarget);
+		align-items: center;
+
+		.toggle::after {
+			content: '';
+			position: absolute;
+			left: 50%;
+			top: 50%;
+			width: var(--MI-touchTarget);
+			height: var(--MI-touchTarget);
+			transform: translate(-50%, -50%);
+		}
+	}
+
 	position: relative;
 	display: flex;
 	transition: all 0.2s ease;
 	user-select: none;
 
-	&:hover {
-		> .button {
+	&:not(.disabled):hover {
+		> .toggle {
 			border-color: var(--MI_THEME-inputBorderHover) !important;
 		}
 	}
@@ -87,8 +106,8 @@ const toggle = () => {
 
 .input {
 	position: absolute;
-	width: 0;
-	height: 0;
+	width: 1px;
+	height: 1px;
 	opacity: 0;
 	margin: 0;
 
@@ -99,6 +118,8 @@ const toggle = () => {
 }
 
 .body {
+	min-width: 0;
+	overflow-wrap: anywhere;
 	margin-left: 12px;
 	margin-top: 2px;
 	display: block;
@@ -108,14 +129,14 @@ const toggle = () => {
 
 .label {
 	display: block;
-	line-height: 20px;
+	line-height: max(20px, 1.45em);
 	cursor: pointer;
 	transition: inherit;
 }
 
 .caption {
 	margin: 8px 0 0 0;
-	color: color(from var(--MI_THEME-fg) srgb r g b / 0.75);
+	color: var(--MI_THEME-muted);
 	font-size: 0.85em;
 
 	&:empty {
@@ -125,8 +146,10 @@ const toggle = () => {
 
 .help {
 	margin-left: 0.5em;
-	font-size: 85%;
-	vertical-align: top;
+	min-width: 28px;
+	min-height: 28px;
+	font-size: 1em;
+	vertical-align: middle;
 }
 @container adminForm (min-width: 0px) {
 	.root {

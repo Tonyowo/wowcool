@@ -12,7 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkButton @click="rename"><i class="ti ti-edit"></i> {{ i18n.ts.rename }}</MkButton>
 			<MkButton @click="copy"><i class="ti ti-copy"></i> {{ i18n.ts.copy }}</MkButton>
 			<MkButton danger @click="paste"><i class="ti ti-clipboard"></i> {{ i18n.ts.paste }}</MkButton>
-			<MkButton danger iconOnly style="margin-left: auto;" @click="del"><i class="ti ti-trash"></i></MkButton>
+			<MkButton danger iconOnly style="margin-left: auto;" :aria-label="i18n.ts.delete + ' · ' + (palette.name || i18n.ts.noName)" aria-haspopup="menu" @click="del"><i class="ti ti-trash" aria-hidden="true"></i></MkButton>
 		</div>
 	</template>
 
@@ -26,15 +26,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 				@update:modelValue="v => emojis = v.map(x => x.emoji)"
 			>
 				<template #default="{ item }">
-					<button class="_button" :class="$style.emojisItem" @click="remove(item.emoji, $event)">
+					<button class="_button" :class="$style.emojisItem" :aria-label="i18n.ts.remove + ' · ' + item.emoji" aria-haspopup="menu" @click="remove(item.emoji, $event)">
 						<!-- pointer-eventsをnoneにしておかないとiOSなどでドラッグしたときに画像の方に判定が持ってかれる -->
 						<MkCustomEmoji v-if="item.emoji[0] === ':'" style="pointer-events: none;" :name="item.emoji" :normal="true" :fallbackToImage="true"/>
 						<MkEmoji v-else style="pointer-events: none;" :emoji="item.emoji" :normal="true"/>
 					</button>
 				</template>
 				<template #footer>
-					<button class="_button" :class="$style.emojisAdd" @click="pick">
-						<i class="ti ti-plus"></i>
+					<button class="_button" :class="$style.emojisAdd" :aria-label="i18n.ts.add" @click="pick">
+						<i class="ti ti-plus" aria-hidden="true"></i>
 					</button>
 				</template>
 			</MkDraggable>
@@ -146,20 +146,22 @@ function del(ev: PointerEvent) {
 	font-size: 1.1em;
 }
 
-.emojisItem {
+.emojisItem, .emojisAdd {
 	display: inline-block;
 	padding: 8px;
-	cursor: move;
+	min-width: 44px;
+	min-height: 44px;
+	border-radius: 8px;
+	&:hover, &:focus-visible { background: var(--MI_THEME-accentedBg); }
 }
 
-.emojisAdd {
-	display: inline-block;
-	padding: 8px;
+.emojisItem {
+	cursor: move;
 }
 
 .editorCaption {
 	font-size: 0.85em;
 	padding: 8px 0 0 0;
-	color: color(from var(--MI_THEME-fg) srgb r g b / 0.75);
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 }
 </style>

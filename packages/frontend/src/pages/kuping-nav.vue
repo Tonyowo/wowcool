@@ -91,7 +91,11 @@ function back() {
 }
 
 @media (max-width: 600px) {
-	.nav { border-radius: 0; padding-inline: 44px; }
-	.links > * { padding-inline: 5px; min-height: 46px; font-size: clamp(12px, 3.6vw, 14px); }
+	.nav {
+		border-radius: 0;
+		padding-inline: 44px;
+		&:not(:has(> button)) { padding-inline: 8px; }
+	}
+	.links > * { padding-inline: 5px; min-height: 46px; font-size: max(.9rem, clamp(12px, 3.6vw, 14px)); }
 }
 </style>

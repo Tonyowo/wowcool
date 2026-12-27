@@ -49,7 +49,13 @@ div.bar {
 
 .content {
 	padding: 12px 26px 32px;
-	&.padded { padding-top: 26px; }
+	&.padded {
+		--MI-formFontSize: max(16px, 1rem);
+		padding-top: 26px;
+	}
+	:where(button, a, input, select, textarea, summary, [tabindex]) {
+		scroll-margin-block-start: calc(var(--MI-stickyTop, 0px) + 66px);
+	}
 }
 
 @media (max-width: 710px) {

@@ -23,8 +23,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</button>
 		</div>
 		<div v-show="!showUploads" :class="$style.headerRight">
-			<button v-if="!dialogMode" ref="otherSettingsButton" v-tooltip="i18n.ts.other" :aria-label="i18n.ts.other" class="_button" :class="$style.headerRightItem" :disabled="submitting || restoringDraft" @click="showOtherSettings"><i class="ti ti-dots"></i></button>
-			<button ref="submitButtonEl" v-click-anime class="_button" :class="$style.submit" :disabled="offline || !canPost" :aria-label="submitText" :aria-busy="submitting" data-testid="post-form-submit" @click="post">
+			<button v-if="!dialogMode" ref="otherSettingsButton" v-tooltip="i18n.ts.other" aria-haspopup="menu" :aria-label="i18n.ts.other" class="_button" :class="$style.headerRightItem" :disabled="submitting || restoringDraft" @click="showOtherSettings"><i class="ti ti-dots"></i></button>
+			<button ref="submitButtonEl" v-click-anime class="_button" :class="$style.submit" :disabled="offline || !canPost" :aria-label="submitText" :aria-busy="submitting" aria-keyshortcuts="Control+Enter Meta+Enter" data-testid="post-form-submit" @click="post">
 				<div :class="$style.submitInner">
 					<template v-if="posted"></template>
 					<template v-else-if="posting"><MkEllipsis/></template>
@@ -63,7 +63,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<button ref="accountMenuEl" :aria-label="canSwitchAccount ? i18n.ts._communityLayout.switchAccount : undefined" class="_button" :disabled="!canSwitchAccount || submitting || restoringDraft" @click="openAccountMenu">
 					<img :class="$style.avatar" :src="(postAccount ?? $i).avatarUrl" alt="" style="border-radius: 100%;"/>
 					<span>
-						<strong class="_nowrap"><MkUserName :user="postAccount ?? $i"/></strong>
+						<strong class="_nowrap"><MkUserName :user="postAccount ?? $i" :interactiveBadge="false"/></strong>
 						<MkAcct class="_nowrap" :user="postAccount ?? $i"/>
 					</span>
 					<i v-if="canSwitchAccount" class="ti ti-chevron-down" aria-hidden="true"></i>
@@ -125,7 +125,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<div :class="[$style.textOuter, { [$style.withCw]: useCw }]">
 			<div v-if="targetChannel" :class="$style.colorBar" :style="{ background: targetChannel.color }"></div>
-			<MkPostFormTextEditor ref="textEditorEl" v-model="text" :class="$style.text" :disabled="posting || posted" :readonly="restoringDraft || restoreFailed" :placeholder="placeholder" :aria-label="placeholder" data-testid="post-form-text" @keydown="onKeydown" @keyup="onKeyup" @paste="onPaste" @compositionupdate="onCompositionUpdate" @compositionend="onCompositionEnd" @replyVisibleEdit="editReplyVisible"/>
+			<MkPostFormTextEditor ref="textEditorEl" v-model="text" :class="$style.text" :disabled="posting || posted" :readonly="restoringDraft || restoreFailed" :placeholder="placeholder" :aria-label="placeholder" :aria-invalid="textLength > maxTextLength" :aria-describedby="dialogMode || textLength ? textCountId : undefined" data-testid="post-form-text" @keydown="onKeydown" @keyup="onKeyup" @paste="onPaste" @compositionupdate="onCompositionUpdate" @compositionend="onCompositionEnd" @replyVisibleEdit="editReplyVisible"/>
 		</div>
 		<div v-if="dialogMode && withHashtags && !editingTopics && canShowChips" :class="$style.topicChips">
 			<button v-for="tag in selectedTopics" :key="tag" class="_button" :aria-label="i18n.ts.remove + ' #' + discussionLabel(tag)" @click="removeTopic(tag)"># {{ discussionLabel(tag) }} <i class="ti ti-x" aria-hidden="true"></i></button>
@@ -185,7 +185,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span v-if="dialogMode" role="status">
 				<template v-if="draftSaved && !offline && !uploader.items.value.length">{{ labels.saved }}</template>
 			</span>
-			<small data-testid="post-form-count" :title="i18n.ts.textCount" :class="[$style.textCount, { [$style.nearLimit]: textLength >= maxTextLength * 0.9, [$style.textOver]: textLength > maxTextLength }]">{{ number(textLength) }} / {{ number(maxTextLength) }}</small>
+			<small :id="textCountId" data-testid="post-form-count" :title="i18n.ts.textCount" :class="[$style.textCount, { [$style.nearLimit]: textLength >= maxTextLength * 0.9, [$style.textOver]: textLength > maxTextLength }]">
+				<span v-if="textLength > maxTextLength" role="alert">{{ i18n.ts.tooLong }} </span>{{ number(textLength) }} / {{ number(maxTextLength) }}
+			</small>
 		</div>
 		<div :class="[$style.footerLeft, { [$style.conversationTools]: isConversation }]" :inert="submitting">
 			<button class="_button" :class="$style.footerButton" :aria-label="i18n.ts._community.media" @click="chooseFileFromPc"><i class="ti ti-photo-plus" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._communityLayout.mediaTool }}</span></button>
@@ -194,7 +196,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button v-if="!isConversation" class="_button" :class="$style.footerButton" :aria-label="i18n.ts._communityLayout.workTool" :title="i18n.ts._communityLayout.matchWork" @pointerdown="preserveTextSelection" @click="insertWork"><i :class="postIcons.matchWork" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._communityLayout.workTool }}</span></button>
 			<button class="_button" :class="$style.footerButton" :aria-label="i18n.ts._communityLayout.mentionTool" @pointerdown="preserveTextSelection" @click="insertMention"><i class="ti ti-at" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._communityLayout.mentionTool }}</span></button>
 			<button v-if="quick" class="_button" :class="[$style.footerButton, { [$style.footerButtonActive]: poll }]" :aria-label="i18n.ts.poll" :aria-pressed="!!poll" @click="togglePoll"><i class="ti ti-chart-bar" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts.poll }}</span></button>
-			<button v-if="dialogMode" ref="otherSettingsButton" :aria-label="i18n.ts._communityLayout.moreTool" class="_button" :class="$style.footerButton" :disabled="submitting || restoringDraft" @pointerdown="preserveTextSelection" @click="showOtherSettings"><i class="ti ti-dots" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._communityLayout.moreTool }}</span></button>
+			<button v-if="dialogMode" ref="otherSettingsButton" aria-haspopup="menu" :aria-label="i18n.ts._communityLayout.moreTool" class="_button" :class="$style.footerButton" :disabled="submitting || restoringDraft" @pointerdown="preserveTextSelection" @click="showOtherSettings"><i class="ti ti-dots" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._communityLayout.moreTool }}</span></button>
 			<button v-else class="_button" :class="[$style.footerButton, { [$style.footerButtonActive]: showingOptions }]" :aria-expanded="showingOptions" @pointerdown="preserveTextSelection" @click="showingOptions = !showingOptions"><i class="ti ti-dots" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._communityLayout.moreTool }}</span></button>
 		</div>
 		<div v-if="showingOptions" :class="$style.options" role="group" :aria-label="i18n.ts._community.advanced">
@@ -229,7 +231,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { host } from '@@/js/config.js';
 import postIcons from './icons/post-tools.module.scss';
-import { watch, nextTick, onMounted, defineAsyncComponent, provide, shallowRef, ref, computed, useTemplateRef, onUnmounted, onBeforeUnmount } from 'vue';
+import { watch, nextTick, onMounted, defineAsyncComponent, provide, shallowRef, ref, computed, useId, useTemplateRef, onUnmounted, onBeforeUnmount } from 'vue';
 import * as mfm from 'mfm-js';
 import * as Misskey from 'misskey-js';
 import { toASCII } from 'punycode.js';
@@ -540,6 +542,7 @@ const uploadProgress = computed(() => {
 	return Math.max(0, Math.min(100, Math.floor(100 * (uploadCount.value - pending.length + fraction) / Math.max(1, uploadCount.value))));
 });
 
+const textCountId = useId();
 const textLength = computed((): number => {
 	return postTextLength(composedText.value + imeText.value);
 });
@@ -1186,7 +1189,7 @@ function clear(options: { resetHashtags?: boolean } = {}) {
 function onKeydown(ev: KeyboardEvent) {
 	// justEndedComposition.value is for Safari, which keyDown occurs after compositionend.
 	// ev.isComposing is for another browsers.
-	if (justEndedComposition.value || ev.isComposing) return;
+	if (justEndedComposition.value || ev.isComposing || ev.keyCode === 229 || ev.defaultPrevented || ev.repeat) return;
 	if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey) && canPost.value) post();
 	if (ev.key === 'Escape') emit('esc');
 }
@@ -2569,6 +2572,7 @@ defineExpose({
 
 .editorMeta {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: 8px;
 	padding: 0 var(--compose-pad, 0) 6px;
@@ -2581,7 +2585,7 @@ defineExpose({
 	display: inline-flex;
 	align-items: center;
 	gap: 5px;
-	min-height: 40px;
+	min-height: var(--MI-touchTarget);
 	flex: none;
 	font-size: 13px;
 	color: var(--MI_THEME-accent);
@@ -2790,7 +2794,14 @@ defineExpose({
 		}
 	}
 	.text, .cw, .hashtags { padding-inline: var(--compose-pad); font-size: 16px; line-height: 1.75; }
-	.text { min-height: 130px; max-height: none; }
+	.text {
+		min-height: 130px;
+		max-height: none;
+		font-size: max(16px, 1rem);
+		&:focus-visible {
+			box-shadow: inset 3px 0 var(--MI_THEME-accent);
+		}
+	}
 	.targetNote {
 		margin: 0 var(--compose-pad) 14px;
 		padding: 12px;
@@ -2838,7 +2849,7 @@ defineExpose({
 			max-width: 100%;
 			background: var(--MI_THEME-accentedBg);
 			color: var(--MI_THEME-accent);
-			min-height: 34px;
+			min-height: var(--MI-actionHeight);
 		}
 	}
 	.trends {
@@ -2864,9 +2875,10 @@ defineExpose({
 		min-height: 44px;
 		font-size: 15px;
 		span { display: block; min-width: 0; }
+		&:enabled:active { background: var(--MI_THEME-accentedBg); }
 		@container (max-width: 539px) {
 			gap: 3px;
-			span { font-size: 11px; }
+			span { font-size: clamp(11px, 3.4cqi, .9rem); }
 		}
 		@container (min-width: 540px) {
 			flex-direction: row;
@@ -2875,7 +2887,7 @@ defineExpose({
 		}
 	}
 	@media (hover: none) {
-		.footerButton:not([aria-pressed=true]):hover { background: transparent; }
+		.footerButton:not([aria-pressed=true], :active):hover { background: transparent; }
 	}
 	.footerLeft.conversationTools {
 		grid-template-columns: none;
@@ -2918,7 +2930,7 @@ defineExpose({
 	@container (max-width: 480px) {
 		.footerLeft {
 			padding: 0 5px;
-			grid-template-columns: repeat(6, minmax(0, 1fr));
+			grid-template-columns: minmax(0, 1.18fr) repeat(5, minmax(0, 1fr));
 			min-height: 52px;
 		}
 	}
@@ -2948,7 +2960,7 @@ defineExpose({
 	span { flex: 1; min-width: 0; }
 	small { display: block; color: var(--MI_THEME-muted, var(--MI_THEME-fg)); margin-top: 6px; }
 	progress { width: 100%; height: 6px; accent-color: var(--MI_THEME-accent); }
-	> div > button { padding: 10px 14px; border-radius: 24px; color: var(--MI_THEME-accent); background: var(--MI_THEME-accentedBg); }
+	> div > button { min-height: var(--MI-touchTarget); padding: 10px 14px; border-radius: 24px; color: var(--MI_THEME-accent); background: var(--MI_THEME-accentedBg); }
 }
 .uploadThumb {
 	width: 60px;

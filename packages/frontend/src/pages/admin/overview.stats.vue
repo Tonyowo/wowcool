@@ -10,7 +10,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<strong>{{ i18n.ts._communityGuide.stats }}</strong>
 			<small>{{ i18n.ts._communityPanel.localTotals }}</small>
 		</div>
-		<button type="button" class="_button" :aria-label="i18n.ts.reload" :disabled="loading || loadingTotals" @click="refresh"><i class="ti ti-refresh" aria-hidden="true"></i></button>
+		<button type="button" class="_button" :aria-label="i18n.ts.reload" :title="i18n.ts.reload" :aria-disabled="loading || loadingTotals" @click="refresh">
+			<MkLoading v-if="loading || loadingTotals" inline em aria-hidden="true"/>
+			<i v-else class="ti ti-refresh" aria-hidden="true"></i>
+		</button>
+		<span :class="$style.status" role="status">{{ refreshStatus }}</span>
 	</header>
 	<dl :class="$style.totals" :aria-busy="loadingTotals">
 		<div>
@@ -87,6 +91,7 @@ async function load(fresh = false) {
 
 const totals = shallowRef<{ users: number; notes: number } | null>(null);
 const loadingTotals = ref(false);
+const refreshStatus = ref('');
 
 async function loadTotals() {
 	if (loadingTotals.value) return;
@@ -104,9 +109,11 @@ async function loadTotals() {
 	}
 }
 
-function refresh() {
-	void loadTotals();
-	void load(true);
+async function refresh() {
+	if (loading.value || loadingTotals.value) return;
+	refreshStatus.value = i18n.ts.refreshing;
+	await Promise.all([loadTotals(), load(true)]);
+	refreshStatus.value = failed.value || !totals.value ? i18n.ts._viewFeedback.failed : i18n.ts._viewFeedback.ok;
 }
 
 onMounted(loadTotals);
@@ -114,6 +121,14 @@ onMounted(load);
 </script>
 
 <style lang="scss" module>
+.status {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+}
+
 .summary {
 	header, header > div, .period, footer {
 		display: flex;
@@ -130,13 +145,14 @@ onMounted(load);
 		height: 44px;
 		border-radius: 50%;
 		color: var(--MI_THEME-accent);
-		&:hover { background: var(--MI_THEME-accentedBg); }
+		&[aria-disabled=true] { cursor: wait; }
+		&[aria-disabled=false]:hover, &:focus-visible { background: var(--MI_THEME-accentedBg); }
 	}
 
 	footer {
 		justify-content: space-between;
 		font-size: .94rem;
-		a { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; margin-inline-start: auto; }
+		a { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; margin-inline-start: auto; }
 	}
 	small { color: var(--home-muted, var(--MI_THEME-fg)); font-size: .88rem; }
 }
@@ -183,6 +199,19 @@ onMounted(load);
 	i { color: var(--MI_THEME-accent); font-size: 1.15rem; }
 	div { margin-top: 5px; font-variant-numeric: tabular-nums; }
 	b { font-size: 1.38rem; }
+	small { display: inline-block; }
 	@container adminForm (max-width: 380px) { padding: 10px 8px; }
+}
+
+@container adminForm (width < 22rem) {
+	.totals, .grid { grid-template-columns: minmax(0, 1fr); }
+	.totals > div, .card {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 4px 8px;
+	}
+	.totals dd, .card div { margin: 0 0 0 auto; }
+	.totals small { flex-basis: 100%; }
 }
 </style>

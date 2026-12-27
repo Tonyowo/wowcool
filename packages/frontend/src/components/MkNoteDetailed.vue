@@ -11,6 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	v-hotkey="keymap"
 	:class="[$style.root, { [$style.reading]: standalone }]"
 	tabindex="0"
+	@keydown.enter.self.prevent.stop="toggleContent"
 >
 	<div v-if="appearNote.reply && appearNote.reply.replyId">
 		<div v-if="!conversationLoaded" style="padding: 16px">
@@ -29,7 +30,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<I18n :src="i18n.ts.renotedBy" tag="span">
 				<template #user>
 					<MkA v-user-preview="note.userId" :class="$style.renoteName" :to="userPage(note.user)">
-						<MkUserName :user="note.user"/>
+						<MkUserName :user="note.user" :interactiveBadge="false"/>
 					</MkA>
 				</template>
 			</I18n>
@@ -54,9 +55,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkAvatar :class="$style.noteHeaderAvatar" :user="appearNote.user" indicator link preview/>
 				<div :class="$style.noteHeaderBody">
 					<div>
-						<MkA v-user-preview="appearNote.user.id" :class="$style.noteHeaderName" :to="userPage(appearNote.user)">
-							<MkUserName :nowrap="false" :user="appearNote.user"/>
-						</MkA>
+						<MkUserName :class="$style.noteHeaderName" :nowrap="false" :user="appearNote.user" link/>
 						<span v-if="appearNote.user.isBot" :class="$style.isBot">bot</span>
 						<div :class="$style.noteHeaderInfo">
 							<span v-if="appearNote.visibility !== 'public'" style="margin-left: 0.5em;" :title="audienceLabel(appearNote.privateAudience ?? appearNote.visibility)">
@@ -72,7 +71,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 					<MkInstanceTicker v-if="showTicker" :host="appearNote.user.host" :instance="appearNote.user.instance"/>
 				</div>
-				<button v-if="standalone" ref="menuButton" class="_button" :class="$style.menu" :aria-label="i18n.ts.more" @click.stop="showMenu()">
+				<button v-if="standalone" ref="menuButton" class="_button" :class="$style.menu" :aria-label="i18n.ts.more" aria-haspopup="menu" @click.stop="showMenu()">
 					<i class="ti ti-dots"></i>
 				</button>
 			</header>
@@ -166,7 +165,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 				<div :class="$style.footer">
 					<span v-if="archived" :class="$style.archive">{{ i18n.ts._communityViewing.archive }} · {{ i18n.ts._communityViewing.readOnly }}</span>
-					<button v-if="!archived" class="_button" :class="$style.footerButton" :aria-label="i18n.ts._community.comment" @click="reply()">
+					<button v-if="!archived" class="_button" :class="$style.footerButton" :aria-label="i18n.ts._community.comment" aria-haspopup="dialog" @click="reply()">
 						<i class="ti ti-message-circle"></i><span :class="$style.actionLabel">{{ i18n.ts._community.comment }}</span>
 						<p v-if="!standalone && commentCount > 0" :class="$style.footerButtonCount">{{ commentCount > 999 ? '999+' : number(commentCount) }}</p>
 					</button>
@@ -175,7 +174,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						ref="renoteButton"
 						class="_button"
 						:class="$style.footerButton"
-						:aria-label="i18n.ts._community.reposts" @click="renote()"
+						:aria-label="i18n.ts._community.reposts" aria-haspopup="menu" @click="renote()"
 					>
 						<i class="ti ti-repeat"></i><span :class="$style.actionLabel">{{ i18n.ts._community.reposts }}</span>
 						<p v-if="!standalone && repostCount > 0" :class="$style.footerButtonCount">{{ repostCount > 999 ? '999+' : number(repostCount) }}</p>
@@ -183,7 +182,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<button
 						v-if="!archived"
 						ref="likeButton" class="_button" :class="[$style.footerButton, { [$style.liked]: liked, [$style.reacted]: selectedEmoji }]"
-						:aria-label="reactionLabel" :title="reactionLabel" :aria-pressed="!!$appearNote.myReaction" :disabled="likePending"
+						:aria-label="reactionLabel" :title="reactionLabel" :aria-pressed="!!$appearNote.myReaction" :disabled="likePending" :aria-busy="likePending"
 						@pointerdown="startHold" @pointermove="moveHold" @pointerup="cancelHold" @pointercancel="cancelHold" @pointerleave="cancelHold"
 						@touchend="endTouch" @contextmenu.stop.prevent @click="clickLike($event)"
 					>
@@ -201,7 +200,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						v-if="$i"
 						ref="bookmark" v-observe-favorite="appearNote.id" :class="[$style.footerButton, { [$style.saved]: saved }]" class="_button" type="button"
 						:aria-label="saved == null ? i18n.ts._communityContent.favoriteUnknown : saved ? i18n.ts.unfavorite : i18n.ts._community.savePrivate" :aria-pressed="saved"
-						:disabled="saving" :title="i18n.ts._communityContent.collectionHint" aria-keyshortcuts="Alt+ArrowDown"
+						:disabled="saving" :aria-busy="saving" :title="i18n.ts._communityContent.collectionHint" aria-keyshortcuts="Alt+ArrowDown"
 						@pointerdown="startHold($event, true)" @pointermove="moveHold" @pointerup="cancelHold" @pointercancel="cancelHold" @pointerleave="cancelHold"
 						@touchend="endTouch" @contextmenu.stop.prevent="bookmarkMenu" @keydown.alt.down.stop.prevent="clip()"
 						@click.stop="clickBookmark($event, saveNote)"
@@ -211,7 +210,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<button v-if="$i && prefer.s.showClipButtonInNoteFooter" ref="clipButton" class="_button" :class="[$style.footerButton, $style.clipShortcut]" :aria-label="i18n.ts.clip" @click.stop="clip()">
 						<i class="ti ti-folder-heart"></i>
 					</button>
-					<button v-if="!standalone" ref="menuButton" class="_button" :class="$style.footerButton" :aria-label="i18n.ts.more" @click.stop="showMenu()">
+					<button v-if="!standalone" ref="menuButton" class="_button" :class="$style.footerButton" :aria-label="i18n.ts.more" aria-haspopup="menu" @click.stop="showMenu()">
 						<i class="ti ti-dots"></i>
 					</button>
 				</div>
@@ -252,7 +251,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<span v-if="commentId" hidden></span>
 							<div v-else-if="archived" :class="$style.deleted">{{ i18n.ts._communityViewing.archivedEmpty }}</div>
 							<div v-else :class="$style.startDiscussion">
-								<button type="button" class="_button" @click="reply()"><i class="ti ti-message-circle" aria-hidden="true"></i> {{ i18n.ts._communityContent.firstComment }}</button>
+								<button type="button" class="_button" aria-haspopup="dialog" @click="reply()"><i class="ti ti-message-circle" aria-hidden="true"></i> {{ i18n.ts._communityContent.firstComment }}</button>
 								<XNewsTopic v-if="standalone && relatedTopic" :key="relatedTopic" :tag="relatedTopic"/>
 								<MkA v-else-if="relatedTopic" class="_link" :to="topicPath(relatedTopic)">#{{ relatedTopic }} · {{ i18n.ts._communityContent.discussion }}</MkA>
 							</div>
@@ -262,7 +261,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</template>
 					</MkPagination>
 					<div v-if="!standalone && !archived" :class="$style.quickComment">
-						<button class="_button" @click="reply()"><i class="ti ti-message-circle" aria-hidden="true"></i> {{ i18n.ts._community.writeComment }}</button>
+						<button class="_button" aria-haspopup="dialog" @click="reply()"><i class="ti ti-message-circle" aria-hidden="true"></i> {{ i18n.ts._community.writeComment }}</button>
 					</div>
 				</div>
 				<div v-else-if="tab === 'renotes'" :class="$style.tab_renotes">
@@ -310,7 +309,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<I18n :src="i18n.ts.userSaysSomething" tag="small">
 		<template #name>
 			<MkA v-user-preview="appearNote.userId" :to="userPage(appearNote.user)">
-				<MkUserName :user="appearNote.user"/>
+				<MkUserName :user="appearNote.user" :interactiveBadge="false"/>
 			</MkA>
 		</template>
 	</I18n>
@@ -647,6 +646,11 @@ function loadConversation() {
 	});
 }
 
+// Enter on descendants belongs to the focused control.
+function toggleContent() {
+	if (hasCw.value) showContent.value = !showContent.value;
+}
+
 // キーボードショートカットマップ
 const keymap = {
 	'r': () => reply(),
@@ -660,11 +664,7 @@ const keymap = {
 	'o': () => {
 		galleryEl.value?.openGallery();
 	},
-	'v|enter': () => {
-		if (hasCw.value) {
-			showContent.value = !showContent.value;
-		}
-	},
+	'v': toggleContent,
 	'esc': {
 		allowRepeat: true,
 		callback: () => blur(),
@@ -685,6 +685,13 @@ const keymap = {
 .sourceLink {
 	display: inline-block;
 	max-width: 100%;
+	vertical-align: bottom;
+}
+
+.editorialTopics a[href^="/tags/"] {
+	display: inline-block;
+	max-width: 100%;
+	line-height: max(24px, 1.6em);
 	vertical-align: bottom;
 }
 
@@ -840,8 +847,11 @@ const keymap = {
 }
 
 .noteHeaderName {
+	display: inline-flex;
+	max-width: 100%;
+	min-width: 24px;
 	font-weight: bold;
-	line-height: 1.3;
+	line-height: max(24px, 1.3em);
 }
 
 .isBot {
@@ -923,8 +933,13 @@ const keymap = {
 
 .noteFooterInfo {
 	margin: 16px 0;
-	opacity: 0.7;
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 	font-size: 0.9em;
+
+	> a {
+		display: inline-block;
+		line-height: max(24px, 1.4em);
+	}
 }
 
 .noteFooterEdited {
@@ -984,6 +999,7 @@ const keymap = {
 
 .commentFilters {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: 6px;
 	margin-inline-start: auto;
@@ -1290,6 +1306,9 @@ const keymap = {
 		.gallery { margin-top: 9px; }
 		.tab { min-height: 46px; padding-inline: 12px; }
 		.footerButton { font-size: 1rem; }
+	}
+	@container (max-width: 18rem) {
+		.tab { padding-inline: 5px; }
 	}
 }
 </style>

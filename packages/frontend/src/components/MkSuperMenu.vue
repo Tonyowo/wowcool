@@ -23,6 +23,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</template>
 	</MkInput>
 
+	<span v-if="searchIndex" class="resultStatus" role="status" aria-atomic="true">{{ resultStatus }}</span>
 	<template v-if="!query">
 		<div v-for="(group, index) in def" :key="group.title ?? index" class="group">
 			<button v-if="group.collapsible && group.title" type="button" class="_button title disclosure" :aria-expanded="isOpen(group)" @click="toggleGroup(group)">
@@ -169,6 +170,15 @@ function clearSearch() {
 
 const searchSelectedIndex = ref<null | number>(null);
 const searchResult = computed(() => query.value ? execSearch(query.value) : []);
+const resultStatus = computed(() => {
+	if (!query.value) return '';
+	const items = searchResult.value;
+	if (!items.length) return i18n.ts._communityPanel.none;
+	const index = searchSelectedIndex.value;
+	if (index == null || !items[index]) return i18n.ts.searchResult + ' ' + items.length;
+	const item = items[index];
+	return [...item.parentLabels, item.label, (index + 1) + ' / ' + items.length].join(' · ');
+});
 const searchIndexItemByIdComputed = computed(() => props.searchIndex && new Map<string, SearchIndexItem>(props.searchIndex.map(i => [i.id, i])));
 
 watch(searchResult, () => {
@@ -298,6 +308,15 @@ function searchOnKeyDown(ev: KeyboardEvent) {
 
 <style lang="scss" scoped>
 .rrevdjwu {
+	.resultStatus {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		clip-path: inset(50%);
+		overflow: hidden;
+		white-space: nowrap;
+	}
+
 	.searchField {
 		margin-bottom: 16px;
 		:deep(input::-webkit-search-cancel-button) { appearance: none; }
@@ -451,7 +470,7 @@ function searchOnKeyDown(ev: KeyboardEvent) {
 		width: 100%;
 		box-sizing: border-box;
 		min-height: 44px;
-				padding: 9px 16px 9px 8px;
+		padding: 9px 16px 9px 8px;
 		border-radius: 9px;
 		font-size: 1em;
 
@@ -489,6 +508,8 @@ function searchOnKeyDown(ev: KeyboardEvent) {
 
 		> .text {
 			white-space: normal;
+			min-width: 0;
+			overflow-wrap: anywhere;
 			padding-right: 12px;
 			flex-shrink: 1;
 		}
@@ -528,6 +549,10 @@ function searchOnKeyDown(ev: KeyboardEvent) {
 				}
 			}
 		}
+	}
+
+	&:not(.mobile) :is(.item, .disclosure, .searchResultItem) {
+		scroll-margin-top: calc(var(--MI-formHeight) + 10px);
 	}
 
 	&:not(.mobile) .searchField {

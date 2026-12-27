@@ -59,13 +59,21 @@
 			font-size: 12px;
 			i { font-size: 21px; }
 		}
+		@media (pointer: coarse), (max-width: 600px) {
+			.menuButton::before, .remove::before {
+				content: '';
+				position: absolute;
+				inset: -4px -8px -12px -4px;
+			}
+			.remove::before { inset-inline: -8px -4px; }
+		}
 		@container (max-width: 480px) {
 			.#{$grid} > * { flex-basis: calc(100% / 3); max-width: calc(100% / 3); }
 			.#{$grid} > .addButton {
 				flex-direction: row;
 				max-width: none;
 				flex-basis: calc(100% - 8px);
-				height: 40px;
+				min-height: var(--MI-touchTarget);
 				aspect-ratio: auto;
 			}
 		}

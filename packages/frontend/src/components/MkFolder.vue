@@ -4,14 +4,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div ref="rootEl" :class="$style.root" role="group" :aria-expanded="opened">
+<div ref="rootEl" :class="$style.root" role="group">
 	<MkStickyContainer>
 		<template #header>
-			<button :class="[$style.header, { [$style.opened]: opened }]" class="_button" role="button" data-testid="folder-header" @click="toggle">
+			<button type="button" :class="[$style.header, { [$style.opened]: opened }]" class="_button" :aria-expanded="opened" data-testid="folder-header" @click="toggle">
 				<div :class="$style.headerIcon"><slot name="icon"></slot></div>
 				<div :class="$style.headerText">
 					<div :class="$style.headerTextMain">
-						<MkCondensedLine :minScale="2 / 3"><slot name="label"></slot></MkCondensedLine>
+						<slot name="label"></slot>
 					</div>
 					<div :class="$style.headerTextSub">
 						<slot name="caption"></slot>
@@ -19,9 +19,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 				<div :class="$style.headerRight">
 					<span :class="$style.headerRightText"><slot name="suffix"></slot></span>
-					<i v-if="asPage" class="ti ti-chevron-right icon"></i>
-					<i v-else-if="opened" class="ti ti-chevron-up icon"></i>
-					<i v-else class="ti ti-chevron-down icon"></i>
+					<i v-if="asPage" class="ti ti-chevron-right icon" aria-hidden="true"></i>
+					<i v-else-if="opened" class="ti ti-chevron-up icon" aria-hidden="true"></i>
+					<i v-else class="ti ti-chevron-down icon" aria-hidden="true"></i>
 				</div>
 			</button>
 		</template>
@@ -238,6 +238,8 @@ watch(opened, (isOpened) => {
 .header {
 	display: flex;
 	align-items: center;
+	min-height: 44px;
+	text-align: start;
 	width: 100%;
 	box-sizing: border-box;
 	padding: 9px 12px 9px 12px;
@@ -305,8 +307,13 @@ watch(opened, (isOpened) => {
 	max-width: 100%;
 }
 
+.headerTextMain {
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
 .headerTextSub {
-	color: color(from var(--MI_THEME-fg) srgb r g b / 0.75);
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 	font-size: .85em;
 }
 

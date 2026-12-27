@@ -7,15 +7,16 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/vue';
 import { defineComponent, h, nextTick, ref, toHandlers } from 'vue';
 import { preferState } from '../setup.unit.js';
+import MkDialog from '@/components/MkDialog.vue';
 import MkMenu from '@/components/MkMenu.vue';
 import MkModalWindow from '@/components/MkModalWindow.vue';
 import { hotkeyDirective } from '@/directives/hotkey.js';
 import { i18n } from '@/i18n.js';
-import { popups, popupMenu } from '@/os.js';
+import { confirm, popups, popupMenu } from '@/os.js';
 
 const global = {
 	directives: { hotkey: hotkeyDirective },
-	stubs: { MkA: true, MkAvatar: true, MkEllipsis: true, MkUserName: true, transition: false },
+	stubs: { MkA: true, Mfm: true, MkSystemIcon: true, MkLoading: true, MkAvatar: true, MkEllipsis: true, MkUserName: true, transition: false },
 };
 const opener = window.document.createElement('button');
 const originalMenuStyle = preferState.menuStyle;
@@ -86,6 +87,34 @@ describe('popup menu focus and dismissal', () => {
 		expect(view.queryByRole('menuitemradio')).toBeNull();
 	});
 
+	test('keyboard navigation distinguishes actions from close, disabled and pending options', async () => {
+		const view = render(MkMenu, {
+			props: {
+				menuTitle: 'Actions',
+				items: [
+					{ type: 'label', text: 'Section' },
+					{ text: 'First', action: vi.fn() },
+					{ type: 'radio', text: 'Sort', ref: ref('date'), options: [], disabled: true },
+					new Promise<never>(() => {}),
+					{ text: 'Last', action: vi.fn() },
+				],
+			},
+			global,
+		});
+		await nextTick();
+		const first = view.getByRole('menuitem', { name: 'First' });
+		const last = view.getByRole('menuitem', { name: 'Last' });
+		const close = view.getByRole('button', { name: i18n.ts.close });
+		first.focus();
+		for (const [key, target, shiftKey = false] of [
+			['ArrowDown', last], ['ArrowDown', first], ['End', last], ['Home', first],
+			['Tab', close, true], ['Tab', last, true], ['Tab', close], ['Tab', first],
+		] as const) {
+			await fireEvent.keyDown(window.document.activeElement!, { key, shiftKey });
+			expect(window.document.activeElement).toBe(target);
+		}
+	});
+
 	test('a dismissed mobile submenu releases both popups and resolves the parent once', async () => {
 		preferState.menuStyle = 'drawer';
 		const view = renderPopups();
@@ -151,9 +180,129 @@ test.each([false, true])('dialog loops both ways, ignores IME Escape and restore
 	expect(window.document.activeElement).toBe(last);
 	await fireEvent.keyDown(last, { key: 'Tab' });
 	expect(window.document.activeElement).toBe(first);
-	field.focus();
+	await fireEvent.keyDown(first, { key: 'Tab' });
+	expect(window.document.activeElement).toBe(field);
+	await fireEvent.keyDown(field, { key: 'Tab' });
+	expect(window.document.activeElement).toBe(last);
+	await fireEvent.keyDown(last, { key: 'Tab', shiftKey: true });
+	expect(window.document.activeElement).toBe(field);
 	await fireEvent.keyDown(field, { key: 'Escape', isComposing: true });
+	expect(window.document.activeElement).toBe(field);
+	await fireEvent.keyDown(field, { key: 'Escape', repeat: true });
 	expect(window.document.activeElement).toBe(field);
 	await fireEvent.keyDown(field, { key: 'Escape' });
 	await waitFor(() => expect(window.document.activeElement).toBe(opener));
+});
+
+test('a prompt traps focus while the submit button is disabled, then restores its opener', async () => {
+	vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue([new DOMRect()] as unknown as DOMRectList);
+	const view = render(MkDialog, {
+		props: { title: 'Rename', text: 'Choose a name', plainText: true, input: { default: null, minLength: 2 } },
+		global,
+	});
+	await nextTick();
+	const dialog = view.getByRole('dialog', { name: 'Rename' });
+	expect(dialog.getAttribute('aria-modal')).toBe('true');
+	expect(dialog.getAttribute('aria-describedby')).toBe(view.getByText('Choose a name').parentElement?.id);
+	for (const el of dialog.querySelectorAll<HTMLElement>('button, input')) el.style.visibility = 'visible';
+	const field = view.getByLabelText('Rename', { selector: 'input' });
+	const cancel = view.getByTestId('modal-dialog-cancel');
+	field.focus();
+	await fireEvent.keyDown(field, { key: 'Enter' });
+	expect(view.emitted('done')).toBeUndefined();
+	await fireEvent.keyDown(field, { key: 'Tab', shiftKey: true });
+	expect(window.document.activeElement).toBe(cancel);
+	await fireEvent.keyDown(cancel, { key: 'Tab' });
+	expect(window.document.activeElement).toBe(field);
+	await fireEvent.keyDown(field, { key: 'Escape', repeat: true });
+	expect(window.document.activeElement).toBe(field);
+	await fireEvent.keyDown(field, { key: 'Escape' });
+	await waitFor(() => expect(window.document.activeElement).toBe(opener));
+	expect(view.emitted('done')).toEqual([[{ canceled: true, result: undefined }]]);
+});
+
+test('only the frontmost dialog handles Escape, restoring the previous control each time', async () => {
+	const first = render(MkDialog, { props: { title: 'First' }, global });
+	await nextTick();
+	const firstOk = first.getByTestId('modal-dialog-ok');
+	firstOk.focus();
+	const second = render(MkDialog, { props: { title: 'Second', showCancelButton: true, danger: true }, global });
+	await nextTick();
+	const cancel = second.getByTestId('modal-dialog-cancel');
+	expect(window.document.activeElement).toBe(cancel);
+	await fireEvent.keyDown(cancel, { key: 'Escape', isComposing: true });
+	await fireEvent.keyDown(cancel, { key: 'Escape', repeat: true });
+	expect(second.emitted('done')).toBeUndefined();
+	await fireEvent.keyDown(cancel, { key: 'Escape' });
+	await waitFor(() => expect(window.document.activeElement).toBe(firstOk));
+	expect(first.emitted('done')).toBeUndefined();
+	await fireEvent.keyDown(firstOk, { key: 'Escape' });
+	await waitFor(() => expect(window.document.activeElement).toBe(opener));
+});
+
+test('confirmation opened by a menu returns to the original button after the menu goes away', async () => {
+	const view = renderPopups();
+	const done = popupMenu([{ text: 'Remove', action: () => {
+		void confirm({ type: 'warning', title: 'Delete file?', danger: true });
+	} }], opener);
+	const remove = await view.findByRole('menuitem', { name: 'Remove' });
+	remove.focus();
+	await fireEvent.click(remove);
+	const cancel = await view.findByTestId('modal-dialog-cancel');
+	await done;
+	expect(window.document.activeElement).toBe(cancel);
+	await fireEvent.keyDown(cancel, { key: 'Escape' });
+	await waitFor(() => expect(window.document.activeElement).toBe(opener));
+});
+
+test('Tab keeps the editing host in sequence and treats each radio group as one stop', async () => {
+	vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue([new DOMRect()] as unknown as DOMRectList);
+	const view = render(defineComponent({
+		components: { MkModalWindow },
+		template: `<MkModalWindow :withCloseButton="false">
+			<button>Back</button>
+			<div role="textbox" contenteditable="true"></div>
+			<input type="radio" name="color" checked>
+			<input type="radio" name="color">
+		</MkModalWindow>`,
+	}), { global });
+	await nextTick();
+	for (const el of view.container.querySelectorAll<HTMLElement>('button, input, [contenteditable]')) el.style.visibility = 'visible';
+	const first = view.getByText('Back');
+	const editor = view.getByRole('textbox');
+	const [checked, unchecked] = view.getAllByRole('radio') as HTMLInputElement[];
+	checked.focus();
+	await fireEvent.keyDown(checked, { key: 'Tab' });
+	expect(window.document.activeElement).toBe(first);
+	checked.checked = false;
+	await fireEvent.keyDown(first, { key: 'Tab', shiftKey: true });
+	expect(window.document.activeElement).toBe(unchecked);
+	unchecked.focus();
+	await fireEvent.keyDown(unchecked, { key: 'Tab' });
+	expect(window.document.activeElement).toBe(first);
+	checked.disabled = true;
+	unchecked.disabled = true;
+	// happy-dom has no browser default editing-host tab stop.
+	Object.defineProperty(editor, 'isContentEditable', { value: true });
+	await fireEvent.keyDown(first, { key: 'Tab', shiftKey: true });
+	expect(window.document.activeElement).toBe(editor);
+	await fireEvent.keyDown(editor, { key: 'Tab' });
+	expect(window.document.activeElement).toBe(first);
+});
+
+test('Tab allows the browser to traverse native date fields within the dialog', async () => {
+	vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue([new DOMRect()] as unknown as DOMRectList);
+	const view = render(defineComponent({
+		components: { MkModalWindow },
+		template: '<MkModalWindow><input type="date" /><button>Done</button></MkModalWindow>',
+	}), { global });
+	await nextTick();
+	for (const el of view.container.querySelectorAll<HTMLElement>('button, input')) el.style.visibility = 'visible';
+	const date = view.container.querySelector<HTMLInputElement>('input[type=date]')!;
+	date.focus();
+	for (const shiftKey of [false, true]) {
+		const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true, shiftKey });
+		await fireEvent(date, tab);
+		expect(tab.defaultPrevented).toBe(false);
+	}
 });

@@ -279,12 +279,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 									<div :class="$style.metadataRoot" class="_gaps_s">
 										<MkInfo>{{ i18n.ts._serverSettings.deliverSuspendedSoftwareDescription }}</MkInfo>
 										<div v-for="(element, index) in federationForm.state.deliverSuspendedSoftware" :key="index" v-panel :class="$style.fieldDragItem">
-											<button class="_button" :class="$style.dragItemRemove" @click="federationForm.state.deliverSuspendedSoftware.splice(index, 1)"><i class="ti ti-x"></i></button>
+											<button class="_button" :class="$style.dragItemRemove" :aria-label="i18n.ts.remove + ' · ' + (element.software || index + 1)" @click="federationForm.state.deliverSuspendedSoftware.splice(index, 1)"><i class="ti ti-x" aria-hidden="true"></i></button>
 											<div :class="$style.dragItemForm">
 												<FormSplit :minWidth="200">
-													<MkInput v-model="element.software" small :placeholder="i18n.ts.softwareName">
+													<MkInput v-model="element.software" small :ariaLabel="i18n.ts.softwareName" :placeholder="i18n.ts.softwareName">
 													</MkInput>
-													<MkInput v-model="element.versionRange" small :placeholder="i18n.ts.version">
+													<MkInput v-model="element.versionRange" small :ariaLabel="i18n.ts.version" :placeholder="i18n.ts.version">
 													</MkInput>
 												</FormSplit>
 											</div>
@@ -549,43 +549,27 @@ definePage(() => ({
 	align-items: flex-end;
 	border-radius: 6px;
 
-	/* (drag button) 32px + (drag button margin) 8px + (input width) 200px * 2 + (input gap) 12px = 452px */
-	@container (max-width: 452px) {
+	@container (max-width: 484px) {
 		align-items: center;
 	}
 }
 
-.dragItemHandle {
-	cursor: grab;
-	width: 32px;
-	height: 32px;
-	margin: 0 8px 0 0;
-	opacity: 0.5;
-	flex-shrink: 0;
-
-	&:active {
-		cursor: grabbing;
-	}
-}
-
 .dragItemRemove {
-	@extend .dragItemHandle;
-
+	width: 44px;
+	height: 44px;
+	margin-inline-end: 8px;
+	flex: none;
 	color: var(--MI_THEME-error);
-	opacity: 1;
-	cursor: pointer;
+	border-radius: 6px;
 
-	&:hover, &:focus {
-		opacity: .7;
-	}
-
-	&:active {
-		cursor: pointer;
+	&:hover, &:focus-visible {
+		background: var(--MI_THEME-panelHighlight);
 	}
 }
 
 .dragItemForm {
 	flex-grow: 1;
+	min-width: 0;
 }
 
 .setup > summary {

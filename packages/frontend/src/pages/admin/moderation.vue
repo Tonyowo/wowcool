@@ -47,7 +47,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<template #label><SearchLabel>{{ i18n.ts.preservedUsernames }}</SearchLabel></template>
 
 						<div class="_gaps">
-							<MkTextarea v-model="preservedUsernames">
+							<MkTextarea v-model="preservedUsernames" :ariaLabel="i18n.ts.preservedUsernames">
 								<template #caption>{{ i18n.ts.preservedUsernamesDescription }}</template>
 							</MkTextarea>
 							<MkButton primary @click="save_preservedUsernames">{{ i18n.ts.save }}</MkButton>
@@ -61,7 +61,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<template #label><SearchLabel>{{ i18n.ts.sensitiveWords }}</SearchLabel></template>
 
 						<div class="_gaps">
-							<MkTextarea v-model="sensitiveWords">
+							<MkTextarea v-model="sensitiveWords" :ariaLabel="i18n.ts.sensitiveWords">
 								<template #caption>{{ i18n.ts.sensitiveWordsDescription }}<br>{{ i18n.ts.sensitiveWordsDescription2 }}</template>
 							</MkTextarea>
 							<MkButton primary @click="save_sensitiveWords">{{ i18n.ts.save }}</MkButton>
@@ -75,7 +75,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<template #label><SearchLabel>{{ i18n.ts.prohibitedWords }}</SearchLabel></template>
 
 						<div class="_gaps">
-							<MkTextarea v-model="prohibitedWords">
+							<MkTextarea v-model="prohibitedWords" :ariaLabel="i18n.ts.prohibitedWords">
 								<template #caption>{{ i18n.ts.prohibitedWordsDescription }}<br>{{ i18n.ts.prohibitedWordsDescription2 }}</template>
 							</MkTextarea>
 							<MkButton primary @click="save_prohibitedWords">{{ i18n.ts.save }}</MkButton>
@@ -89,7 +89,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<template #label><SearchLabel>{{ i18n.ts.prohibitedWordsForNameOfUser }}</SearchLabel></template>
 
 						<div class="_gaps">
-							<MkTextarea v-model="prohibitedWordsForNameOfUser">
+							<MkTextarea v-model="prohibitedWordsForNameOfUser" :ariaLabel="i18n.ts.prohibitedWordsForNameOfUser">
 								<template #caption>{{ i18n.ts.prohibitedWordsForNameOfUserDescription }}<br>{{ i18n.ts.prohibitedWordsDescription2 }}</template>
 							</MkTextarea>
 							<MkButton primary @click="save_prohibitedWordsForNameOfUser">{{ i18n.ts.save }}</MkButton>
@@ -103,7 +103,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<template #label><SearchLabel>{{ i18n.ts.hiddenTags }}</SearchLabel></template>
 
 						<div class="_gaps">
-							<MkTextarea v-model="hiddenTags">
+							<MkTextarea v-model="hiddenTags" :ariaLabel="i18n.ts.hiddenTags">
 								<template #caption>{{ i18n.ts.hiddenTagsDescription }}</template>
 							</MkTextarea>
 							<MkButton primary @click="save_hiddenTags">{{ i18n.ts.save }}</MkButton>
@@ -117,7 +117,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<template #label><SearchLabel>{{ i18n.ts.silencedInstances }}</SearchLabel></template>
 
 						<div class="_gaps">
-							<MkTextarea v-model="silencedHosts">
+							<MkTextarea v-model="silencedHosts" :ariaLabel="i18n.ts.silencedInstances">
 								<template #caption>{{ i18n.ts.silencedInstancesDescription }}</template>
 							</MkTextarea>
 							<MkButton primary @click="save_silencedHosts">{{ i18n.ts.save }}</MkButton>
@@ -131,7 +131,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<template #label><SearchLabel>{{ i18n.ts.mediaSilencedInstances }}</SearchLabel></template>
 
 						<div class="_gaps">
-							<MkTextarea v-model="mediaSilencedHosts">
+							<MkTextarea v-model="mediaSilencedHosts" :ariaLabel="i18n.ts.mediaSilencedInstances">
 								<template #caption>{{ i18n.ts.mediaSilencedInstancesDescription }}</template>
 							</MkTextarea>
 							<MkButton primary @click="save_mediaSilencedHosts">{{ i18n.ts.save }}</MkButton>
@@ -145,7 +145,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<template #label><SearchLabel>{{ i18n.ts.blockedInstances }}</SearchLabel></template>
 
 						<div class="_gaps">
-							<MkTextarea v-model="blockedHosts">
+							<MkTextarea v-model="blockedHosts" :ariaLabel="i18n.ts.blockedInstances">
 								<template #caption>{{ i18n.ts.blockedInstancesDescription }}</template>
 							</MkTextarea>
 							<MkButton primary @click="save_blockedHosts">{{ i18n.ts.save }}</MkButton>

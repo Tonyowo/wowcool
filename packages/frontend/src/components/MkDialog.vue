@@ -4,8 +4,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkModal ref="modal" :preferType="sheet ? 'drawer' : 'dialog'" :zPriority="'high'" @click="onBgClick" @closed="emit('closed')" @esc="cancel()">
-	<div :class="[$style.root, { [$style.sheet]: sheet }]" role="dialog" :aria-label="title ?? text ?? undefined">
+<MkModal ref="modal" :returnFocusTo="opener" :preferType="sheet ? 'drawer' : 'dialog'" :zPriority="'high'" @click="onBgClick" @closed="emit('closed')" @esc="cancel()">
+	<div :class="[$style.root, { [$style.sheet]: sheet }]" role="dialog" aria-modal="true" :aria-label="label" :aria-describedby="title && text ? textId : undefined">
 		<div v-if="icon" :class="$style.icon">
 			<i :class="icon"></i>
 		</div>
@@ -22,24 +22,24 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkLoading v-else-if="type === 'waiting'" :class="$style.iconInner" :em="true"/>
 		</div>
 		<header v-if="title" :class="$style.title" class="_selectable"><Mfm :text="title"/></header>
-		<div v-if="text" :class="$style.text" class="_selectable">
+		<div v-if="text" :id="textId" :class="$style.text" class="_selectable">
 			<div v-if="plainText" :class="$style.plainText">{{ text }}</div>
 			<Mfm v-else :text="text"/>
 		</div>
-		<MkInput v-if="input" v-model="inputValue" autofocus :type="input.type || 'text'" :placeholder="input.placeholder || undefined" :autocomplete="input.autocomplete" @keydown="onInputKeydown">
+		<MkInput v-if="input" v-model="inputValue" :ariaLabel="label" autofocus :type="input.type || 'text'" :placeholder="input.placeholder || undefined" :autocomplete="input.autocomplete" @keydown="onInputKeydown">
 			<template v-if="input.type === 'password'" #prefix><i class="ti ti-lock"></i></template>
 			<template #caption>
 				<span v-if="okButtonDisabledReason === 'charactersExceeded'" v-text="i18n.tsx._dialog.charactersExceeded({ current: (inputValue as string)?.length ?? 0, max: input.maxLength ?? 'NaN' })"></span>
 				<span v-else-if="okButtonDisabledReason === 'charactersBelow'" v-text="i18n.tsx._dialog.charactersBelow({ current: (inputValue as string)?.length ?? 0, min: input.minLength ?? 'NaN' })"></span>
 			</template>
 		</MkInput>
-		<MkSelect v-if="select" v-model="selectedValue" :items="selectDef" autofocus></MkSelect>
+		<MkSelect v-if="select" v-model="selectedValue" :ariaLabel="label" :items="selectDef" autofocus></MkSelect>
 		<div v-if="(showOkButton || showCancelButton) && !actions" :class="$style.buttons">
 			<MkButton v-if="showCancelButton || input || select" data-testid="modal-dialog-cancel" inline rounded :autofocus="danger" @click="cancel">{{ cancelText ?? i18n.ts.cancel }}</MkButton>
 			<MkButton v-if="showOkButton" data-testid="modal-dialog-ok" inline primary rounded :danger="danger" :autofocus="!input && !select && !danger" :disabled="okButtonDisabledReason != null" @click="ok">{{ okText ?? ((showCancelButton || input || select) ? i18n.ts.ok : i18n.ts.gotIt) }}</MkButton>
 		</div>
 		<div v-if="actions" :class="$style.buttons">
-			<MkButton v-for="action in actions" :key="action.text" inline rounded :primary="action.primary" :danger="action.danger" @click="() => { action.callback(); modal?.close(); }">{{ action.text }}</MkButton>
+			<MkButton v-for="(action, index) in actions" :key="action.text" :autofocus="index === actions.findIndex(a => !a.danger)" inline rounded :primary="action.primary" :danger="action.danger" @click="() => { action.callback(); modal?.close(); }">{{ action.text }}</MkButton>
 		</div>
 	</div>
 </MkModal>
@@ -51,7 +51,7 @@ export type MkDialogReturnType<T = Result> = { canceled: true, result: undefined
 </script>
 
 <script lang="ts" setup>
-import { ref, useTemplateRef, computed } from 'vue';
+import { ref, useTemplateRef, useId, computed } from 'vue';
 import MkModal from '@/components/MkModal.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
@@ -102,6 +102,10 @@ const props = withDefaults(defineProps<{
 	cancelableByBgClick: true,
 });
 
+const active = window.document.activeElement;
+const opener = active instanceof HTMLElement ? active : null;
+const textId = useId();
+const label = computed(() => props.title || props.text || props.input?.placeholder || i18n.ts.dialog);
 const sheet = window.matchMedia('(max-width: 600px)').matches && Boolean(props.input || props.select || props.showCancelButton);
 
 const emit = defineEmits<{
@@ -148,7 +152,7 @@ function done(canceled: boolean, result?: Result): void { // eslint-disable-line
 }
 
 async function ok() {
-	if (!props.showOkButton) return;
+	if (!props.showOkButton || okButtonDisabledReason.value != null) return;
 
 	const result =
 		props.input ? inputValue.value :
@@ -166,7 +170,7 @@ function onBgClick() {
 }
 
 function onInputKeydown(evt: KeyboardEvent) {
-	if (evt.isComposing || evt.keyCode === 229 || evt.defaultPrevented) return;
+	if (evt.isComposing || evt.keyCode === 229 || evt.defaultPrevented || evt.repeat) return;
 	if (evt.key === 'Escape') {
 		evt.stopPropagation();
 		cancel();
@@ -201,6 +205,7 @@ function onInputKeydown(evt: KeyboardEvent) {
 }
 
 .sheet {
+	max-height: var(--drawer-height, calc(100dvh - 16px));
 	width: 100%;
 	max-width: none;
 	border-radius: 22px 22px 0 0;

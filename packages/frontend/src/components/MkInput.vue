@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div class="_selectable">
-	<div :class="$style.label" @click="focus"><slot name="label"></slot></div>
+	<div :id="fieldId + '-label'" :class="$style.label" @click="focus"><slot name="label"></slot></div>
 	<div :class="[$style.input, { [$style.inline]: inline, [$style.disabled]: disabled, [$style.focused]: focused }]">
 		<div ref="prefixEl" :class="$style.prefix"><slot name="prefix"></slot></div>
 		<input
@@ -23,11 +23,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:spellcheck="spellcheck"
 			:inputmode="inputmode"
 			:step="step"
-			:list="id"
+			:list="datalist ? id : undefined"
 			:min="min"
 			:max="max"
 			:maxlength="maxLength"
-			:aria-label="ariaLabel"
+			:aria-label="ariaLabel || (!$slots.label ? placeholder : undefined)"
+			:aria-labelledby="!ariaLabel && $slots.label ? fieldId + '-label' : undefined"
+			:aria-describedby="$slots.caption ? fieldId + '-caption' : undefined"
 			@focus="focused = true"
 			@blur="focused = false"
 			@keydown="onKeydown($event)"
@@ -38,7 +40,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</datalist>
 		<div ref="suffixEl" :class="$style.suffix"><slot name="suffix"></slot></div>
 	</div>
-	<div :class="$style.caption"><slot name="caption"></slot></div>
+	<div :id="fieldId + '-caption'" :class="$style.caption"><slot name="caption"></slot></div>
 
 	<MkButton v-if="manualSave && changed" primary :class="$style.save" @click="updated"><i class="ti ti-check"></i> {{ i18n.ts.save }}</MkButton>
 </div>
@@ -53,7 +55,7 @@ type ModelValueType<T extends SupportedTypes> =
 </script>
 
 <script lang="ts" setup generic="T extends SupportedTypes = 'text'">
-import { onMounted, onUnmounted, nextTick, ref, useTemplateRef, watch, computed, toRefs } from 'vue';
+import { useId, onMounted, onUnmounted, nextTick, ref, useTemplateRef, watch, computed, toRefs } from 'vue';
 import { throttle, debounce } from 'throttle-debounce';
 import type { InputHTMLAttributes } from 'vue';
 import type { SuggestionType } from '@/utility/autocomplete.js';
@@ -62,6 +64,7 @@ import { i18n } from '@/i18n.js';
 import { Autocomplete } from '@/utility/autocomplete.js';
 import { genId } from '@/utility/id.js';
 
+const fieldId = useId();
 const props = defineProps<{
 	modelValue: ModelValueType<T> | null;
 	type?: T;
@@ -226,7 +229,7 @@ defineExpose({
 .caption {
 	font-size: 0.85em;
 	padding: var(--MI-formCaptionGap, 8px) 0 0;
-	color: color(from var(--MI_THEME-fg) srgb r g b / 0.75);
+	color: var(--MI_THEME-muted);
 
 	&:empty {
 		display: none;
@@ -277,6 +280,11 @@ defineExpose({
 	box-shadow: none;
 	box-sizing: border-box;
 	transition: border-color 0.1s ease-out;
+
+	&:focus-visible {
+		outline: 2px solid var(--MI_THEME-focus);
+		outline-offset: 1px;
+	}
 
 	&::placeholder {
 		color: var(--MI_THEME-muted, var(--MI_THEME-fg));

@@ -159,7 +159,13 @@ test.each(['cancel', 'failure', 'success'])('Deleting a composer attachment keep
 			},
 		},
 	});
-	await fireEvent.click(view.getByRole('button', { name: i18n.ts.menu }));
+	const menuButton = view.getByRole('button', { name: i18n.ts.menu });
+	expect(menuButton.closest('[role="button"]')).toBeNull();
+	expect(menuButton.getAttribute('aria-description')).toBe(rootFile.name);
+	expect(menuButton.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))).toBe(true);
+	expect(popupMenu).not.toHaveBeenCalled();
+	await fireEvent.click(menuButton);
+	expect(popupMenu).toHaveBeenCalledOnce();
 	const remove = vi.mocked(popupMenu).mock.lastCall?.[0].find(item => item && 'action' in item && 'text' in item && item.text === i18n.ts.deleteFile);
 	if (!remove || !('action' in remove)) throw new Error('Delete action is missing');
 	remove.action(new PointerEvent('click'));

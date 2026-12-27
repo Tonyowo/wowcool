@@ -13,6 +13,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 	:data-empty="renderedText === '' && !composing"
 	:data-placeholder="placeholder"
 	role="textbox"
+	:aria-readonly="readonly"
+	:aria-disabled="disabled"
 	aria-multiline="true"
 	spellcheck="true"
 	@focus="onFocus"

@@ -12,7 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	:leaveToClass="$style.leaveTo"
 	:duration="transitionDuration" appear @afterLeave="emit('closed')" @enter="emit('opening')" @afterEnter="emit('opened')"
 >
-	<div v-show="visible" ref="modalRootEl" :class="[$style.root, { [$style.sending]: useSendAnime, [$style.drawer]: type === 'drawer', [$style.dialog]: type === 'dialog', [$style.popup]: type === 'popup' }]" :style="{ zIndex, pointerEvents: visible ? 'auto' : 'none', '--transformOrigin': transformOrigin, '--modal-duration': (visible ? transitionDuration.enter : transitionDuration.leave) + 'ms', '--drawer-bottom': drawerBottom + 'px' }">
+	<div v-show="visible" ref="modalRootEl" tabindex="-1" :class="[$style.root, { [$style.sending]: useSendAnime, [$style.drawer]: type === 'drawer', [$style.dialog]: type === 'dialog', [$style.popup]: type === 'popup' }]" :style="{ zIndex, pointerEvents: visible ? 'auto' : 'none', '--transformOrigin': transformOrigin, '--modal-duration': (visible ? transitionDuration.enter : transitionDuration.leave) + 'ms', '--drawer-bottom': drawerBottom + 'px' }">
 		<div data-testid="bg" :data-test-is-transparent="isEnableBgTransparent" class="_modalBg" :class="[$style.bg, { [$style.bgTransparent]: isEnableBgTransparent }]" :style="{ zIndex }" @click="onBgClick" @mousedown.prevent="onBgClick" @contextmenu.prevent.stop="() => {}"></div>
 		<div ref="content" :class="[$style.content, { [$style.fixed]: fixed }]" :style="{ zIndex, bottom: type === 'drawer' ? drawerBottom + 'px' : undefined, '--drawer-height': type === 'drawer' ? 'calc(' + drawerHeight + 'px - 16px - env(safe-area-inset-top, 0px))' : undefined }" @click.self="onBgClick" @mousedown.passive="onContentMousedown">
 			<slot :max-height="maxHeight" :type="type"></slot>
@@ -28,7 +28,7 @@ import { makeHotkey } from '@/utility/hotkey.js';
 import * as os from '@/os.js';
 import { isTouchUsing } from '@/utility/touch.js';
 import { deviceKind } from '@/utility/device-kind.js';
-import { focusTrap } from '@/utility/focus-trap.js';
+import { focusTrap, isTopFocusTrap, modalOpener } from '@/utility/focus-trap.js';
 import { focusParent } from '@/utility/focus.js';
 import { prefer } from '@/preferences.js';
 import { DI } from '@/di.js';
@@ -166,14 +166,45 @@ function onContentMouseup() {
 	}, 100);
 }
 
-const onKeydown = makeHotkey({
+const handleEscape = makeHotkey({
 	'esc': {
 		allowRepeat: true,
-		callback: () => {
-			if (!modalRootEl.value?.closest('[inert]')) emit('esc');
+		callback: ev => {
+			if (!ev.repeat) emit('esc');
 		},
 	},
 });
+
+function onKeydown(event: KeyboardEvent) {
+	const root = modalRootEl.value;
+	if (!root || !isTopFocusTrap(root) || event.isComposing || event.keyCode === 229 || event.defaultPrevented) return;
+	if (event.key !== 'Tab') return handleEscape(event);
+	if (props.hasInteractionWithOtherFocusTrappedEls || event.altKey || event.ctrlKey || event.metaKey || !root.getClientRects().length) return;
+	// Steps can replace their controls without remounting the modal. Editing hosts
+	// are keyboard stops even when their implicit DOM tabIndex is -1.
+	const current = window.document.activeElement;
+	const controls = [...root.querySelectorAll<HTMLElement>('button, input, select, textarea, a[href], iframe, video[controls], audio[controls], summary, [tabindex], [contenteditable]')]
+		.filter(el => (el.tabIndex >= 0 || (!el.hasAttribute('tabindex') && el.isContentEditable && !el.parentElement?.isContentEditable)) &&
+			!el.matches(':disabled') && !el.closest('[inert]') && el.getClientRects().length && window.getComputedStyle(el).visibility === 'visible');
+	if (event.shiftKey) controls.reverse();
+
+	// A radio group contributes one tab stop, including before a value is selected.
+	const stops = controls.filter(el => {
+		if (!(el instanceof HTMLInputElement) || el.type !== 'radio' || !el.name) return true;
+		const group = controls.filter((other): other is HTMLInputElement =>
+			other instanceof HTMLInputElement && other.type === 'radio' && other.name === el.name && other.form === el.form);
+		return el === (group.find(other => other.checked) ?? group.find(other => other === current) ?? group[0]);
+	});
+	// WebKit can skip native buttons when tabbing. Move through the full list
+	// explicitly so focus never falls out of a dialog after the last text field.
+	const index = stops.findIndex(el => el === current);
+	// Native controls can have internal tab stops (date segments, media or a
+	// challenge iframe). Let the browser enter and traverse them within the list.
+	const native = 'iframe, input:is([type=date], [type=time], [type=datetime-local], [type=month], [type=week]), video[controls], audio[controls]';
+	if (index >= 0 && stops[index + 1] && (current?.matches(native) || stops[index + 1].matches(native))) return;
+	event.preventDefault();
+	(stops[index + 1] ?? stops[0] ?? root).focus();
+}
 
 const MARGIN = 16;
 const SCROLLBAR_THICKNESS = 16;
@@ -294,6 +325,9 @@ const align = () => {
 
 const alignObserver = new ResizeObserver(align);
 
+const activeAtOpen = window.document.activeElement;
+const fallbackOpener = activeAtOpen instanceof HTMLElement && activeAtOpen !== window.document.body ? modalOpener(activeAtOpen) : null;
+
 onMounted(() => {
 	watch([visible, () => props.anchorElement, type], ([isVisible, anchorElement, modalType], _, onCleanup) => {
 		if (!isVisible) return;
@@ -330,24 +364,30 @@ onMounted(() => {
 		nextTick(align);
 	}, { immediate: true });
 
+	let opener: HTMLElement | null;
 	watch(visible, (isVisible, wasVisible, onCleanup) => {
 		if (!isVisible) {
-			if (wasVisible) focusParent(props.returnFocusTo ?? props.anchorElement, true, false);
+			if (wasVisible && opener?.isConnected && !opener.closest('[inert]')) focusParent(opener, true, false);
 			return;
 		}
 		if (modalRootEl.value == null || zIndex.value == null) return;
 
+		opener = modalOpener(props.returnFocusTo ?? props.anchorElement) ?? fallbackOpener;
 		const { release } = focusTrap(modalRootEl.value, {
+			opener,
 			zIndex: zIndex.value,
 			hasInteractionWithOtherFocusTrappedEls: props.hasInteractionWithOtherFocusTrappedEls,
 		});
-		modalRootEl.value.focus();
+		if (isTopFocusTrap(modalRootEl.value) && !modalRootEl.value.contains(window.document.activeElement)) {
+			modalRootEl.value.focus({ preventScroll: true });
+		}
 		window.document.addEventListener('keydown', onKeydown, { passive: false });
 		onCleanup(() => {
 			window.document.removeEventListener('keydown', onKeydown);
 			window.removeEventListener('mouseup', onContentMouseup);
 			window.clearTimeout(contentClickTimer);
 			contentClicking = false;
+			if (modalRootEl.value && !isTopFocusTrap(modalRootEl.value)) opener = null;
 			release();
 		});
 	}, { immediate: true, flush: 'post' });

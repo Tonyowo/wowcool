@@ -7,23 +7,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 <header :class="$style.root">
 	<div :class="$style.identity">
 		<div :class="$style.displayName">
-			<div v-if="mock" :class="$style.name">
-				<MkUserName :user="note.user"/>
-			</div>
-			<MkA v-else v-user-preview="note.user.id" :class="$style.name" :to="userPage(note.user)">
-				<MkUserName :user="note.user"/>
-			</MkA>
+			<MkUserName :class="$style.name" :user="note.user" :link="!mock"/>
 			<span v-if="isPostAuthor" :class="$style.author">{{ i18n.ts._community.author }}</span>
 			<div v-if="note.user.isBot" :class="$style.isBot">bot</div>
 		</div>
-		<div v-if="!comment || note.user.host" :class="$style.username"><MkAcct :user="note.user"/></div>
+		<div v-if="!comment || note.user.host" :class="$style.username" :title="'@' + Misskey.acct.toString(note.user)"><MkAcct :user="note.user"/></div>
 	</div>
 	<slot name="replyTarget"/>
 	<div :class="$style.info">
 		<div v-if="mock">
 			<MkTime :time="note.createdAt" mode="post"/>
 		</div>
-		<MkA v-else :to="noteUrl ?? notePage(note)">
+		<MkA v-else :class="$style.time" :to="noteUrl ?? notePage(note)">
 			<MkTime :time="note.createdAt" mode="post"/>
 		</MkA>
 		<span v-if="isEdited" :class="$style.edited">{{ i18n.ts.edited }}</span>
@@ -44,7 +39,6 @@ import { instance } from '@/instance.js';
 import { audienceLabel, audienceIcon } from '@/utility/audience-label.js';
 import { i18n } from '@/i18n.js';
 import { notePage } from '@@/js/note.js';
-import { userPage } from '@@/js/user.js';
 import { DI } from '@/di.js';
 
 const props = defineProps<{
@@ -87,18 +81,16 @@ const isEdited = computed(() => props.note.updatedAt != null && props.note.updat
 }
 
 .name {
+	min-width: 24px;
+	line-height: max(24px, 1.35em);
 	flex-shrink: 1;
-	display: block;
+	display: inline-flex;
 	padding: 0;
 	overflow: hidden;
 	font-size: 1em;
 	font-weight: var(--note-name-weight, bold);
 	text-decoration: none;
 	text-overflow: ellipsis;
-
-	&:hover {
-		text-decoration: underline;
-	}
 }
 
 .isBot {
@@ -117,8 +109,16 @@ const isEdited = computed(() => props.note.updatedAt != null && props.note.updat
 
 .username {
 	font-size: var(--note-account-size, .85em);
-	white-space: normal;
-	overflow-wrap: anywhere;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.time {
+	display: inline-block;
+	max-width: 100%;
+	min-width: 24px;
+	line-height: max(28px, 1.35em);
+	vertical-align: middle;
 }
 
 .info {
@@ -127,13 +127,12 @@ const isEdited = computed(() => props.note.updatedAt != null && props.note.updat
 	white-space: normal;
 	text-align: end;
 	overflow-wrap: anywhere;
-	margin-left: auto;
-	font-size: 0.9em;
+	margin-inline-start: auto;
+	font-size: clamp(max(12px, .8em), 5.25vw, .9em);
 }
 
 .edited {
 	white-space: nowrap;
-	margin-left: 0.5em;
-	opacity: 0.7;
+	margin-inline-start: 0.5em;
 }
 </style>

@@ -12,8 +12,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		:leaveToClass="prefer.s.animation ? $style.transition_toast_leaveTo : ''"
 		appear @afterLeave="emit('closed', toastId)"
 	>
-		<div v-if="showing" class="_acrylic" :class="[$style.root, { [$style.compact]: compact }]" :style="{ zIndex, ...position }">
-			<div role="status" :class="$style.message">{{ message }}</div>
+		<div v-if="showing" :class="[$style.root, { [$style.compact]: compact }]" :style="{ zIndex, ...position }">
+			<div role="status" aria-atomic="true" :class="$style.message">{{ message }}</div>
 			<button v-if="action" ref="actionButton" type="button" class="_textButton" :class="$style.action" @mouseenter="pause" @mouseleave="start" @focus="pause" @blur="start" @click="run">{{ action.label }}</button>
 		</div>
 	</Transition>
@@ -61,7 +61,7 @@ function pause() {
 
 function start() {
 	pause();
-	if (props.paused || !showing.value || (actionButton.value && actionButton.value === window.document.activeElement)) return;
+	if (props.paused || !showing.value || window.document.hidden || (actionButton.value && actionButton.value === window.document.activeElement)) return;
 	timer = window.setTimeout(() => {
 		showing.value = false;
 	}, props.action ? 6500 : 2400);
@@ -77,12 +77,14 @@ function run() {
 watch(() => props.paused, start);
 onMounted(() => {
 	place();
+	window.document.addEventListener('visibilitychange', start);
 	viewport?.addEventListener('resize', place);
 	viewport?.addEventListener('scroll', place);
 	start();
 });
 onUnmounted(() => {
 	pause();
+	window.document.removeEventListener('visibilitychange', start);
 	viewport?.removeEventListener('resize', place);
 	viewport?.removeEventListener('scroll', place);
 });
@@ -111,7 +113,11 @@ onUnmounted(() => {
 	min-width: min(148px, calc(100% - 32px));
 	max-width: min(440px, calc(100% - 32px));
 	width: max-content;
-	box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+	background: var(--MI_THEME-panel);
+	color: var(--MI_THEME-fg);
+	box-sizing: border-box;
+	border: 1px solid var(--MI_THEME-divider);
+	box-shadow: 0 4px 18px var(--MI_THEME-shadow);
 	border-radius: var(--MI-radius);
 	overflow: clip;
 	text-align: center;
@@ -130,8 +136,14 @@ onUnmounted(() => {
 
 .action {
 	pointer-events: auto;
-	min-height: 44px;
+	min-height: var(--MI-touchTarget);
+	max-width: 100%;
+	overflow-wrap: anywhere;
 	padding: 0 16px;
+
+	&:focus-visible {
+		outline-offset: -4px;
+	}
 }
 
 .compact {
@@ -139,10 +151,6 @@ onUnmounted(() => {
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	box-sizing: border-box;
-	background: var(--MI_THEME-panel);
-	border: 1px solid var(--MI_THEME-divider);
-	box-shadow: 0 4px 18px var(--MI_THEME-shadow);
 	pointer-events: auto;
 
 	.message {
@@ -154,11 +162,6 @@ onUnmounted(() => {
 		padding-inline: 12px 16px;
 		min-width: 44px;
 		font-weight: 600;
-		overflow-wrap: anywhere;
-
-		&:focus-visible {
-			outline-offset: -4px;
-		}
 	}
 }
 </style>

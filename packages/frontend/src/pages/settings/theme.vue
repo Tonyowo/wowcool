@@ -9,9 +9,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<h2 :class="ui.sectionTitle"><i class="ti ti-sun" aria-hidden="true"></i>{{ labels.colorMode }}</h2>
 		<div :class="$style.modes">
 			<button v-for="option in modes" :key="option.theme.id" class="_button" :aria-pressed="store.r.darkMode.value === option.dark" @click="option.dark !== store.r.darkMode.value && toggleDarkMode()">
-				<span :style="option.style">
+				<span :style="option.style" aria-hidden="true">
 					<MkAvatar v-if="$i" :user="$i" :link="false" :preview="false" style="width: 28px; height: 28px;"/>
 				</span>
+				<i v-if="store.r.darkMode.value === option.dark" class="ti ti-check" aria-hidden="true"></i>
 				{{ option.dark ? i18n.ts.dark : i18n.ts.light }}
 			</button>
 		</div>
@@ -146,13 +147,27 @@ const modes = computed(() => [selectedPair.value.light, selectedPair.value.dark]
 	padding: 10px 0;
 
 	> button {
+		position: relative;
 		display: grid;
-		padding: 16px;
+		padding: clamp(8px, 3cqi, 16px);
 		gap: 9px;
 		background: var(--MI_THEME-bg);
 		border-radius: 13px;
 
-		&[aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--MI_THEME-brand); }
+		&[aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--MI_THEME-accent); }
+		&:focus-visible { outline-offset: 3px; }
+		> i {
+			position: absolute;
+			inset: 5px 5px auto auto;
+			display: grid;
+			place-items: center;
+			height: 20px;
+			width: 20px;
+			border-radius: 50%;
+			background: var(--MI_THEME-primaryButton);
+			color: var(--MI_THEME-primaryButtonFg);
+			font-size: 14px;
+		}
 		> span {
 			display: grid;
 			gap: 10px;

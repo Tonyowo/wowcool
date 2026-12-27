@@ -13,7 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkAvatar :class="$style.avatar" :user="$i" :link="false" forceShowDecoration/>
 				</button>
 				<SearchMarker :keywords="['avatar', 'icon', 'change']">
-					<button class="_button" :class="$style.changeAvatar" @click="changeAvatar"><i class="ti ti-camera"></i> <SearchLabel>{{ i18n.ts._profile.changeAvatar }}</SearchLabel></button>
+					<button class="_button" :class="$style.changeAvatar" @click="changeAvatar"><i class="ti ti-camera" aria-hidden="true"></i> <SearchLabel>{{ i18n.ts._profile.changeAvatar }}</SearchLabel></button>
 				</SearchMarker>
 				<SearchMarker :keywords="['banner', 'change']">
 					<button class="_button" :class="$style.changeBanner" @click="changeBanner"><i class="ti ti-wallpaper" aria-hidden="true"></i> <SearchLabel>{{ i18n.ts._communityProfile.cover }}</SearchLabel></button>
@@ -559,6 +559,7 @@ definePage(() => ({
 
 .changeAvatar, .changeBanner {
 	border-radius: 99px;
+	min-height: 44px;
 	padding: 10px 18px;
 	background: var(--MI_THEME-bg);
 	font-weight: 600;
@@ -602,7 +603,7 @@ definePage(() => ({
 		border-radius: 0;
 		@media (min-width: 961px) { border-radius: 0 0 var(--MI-radius) var(--MI-radius); overflow: clip; }
 		gap: 13px;
-		input, textarea { font-size: 16px; }
+		input, textarea { font-size: max(16px, 1rem); }
 		textarea { min-height: 100px; background: var(--MI_THEME-bg); }
 	}
 
@@ -641,6 +642,21 @@ definePage(() => ({
 	.save { flex: 1; min-height: 44px; }
 }
 
+@container (width < calc(13rem + 132px)) {
+	.avatarContainer {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		gap: 8px 16px;
+		> button:first-child { grid-row: span 2; }
+		&.withBanner { align-items: center; margin-top: -38px; }
+	}
+	.changeAvatar, .changeBanner {
+		width: 100%;
+		margin-inline-start: 0;
+		overflow-wrap: anywhere;
+	}
+}
+
 .metadataRoot {
 	container-type: inline-size;
 }
@@ -651,18 +667,17 @@ definePage(() => ({
 	align-items: flex-end;
 	border-radius: 6px;
 
-	/* (drag button) 32px + (drag button margin) 8px + (input width) 200px * 2 + (input gap) 12px = 452px */
-	@container (max-width: 452px) {
+	@container (max-width: 484px) {
 		align-items: center;
 	}
 }
 
 .dragItemHandle {
 	cursor: grab;
-	width: 32px;
-	height: 32px;
+	width: 44px;
+	height: 44px;
 	margin: 0 8px 0 0;
-	opacity: 0.5;
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 	flex-shrink: 0;
 
 	&:active {
@@ -674,11 +689,10 @@ definePage(() => ({
 	@extend .dragItemHandle;
 
 	color: var(--MI_THEME-error);
-	opacity: 1;
 	cursor: pointer;
 
-	&:hover, &:focus {
-		opacity: .7;
+	&:hover, &:focus-visible {
+		background: var(--MI_THEME-panelHighlight);
 	}
 
 	&:active {
@@ -688,5 +702,6 @@ definePage(() => ({
 
 .dragItemForm {
 	flex-grow: 1;
+	min-width: 0;
 }
 </style>

@@ -8,11 +8,12 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { i18n } from '@/i18n.js';
 import { toast } from '@/os.js';
 import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
+import MkToast from '@/components/MkToast.vue';
 import MkWaitingDialog from '@/components/MkWaitingDialog.vue';
 import MkLoading from '@/components/global/MkLoading.vue';
 import MkResult from '@/components/global/MkResult.vue';
 
-vi.mock('@/os.js', () => ({ toast: vi.fn() }));
+vi.mock('@/os.js', () => ({ toast: vi.fn(), claimZIndex: () => 1 }));
 vi.mock('@/instance.js', () => ({ instance: { infoImageUrl: '/broken' } }));
 vi.mock('@/preferences.js', () => ({ prefer: { s: { animation: false } } }));
 vi.mock('@/components/MkModal.vue', () => ({
@@ -24,6 +25,7 @@ vi.mock('@/components/MkModal.vue', () => ({
 
 afterEach(() => {
 	cleanup();
+	vi.useRealTimers();
 	vi.restoreAllMocks();
 	vi.clearAllMocks();
 });
@@ -77,4 +79,24 @@ test('reserves the loading space without flashing, except for explicit actions',
 	expect(indicator.className).toBe(immediate);
 	await button.rerender({ delayed: true });
 	expect(indicator.className).not.toBe(immediate);
+});
+
+test('toast actions do not expire in the background or while the button has focus', async () => {
+	vi.useFakeTimers();
+	const hidden = vi.spyOn(window.document, 'hidden', 'get').mockReturnValue(false);
+	const run = vi.fn();
+	const view = render(MkToast, { props: { toastId: 1, paused: false, message: 'Saved', action: { label: 'Undo', run } } });
+	hidden.mockReturnValue(true);
+	window.document.dispatchEvent(new Event('visibilitychange'));
+	await vi.advanceTimersByTimeAsync(10000);
+	expect(view.getByRole('status').textContent).toBe('Saved');
+	hidden.mockReturnValue(false);
+	window.document.dispatchEvent(new Event('visibilitychange'));
+	const button = view.getByRole('button', { name: 'Undo' });
+	button.focus();
+	await vi.advanceTimersByTimeAsync(10000);
+	expect(view.getByRole('status').textContent).toBe('Saved');
+	await fireEvent.click(button);
+	expect(run).toHaveBeenCalledOnce();
+	expect(view.queryByRole('status')).toBeNull();
 });

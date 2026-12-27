@@ -374,7 +374,7 @@ definePage(() => INFO.value);
 		--MI-adminPanelWidth: 100%;
 		--MI-formFieldBg: var(--MI_THEME-bg);
 		--MI-formLabelSize: .94rem;
-		--MI-formFontSize: 16px;
+		--MI-formFontSize: max(16px, 1rem);
 		--MI-formHeight: 49px;
 		--MI-formLabelGap: 7px;
 		--MI-formBorder: var(--MI_THEME-divider);
@@ -393,6 +393,8 @@ definePage(() => INFO.value);
 
 	.heading {
 		display: flex;
+		flex-wrap: wrap;
+		overflow-wrap: anywhere;
 		align-items: center;
 		gap: 10px;
 		font-size: 1.16rem;
@@ -454,7 +456,7 @@ definePage(() => INFO.value);
 		> .title {
 			font-weight: 600;
 			font-size: .9rem;
-			color: var(--MI_THEME-fgTransparentWeak, var(--MI_THEME-fg));
+			color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 			margin: 0 0 7px 8px;
 		}
 
@@ -503,11 +505,11 @@ definePage(() => INFO.value);
 	}
 
 	.nav :deep(.rrevdjwu.mobile > .group > .items) {
-		grid-template-columns: repeat(auto-fit, minmax(min(100%, 134px), 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
 		gap: 8px;
 
-		@container adminMenu (width < 418px) {
-			> .item:last-child:nth-child(odd) { grid-column: 1 / -1; }
+		@container adminMenu (width < calc(28.5rem + 16px)) {
+			&:not(:has(.badge)) > .item:last-child:nth-child(odd) { grid-column: 1 / -1; }
 		}
 
 		> .item {
@@ -515,11 +517,12 @@ definePage(() => INFO.value);
 			padding: 10px;
 			min-height: 56px;
 			box-shadow: var(--home-shadow);
+			&:has(> .badge) { grid-column: 1 / -1; }
 			> .icon {
 				background: var(--MI_THEME-accentedBg);
 				color: var(--MI_THEME-accent);
-				width: 32px;
-				line-height: 32px;
+				width: max(32px, 2rem);
+				line-height: max(32px, 2rem);
 				border-radius: 10px;
 			}
 			&:active { background: var(--MI_THEME-accentedBg); }

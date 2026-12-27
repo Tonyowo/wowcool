@@ -45,7 +45,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						:aria-pressed="reason === item" @click="reason = item === reason ? undefined : item"
 					>{{ item === 'spam' ? i18n.ts._communityProtection.spam : labels[item] }}</button>
 				</div>
-				<MkTextarea v-model="details" :placeholder="hint" :ariaLabel="labels.details" :disabled="sending" :required="required">
+				<MkTextarea v-model="details" :placeholder="hint" :ariaLabel="labels.details" :disabled="sending" :required="required" @keydown="onDetailsKeydown">
 					<template #label>{{ required ? labels.required : labels.details }}</template>
 					<template #caption>{{ comment.length }} / {{ reportLimit }} <span v-if="tooLong" role="alert">{{ labels.tooLong }}</span></template>
 				</MkTextarea>
@@ -104,6 +104,12 @@ media.addEventListener('change', resize);
 onUnmounted(() => media.removeEventListener('change', resize));
 
 const confirming = ref(false);
+
+function onDetailsKeydown(event: KeyboardEvent) {
+	if (event.key !== 'Escape' || event.repeat || event.defaultPrevented) return;
+	event.stopPropagation();
+	void close();
+}
 
 async function close() {
 	if (sending.value || confirming.value) return;

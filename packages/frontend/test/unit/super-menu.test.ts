@@ -44,7 +44,9 @@ test('search keeps only visible destinations, including child anchors, and ignor
 	expect(page.getAllByRole('link')).toHaveLength(2);
 	await fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
 	expect(navigate).not.toHaveBeenCalled();
+	expect(page.getByRole('status').textContent).toContain('2');
 	await fireEvent.keyDown(input, { key: 'ArrowUp' });
+	expect(page.getByRole('status').textContent).toContain('Mail host · 2 / 2');
 	await fireEvent.keyDown(input, { key: 'Enter' });
 	expect(navigate).toHaveBeenCalledWith('/admin/email-settings#child');
 	await fireEvent.update(input, 'General');

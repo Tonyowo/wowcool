@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <div v-adaptive-bg :class="[$style.root]">
 	<MkAvatar :class="$style.avatar" :user="user" indicator/>
 	<div :class="$style.body">
-		<span :class="$style.name"><MkUserName :user="user"/></span>
+		<span :class="$style.name"><MkUserName :user="user" :interactiveBadge="false"/></span>
 		<span :class="[$style.sub, $slots.trailing && $style.wrapAccount]"><slot name="sub"><span class="_monospace">@{{ acct(user) }}</span></slot></span>
 	</div>
 	<slot name="trailing"/>
@@ -43,9 +43,6 @@ onMounted(() => {
 </script>
 
 <style lang="scss" module>
-$bodyTitleHieght: 18px;
-$bodyInfoHieght: 16px;
-
 .root {
 	display: flex;
 	align-items: center;
@@ -56,8 +53,8 @@ $bodyInfoHieght: 16px;
 
 .avatar {
 	display: block;
-	width: ($bodyTitleHieght + $bodyInfoHieght);
-	height: ($bodyTitleHieght + $bodyInfoHieght);
+	width: 34px;
+	height: 34px;
 	margin-right: 12px;
 }
 
@@ -75,15 +72,15 @@ $bodyInfoHieght: 16px;
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
-	line-height: $bodyTitleHieght;
+	line-height: max(18px, 1.4em);
 }
 
 .sub {
 	display: block;
 	width: 100%;
 	font-size: 95%;
-	opacity: 0.7;
-	line-height: $bodyInfoHieght;
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+	line-height: max(16px, 1.35em);
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;

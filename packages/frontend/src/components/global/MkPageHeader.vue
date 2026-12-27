@@ -416,6 +416,13 @@ onUnmounted(() => {
 		}
 	}
 
+	// Keep all three discovery tabs visible beside the two fixed action slots.
+	@media (max-width: 600px) {
+		.upper.reserveActions > .tabs {
+			--home-tab-padding: clamp(1px, calc((100vw - 180px - 6em) / 6), 11.5px);
+		}
+	}
+
 	@media (max-width: 374px) {
 		.upper > .tabs {
 			font-size: .93rem;

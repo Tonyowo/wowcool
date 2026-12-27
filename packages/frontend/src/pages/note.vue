@@ -42,8 +42,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<template #footer>
 		<div v-if="post?.visible && !post.archived" :class="$style.composer">
 			<MkAvatar v-if="$i" :user="$i" :class="$style.avatar" :link="false"/>
-			<button class="_button _nowrap" :class="$style.placeholder" @click="post.reply()">{{ i18n.ts._community.writeComment }}</button>
-			<button class="_button" :aria-label="i18n.ts.emoji" @click="post.reply('emoji')"><i class="ti ti-mood-smile" aria-hidden="true"></i></button>
+			<button type="button" aria-haspopup="dialog" class="_button _nowrap" :class="$style.placeholder" @click="post.reply()">{{ i18n.ts._community.writeComment }}</button>
+			<button type="button" aria-haspopup="dialog" class="_button" :aria-label="i18n.ts.emoji" @click="post.reply('emoji')"><i class="ti ti-mood-smile" aria-hidden="true"></i></button>
 		</div>
 	</template>
 </PageWithHeader>
@@ -358,7 +358,6 @@ definePage(() => ({
 
 	@media (max-width: 600px) {
 		padding: 7px 5px calc(7px + env(safe-area-inset-bottom, 0px)) 16px;
-		.placeholder { min-height: 38px; }
 	}
 
 	background: var(--MI_THEME-panel);

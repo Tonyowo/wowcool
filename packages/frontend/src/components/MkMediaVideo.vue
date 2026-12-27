@@ -29,13 +29,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:src="video.thumbnailUrl"
 			loading="lazy"
 			decoding="async"
-			:alt="video.comment ?? undefined"
+			alt=""
 			@load="measurePoster"
 		/>
 		<video
 			v-else
 			:class="$style.video"
-			:alt="video.comment"
+			aria-hidden="true"
 			preload="metadata"
 			playsinline
 			@loadedmetadata="measurePoster"

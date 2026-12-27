@@ -12,7 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		@click.stop="emit('expandReply', $event.detail === 0)"
 	>
 		<span>
-			<b><MkUserName :user="appearNote.user"/></b>
+			<b><MkUserName :user="appearNote.user" :interactiveBadge="false"/></b>
 			<small v-if="appearNote.userId === postAuthorId">{{ i18n.ts._community.author }}</small>
 			<Mfm :text="previewText" :plain="true" :author="appearNote.user" :emojiUrls="appearNote.emojis"/>
 		</span>
@@ -24,6 +24,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 	v-hotkey="visitorPreview ? {} : keymap"
 	:class="[$style.root, { [$style.preview]: styledCard, [$style.visitor]: visitorPreview, [$style.homeCard]: homeCard, [$style.channelCard]: homeCard && inChannel, [$style.compact]: compact, [$style.showActionsOnlyHover]: !visitorPreview && !compact && prefer.s.showNoteActionsOnlyHover, [$style.skipRender]: prefer.s.skipNoteRender && !windowed }]"
 	:tabindex="visitorPreview ? -1 : 0"
+	:role="visitorPreview ? undefined : 'group'"
+	:aria-label="visitorPreview ? undefined : (compact ? i18n.ts._community.comment : i18n.ts.note) + ' · ' + (appearNote.user.name ?? appearNote.user.username)"
 	@click.capture="onPreviewClick"
 	@keydown.enter.self.prevent.stop="openNote"
 >
@@ -37,7 +39,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<I18n :src="i18n.ts.renotedBy" tag="span" :class="$style.renoteText">
 			<template #user>
 				<MkA v-user-preview="note.userId" :class="$style.renoteUserName" :to="userPage(note.user)">
-					<MkUserName :user="note.user"/>
+					<MkUserName :user="note.user" :interactiveBadge="false"/>
 				</MkA>
 			</template>
 		</I18n>
@@ -60,7 +62,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkAvatar :class="$style.collapsedRenoteTargetAvatar" :user="appearNote.user" link preview/>
 		<Mfm :text="episodeWarning ? i18n.ts._watchlist.ahead : getNoteSummary(appearNote)" :plain="true" :nowrap="true" :author="appearNote.user" :nyaize="'respect'" :class="$style.collapsedRenoteTargetText" @click="renoteCollapsed = false"/>
 	</div>
-	<article v-else :class="[$style.article, { [$style.visitorPreview]: visitorPreview }]" :role="visitorPreview ? 'article' : 'link'" :tabindex="visitorPreview ? undefined : 0" :aria-label="i18n.ts.note" @click="onNoteClick" @auxclick="onNoteClick" @keydown.enter.self.prevent.stop="openNote" @contextmenu.stop="onContextmenu">
+	<article v-else :class="[$style.article, { [$style.visitorPreview]: visitorPreview }]" @click="onNoteClick" @auxclick="onNoteClick" @contextmenu.stop="onContextmenu">
 		<div v-if="appearNote.channel && !(homeCard && inChannel)" :class="$style.colorBar" :style="{ background: appearNote.channel.color }"></div>
 		<MkAvatar :class="[$style.avatar, !compact && prefer.s.useStickyIcons ? $style.useSticky : null]" :user="appearNote.user" :link="!mock && !visitorPreview" :preview="!mock && !visitorPreview"/>
 		<div :class="$style.main">
@@ -72,7 +74,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 				</template>
 				<template v-if="styledCard && !visitorPreview" #actions>
-					<button ref="menuButton" data-timeline-menu type="button" :class="$style.previewMenu" class="_button" :aria-label="i18n.ts.more" @click.stop="showMenu()"><i class="ti ti-dots" aria-hidden="true"></i></button>
+					<button ref="menuButton" data-timeline-menu type="button" :class="$style.previewMenu" class="_button" :aria-label="i18n.ts.more" aria-haspopup="menu" @click.stop="showMenu()"><i class="ti ti-dots" aria-hidden="true"></i></button>
 				</template>
 			</MkNoteHeader>
 			<MkInstanceTicker v-if="showTicker" :host="appearNote.user.host" :instance="appearNote.user.instance"/>
@@ -95,9 +97,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<div :class="{ [$style.contentCollapsed]: isLong && collapsed }">
 							<div ref="bodyText" @focusin="revealFocusedLink">
 								<span v-if="appearNote.isHidden" style="opacity: 0.5">({{ i18n.ts.private }})</span>
-								<MkA v-if="!compact && appearNote.replyId" :class="$style.replyIcon" :to="replyUrl ?? `/notes/${appearNote.replyId}`"><i class="ti ti-arrow-back-up"></i></MkA>
+								<MkA v-if="!compact && appearNote.replyId" :aria-label="i18n.ts._communityContent.replyContext" :class="$style.replyIcon" :to="replyUrl ?? `/notes/${appearNote.replyId}`"><i class="ti ti-arrow-back-up"></i></MkA>
 								<button v-if="replyTarget && appearNote.replyId" type="button" class="_button _nowrap" :class="$style.inlineTarget" :title="trackConversation ? i18n.ts.loadConversation : undefined" @click.stop="trackConversation ? emit('track') : emit('locateParent', appearNote.replyId)">
-									{{ i18n.ts.reply }} <MkUserName :user="replyTarget" :nowrap="true"/><template v-if="bodyNodes?.length">：</template>
+									{{ i18n.ts.reply }} <MkUserName :user="replyTarget" :interactiveBadge="false" :nowrap="true"/><template v-if="bodyNodes?.length">：</template>
 								</button>
 								<Mfm
 									v-if="displayText && bodyNodes?.length"
@@ -184,7 +186,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<i class="ti ti-message-circle" aria-hidden="true"></i>
 					<span v-if="appearNote.repliesCount > 0" :class="$style.footerButtonCount">{{ appearNote.repliesCount > 999 ? '999+' : number(appearNote.repliesCount) }}</span>
 				</MkA>
-				<button v-else :class="$style.footerButton" class="_button" :aria-label="compact ? i18n.ts.reply : i18n.ts._community.comment" @click="reply()">
+				<button v-else :class="$style.footerButton" class="_button" :aria-label="compact ? i18n.ts.reply : i18n.ts._community.comment" aria-haspopup="dialog" @click="reply()">
 					<i class="ti ti-message-circle" aria-hidden="true"></i><span v-if="!compact" :class="$style.actionLabel">{{ i18n.ts._community.comment }}</span>
 					<p v-if="!compact && !discussion && appearNote.repliesCount > 0" :class="$style.footerButtonCount">{{ appearNote.repliesCount > 999 ? '999+' : number(appearNote.repliesCount) }}</p>
 				</button>
@@ -193,7 +195,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					ref="renoteButton"
 					:class="$style.footerButton"
 					class="_button"
-					:aria-label="i18n.ts._community.reposts" @click="renote()"
+					:aria-label="i18n.ts._community.reposts" aria-haspopup="menu" @click="renote()"
 				>
 					<i class="ti ti-repeat"></i><span v-if="!compact" :class="$style.actionLabel">{{ i18n.ts._community.reposts }}</span>
 					<p v-if="appearNote.renoteCount > 0" :class="$style.footerButtonCount">{{ appearNote.renoteCount > 999 ? '999+' : number(appearNote.renoteCount) }}</p>
@@ -201,7 +203,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<button
 					v-if="!archived"
 					ref="likeButton" class="_button" :class="[$style.footerButton, { [$style.liked]: liked, [$style.reacted]: selectedEmoji }]"
-					:aria-label="reactionLabel" :title="reactionLabel" :aria-pressed="!!$appearNote.myReaction" :disabled="likePending"
+					:aria-label="reactionLabel" :title="reactionLabel" :aria-pressed="!!$appearNote.myReaction" :disabled="likePending" :aria-busy="likePending"
 					@pointerdown="startHold" @pointermove="moveHold" @pointerup="cancelHold" @pointercancel="cancelHold" @pointerleave="cancelHold"
 					@touchend="endTouch" @contextmenu.stop.prevent @click="clickLike($event, onMockReaction)"
 				>
@@ -219,7 +221,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					v-if="$i && !mock && !compact"
 					ref="bookmark" v-observe-favorite="appearNote.id" :class="[$style.footerButton, { [$style.saved]: saved }]" class="_button" type="button"
 					:aria-label="saved == null ? i18n.ts._communityContent.favoriteUnknown : saved ? i18n.ts.unfavorite : i18n.ts._community.savePrivate" :aria-pressed="saved"
-					:disabled="saving" :title="i18n.ts._communityContent.collectionHint" aria-keyshortcuts="Alt+ArrowDown"
+					:disabled="saving" :aria-busy="saving" :title="i18n.ts._communityContent.collectionHint" aria-keyshortcuts="Alt+ArrowDown"
 					@pointerdown="startHold($event, true)" @pointermove="moveHold" @pointerup="cancelHold" @pointercancel="cancelHold" @pointerleave="cancelHold"
 					@touchend="endTouch" @contextmenu.stop.prevent="bookmarkMenu" @keydown.alt.down.stop.prevent="clip()"
 					@click.stop="clickBookmark($event, saveNote)"
@@ -232,7 +234,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<button v-if="visitorPreview && !$i" type="button" class="_button" :class="$style.footerButton" :aria-label="i18n.ts._community.savePrivate" @click.stop="pleaseLogin({ noteId: appearNote.id, action: 'favorite' })">
 					<MkFavoriteIcon :saved="false"/>
 				</button>
-				<button v-if="!styledCard" ref="menuButton" data-timeline-menu :class="$style.footerButton" class="_button" :aria-label="i18n.ts.more" @click.stop="showMenu()">
+				<button v-if="!styledCard" ref="menuButton" data-timeline-menu :class="$style.footerButton" class="_button" :aria-label="i18n.ts.more" aria-haspopup="menu" @click.stop="showMenu()">
 					<i class="ti ti-dots"></i>
 				</button>
 			</footer>
@@ -247,21 +249,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<I18n v-if="muted === 'sensitiveMute'" :src="i18n.ts.userSaysSomethingSensitive" tag="small">
 		<template #name>
 			<MkA v-user-preview="appearNote.userId" :to="userPage(appearNote.user)">
-				<MkUserName :user="appearNote.user"/>
+				<MkUserName :user="appearNote.user" :interactiveBadge="false"/>
 			</MkA>
 		</template>
 	</I18n>
 	<I18n v-else-if="showSoftWordMutedWord !== true" :src="i18n.ts.userSaysSomething" tag="small">
 		<template #name>
 			<MkA v-user-preview="appearNote.userId" :to="userPage(appearNote.user)">
-				<MkUserName :user="appearNote.user"/>
+				<MkUserName :user="appearNote.user" :interactiveBadge="false"/>
 			</MkA>
 		</template>
 	</I18n>
 	<I18n v-else :src="i18n.ts.userSaysSomethingAbout" tag="small">
 		<template #name>
 			<MkA v-user-preview="appearNote.userId" :to="userPage(appearNote.user)">
-				<MkUserName :user="appearNote.user"/>
+				<MkUserName :user="appearNote.user" :interactiveBadge="false"/>
 			</MkA>
 		</template>
 		<template #word>
@@ -694,12 +696,12 @@ const keymap = {
 		allowRepeat: true,
 		callback: () => blur(),
 	},
-	// Guest timelines and comment threads wrap each note. Let Tab reach its links and leave the wrapper.
-	[$i ? 'up|k|shift+tab' : 'up|k']: {
+	// Keep Tab and Shift+Tab native so users can reach controls and leave the last post.
+	'up|k': {
 		allowRepeat: true,
 		callback: () => focusPrev(rootEl.value),
 	},
-	[$i ? 'down|j|tab' : 'down|j']: {
+	'down|j': {
 		allowRepeat: true,
 		callback: () => focusNext(rootEl.value),
 	},
@@ -712,6 +714,13 @@ const keymap = {
 .sourceLink {
 	display: inline-block;
 	max-width: 100%;
+	vertical-align: bottom;
+}
+
+.editorialTopics a[href^="/tags/"] {
+	display: inline-block;
+	max-width: 100%;
+	line-height: max(24px, 1.6em);
 	vertical-align: bottom;
 }
 
@@ -1270,6 +1279,7 @@ const keymap = {
 		}
 
 		a[href^="/tags/"] {
+			line-height: max(24px, 1.65em);
 			font-weight: 500;
 			overflow-wrap: anywhere;
 			margin-inline-end: .18em;

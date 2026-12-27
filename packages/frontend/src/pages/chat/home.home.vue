@@ -312,6 +312,7 @@ watch(searchQuery, (value) => {
 
 <style lang="scss" module>
 .hero {
+	container-type: inline-size;
 	display: grid;
 	gap: 14px;
 }
@@ -324,6 +325,19 @@ watch(searchQuery, (value) => {
 	gap: 4px;
 	min-width: 0;
 	button { min-height: 44px; }
+
+	@container (width < max(310px, 20rem)) {
+		&:has(> .search + button + button) {
+			flex-wrap: wrap;
+			> .search { flex-basis: 100%; }
+			> button {
+				flex: 1;
+				max-width: none;
+				flex-direction: row;
+				gap: 6px;
+			}
+		}
+	}
 }
 .search {
 	flex: 1;
@@ -346,7 +360,7 @@ watch(searchQuery, (value) => {
 		outline: none;
 		font: inherit;
 		min-height: 44px;
-		@media (pointer: coarse) { font-size: 16px; }
+		@media (pointer: coarse) { font-size: max(16px, 1rem); }
 		flex: 1;
 		min-width: 0;
 	}

@@ -8,9 +8,12 @@ import { cleanup, fireEvent, render, waitFor } from '@testing-library/vue';
 import { nextTick } from 'vue';
 import type { entities } from 'misskey-js';
 import { note as fakeNote } from '../../.storybook/fakes.js';
+import { hotkeyDirective } from '@/directives/hotkey.js';
 import { conversationPath } from '@/utility/comment-branches.js';
 import MkCommentThread from '@/components/MkCommentThread.vue';
 import MkNote from '@/components/MkNote.vue';
+import MkUserName from '@/components/global/MkUserName.vue';
+import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 import type { UseNoteProps, UseNoteElements, UseNoteOptions } from '@/composables/use-note.js';
 
@@ -89,6 +92,35 @@ afterEach(() => {
 });
 
 describe('comment actions', () => {
+	test('keeps the profile link and verification controls separate without nesting buttons in a reply target', async () => {
+		const user: entities.UserLite = { ...fakeNote().user, host: null, username: 'alice', name: 'Alice', verification: { kind: 'personal', description: 'Artist' } };
+		const view = render(MkUserName, {
+			props: { user, link: true },
+			global: {
+				stubs: { Mfm: options.global.stubs.Mfm, MkA: { props: ['to'], template: '<a :href="to"><slot/></a>' } },
+				directives: { 'user-preview': {}, tooltip: {} },
+			},
+		});
+		expect(view.getByRole('link', { name: 'Alice' }).getAttribute('href')).toBe('/@alice');
+		const badge = view.getByRole('button', { name: /Artist/ });
+		expect(badge.closest('a')).toBeNull();
+		const alert = vi.spyOn(os, 'alert').mockResolvedValue(undefined);
+		try {
+			await fireEvent.keyDown(badge, { key: 'Enter' });
+			expect(alert).toHaveBeenCalledOnce();
+			await view.rerender({ link: false, interactiveBadge: false });
+			expect(view.queryByRole('button')).toBeNull();
+			expect(view.queryByRole('link')).toBeNull();
+			await fireEvent.click(view.getByRole('img', { name: /Artist/ }));
+			expect(alert).toHaveBeenCalledOnce();
+			await view.rerender({ user: { ...user, host: 'remote.example' }, link: true, interactiveBadge: true });
+			expect(view.queryByRole('button')).toBeNull();
+			expect(view.getByRole('link', { name: 'Alice' }).getAttribute('href')).toBe('/@alice@remote.example');
+		} finally {
+			alert.mockRestore();
+		}
+	});
+
 	test('keeps the comment count without a second link unless new replies arrive', async () => {
 		const view = render(MkNote, { ...options, props: { note: comment(), groupReplies: true } });
 		expect(view.queryByText(i18n.ts._communityContent.discussion)).toBeNull();
@@ -115,6 +147,26 @@ describe('comment actions', () => {
 		const view = render(MkNote, { ...options, props: { note: comment() } });
 		await fireEvent.click(view.getByText('comment body'));
 		expect(push).toHaveBeenCalledWith('/notes/:noteId/:initialTab?', { params: { noteId: 'comment' } });
+	});
+
+	test('leaves Tab and Enter to comment controls while retaining card shortcuts', async () => {
+		const view = render(MkNote, {
+			props: { note: comment(), compact: true },
+			global: { ...options.global, directives: { ...options.global.directives, hotkey: hotkeyDirective } },
+		});
+		const card = view.getByRole('group');
+		const reply = view.getByRole('button', { name: i18n.ts.reply });
+		expect(card.tabIndex).toBe(0);
+		expect(card.querySelector('article')?.tabIndex).toBe(-1);
+		expect(reply.getAttribute('aria-haspopup')).toBe('dialog');
+		for (const init of [{ key: 'Tab' }, { key: 'Tab', shiftKey: true }, { key: 'Enter' }]) {
+			expect(reply.dispatchEvent(new KeyboardEvent('keydown', { ...init, bubbles: true, cancelable: true }))).toBe(true);
+		}
+		expect(push).not.toHaveBeenCalled();
+		await fireEvent.keyDown(card, { key: 'Enter' });
+		expect(push).toHaveBeenCalledOnce();
+		await fireEvent.keyDown(card, { key: 'r' });
+		expect(actions.reply).toHaveBeenCalledOnce();
 	});
 
 	test('keeps comment actions in post order with an accessible reply bubble', async () => {
