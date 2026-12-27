@@ -10,15 +10,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<XStats :class="[$style.section, $style.full]"/>
 
 		<section :class="[$style.section, $style.full]">
-			<h3>{{ i18n.ts._communityTools.active }}<span v-if="online != null" :class="$style.online">{{ i18n.ts.online }} · {{ online }}</span></h3>
-			<XActiveUsers/>
-		</section>
-
-		<section :class="[$style.section, $style.full]">
-			<h3>{{ i18n.ts.recentlyRegisteredUsers }}</h3>
+			<h3>{{ i18n.ts.recentlyRegisteredUsers }}<span v-if="online != null" :class="$style.online">{{ i18n.ts.online }} · {{ online }}</span></h3>
 			<XUsers/>
 		</section>
 
+		<MkFolder :class="$style.full" :canPage="false" @opened="showVisits = true">
+			<template #icon><i class="ti ti-chart-bar" aria-hidden="true"></i></template>
+			<template #label>{{ i18n.ts._communityPulse.legacyVisits }}</template>
+			<XActiveUsers v-if="showVisits"/>
+		</MkFolder>
 		<MkFolder :class="$style.full" :canPage="false" @opened="showActivity = true">
 			<template #icon><i class="ti ti-chart-grid-dots" aria-hidden="true"></i></template>
 			<template #label>{{ i18n.ts._communityPanel.activityMap }}</template>
@@ -26,7 +26,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</MkFolder>
 		<MkFolder :class="$style.full" :canPage="false" @opened="showRetention = true">
 			<template #icon><i class="ti ti-calendar-repeat" aria-hidden="true"></i></template>
-			<template #label>{{ i18n.ts._communityTools.retention }}</template>
+			<template #label>{{ i18n.ts._communityPulse.legacyRetention }}</template>
+			<small>{{ i18n.ts._communityPulse.legacyHint }}</small>
 			<XRetention v-if="showRetention"/>
 		</MkFolder>
 
@@ -92,6 +93,7 @@ onMounted(async () => {
 	}
 });
 
+const showVisits = ref(false);
 const showActivity = ref(false);
 const showRetention = ref(false);
 const showFederation = ref(false);

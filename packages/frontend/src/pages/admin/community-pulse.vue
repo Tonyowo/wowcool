@@ -7,19 +7,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 <PageWithHeader>
 	<div v-if="iAmModerator" class="_spacer _gaps" :class="$style.page" style="--MI_SPACER-w: 900px;">
 		<header :class="$style.tabs">
-			<button v-for="tab in tabs" :key="tab" type="button" class="_button" :disabled="saving || loading || !rows.length" :aria-pressed="view === tab" @click="view = tab">{{ labels[tab] }}</button>
-			<button type="button" class="_button" :class="$style.refresh" :aria-label="i18n.ts.reload" :disabled="loading || saving" @click="refresh"><i class="ti ti-refresh" aria-hidden="true"></i></button>
+			<button v-for="tab in visibleTabs" :key="tab" type="button" class="_button" :disabled="busy || !rows.length" :aria-pressed="view === tab" @click="view = tab">{{ labels[tab] }}</button>
+			<button type="button" class="_button" :class="$style.refresh" :aria-label="i18n.ts.reload" :disabled="busy" @click="refresh"><i class="ti ti-refresh" aria-hidden="true"></i></button>
 		</header>
-		<MkError v-if="failed" @retry="reload(true)"/>
-		<MkLoading v-else-if="loading"/>
+		<MkError v-if="failed" @retry="refresh"/>
+		<MkLoading v-else-if="loading && !rows.length"/>
 		<MkResult v-else-if="!rows.length" type="empty" :text="i18n.ts.nothing"/>
-		<template v-else>
+		<XGrowth v-if="growth" v-show="view === 'trend' && !failed" :growth="growth" class="_panel" :class="$style.panel" :aria-busy="loading"/>
+		<template v-if="rows.length && (view === 'weekly' || (view === 'compare' && !failed))">
 			<div :class="$style.period">
 				<h2 v-if="view === 'compare'">{{ columns[1].start }} – {{ columns[0].end }}</h2>
-				<select v-else :value="week" :class="$style.select" :disabled="saving" :aria-label="labels.weekly" @change="changeWeek">
+				<select v-else :value="week" :class="$style.select" :disabled="busy" :aria-label="labels.weekly" @change="changeWeek">
 					<option v-for="(item, index) in rows.slice(2)" :key="item.start" :value="index + 2">{{ index === 0 ? labels.live + ' · ' : '' }}{{ item.start }} – {{ item.end }}</option>
 				</select>
 				<small>{{ labels.subtitle }}</small>
+				<small>{{ labels.cohortHint }}</small>
 			</div>
 			<div v-if="view === 'compare'" :class="[$style.message, { [$style.warn]: verdict === 'warning' }]">
 				<i :class="verdict === 'warning' ? 'ti ti-alert-triangle' : 'ti ti-info-circle'" aria-hidden="true"></i>
@@ -49,23 +51,23 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</section>
 			<details class="_panel" :class="$style.panel">
 				<summary>{{ labels.rules }} · v{{ columns[0].version }}</summary>
-				<p>{{ labels.rule4 }}</p><p>{{ labels.rule5 }}</p><p>{{ labels.rule6 }}</p>
+				<p>{{ labels.scope }}</p><p>{{ labels.rule4 }}</p><p>{{ labels.rule5 }}</p><p>{{ labels.rule6 }}</p>
 				<p>{{ labels.rule1 }}</p><p>{{ labels.rule2 }}</p><p>{{ labels.rule3 }}</p>
 			</details>
 			<small>{{ labels.privacy }}</small>
 			<details v-if="view === 'weekly'" class="_panel _gaps" :class="$style.panel">
 				<summary><i class="ti ti-notes" aria-hidden="true"></i> {{ labels.record }} · {{ rows[week].start }}</summary>
 				<div :class="$style.fields">
-					<MkInput v-model="minutes" :disabled="saving" type="number" :min="0"><template #label>{{ labels.cost }}</template></MkInput>
-					<MkInput v-model="sampled" :disabled="saving" type="number" :min="0"><template #label>{{ labels.sampled }}</template></MkInput>
-					<MkInput v-model="valid" :disabled="saving" type="number" :min="0"><template #label>{{ labels.valid }}</template></MkInput>
+					<MkInput v-model="minutes" :disabled="busy" type="number" :min="0"><template #label>{{ labels.cost }}</template></MkInput>
+					<MkInput v-model="sampled" :disabled="busy" type="number" :min="0"><template #label>{{ labels.sampled }}</template></MkInput>
+					<MkInput v-model="valid" :disabled="busy" type="number" :min="0"><template #label>{{ labels.valid }}</template></MkInput>
 				</div>
 				<div class="_buttons" :class="$style.choices">
-					<MkButton v-for="key in decisions" :key="key" small rounded :disabled="saving" :primary="decision === key" @click="decision = key">{{ labels[key] }}</MkButton>
+					<MkButton v-for="key in decisions" :key="key" small rounded :disabled="busy" :primary="decision === key" @click="decision = key">{{ labels[key] }}</MkButton>
 				</div>
-				<MkTextarea v-model="memo" :disabled="saving" :maxlength="500"><template #label>{{ labels.memo }}</template></MkTextarea>
+				<MkTextarea v-model="memo" :disabled="busy" :maxlength="500"><template #label>{{ labels.memo }}</template></MkTextarea>
 				<p v-if="saveError" role="alert">{{ labels.saveError }}</p>
-				<MkButton primary rounded :disabled="saving || !canSave" @click="save">{{ i18n.ts.save }}</MkButton>
+				<MkButton primary rounded :disabled="busy || !canSave" @click="save">{{ i18n.ts.save }}</MkButton>
 			</details>
 		</template>
 	</div>
@@ -81,20 +83,25 @@ import { i18n } from '@/i18n.js';
 import { iAmModerator } from '@/i.js';
 import { definePage } from '@/page.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import XGrowth from './community-growth.vue';
 import { loadPulse } from './load-pulse.js';
 import { assessment, metric } from '@/utility/community-comparison.js';
 import type { Period } from '@/utility/community-comparison.js';
 import * as os from '@/os.js';
 
 const labels = i18n.ts._communityPulse;
-const tabs = ['compare', 'weekly'] as const;
+const tabs = ['trend', 'compare', 'weekly'] as const;
 const decisions = ['observe', 'keep', 'adjust', 'pause'] as const;
 const view = ref<typeof tabs[number]>('compare');
 const rows = shallowRef<Period[]>([]);
+const growth = computed(() => rows.value[2]?.growth?.daily.length === 31 ? rows.value[2].growth : null);
+const visibleTabs = computed(() => growth.value ? tabs : tabs.slice(1));
 const week = ref(2);
 const loading = ref(true);
 const failed = ref(false);
 const saving = ref(false);
+const confirming = ref(false);
+const busy = computed(() => loading.value || saving.value || confirming.value);
 const saveError = ref(false);
 const decision = ref<typeof decisions[number]>('observe');
 const memo = ref('');
@@ -134,6 +141,7 @@ const groups = computed(() => [{
 		row(labels.reading, r => metric(r.read, r.eligible)),
 		row(labels.posted, r => metric(r.posted, r.eligible)),
 		row(labels.quiet, r => metric(r.first != null && r.answered != null ? r.first - r.answered : null)),
+		...(columns.value.every(r => r.localSignups != null) ? [row(labels.localSignups, r => metric(r.localSignups))] : []),
 		row(labels.signups, r => metric(r.signups)),
 	],
 }, {
@@ -180,23 +188,33 @@ watch([rows, week], () => {
 	memo.value = data.memo;
 });
 
-async function canDiscard() {
+const dirty = computed(() => {
 	const data = rows.value[week.value];
-	if (!data || (memo.value === data.memo && minutes.value === (data.minutes ?? 0) &&
-		sampled.value === (data.sampled ?? 0) && valid.value === (data.valid ?? 0) &&
-		decision.value === (data.decision || 'observe'))) return true;
-	return !(await os.confirm({ type: 'warning', text: i18n.ts._imageEffector.discardChangesConfirm, okText: i18n.ts.discard })).canceled;
+	return data != null && (memo.value !== data.memo || minutes.value !== (data.minutes ?? 0) ||
+		sampled.value !== (data.sampled ?? 0) || valid.value !== (data.valid ?? 0) ||
+		decision.value !== (data.decision || 'observe'));
+});
+
+async function canDiscard() {
+	if (busy.value) return false;
+	if (!dirty.value) return true;
+	confirming.value = true;
+	try {
+		return !(await os.confirm({ type: 'warning', text: i18n.ts._imageEffector.discardChangesConfirm, okText: i18n.ts.discard })).canceled;
+	} finally {
+		confirming.value = false;
+	}
 }
 
 async function changeWeek(event: Event) {
 	const select = event.target as HTMLSelectElement;
 	const next = Number(select.value);
 	select.value = String(week.value);
-	if (await canDiscard()) week.value = next;
+	if (await canDiscard() && !busy.value) week.value = next;
 }
 
 async function refresh() {
-	if (await canDiscard()) await reload(true);
+	if (await canDiscard() && !busy.value) await reload(true);
 }
 
 async function reload(fresh = false) {
@@ -207,9 +225,14 @@ async function reload(fresh = false) {
 		const selected = rows.value[week.value]?.start;
 		const result = await loadPulse(fresh);
 		// The first two rows are comparison periods. Week indices shift every Monday.
-		failed.value = result.length > 0 && result.length < 3;
-		if (!selected && result[2]?.version === '2' && (!result[0].covered || !result[1].covered)) view.value = 'weekly';
+		// Do not discard an edited review unless the replacement snapshot actually arrived.
+		failed.value = result.length < 3 && (result.length > 0 || dirty.value);
+		if (failed.value && dirty.value) return;
 		rows.value = failed.value ? [] : result;
+		if (!selected || (view.value === 'trend' && !growth.value)) {
+			if (growth.value) view.value = 'trend';
+			else view.value = result[2]?.version === '2' && (!result[0].covered || !result[1].covered) ? 'weekly' : 'compare';
+		}
 		week.value = Math.max(2, result.findIndex((item, index) => index >= 2 && item.start === selected));
 	} catch {
 		failed.value = true;
@@ -219,7 +242,7 @@ async function reload(fresh = false) {
 }
 
 async function save() {
-	if (saving.value || !canSave.value) return;
+	if (busy.value || !canSave.value) return;
 	saving.value = true;
 	saveError.value = false;
 	const data = rows.value[week.value];
@@ -320,6 +343,7 @@ definePage(() => ({ title: labels.title, icon: 'ti ti-chart-line' }));
 .fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .select { padding: 12px; background: var(--MI_THEME-bg); color: inherit; border: 1px solid var(--MI_THEME-divider); border-radius: 12px; max-width: 100%; box-sizing: border-box; font: inherit; }
 @container (max-width: 480px) {
+	.tabs { gap: 4px; button { padding: 0 4px; font-size: .94rem; } }
 	.grid > * { padding: 10px 2px; font-size: 13px; }
 	.grid > small { font-size: 11px; }
 	.message { font-size: 13px; gap: 8px; align-items: center; }

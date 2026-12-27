@@ -4,7 +4,7 @@
  */
 
 import { afterEach, expect, test, vi } from 'vitest';
-import { cleanup, fireEvent, render } from '@testing-library/vue';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/vue';
 import CommunityPulse from '@/pages/admin/community-pulse.vue';
 import Stats from '@/pages/admin/overview.stats.vue';
 import ActiveUsers from '@/pages/admin/overview.active-users.vue';
@@ -92,6 +92,56 @@ test('weekly records keep their date and revision through a Monday refresh and p
 	expect(api.mock.calls[0][1]).toMatchObject({ week: past.start, revision: 2, memo: 'edited' });
 });
 
+test('a pending weekly refresh locks the editor, week selection and save until the snapshot arrives', async () => {
+	const pending = Promise.withResolvers<unknown[]>();
+	load.mockResolvedValueOnce([previous, current, live, past]).mockReturnValueOnce(pending.promise);
+	const page = render(CommunityPulse, { global });
+	await page.findByText(labels.short);
+	await fireEvent.click(page.getByText(labels.weekly));
+	const memo = page.getByDisplayValue('live');
+	const select = page.getByRole('combobox');
+	const save = page.getByText(i18n.ts.save);
+	await fireEvent.click(page.getByRole('button', { name: i18n.ts.reload }));
+	for (const el of [memo, select, save, page.getByText(labels.keep), ...page.container.querySelectorAll('input')]) {
+		expect(el.hasAttribute('disabled')).toBe(true);
+	}
+	await fireEvent.click(save);
+	await fireEvent.update(select, '3');
+	expect(api).not.toHaveBeenCalled();
+	expect(page.getByDisplayValue('live')).toBe(memo);
+	pending.resolve([previous, current, { ...live, memo: 'updated' }, past]);
+	expect(await page.findByDisplayValue('updated')).toBe(memo);
+	expect(memo.hasAttribute('disabled')).toBe(false);
+	expect(save.hasAttribute('disabled')).toBe(false);
+});
+
+test('a canceled refresh or a failed replacement never silently discards a weekly draft on retry', async () => {
+	load.mockResolvedValueOnce([previous, current, live]).mockRejectedValueOnce(new Error('offline'))
+		.mockResolvedValueOnce([]).mockResolvedValueOnce([previous, current, { ...live, memo: 'reloaded' }]);
+	const page = render(CommunityPulse, { global });
+	await page.findByText(labels.short);
+	await fireEvent.click(page.getByText(labels.weekly));
+	await fireEvent.update(page.getByDisplayValue('live'), 'unsaved');
+	const refresh = page.getByRole('button', { name: i18n.ts.reload });
+	confirm.mockResolvedValueOnce({ canceled: true }).mockResolvedValueOnce({ canceled: false })
+		.mockResolvedValueOnce({ canceled: true }).mockResolvedValue({ canceled: false });
+	await fireEvent.click(refresh);
+	await waitFor(() => expect(refresh.hasAttribute('disabled')).toBe(false));
+	expect(load).toHaveBeenCalledOnce();
+	await fireEvent.click(refresh);
+	await fireEvent.click(await page.findByText('retry'));
+	await waitFor(() => expect(refresh.hasAttribute('disabled')).toBe(false));
+	expect(load).toHaveBeenCalledTimes(2);
+	expect(page.getByDisplayValue('unsaved')).toBeTruthy();
+	await fireEvent.click(page.getByText('retry'));
+	await waitFor(() => expect(load).toHaveBeenCalledTimes(3));
+	await waitFor(() => expect(refresh.hasAttribute('disabled')).toBe(false));
+	expect(page.getByDisplayValue('unsaved')).toBeTruthy();
+	await fireEvent.click(page.getByText('retry'));
+	expect(await page.findByDisplayValue('reloaded')).toBeTruthy();
+	expect(confirm).toHaveBeenCalledTimes(5);
+});
+
 test('the dashboard distinguishes no data from a failed request and keeps its detail link', async () => {
 	load.mockResolvedValueOnce([]).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([previous, current, live]);
 	const page = render(Stats, { global });
@@ -170,4 +220,60 @@ test('manual refresh announces progress and completion without losing focus or d
 	expect(page.getByText('25')).toBeTruthy();
 	expect(refresh.getAttribute('aria-disabled')).toBe('false');
 	expect(document.activeElement).toBe(refresh);
+});
+
+function withGrowth() {
+	const daily = Array.from({ length: 31 }, (_, i) => ({
+		day: '2026-03-' + String(i + 1).padStart(2, '0'),
+		signups: i === 30 ? 100 : 1,
+		visitors: i < 24 ? null : 15,
+	}));
+	const week = {
+		signups: 7, visitors: 17, readers: 9, repeatVisitors: 5, coverageDays: 6,
+		retention: [{ offset: 1, eligible: 10, opened: 0, missing: 3 }, { offset: 7, eligible: null, opened: null, missing: 0 }],
+	};
+	const month = { ...week, signups: 30, visitors: 30 };
+	return { ...live, localSignups: 109, growth: { daily, week, month } };
+}
+
+test('trends separate today, show incomplete coverage and keep the selection across refresh and weekly review', async () => {
+	load.mockResolvedValue([previous, current, withGrowth()]);
+	const page = render(CommunityPulse, { global });
+	const slider = await page.findByRole('slider', { name: labels.newDaily });
+	expect(page.getByText(labels.todayNew).nextElementSibling?.textContent).toBe('100');
+	expect(page.getByText(labels.weekNew).nextElementSibling?.textContent).toBe('7');
+	expect(page.getByText(labels.dayOne).nextElementSibling?.textContent).toBe('0.0%');
+	expect(page.getByText(labels.daySeven).nextElementSibling?.textContent).toBe('—');
+	expect(slider.getAttribute('aria-valuetext')).toContain('03/30');
+	await fireEvent.click(page.getByText(labels.lastMonth));
+	await fireEvent.click(page.getByText(labels.activeDaily));
+	await fireEvent.keyDown(slider, { key: 'Home' });
+	expect(slider.getAttribute('aria-valuetext')).toContain('03/01');
+	expect(slider.getAttribute('aria-valuetext')).toContain('—');
+	await fireEvent.keyDown(slider, { key: 'ArrowRight' });
+	expect(slider.getAttribute('aria-valuetext')).toContain('03/02');
+	await fireEvent.click(page.getByText(labels.dailyTable));
+	expect(page.getAllByRole('row')).toHaveLength(31);
+	expect(page.queryByText('2026-03-31')).toBeNull();
+	await fireEvent.click(page.getByText(labels.weekly));
+	expect(page.queryByRole('slider')).toBeNull();
+	expect(page.getByText('109')).toBeTruthy();
+	await fireEvent.click(page.getByText(labels.trend));
+	await fireEvent.click(page.getByRole('button', { name: i18n.ts.reload }));
+	expect(page.getByRole('slider', { name: labels.activeDaily }).getAttribute('aria-valuetext')).toContain('03/02');
+	expect(page.getByText(labels.lastMonth).getAttribute('aria-pressed')).toBe('true');
+	expect(page.getAllByRole('row')).toHaveLength(31);
+});
+
+test('dashboard separates all local signups from member-only counts and falls back safely on old or truncated responses', async () => {
+	const snapshot = withGrowth();
+	load.mockResolvedValueOnce([previous, current, snapshot]).mockResolvedValueOnce([previous, current, { ...snapshot, growth: { daily: [] } }]);
+	api.mockResolvedValue({ originalUsersCount: 123, originalNotesCount: 0 });
+	const page = render(Stats, { global });
+	expect(await page.findByRole('slider')).toBeTruthy();
+	expect(page.getByText('109')).toBeTruthy();
+	expect(page.getAllByRole('link', { name: labels.title })).toHaveLength(1);
+	await fireEvent.click(page.getByRole('button', { name: i18n.ts.reload }));
+	expect(page.queryByRole('slider')).toBeNull();
+	expect(page.getByRole('link', { name: labels.title })).toBeTruthy();
 });

@@ -6,8 +6,9 @@
 process.env.NODE_ENV = 'test';
 
 import * as assert from 'assert';
-import { describe, beforeEach, afterEach, afterAll, test } from 'vitest';
+import { describe, beforeEach, afterEach, afterAll, test, vi } from 'vitest';
 import type { Mocked } from 'vitest';
+import { mockDeep } from 'vitest-mock-extended';
 import * as lolex from '@sinonjs/fake-timers';
 import { DataSource } from 'typeorm';
 import * as Redis from 'ioredis';
@@ -15,18 +16,26 @@ import TestChart from '@/core/chart/charts/test.js';
 import TestGroupedChart from '@/core/chart/charts/test-grouped.js';
 import TestUniqueChart from '@/core/chart/charts/test-unique.js';
 import TestIntersectionChart from '@/core/chart/charts/test-intersection.js';
+import UsersChart from '@/core/chart/charts/users.js';
+import type FederationChart from '@/core/chart/charts/federation.js';
+import { ChartManagementService } from '@/core/chart/ChartManagementService.js';
+import { entity as UsersChartEntity } from '@/core/chart/charts/entities/users.js';
 import { entity as TestChartEntity } from '@/core/chart/charts/entities/test.js';
 import { entity as TestGroupedChartEntity } from '@/core/chart/charts/entities/test-grouped.js';
 import { entity as TestUniqueChartEntity } from '@/core/chart/charts/entities/test-unique.js';
 import { entity as TestIntersectionChartEntity } from '@/core/chart/charts/entities/test-intersection.js';
 import { loadConfig } from '@/config.js';
+import { envOption } from '@/env.js';
 import Logger from '@/logger.js';
+import type { UsersRepository } from '@/models/_.js';
+import type { UserEntityService } from '@/core/entities/UserEntityService.js';
+import type { ChartLoggerService } from '@/core/chart/ChartLoggerService.js';
 
 describe('Chart', () => {
 	const config = loadConfig();
 
 	let db: DataSource | undefined;
-	let redisClient = {
+	const redisClient = {
 		set: () => Promise.resolve('OK'),
 		get: () => Promise.resolve(null),
 	} as unknown as Mocked<Redis.Redis>;
@@ -59,6 +68,7 @@ describe('Chart', () => {
 				TestGroupedChartEntity.hour, TestGroupedChartEntity.day,
 				TestUniqueChartEntity.hour, TestUniqueChartEntity.day,
 				TestIntersectionChartEntity.hour, TestIntersectionChartEntity.day,
+				UsersChartEntity.hour, UsersChartEntity.day,
 			],
 			migrations: ['../../migration/*.js'],
 		});
@@ -85,6 +95,121 @@ describe('Chart', () => {
 
 	afterAll(async () => {
 		if (db) await db.destroy();
+	});
+
+	describe('Local signups', () => {
+		const noDaemons = envOption.noDaemons;
+		const local = { id: 'local', host: null };
+		let chart: UsersChart;
+		let logger: Logger;
+
+		beforeEach(() => {
+			envOption.noDaemons = false;
+			logger = new Logger('chart');
+			chart = new UsersChart(db!, redisClient, {
+				countBy: vi.fn().mockResolvedValueOnce(1).mockResolvedValueOnce(0),
+			} as unknown as UsersRepository, {
+				isLocalUser: (user: { host: string | null }) => user.host == null,
+			} as UserEntityService, { logger } as ChartLoggerService);
+		});
+
+		afterEach(() => {
+			envOption.noDaemons = noDaemons;
+		});
+
+		test('persists before restart and does not count a flushed signup again after resync or midnight', async () => {
+			clock.tick('23:59:59');
+			await chart.update(local, true);
+			assert.deepStrictEqual((await chart.getChart('hour', 1, null)).local.inc, [1]);
+			assert.deepStrictEqual((await chart.getChart('day', 1, null)).local.inc, [1]);
+			clock.tick(1000);
+			await chart.resync();
+			await chart.save();
+			for (const span of ['hour', 'day'] as const) {
+				const { local } = await chart.getChart(span, 2, null);
+				assert.deepStrictEqual(local.inc, [0, 1]);
+				assert.deepStrictEqual(local.total, [1, 1]);
+			}
+		});
+
+		test('coalesces concurrent arrivals into one follow-up write without losing increments', async () => {
+			const deferred = Promise.withResolvers<void>();
+			const save = chart.save;
+			const spy = vi.fn(async () => {
+				await save();
+				await deferred.promise;
+			});
+			Object.defineProperty(chart, 'save', { value: spy });
+			const first = chart.update(local, true);
+			const rest = ['b', 'c'].map(id => chart.update({ id, host: null }, true));
+			assert.strictEqual(spy.mock.calls.length, 1);
+			deferred.resolve();
+			await Promise.all([first, ...rest]);
+			assert.strictEqual(spy.mock.calls.length, 2);
+			for (const span of ['hour', 'day'] as const) {
+				assert.deepStrictEqual((await chart.getChart(span, 1, null)).local.inc, [3]);
+			}
+		});
+
+		test('shutdown waits for the detached signup and its follow-up before saving all charts', async () => {
+			const release = Promise.withResolvers<void>();
+			const events: string[] = [];
+			const save = chart.save;
+			Object.defineProperty(chart, 'save', { value: async () => {
+				await save();
+				await release.promise;
+				events.push('users');
+			} });
+			const federation = mockDeep<FederationChart>();
+			federation.save.mockImplementation(async () => { events.push('saveAll'); });
+			const manager = new ChartManagementService(
+				federation, mockDeep(), chart, mockDeep(), mockDeep(), mockDeep(), mockDeep(),
+				mockDeep(), mockDeep(), mockDeep(), mockDeep(), mockDeep(), mockDeep(),
+			);
+			vi.stubEnv('NODE_ENV', 'production');
+			try {
+				const first = chart.update(local, true);
+				const shutdown = manager.dispose();
+				const second = chart.update({ id: 'second', host: null }, true);
+				release.resolve();
+				await Promise.all([shutdown, first, second]);
+				assert.deepStrictEqual(events, ['users', 'users', 'saveAll', 'users']);
+				for (const span of ['hour', 'day'] as const) {
+					assert.deepStrictEqual((await chart.getChart(span, 1, null)).local.inc, [2]);
+				}
+			} finally {
+				vi.unstubAllEnvs();
+			}
+		});
+
+		test('keeps remote accounts and daemon-disabled runs on the buffered path', async () => {
+			await chart.update({ id: 'remote', host: 'example.org' }, true);
+			envOption.noDaemons = true;
+			await chart.update(local, true);
+			const before = await chart.getChart('day', 1, null);
+			assert.deepStrictEqual(before.remote.inc, [0]);
+			assert.deepStrictEqual(before.local.inc, [0]);
+			await chart.save();
+			const after = await chart.getChart('day', 1, null);
+			assert.deepStrictEqual(after.remote.inc, [1]);
+			assert.deepStrictEqual(after.local.inc, [1]);
+		});
+
+		test('an ambiguous failure does not replay a detached batch or disable later saves', async () => {
+			const error = vi.fn();
+			Object.defineProperty(logger, 'error', { value: error });
+			const save = chart.save;
+			Object.defineProperty(chart, 'save', { value: vi.fn(save).mockImplementationOnce(async () => {
+				await save();
+				throw new Error('connection lost after write');
+			}) });
+			await chart.update(local, true);
+			assert.strictEqual(error.mock.calls.length, 1);
+			await chart.update({ id: 'next', host: null }, true);
+			for (const span of ['hour', 'day'] as const) {
+				assert.deepStrictEqual((await chart.getChart(span, 1, null)).local.inc, [2]);
+			}
+		});
 	});
 
 	test('Can updates', async () => {

@@ -27,7 +27,6 @@ import { initChart } from '@/utility/init-chart.js';
 initChart();
 
 const chartEl = useTemplateRef('chartEl');
-const now = new Date();
 let chartInstance: Chart | null = null;
 let disposed = false;
 const chartLimit = 7;
@@ -43,10 +42,12 @@ async function renderChart() {
 		chartInstance.destroy();
 	}
 
+	// API day buckets use UTC. Give the local date adapter those calendar labels.
+	const now = new Date();
 	const getDate = (ago: number) => {
-		const y = now.getFullYear();
-		const m = now.getMonth();
-		const d = now.getDate();
+		const y = now.getUTCFullYear();
+		const m = now.getUTCMonth();
+		const d = now.getUTCDate();
 
 		return new Date(y, m, d - ago);
 	};

@@ -8,6 +8,7 @@ import { Not, IsNull, DataSource } from 'typeorm';
 import * as Redis from 'ioredis';
 import type { MiUser } from '@/models/User.js';
 import { DI } from '@/di-symbols.js';
+import { envOption } from '@/env.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import type { UsersRepository } from '@/models/_.js';
 import { bindThis } from '@/decorators.js';
@@ -22,6 +23,9 @@ import type { KVs } from '../core.js';
  */
 @Injectable()
 export default class UsersChart extends Chart<typeof schema> { // eslint-disable-line import/no-default-export
+	private signupSave?: Promise<void>;
+	private signupPending = false;
+
 	constructor(
 		@Inject(DI.db)
 		private db: DataSource,
@@ -58,10 +62,38 @@ export default class UsersChart extends Chart<typeof schema> { // eslint-disable
 	public async update(user: { id: MiUser['id'], host: MiUser['host'] }, isAdditional: boolean): Promise<void> {
 		const prefix = this.userEntityService.isLocalUser(user) ? 'local' : 'remote';
 
-		await this.commit({
+		this.commit({
 			[`${prefix}.total`]: isAdditional ? 1 : -1,
 			[`${prefix}.inc`]: isAdditional ? 1 : 0,
 			[`${prefix}.dec`]: isAdditional ? 0 : 1,
 		});
+
+		// A restart before the 20-minute flush loses buffered registrations.
+		if (prefix === 'local' && isAdditional && !envOption.noDaemons) {
+			this.signupPending = true;
+			this.signupSave ??= this.flushSignups();
+			await this.signupSave;
+		}
+	}
+
+	public async waitForSignupSaves(): Promise<void> {
+		await this.signupSave;
+	}
+
+	private async flushSignups(): Promise<void> {
+		try {
+			// save() detaches the buffer. Coalesce signups arriving during that write.
+			while (this.signupPending) {
+				this.signupPending = false;
+				try {
+					await this.save();
+				} catch (err) {
+					// Never replay the detached batch: one of the two buckets may have succeeded.
+					this.chartLoggerService.logger.error('Failed to save user chart', { err });
+				}
+			}
+		} finally {
+			this.signupSave = undefined;
+		}
 	}
 }

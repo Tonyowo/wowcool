@@ -7,37 +7,44 @@ import { MoreThanOrEqual } from 'typeorm';
 import type { DataSource } from 'typeorm';
 import type { IdService } from '@/core/IdService.js';
 import { MiCommunityReview } from '@/models/CommunityPulse.js';
+import { communityGrowth, sampleThreshold as threshold } from './community-growth.js';
 import { dayMs, excludedAccounts, monday, shanghaiDay, weekMs } from './community-pulse.js';
 
 type Fact = { user: string; id: string };
 type Pulse = { user: string; day: string; read: boolean; impressions: number; memberImpressions: number; officialImpressions: number; overlaps: number; reports: number; hides: number; batches: number; authors: number };
-const threshold = 5;
 const local = 'u.host IS NULL AND NOT u."isBot" AND NOT u."isDeleted" AND u.id <> ALL($1::varchar[])';
-const member = `${local} AND NOT u."isSuspended" AND u.verification->>'kind' IS DISTINCT FROM 'official'`;
-const original = (alias: string) => `${alias}.visibility = 'public' AND ${alias}."replyId" IS NULL AND ${alias}."renoteId" IS NULL AND ${alias}."channelId" IS NULL`;
+const member = `${local} AND NOT u."isSuspended" AND u.verification->>'kind' IS DISTINCT FROM 'official'
+	AND NOT EXISTS (SELECT 1 FROM system_account s WHERE s."userId" = u.id)
+	AND NOT EXISTS (SELECT 1 FROM meta m WHERE m."rootUserId" = u.id)
+	AND NOT EXISTS (SELECT 1 FROM role_assignment a JOIN role r ON a."roleId" = r.id
+		WHERE a."userId" = u.id AND r.target = 'manual' AND r."isModerator" AND NOT r."isAdministrator"
+		AND (a."expiresAt" IS NULL OR a."expiresAt" > $3))`;
+const original = (alias: string) => `${alias}.visibility = 'public' AND ${alias}."privateAudience" IS NULL AND ${alias}."replyId" IS NULL AND ${alias}."renoteId" IS NULL AND ${alias}."channelId" IS NULL`;
 
 // Fixed windows, no caller-controlled filters or per-account drill-down.
 export async function communityPeriods(db: DataSource, ids: IdService, now: number) {
 	const thisWeek = monday(now);
 	const since = thisWeek - 8 * weekMs;
 	const excluded = excludedAccounts();
-	const params = [excluded, ids.gen(since)];
+	// The suffix of a generated ID is not a lower bound for its millisecond.
+	const lowerBound = ids.gen(since - 1);
+	const params = [excluded, lowerBound, new Date(now)];
 	const date = (id: string) => ids.parse(id).date.getTime();
-	const [people, actions, posts, pulses, reports, entries, reviews] = await Promise.all([
-		db.query<{ id: string }[]>(`SELECT id FROM "user" u WHERE ${member} AND id >= $2`, params),
+	const [accounts, actions, posts, pulses, reports, entries, reviews] = await Promise.all([
+		db.query<{ id: string; member: boolean }[]>(`SELECT u.id, (${member}) AS member FROM "user" u WHERE u.host IS NULL AND u.id >= $2`, params),
 		db.query<(Fact & { kind: string })[]>(`
 			WITH cohort AS (SELECT id FROM "user" u WHERE ${member} AND id >= $2)
 			SELECT c.id AS "user", f.id, 'join' AS kind FROM cohort c JOIN following f ON f."followerId" = c.id
 			UNION ALL SELECT c.id, r.id, 'join' FROM cohort c JOIN registry_item r ON r."userId" = c.id
 				WHERE r.domain IS NULL AND r.scope = ARRAY['client','community','topics']::varchar[] AND jsonb_typeof(r.value) = 'string'
 			UNION ALL SELECT c.id, r.id, 'act' FROM cohort c JOIN note_reaction r ON r."userId" = c.id
-				JOIN note n ON n.id = r."noteId" AND n."userId" <> c.id AND n.visibility = 'public' AND n."channelId" IS NULL
+				JOIN note n ON n.id = r."noteId" AND n."userId" <> c.id AND n.visibility = 'public' AND n."privateAudience" IS NULL AND n."channelId" IS NULL
 			UNION ALL SELECT c.id, n.id, CASE
-					WHEN p."userId" <> c.id AND p.visibility = 'public' AND p."channelId" IS NULL
+					WHEN p."userId" <> c.id AND p.visibility = 'public' AND p."privateAudience" IS NULL AND p."channelId" IS NULL
 						AND jsonb_array_length(p."replyVisibleContents") = 0 THEN 'reply'
 					ELSE 'post' END
 				FROM cohort c JOIN note n ON n."userId" = c.id LEFT JOIN note p ON p.id = n."replyId"
-				WHERE n.visibility = 'public' AND n."renoteId" IS NULL AND n."channelId" IS NULL`, params),
+				WHERE n.visibility = 'public' AND n."privateAudience" IS NULL AND n."renoteId" IS NULL AND n."channelId" IS NULL`, params),
 		// Only return IDs. Compare normalized text in SQL, never copy it to telemetry.
 		db.query<(Fact & { first: boolean; response: string | null; feedback: string | null })[]>(`
 			WITH roots AS (
@@ -48,7 +55,7 @@ export async function communityPeriods(db: DataSource, ids: IdService, now: numb
 			), replies AS (
 				SELECT r.id, r."replyId", r."userId", lower(regexp_replace(coalesce(r.text,''), '[[:space:][:punct:]]+', '', 'g')) AS body
 				FROM note r JOIN "user" u ON u.id = r."userId"
-				WHERE ${local} AND NOT u."isSuspended" AND r.id >= $2 AND r.visibility = 'public'
+				WHERE ${local} AND NOT u."isSuspended" AND r.id >= $2 AND r.visibility = 'public' AND r."privateAudience" IS NULL
 					AND r."channelId" IS NULL AND r."replyId" IS NOT NULL AND r."renoteId" IS NULL
 			), candidates AS (
 				SELECT *, row_number() OVER (PARTITION BY "userId", body ORDER BY id) AS seq FROM replies
@@ -66,11 +73,11 @@ export async function communityPeriods(db: DataSource, ids: IdService, now: numb
 			LEFT JOIN answers a ON a.id = n.id
 			LEFT JOIN (SELECT root, min(id) AS feedback FROM feedback GROUP BY root) f ON f.root = n.id`, params),
 		db.query<Pulse[]>(`SELECT u.id AS "user", day::text, read, impressions, "memberImpressions", "officialImpressions", "overlaps", hides, reports, batches, authors
-			FROM community_pulse p JOIN "user" u ON u.id = p."userId" WHERE ${member} AND day >= $2`, [excluded, shanghaiDay(since - dayMs)]),
+			FROM community_pulse p JOIN "user" u ON u.id = p."userId" WHERE ${member} AND day >= $2`, [excluded, shanghaiDay(since), new Date(now)]),
 		db.query<(Fact & { resolved: boolean; reviewed: boolean; changed: boolean; helpful: boolean | null })[]>(`
 			SELECT r.id, u.id AS "user", resolved, "reviewedAt" IS NOT NULL AS reviewed,
 				"reviewedAt" IS NOT NULL AND "initialResolvedAs" IS DISTINCT FROM "resolvedAs" AS changed, helpful
-			FROM abuse_user_report r JOIN "user" u ON u.id = r."reporterId" WHERE ${local} AND r.id >= $2`, params),
+			FROM abuse_user_report r JOIN "user" u ON u.id = r."reporterId" WHERE ${local} AND r.id >= $2`, [excluded, lowerBound]),
 		db.query<{ user: string; at: string; status: string }[]>(`
 			SELECT u.id AS "user", h->>'at' AS at, h->>'status' AS status
 			FROM event_entry e JOIN note n ON n.id = e."noteId" JOIN "user" u ON u.id = n."userId"
@@ -78,6 +85,7 @@ export async function communityPeriods(db: DataSource, ids: IdService, now: numb
 			WHERE ${local} AND h->>'at' >= $2`, [excluded, new Date(since).toISOString()]),
 		db.manager.findBy(MiCommunityReview, { week: MoreThanOrEqual(shanghaiDay(since)) }),
 	]);
+	const people = accounts.map(p => ({ ...p, created: date(p.id) }));
 	const opened = new Set(pulses.map(p => p.user + ':' + p.day));
 	const reads = new Set(pulses.filter(p => p.read).map(p => p.user + ':' + p.day));
 	const days = new Set(pulses.map(p => p.day));
@@ -97,16 +105,17 @@ export async function communityPeriods(db: DataSource, ids: IdService, now: numb
 	function period(from: number, weeks: number) {
 		const until = Math.min(now, from + weeks * weekMs);
 		const start = shanghaiDay(from);
-		const end = shanghaiDay(until - 1);
+		const end = shanghaiDay(Math.max(from, until - 1));
 		const includes = (time: number) => time >= from && time < until;
 		const count = (n: number) => n >= threshold ? n : null;
-		const cohort = people.filter(p => includes(date(p.id)));
-		const mature = cohort.filter(p => date(p.id) + dayMs <= now);
+		const localAccounts = people.filter(p => includes(p.created));
+		const cohort = localAccounts.filter(p => p.member);
+		const mature = cohort.filter(p => p.created + dayMs <= now);
 
 		// D+n is the complete Shanghai calendar day, not a rolling n × 24 h window.
 		// A gap in visit collection must never count as a missed visit.
 		function retention(offset: number) {
-			const eligible = cohort.map(p => ({ id: p.id, day: shanghaiDay(date(p.id) + offset * dayMs) }))
+			const eligible = cohort.map(p => ({ id: p.id, day: shanghaiDay(p.created + offset * dayMs) }))
 				.filter(p => p.day < shanghaiDay(now));
 			const covered = eligible.length >= threshold && eligible.every(p => days.has(p.day));
 			const visits = (set: Set<string>) => covered ? eligible.filter(p => set.has(p.id + ':' + p.day)).length : null;
@@ -136,7 +145,9 @@ export async function communityPeriods(db: DataSource, ids: IdService, now: numb
 		const logs = reviews.filter(r => r.week >= start && r.week <= end);
 		const review = weeks === 1 ? logs[0] : undefined;
 		return {
-			start, end, version: '2', covered: coverageDays === weeks * 7 && end < shanghaiDay(now),
+			...(from === thisWeek ? { growth: communityGrowth(people, pulses, now) } : {}),
+			localSignups: localAccounts.length,
+			start, end, version: '3', covered: coverageDays === weeks * 7 && end < shanghaiDay(now),
 			coverageDays, periodDays, visitors: count(visitDays.size),
 			repeatVisitors: visitDays.size >= threshold && coverageDays > 1 ? [...visitDays.values()].filter(n => n > 1).length : null,
 			signups: count(cohort.length), mature: count(mature.length),

@@ -8904,6 +8904,40 @@ export interface operations {
                         start: string;
                         end: string;
                         version: string;
+                        localSignups: number;
+                        growth?: {
+                            daily: {
+                                day: string;
+                                signups: number;
+                                visitors: number | null;
+                            }[];
+                            week: {
+                                signups: number;
+                                coverageDays: number;
+                                visitors: number | null;
+                                readers: number | null;
+                                repeatVisitors: number | null;
+                                retention: {
+                                    offset: number;
+                                    eligible: number | null;
+                                    opened: number | null;
+                                    missing: number;
+                                }[];
+                            };
+                            month: {
+                                signups: number;
+                                coverageDays: number;
+                                visitors: number | null;
+                                readers: number | null;
+                                repeatVisitors: number | null;
+                                retention: {
+                                    offset: number;
+                                    eligible: number | null;
+                                    opened: number | null;
+                                    missing: number;
+                                }[];
+                            };
+                        };
                         covered: boolean;
                         coverageDays: number | null;
                         periodDays: number | null;

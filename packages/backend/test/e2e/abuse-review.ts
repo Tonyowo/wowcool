@@ -20,6 +20,7 @@ describe('community moderation', () => {
 	let db: DataSource;
 	let root: entities.SignupResponse;
 	let reviewer: entities.SignupResponse;
+	let reviewerRoleId: string;
 	let reporter: entities.SignupResponse;
 	let target: entities.SignupResponse;
 
@@ -30,6 +31,7 @@ describe('community moderation', () => {
 		reporter = await signup();
 		target = await signup();
 		const mod = await role(root, { isModerator: true, name: 'Reviewer' });
+		reviewerRoleId = mod.id;
 		await api('admin/roles/assign', { userId: reviewer.id, roleId: mod.id }, root);
 	});
 
@@ -51,6 +53,29 @@ describe('community moderation', () => {
 		expect(body.originalUsersCount).toBeGreaterThanOrEqual(4);
 		expect(body.originalNotesCount).toBeGreaterThanOrEqual(0);
 		expect(body.usersCount).toBeGreaterThanOrEqual(body.originalUsersCount);
+	});
+
+	test('staff totals correct stale nonzero local charts without replacing remote counts or member stats', async () => {
+		const hour = Math.floor(Date.now() / 3600000) * 3600;
+		const [{ users, notes }] = await db.query<{ users: number; notes: number }[]>(`
+			SELECT (SELECT count(*)::int FROM "user" WHERE host IS NULL) AS users,
+				(SELECT count(*)::int FROM note WHERE "userHost" IS NULL) AS notes`);
+		try {
+			await db.query('INSERT INTO __chart__users (date, ___local_total, ___remote_total) VALUES ($1, 1, 7)', [hour]);
+			await db.query('INSERT INTO __chart__notes (date, ___local_total, ___remote_total) VALUES ($1, 2, 11)', [hour]);
+			for (const actor of [root, reviewer]) {
+				expect((await api('stats', {}, actor)).body).toMatchObject({
+					originalUsersCount: users, usersCount: users + 7, originalNotesCount: notes, notesCount: notes + 11,
+				});
+			}
+			expect((await api('stats', {}, reporter)).body).toMatchObject({
+				originalUsersCount: 1, usersCount: 8, originalNotesCount: 2, notesCount: 13,
+			});
+			expect((await api('stats', {})).status).toBe(401);
+		} finally {
+			await db.query('DELETE FROM __chart__users WHERE date = $1', [hour]);
+			await db.query('DELETE FROM __chart__notes WHERE date = $1', [hour]);
+		}
 	});
 
 	test('cohorts use Shanghai days, complete windows and actual per-user outcomes', async () => {
@@ -77,19 +102,55 @@ describe('community moderation', () => {
 					[ids.gen(start + 600 + index + (index > 1 ? dayMs : 0)), targetId, rootId, '❤']);
 				if (index < 4) await db.query('INSERT INTO community_pulse ("userId",day,read) VALUES ($1,$2,$3)', [id, shanghaiDay(start + 3600000), index < 3]);
 			}
+			// Local signups include the bot, official account and moderator. Only ordinary members count towards retention.
+			const [official, moderator, remote] = [6, 7, 8].map(i => ids.gen(start + i));
+			await db.getRepository(MiUser).insert([
+				{ id: official, username: 'editor', usernameLower: 'editor', verification: { kind: 'official', revision: '1', description: 'news' } },
+				{ id: moderator, username: 'staff', usernameLower: 'staff' },
+				{ id: remote, username: 'remote', usernameLower: 'remote', host: 'remote.example' },
+			]);
+			users.push(official, moderator, remote);
+			await db.query('INSERT INTO role_assignment (id, "userId", "roleId") VALUES ($1,$2,$3)', [ids.gen(start + 9), moderator, reviewerRoleId]);
+			for (const id of [official, moderator, remote]) {
+				await db.query('INSERT INTO community_pulse ("userId",day,read) VALUES ($1,$2,true)', [id, shanghaiDay(start + dayMs)]);
+			}
 			const results = await communityPeriods(db, ids, now);
 			expect(results[4]).toMatchObject({
+				localSignups: 8,
 				signups: 5, mature: 5, activated: 2, first: 5, answered: 1, eligible: 5, opened: 4, read: 3, posted: 2,
 				eligible3: 5, opened3: null, eligible7: 5, opened7: null,
 				originals: 5, responded: 3, visitors: null, repeatVisitors: null,
 			});
+			expect(results[2].growth?.month.retention).toEqual([
+				{ offset: 1, eligible: 5, opened: 4, missing: 0 },
+				{ offset: 3, eligible: null, opened: null, missing: 5 },
+				{ offset: 7, eligible: null, opened: null, missing: 5 },
+			]);
 			for (const [index, id] of users.slice(0, 5).entries()) {
 				await db.query('INSERT INTO community_pulse ("userId", day, impressions, "memberImpressions", "officialImpressions") VALUES ($1,$2,4,1,2)',
 					[id, shanghaiDay(start + 3 * dayMs)]);
 				if (index === 1) await db.query('INSERT INTO community_pulse ("userId",day) VALUES ($1,$2)', [id, shanghaiDay(start + 7 * dayMs)]);
 			}
-			const complete = (await communityPeriods(db, ids, now))[4];
-			expect(complete).toMatchObject({
+			const { status, body } = await api('admin/community-pulse', {}, reviewer);
+			expect(status).toBe(200);
+			expect(body).toHaveLength(11);
+			expect(body.filter(p => p.growth)).toHaveLength(1);
+			const growth = body[2].growth;
+			expect(growth?.daily).toHaveLength(31);
+			expect(growth?.daily.find(d => d.day === shanghaiDay(start))).toEqual({ day: shanghaiDay(start), signups: 8, visitors: null });
+			expect(growth?.daily.find(d => d.day === shanghaiDay(start + dayMs))).toMatchObject({ signups: 0, visitors: null });
+			expect(growth?.daily.find(d => d.day === shanghaiDay(start + 3 * dayMs))).toMatchObject({ signups: 0, visitors: 5 });
+			expect(growth?.week.signups).toBe(0);
+			expect(growth?.month).toEqual({
+				signups: 8, coverageDays: 3, visitors: 5, readers: 3, repeatVisitors: 4,
+				retention: [
+					{ offset: 1, eligible: 5, opened: 4, missing: 0 },
+					{ offset: 3, eligible: 5, opened: 5, missing: 0 },
+					{ offset: 7, eligible: 5, opened: 1, missing: 0 },
+				],
+			});
+			expect(body[4]).toMatchObject({
+				localSignups: 8, signups: 5,
 				opened: 4, read: 3, opened3: 5, opened7: 1,
 				visitors: 5, repeatVisitors: 4, memberImpressions: 5, officialImpressions: 10, impressions: 20,
 				coverageDays: 2, periodDays: 7, covered: false,
@@ -102,6 +163,7 @@ describe('community moderation', () => {
 	});
 
 	test('weekly pulse is staff only, suppresses small samples and detects concurrent edits', async () => {
+		expect((await api('admin/community-pulse', {})).body).toMatchObject({ error: { code: 'ACCESS_DENIED' } });
 		expect((await api('admin/community-pulse', {}, reporter)).status).toBe(403);
 		expect((await api('i/community-pulse', { read: true, impressions: 3, hides: 1 }, reporter)).status).toBe(204);
 		expect((await api('i/community-pulse', { authors: 20 }, reporter)).status).toBe(204);
@@ -114,6 +176,7 @@ describe('community moderation', () => {
 		expect(result.status).toBe(200);
 		expect(result.body).toHaveLength(11);
 		expect(result.body[2].impressions).toBeNull();
+		expect(result.body[2].growth?.daily.at(-1)?.visitors).toBeNull();
 		const entry = { week: result.body[2].start, sampled: 4, valid: 3, minutes: 60, memo: '共同复核', decision: 'observe', revision: 0 } as const;
 		expect((await api('admin/community-review', entry, reporter)).status).toBe(403);
 		expect((await api('admin/community-review', { ...entry, valid: 5 }, root)).status).toBe(400);
@@ -260,6 +323,7 @@ describe('community moderation', () => {
 		const official = await signup();
 		expect((await api('admin/update-verification', { userId: official.id, revision: null, kind: 'official', description: '哇酷游戏' }, root)).status).toBe(204);
 		expect((await api('admin/abuse-user-reports', {}, official)).status).toBe(403);
+		expect((await api('admin/community-pulse', {}, official)).status).toBe(403);
 		expect((await api('admin/suspend-user', { userId: target.id }, official)).status).toBe(403);
 		expect((await api('admin/relays/list', {}, reviewer)).status).toBe(403);
 		expect((await api('admin/queue/stats', {}, reviewer)).status).toBe(403);

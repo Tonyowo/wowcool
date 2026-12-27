@@ -48,7 +48,10 @@ export function provideDiscovery(surfaceFor: (id: string) => Surface | null) {
 }
 
 // A prefetch, a glimpse while scrolling or time behind a dialog is not a view.
-export function observeVisibleCard(el: Element, read: () => void) {
+export function observeVisibleCard(el: Element, read: () => void, kind: 'card' | 'detail' = 'card') {
+	// A long detail body can exceed the viewport many times over.
+	const threshold = kind === 'detail' ? 0 : 0.25;
+	const duration = kind === 'detail' ? 1500 : 800;
 	let timer: number | undefined;
 	let finished = false;
 
@@ -73,18 +76,19 @@ export function observeVisibleCard(el: Element, read: () => void) {
 
 	const observer = new IntersectionObserver(entries => {
 		for (const entry of entries) {
-			if (!entry.isIntersecting || entry.intersectionRatio < 0.25 || window.document.hidden || visibleModals.value || finished) {
+			if (!entry.isIntersecting || entry.intersectionRatio <= 0 || entry.intersectionRatio < threshold || window.document.hidden || visibleModals.value || finished) {
 				reset();
 				continue;
 			}
 			timer ??= window.setTimeout(() => {
 				timer = undefined;
 				if (window.document.hidden || visibleModals.value || !el.isConnected || finished) return;
-				stop();
+				// A detail can remain open across days. recordVisit deduplicates per day.
+				if (kind === 'card') stop();
 				read();
-			}, 800);
+			}, duration);
 		}
-	}, { threshold: 0.25 });
+	}, { threshold });
 	const unwatch = watch(visibleModals, resume, { flush: 'sync' });
 	window.document.addEventListener('visibilitychange', resume);
 	resume();

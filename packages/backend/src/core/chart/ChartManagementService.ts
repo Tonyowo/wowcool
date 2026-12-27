@@ -81,6 +81,8 @@ export class ChartManagementService implements OnApplicationShutdown {
 	public async dispose(): Promise<void> {
 		clearInterval(this.saveIntervalId);
 		if (process.env.NODE_ENV !== 'test') {
+			// In-flight registrations have already left the buffer that saveAll() reads.
+			await this.usersChart.waitForSignupSaves();
 			await this.saveAll();
 		}
 	}

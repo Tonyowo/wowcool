@@ -51,6 +51,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { recordVisit } from '@/utility/community-pulse.js';
+import { observeVisibleCard } from '@/composables/use-discovery-exposure.js';
 import { computed, inject, watchEffect, useTemplateRef, watch, ref, onActivated, onDeactivated, onBeforeUnmount } from 'vue';
 import type { Ref } from 'vue';
 import * as Misskey from 'misskey-js';
@@ -211,26 +212,7 @@ watchEffect(onCleanup => {
 watchEffect(cleanup => {
 	if (!$i || !mountedPage.value || !post.value?.readable || router !== mainRouter || typeof IntersectionObserver === 'undefined') return;
 	const target = detail.value?.querySelector('[data-reading-body]');
-	if (!target) return;
-	let timer: number | undefined;
-	let visible = false;
-
-	function measure() {
-		window.clearTimeout(timer);
-		if (visible && !window.document.hidden) timer = window.setTimeout(() => recordVisit(true), 1500);
-	}
-
-	const observer = new IntersectionObserver(entries => {
-		visible = entries.some(entry => entry.isIntersecting && entry.intersectionRatio > 0);
-		measure();
-	});
-	observer.observe(target);
-	window.document.addEventListener('visibilitychange', measure);
-	cleanup(() => {
-		window.clearTimeout(timer);
-		observer.disconnect();
-		window.document.removeEventListener('visibilitychange', measure);
-	});
+	if (target) cleanup(observeVisibleCard(target, () => recordVisit(true), 'detail'));
 }, { flush: 'post' });
 
 function goBack() {

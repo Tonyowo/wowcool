@@ -12,6 +12,21 @@ import { communityPeriods } from '@/misc/community-periods.js';
 
 const value = { type: 'integer', nullable: true, optional: false } as const;
 const text = { type: 'string', nullable: false, optional: false } as const;
+const count = { type: 'integer', nullable: false, optional: false } as const;
+const windowSummary = {
+	type: 'object', nullable: false, optional: false,
+	properties: {
+		signups: count, coverageDays: count, visitors: value, readers: value, repeatVisitors: value,
+		retention: {
+			type: 'array', nullable: false, optional: false,
+			items: {
+				type: 'object', nullable: false, optional: false,
+				properties: { offset: count, eligible: value, opened: value, missing: count },
+			},
+		},
+	},
+} as const;
+
 export const meta = {
 	tags: ['admin'], requireCredential: true, requireModerator: true, secure: true,
 	limit: { duration: 60000, max: 15 },
@@ -20,7 +35,20 @@ export const meta = {
 		items: {
 			type: 'object', optional: false, nullable: false,
 			properties: {
-				start: text, end: text, version: text,
+				start: text, end: text, version: text, localSignups: count,
+				growth: {
+					type: 'object', nullable: false, optional: true,
+					properties: {
+						daily: {
+							type: 'array', nullable: false, optional: false,
+							items: {
+								type: 'object', nullable: false, optional: false,
+								properties: { day: text, signups: count, visitors: value },
+							},
+						},
+						week: windowSummary, month: windowSummary,
+					},
+				},
 				covered: { type: 'boolean', nullable: false, optional: false },
 				coverageDays: value, periodDays: value, visitors: value, repeatVisitors: value,
 				signups: value, mature: value, activated: value, first: value, answered: value,

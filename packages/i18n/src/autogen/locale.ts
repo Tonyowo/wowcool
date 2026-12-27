@@ -20559,6 +20559,138 @@ export interface Locale extends ILocale {
          */
         "title": string;
         /**
+         * ユーザー動向
+         */
+        "trend": string;
+        /**
+         * ローカル新規登録
+         */
+        "localSignups": string;
+        /**
+         * 1日ごとの新規登録
+         */
+        "newDaily": string;
+        /**
+         * 1日ごとの訪問者
+         */
+        "activeDaily": string;
+        /**
+         * 過去7日間
+         */
+        "lastWeek": string;
+        /**
+         * 過去30日間
+         */
+        "lastMonth": string;
+        /**
+         * 本日の登録
+         */
+        "todayNew": string;
+        /**
+         * 昨日の登録
+         */
+        "yesterdayNew": string;
+        /**
+         * 日付
+         */
+        "dateLabel": string;
+        /**
+         * 昨日の訪問
+         */
+        "yesterdayActive": string;
+        /**
+         * 7日間の登録
+         */
+        "weekNew": string;
+        /**
+         * 30日間の登録
+         */
+        "monthNew": string;
+        /**
+         * 7日間の訪問
+         */
+        "weekActive": string;
+        /**
+         * 30日間の訪問
+         */
+        "monthActive": string;
+        /**
+         * 複数日訪問は期間内に2日以上の訪問です。ログアウト中、計測を無効にした場合、他のクライアントでは記録されないことがあります。
+         */
+        "visitsHint": string;
+        /**
+         * 週次レポートは登録日を基準に集計します。再訪問の対象日に記録が欠けている場合、その比率は表示しません。
+         */
+        "cohortHint": string;
+        /**
+         * この旧グラフは集計時点から遡った24時間のローカル登録者数を使います。上海時間の暦日とは異なります。
+         */
+        "legacyHint": string;
+        /**
+         * 本日の訪問
+         */
+        "todayActive": string;
+        /**
+         * 一般ユーザーの利用状況
+         */
+        "activity": string;
+        /**
+         * 訪問者
+         */
+        "distinct": string;
+        /**
+         * 投稿を閲覧
+         */
+        "readers": string;
+        /**
+         * 複数日に訪問
+         */
+        "repeats": string;
+        /**
+         * 上海時間・本日を除く
+         */
+        "timeZone": string;
+        /**
+         * 翌日
+         */
+        "dayOne": string;
+        /**
+         * 3日後
+         */
+        "dayThree": string;
+        /**
+         * 7日後
+         */
+        "daySeven": string;
+        /**
+         * 期間中に登録から各日数が経過した一般ユーザーのうち、当日に訪問した人数の割合です。
+         */
+        "returnHint": string;
+        /**
+         * 記録がなく除外した人数
+         */
+        "missing": string;
+        /**
+         * 新規登録は現存するすべてのローカルアカウントを登録日ごとに集計します。訪問と定着は一般ユーザーのみで、公式・運営・システム・Bot・凍結・削除・集計対象外のアカウントは除きます。
+         */
+        "scope": string;
+        /**
+         * ログイン後の訪問を期間内で重複なく集計します。未記録の日や対象者が5人未満の指標は「—」です。
+         */
+        "observed": string;
+        /**
+         * 日別データ
+         */
+        "dailyTable": string;
+        /**
+         * 読み書きの推移（UTC）
+         */
+        "legacyVisits": string;
+        /**
+         * 登録後の定着状況（旧集計）
+         */
+        "legacyRetention": string;
+        /**
          * 毎週月曜更新 · 上海時間
          */
         "subtitle": string;
@@ -20671,7 +20803,7 @@ export interface Locale extends ILocale {
          */
         "quiet": string;
         /**
-         * 新規登録
+         * 一般ユーザーの新規登録
          */
         "signups": string;
         /**

@@ -94,11 +94,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			let originalNotesCount = notesChart.local.total[0];
 			let originalUsersCount = usersChart.local.total[0];
 
-			// Before the first chart tick, the dashboard can show zero accounts to
-			// a signed-in moderator. Use the same local-only scope as tickMajor.
-			if ((!originalUsersCount || !originalNotesCount) && me && await this.roles.isModerator(me)) {
+			// Buffered charts can lag even when nonzero. Staff totals use the
+			// same local scope as tickMajor, independent of the last flush.
+			if (me && await this.roles.isModerator(me)) {
 				[originalUsersCount, originalNotesCount] = await Promise.all([
-					this.users.count({ where: { host: IsNull() }, cache: 60000 }),
+					this.users.countBy({ host: IsNull() }),
 					this.notes.count({ where: { userHost: IsNull() }, cache: 60000 }),
 				]);
 			}
