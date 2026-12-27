@@ -12,6 +12,8 @@ import { store } from '@/store.js';
 import { $i } from '@/i.js';
 import { TypedBroadcastChannel as BroadcastChannel } from '@/utility/typed-broadcast-channel.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { onAppResume } from '@/utility/app-resume.js';
+import { matchesSession } from '@/utility/account-session.js';
 import { TAB_ID } from '@/tab-id.js';
 
 // クラウド同期用グループ名
@@ -38,7 +40,7 @@ const io: StorageProvider = {
 			const cloudData = await misskeyApi('i/registry/get', {
 				scope: ['client', 'preferences', 'sync'],
 				key: syncGroup + ':' + ctx.key,
-			}) as [any, any][];
+			}, undefined, AbortSignal.timeout(15000)) as [any, any][];
 			const target = cloudData.find(([scope]) => isSameScope(scope, ctx.scope));
 			if (target == null) return null;
 			return {
@@ -59,7 +61,7 @@ const io: StorageProvider = {
 			cloudData = await misskeyApi('i/registry/get', {
 				scope: ['client', 'preferences', 'sync'],
 				key: syncGroup + ':' + ctx.key,
-			}) as [any, any][];
+			}, undefined, AbortSignal.timeout(15000)) as [any, any][];
 		} catch (err: any) {
 			if (err.code === 'NO_SUCH_KEY') { // TODO: いちいちエラーキャッチするのは面倒なのでキーが無くてもエラーにならない maybe-get のようなエンドポイントをバックエンドに実装する
 				cloudData = [];
@@ -80,7 +82,7 @@ const io: StorageProvider = {
 			scope: ['client', 'preferences', 'sync'],
 			key: syncGroup + ':' + ctx.key,
 			value: cloudData,
-		});
+		}, undefined, AbortSignal.timeout(15000));
 	},
 
 	cloudGetBulk: async (ctx) => {
@@ -100,6 +102,12 @@ const io: StorageProvider = {
 };
 
 export const prefer = new PreferencesManager(io, $i);
+
+onAppResume(() => {
+	if ($i && matchesSession($i, () => miLocalStorage.getItemAsJson('account'))) {
+		void prefer.refreshSyncedPreferences();
+	}
+});
 
 //#region タブ間同期
 let latestPreferencesUpdate: {

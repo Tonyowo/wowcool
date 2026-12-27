@@ -34,6 +34,15 @@ describe('chat state helpers', () => {
 		expect(list).toHaveLength(2);
 	});
 
+	test('replays missed messages behind concurrent live messages without replacing their reactions', () => {
+		const live = { id: 'c', createdAt: '2026-12-15T00:00:01Z', reactions: 1 };
+		const items = [live, { ...live, id: 'a' }];
+		expect(insertChatMessage(items, { ...live, id: 'b' }, true)).toBe(true);
+		expect(insertChatMessage(items, { ...live, reactions: 0 }, true)).toBe(false);
+		expect(items.map(m => m.id)).toEqual(['c', 'b', 'a']);
+		expect(items[0]).toBe(live);
+	});
+
 	test('chat invalidation scopes only match subscribed collections', () => {
 		expect(shouldRefreshChatCollections({
 			roomId: 'room-a',

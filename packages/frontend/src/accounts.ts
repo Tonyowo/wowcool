@@ -16,6 +16,8 @@ import { prefer } from '@/preferences.js';
 import { store } from '@/store.js';
 import { $i } from '@/i.js';
 import { rememberNoteReturn } from '@/utility/note-return.js';
+import { matchesSession } from '@/utility/account-session.js';
+import { deepEqual } from '@/utility/deep-equal.js';
 import { signout } from '@/signout.js';
 
 type AccountWithToken = Misskey.entities.MeDetailed & { token: string };
@@ -80,7 +82,7 @@ function saveFailed() {
 
 const isAccountDeleted = Symbol('isAccountDeleted');
 
-function fetchAccount(token: string, id?: string, forceShowDialog?: boolean, signal?: AbortSignal): Promise<Misskey.entities.MeDetailed> {
+function fetchAccount(token: string, id?: string, forceShowDialog?: boolean, signal?: AbortSignal, background = false): Promise<Misskey.entities.MeDetailed> {
 	return new Promise((done, fail) => {
 		window.fetch(`${apiUrl}/i`, {
 			signal,
@@ -128,7 +130,7 @@ function fetchAccount(token: string, id?: string, forceShowDialog?: boolean, sig
 							});
 						}
 					} else {
-						await alert({
+						if (!background) await alert({
 							type: 'error',
 							title: i18n.ts.failedToFetchAccountInformation,
 						});
@@ -158,21 +160,29 @@ function persistCurrentAccount(me: AccountWithToken) {
 	}).catch(saveFailed);
 }
 
+// Stream updates and local saves that complete while /i is pending take precedence.
+let updatesDuringRefresh: Partial<Misskey.entities.MeDetailed> | undefined;
+
 export function replaceCurrentAccountData(accountData: Misskey.entities.MeDetailed) {
 	if (!$i) return;
-	const token = $i.token;
+	if (updatesDuringRefresh) Object.assign(updatesDuringRefresh, accountData);
+	let changed = false;
 	for (const key of Object.keys($i)) {
+		if (key === 'token' || Object.hasOwn(accountData, key)) continue;
 		delete $i[key as keyof typeof $i];
+		changed = true;
 	}
 	for (const [key, value] of Object.entries(accountData)) {
+		if (key === 'token' || deepEqual($i[key as keyof typeof accountData], value)) continue;
 		($i[key as keyof typeof accountData] as any) = value;
+		changed = true;
 	}
-	$i.token = token;
-	persistCurrentAccount($i);
+	if (changed) persistCurrentAccount($i);
 }
 
 export function updateCurrentAccount(accountData: Partial<Misskey.entities.MeDetailed>) {
 	if (!$i) return;
+	if (updatesDuringRefresh) Object.assign(updatesDuringRefresh, accountData);
 	for (const [key, value] of Object.entries(accountData)) {
 		($i[key as keyof typeof accountData] as any) = value;
 	}
@@ -183,14 +193,20 @@ export function updateCurrentAccount(accountData: Partial<Misskey.entities.MeDet
 // A cached account identifies the session, but its role policies may have changed.
 export const accountRefreshState = ref<'pending' | 'ready' | 'failed'>('pending');
 
-export async function refreshCurrentAccount() {
-	if (!$i) return;
+export async function refreshCurrentAccount(background = false) {
+	if (!$i || !matchesSession($i, () => miLocalStorage.getItemAsJson('account'))) return;
 	const me = $i;
+	const updates: Partial<Misskey.entities.MeDetailed> = {};
+	updatesDuringRefresh = updates;
+	const currentSession = () => updates === updatesDuringRefresh && matchesSession(me, () => miLocalStorage.getItemAsJson('account'));
 	if (accountRefreshState.value === 'failed') accountRefreshState.value = 'pending';
-	return fetchAccount($i.token, $i.id, false, AbortSignal.timeout?.(15000)).then(account => {
-		replaceCurrentAccountData(account);
+	return fetchAccount($i.token, $i.id, false, AbortSignal.timeout?.(15000), background).then(account => {
+		if (!currentSession()) return;
+		if (account.id !== me.id) throw new Error('Unexpected account');
+		replaceCurrentAccountData({ ...account, ...updates });
 		accountRefreshState.value = 'ready';
 	}).catch(async reason => {
+		if (!currentSession()) return;
 		if (accountRefreshState.value === 'pending') accountRefreshState.value = 'failed';
 		if (reason === isAccountDeleted) {
 			const removed = await removeAccount(host, me.id, me.token);
@@ -204,6 +220,8 @@ export async function refreshCurrentAccount() {
 				signout();
 			}
 		}
+	}).finally(() => {
+		if (updatesDuringRefresh === updates) updatesDuringRefresh = undefined;
 	});
 }
 

@@ -53,7 +53,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<div><MkSparkle><Mfm :plain="true" :text="user.followedMessage" :author="user" class="_selectable"/></MkSparkle></div>
 							</MkFukidashi>
 						</div>
-						<div v-if="iAmModerator && $i?.id !== user.id" class="moderationNote">
+						<div v-if="canManage && $i?.id !== user.id" class="moderationNote">
 							<MkTextarea v-if="editModerationNote || (moderationNote != null && moderationNote !== '')" v-model="moderationNote" manualSave @savingStateChange="(changed) => { isModerationNoteDirty = changed; }">
 								<template #label>{{ i18n.ts.moderationNote }}</template>
 								<template #caption>{{ i18n.ts.moderationNoteDescription }}</template>
@@ -188,7 +188,8 @@ import { userPage } from '@@/js/user.js';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { displayVerification } from '@/utility/verification-description.js';
-import { $i, iAmModerator } from '@/i.js';
+import { $i, iAmAdmin, iAmModerator } from '@/i.js';
+import { canKeepPanelOpen } from '@/utility/admin-access.js';
 import { dateString } from '@/filters/date.js';
 import { ACHIEVEMENT_BADGES, ACHIEVEMENT_TYPES } from '@/utility/achievements.js';
 import { confetti } from '@/utility/confetti.js';
@@ -285,11 +286,13 @@ const memoTextareaEl = useTemplateRef('memoTextareaEl');
 const timelineEl = useTemplateRef<InstanceType<typeof XTimeline_TypeReferenceOnly>>('timelineEl');
 const memoDraft = ref(props.user.memo);
 const isEditingMemo = ref(false);
+const canManage = computed(() => iAmModerator && canKeepPanelOpen($i, iAmAdmin));
 const moderationNote = ref(props.user.moderationNote ?? '');
 const editModerationNote = ref(false);
 const isModerationNoteDirty = ref(false);
 
 watch(moderationNote, async (newValue) => {
+	if (!canManage.value) return;
 	// 再取得した値を同期しただけの場合は保存しない
 	if (newValue === (user.value.moderationNote ?? '')) return;
 	await misskeyApi('admin/update-user-note', { userId: user.value.id, text: newValue });

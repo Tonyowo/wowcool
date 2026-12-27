@@ -14,14 +14,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted } from 'vue';
+import { computed } from 'vue';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { useRouter } from '@/router.js';
 import { toast } from '@/utility/feedback.js';
 import { journalLabels } from '@/utility/work-journal.js';
 import { catalogueCategory } from '@/utility/interest-directory.js';
-import { addToInterests, loadRecentInterests, savingWorks, workStatuses } from '@/composables/use-work-interest.js';
+import { addToInterests, useRecentInterests, savingWorks, workStatuses } from '@/composables/use-work-interest.js';
 
 const props = defineProps<{ work: { id: string; title: string; category: string; parent?: string } }>();
 const router = useRouter();
@@ -29,9 +29,7 @@ const kp = i18n.ts._kuping;
 const status = computed(() => workStatuses.get(props.work.id));
 const label = computed(() => journalLabels(props.work.category, props.work.parent)[status.value ?? 'want']);
 
-onMounted(() => {
-	if ($i && catalogueCategory(props.work.category, props.work.parent)) void loadRecentInterests();
-});
+useRecentInterests(() => !!$i && !!catalogueCategory(props.work.category, props.work.parent), () => props.work.id);
 
 async function add() {
 	const id = props.work.id;

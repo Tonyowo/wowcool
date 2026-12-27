@@ -22,7 +22,7 @@ type WithId = {
 // reactions and leave older, unloaded pages to the pagination cursor.
 export function insertChatMessage<T extends WithId & { createdAt: string }>(items: T[], message: T, hasOlder: boolean): boolean {
 	if (items.some(item => item.id === message.id)) return false;
-	const index = items.findIndex(item => item.createdAt <= message.createdAt);
+	const index = items.findIndex(item => item.createdAt < message.createdAt || (item.createdAt === message.createdAt && item.id < message.id));
 	if (index < 0 && hasOlder && items.length > 0) return false;
 	items.splice(index < 0 ? items.length : index, 0, message);
 	return true;

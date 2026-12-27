@@ -8,6 +8,7 @@ import type { entities } from 'misskey-js';
 import { useInterval } from '@@/js/use-interval.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { globalEvents, useGlobalEvent } from '@/events.js';
+import { onAppResume } from '@/utility/app-resume.js';
 import { calendarUpdates } from '@/utility/work-calendar.js';
 import type { CalendarItem } from '@/utility/work-calendar.js';
 
@@ -70,6 +71,7 @@ export function useWorkCalendar(workId?: string) {
 
 	onDeactivated(deactivate);
 	onBeforeUnmount(deactivate);
+	onBeforeUnmount(onAppResume(load));
 	useInterval(() => {
 		if (active && !window.document.hidden) void load();
 	}, 60000, { immediate: false, afterMounted: true });

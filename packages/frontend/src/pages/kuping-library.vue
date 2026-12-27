@@ -118,7 +118,8 @@ import * as os from '@/os.js';
 import { journalLabels, shelfStates } from '@/utility/work-journal.js';
 import { refreshProgress, watchlist, savingProgress, progressLoading, saveProgress, watchFailed } from '@/composables/use-watchlist.js';
 import { openJournal } from './kuping-journal.js';
-import { computed, useTemplateRef, onActivated, onUnmounted, ref, shallowRef, watch } from 'vue';
+import { onAppResume } from '@/utility/app-resume.js';
+import { computed, useTemplateRef, onActivated, onDeactivated, onUnmounted, ref, shallowRef, watch } from 'vue';
 import type { entities } from 'misskey-js';
 import { instance } from '@/instance.js';
 import { $i } from '@/i.js';
@@ -277,12 +278,27 @@ watch([filter, sort, category, search], () => {
 	manage(false);
 	void load();
 }, { immediate: true });
-void refreshProgress();
-onActivated(() => {
+let active = true;
+
+function refreshLibrary() {
+	if (!active || busy.value || managing.value || activeGame.value || savingProgress.value) return;
 	void refreshProgress();
-	if (result.value && !loading.value && !managing.value) void load(false, true);
+	// Leave a paged library intact while the user is browsing older entries.
+	if (!loading.value && (result.value?.items.length ?? 0) <= 24) void load(false, true);
+}
+
+void refreshProgress();
+const stopResume = onAppResume(refreshLibrary);
+onDeactivated(() => { active = false; });
+onActivated(() => {
+	const returning = !active;
+	active = true;
+	if (returning) refreshLibrary();
 });
-onUnmounted(() => current?.abort());
+onUnmounted(() => {
+	stopResume();
+	current?.abort();
+});
 definePage(() => ({ title: kp.library, icon: 'ti ti-books' }));
 </script>
 

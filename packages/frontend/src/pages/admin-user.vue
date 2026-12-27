@@ -4,7 +4,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader>
+<MkResult v-if="!authorized" type="empty" :text="i18n.ts.permissionDeniedErrorDescription"/>
+<PageWithHeader v-else>
 	<div class="_spacer _gaps" style="--MI_SPACER-w: 660px; --MI_SPACER-min: 12px; --MI_SPACER-max: 24px;">
 		<MkInfo v-if="!info">{{ t.protectedAccount }}</MkInfo>
 		<template v-else>
@@ -123,7 +124,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, onActivated, onDeactivated, onUnmounted, ref } from 'vue';
+import { computed, onActivated, onDeactivated, onUnmounted, ref, watch } from 'vue';
 import type { entities } from 'misskey-js';
 import MkTextarea from '@/components/MkTextarea.vue';
 import MkDiscipline from '@/components/MkDiscipline.vue';
@@ -140,9 +141,11 @@ import { definePage } from '@/page.js';
 import { i18n } from '@/i18n.js';
 import { displayVerification } from '@/utility/verification-description.js';
 import MkVerification from '@/components/MkVerification.vue';
+import { canKeepPanelOpen } from '@/utility/admin-access.js';
 import { ensureSignin, iAmAdmin } from '@/i.js';
 
 const $i = ensureSignin();
+const authorized = computed(() => canKeepPanelOpen($i, iAmAdmin));
 const t = i18n.ts._communityPanel;
 const verification = i18n.ts._accountVerification;
 const props = defineProps<{ userId: string }>();
@@ -168,7 +171,7 @@ const access = computed(() => {
 	if (info.value?.isModerator) return t.staff;
 	return user.value.verification ? t.noManagement : t.member;
 });
-const canModerate = computed(() => info.value != null && !isSystem.value && !info.value.isAdministrator && !info.value.isModerator && user.value.id !== $i.id);
+const canModerate = computed(() => authorized.value && info.value != null && !isSystem.value && !info.value.isAdministrator && !info.value.isModerator && user.value.id !== $i.id);
 const showVerification = computed(() => info.value != null && !isSystem.value && user.value.host == null && !('isDeleted' in user.value && user.value.isDeleted));
 const canVerify = computed(() => iAmAdmin && showVerification.value && (!info.value?.isSuspended || !!user.value.verification));
 const canViewSecurity = computed(() => info.value != null && iAmAdmin && !isSystem.value && user.value.host == null);
@@ -185,7 +188,7 @@ let inactive = false;
 
 // The confirmation dialog can outlive this page, including a cached round trip.
 function isCurrent(current: number) {
-	return current === session && !inactive;
+	return authorized.value && current === session && !inactive;
 }
 
 async function refreshUser() {
@@ -226,10 +229,13 @@ function leavePage() {
 	hideIps();
 }
 
+watch(authorized, allowed => {
+	if (!allowed) leavePage();
+}, { flush: 'sync' });
 onDeactivated(leavePage);
 onUnmounted(leavePage);
 onActivated(() => {
-	if (!inactive) return;
+	if (!inactive || !authorized.value) return;
 	inactive = false;
 	const current = session;
 	void refreshUser().catch(() => {

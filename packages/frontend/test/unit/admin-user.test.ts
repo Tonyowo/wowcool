@@ -13,7 +13,7 @@ const { api, state, alert, confirm, write, inputText } = vi.hoisted(() => ({
 	api: vi.fn(), state: { admin: false }, alert: vi.fn(), confirm: vi.fn(), write: vi.fn(), inputText: vi.fn(),
 }));
 
-vi.mock('@/i.js', () => ({ ensureSignin: () => ({ id: 'me' }), get iAmAdmin() { return state.admin; } }));
+vi.mock('@/i.js', () => ({ ensureSignin: () => ({ id: 'me', isAdmin: state.admin, isModerator: true }), get iAmAdmin() { return state.admin; } }));
 vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: api }));
 vi.mock('@/os.js', () => ({ alert, toast: vi.fn(), confirm, apiWithDialog: write, inputText }));
 vi.mock('@/page.js', () => ({ definePage: vi.fn() }));

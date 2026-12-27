@@ -196,6 +196,11 @@ function normalizePreferences(preferences: PossiblyNonNormalizedPreferencesProfi
 // NOTE: accountDependentな設定は初期状態であってもアカウントごとのスコープでレコードを作成しておかないと、サーバー同期する際に正しく動作しなくなる
 export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 	private io: StorageProvider;
+	private readonly cloudWrites = new Map<keyof PREF, Promise<void>>();
+	private readonly failedWrites = new Set<keyof PREF>();
+	private readonly revisions = new Map<keyof PREF, number>();
+	private nextCloudCheck = 0;
+	private cloudRead = 0;
 	private currentAccount: { id: string } | null;
 	public profile: PreferencesProfile;
 	public cloudReady: Promise<void>;
@@ -249,7 +254,6 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 		this.r[key].value = this.s[key] = v;
 	}
 
-	// TODO: desync対策 cloudの値のfetchが正常に完了していない状態でcommitすると多分値が上書きされる
 	public commit<K extends keyof PREF>(key: K, value: ValueOf<K>) {
 		const currentAccount = this.currentAccount; // TSを黙らせるため
 		const v = JSON.parse(JSON.stringify(value)); // deep copy 兼 vueのプロキシ解除
@@ -261,6 +265,8 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 
 		if (_DEV_) console.log('prefer:commit', key, v);
 
+		const oldValue = this.s[key];
+		this.revisions.set(key, (this.revisions.get(key) ?? 0) + 1);
 		this.rewriteRawState(key, v);
 
 		const record = this.getMatchedRecordOf(key);
@@ -270,7 +276,7 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 			this.emit('committed', {
 				key,
 				value: v,
-				oldValue: this.s[key],
+				oldValue,
 			});
 		};
 
@@ -295,9 +301,21 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 		_save();
 
 		if (record[2].sync) {
-			// awaitの必要なし
-			// TODO: リクエストを間引く
-			this.io.cloudSet({ key, scope: record[0], value: record[1] });
+			// Serialize updates to the same registry key. A late response must not
+			// overwrite a more recent toggle, or replay it after sync was disabled.
+			const write: Promise<void> = (this.cloudWrites.get(key) ?? Promise.resolve()).then(async () => {
+				const current = this.getMatchedRecordOf(key);
+				if (!current[2].sync || !isSameScope(current[0], record[0]) || !deepEqual(current[1], v)) return;
+				await this.io.cloudSet({ key, scope: record[0], value: v });
+				this.failedWrites.delete(key);
+			}).catch(() => {
+				if (this.cloudWrites.get(key) !== write) return;
+				this.failedWrites.add(key);
+				os.toast(i18n.ts.syncBetweenDevices + ' · ' + i18n.ts.error);
+			}).finally(() => {
+				if (this.cloudWrites.get(key) === write) this.cloudWrites.delete(key);
+			});
+			this.cloudWrites.set(key, write);
 		}
 	}
 
@@ -352,12 +370,19 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 		return states;
 	}
 
+	public refreshSyncedPreferences() {
+		if (Date.now() < this.nextCloudCheck) return this.cloudReady;
+		this.cloudReady = this.fetchCloudValues();
+		return this.cloudReady;
+	}
+
 	private async fetchCloudValues() {
+		const revisions = new Map(this.revisions);
 		const needs = [] as { key: keyof PREF; scope: Scope; }[];
 		for (const _key in PREF_DEF) {
 			const key = _key as keyof PREF;
 			const record = this.getMatchedRecordOf(key);
-			if (record[2].sync) {
+			if (record[2].sync && !this.cloudWrites.has(key) && !this.failedWrites.has(key)) {
 				needs.push({
 					key,
 					scope: record[0],
@@ -365,25 +390,36 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 			}
 		}
 
-		const cloudValues = await this.io.cloudGetBulk({ needs });
+		if (!needs.length) return;
+		const sequence = ++this.cloudRead;
+		this.nextCloudCheck = Date.now() + 30_000;
+		const profile = this.profile;
+		const cloudValues = await this.io.cloudGetBulk({ needs }).catch(() => {
+			if (sequence === this.cloudRead) this.nextCloudCheck = 0;
+			return null;
+		});
+		// Keep local settings when offline or if a newer tab has reloaded the profile.
+		if (cloudValues == null || sequence !== this.cloudRead || profile !== this.profile) return;
+		let changed = false;
 		for (const key of ['lightTheme', 'darkTheme'] as const) {
 			if (cloudValues[key] != null) cloudValues[key] = migrateSelectedTheme(key, cloudValues[key] as ValueOf<typeof key>);
 		}
 
-		for (const _key in PREF_DEF) {
-			const key = _key as keyof PREF;
+		for (const { key, scope } of needs) {
+			if (revisions.get(key) !== this.revisions.get(key)) continue;
 			const record = this.getMatchedRecordOf(key);
-			if (record[2].sync && Object.hasOwn(cloudValues, key) && cloudValues[key] !== undefined) {
+			if (record[2].sync && isSameScope(scope, record[0]) && Object.hasOwn(cloudValues, key) && cloudValues[key] !== undefined) {
 				const cloudValue = cloudValues[key];
 				if (!deepEqual(cloudValue, record[1])) {
 					this.rewriteRawState(key, cloudValue);
 					record[1] = cloudValue;
+					changed = true;
 					if (_DEV_) console.log('cloud fetched', key, cloudValue);
 				}
 			}
 		}
 
-		this.save();
+		if (changed) this.save();
 		if (_DEV_) console.log('cloud fetch completed');
 	}
 
@@ -549,6 +585,8 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 
 		const record = this.getMatchedRecordOf(key);
 		delete record[2].sync;
+		this.failedWrites.delete(key);
+		this.revisions.set(key, (this.revisions.get(key) ?? 0) + 1);
 		this.save();
 	}
 
@@ -560,6 +598,7 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 	}
 
 	public reloadProfile() {
+		// A broadcast follows a local save and can arrive before its cloud write.
 		const newProfile = this.io.load();
 		if (newProfile == null) return;
 
@@ -572,8 +611,6 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 			const key = _key as keyof PREF;
 			this.rewriteRawState(key, states[key]);
 		}
-
-		this.fetchCloudValues();
 	}
 
 	public getPerPrefMenu<K extends keyof PREF>(key: K): MenuItem[] {

@@ -3,8 +3,10 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { shallowRef } from 'vue';
 import type * as Misskey from 'misskey-js';
 import type { PollEditorModelValue } from '@/components/MkPollEditor.vue';
+import { genId } from '@/utility/id.js';
 import { miLocalStorage } from '@/local-storage.js';
 
 export type StoredDrafts = {
@@ -42,12 +44,68 @@ export function readDrafts(): StoredDrafts {
 	return miLocalStorage.getItemAsJson('drafts') ?? {};
 }
 
+// The storage event only reaches *other* windows.
+export const deviceDraftChanges = shallowRef(0);
+export const cloudDraftChanges = shallowRef(0);
+
+export function storeDrafts(drafts: StoredDrafts) {
+	miLocalStorage.setItemAsJson('drafts', drafts);
+	deviceDraftChanges.value++;
+}
+
+function originalKey(key: string) {
+	return key.replace(/^copy:[a-z0-9]+:/, '');
+}
+
+// Each open composer owns the specific version it restored, not every
+// future draft under that key. Keep diverging edits in separate slots.
+export function createDraftSession() {
+	let slot: { key: string; updatedAt: string } | undefined;
+
+	function restored(key: string, draft: StoredDrafts[string] | undefined) {
+		slot = draft && { key, updatedAt: draft.updatedAt };
+	}
+
+	function write(key: string, draft: Omit<StoredDrafts[string], 'updatedAt'> | null) {
+		const drafts = readDrafts();
+		const sameSource = slot && originalKey(slot.key) === originalKey(key);
+		const unchanged = slot && drafts[slot.key]?.updatedAt === slot.updatedAt;
+		let target = slot && sameSource ? slot.key : key;
+		if (!draft) {
+			if (unchanged && sameSource) {
+				delete drafts[target];
+				storeDrafts(drafts);
+				slot = undefined;
+			}
+			return target;
+		}
+
+		if (drafts[target] && !(unchanged && sameSource)) {
+			// Contact drafts must only be resumed from the original recipient.
+			if (target.startsWith('contact:')) throw new Error('Contact draft changed');
+			do {
+				target = `copy:${genId()}:${originalKey(key)}`;
+			} while (drafts[target]);
+		}
+		// A new cloud id replaces only the local version we actually uploaded.
+		if (slot && unchanged && !sameSource && key.startsWith('cloud:')) delete drafts[slot.key];
+		const previous = Date.parse(drafts[target]?.updatedAt);
+		const updatedAt = new Date(Math.max(Date.now(), Number.isFinite(previous) ? previous + 1 : 0)).toISOString();
+		drafts[target] = { ...draft, updatedAt };
+		storeDrafts(drafts);
+		restored(target, drafts[target]);
+		return target;
+	}
+
+	return { restored, write };
+}
+
 export function getDeviceDrafts(drafts: StoredDrafts, userId: string) {
 	return Object.entries(drafts).flatMap(([key, draft]) => {
 		if (typeof draft?.updatedAt !== 'string' || typeof draft.data?.text !== 'string' || (draft.ownerId != null && draft.ownerId !== userId)) return [];
 		// Legacy edit keys lack an owner. Never expose them in another account's draft list.
-		const edit = /^edit:([^:]+)$/.exec(key);
-		const match = /^(?:channel:([^:]+?))?(note|quick|reply|renote|cloud|topic|essay|subtitle):(?:([^:]+):)?([^:]+)$/.exec(key);
+		const edit = /^edit:([^:]+)$/.exec(originalKey(key));
+		const match = /^(?:channel:([^:]+?))?(note|quick|reply|renote|cloud|topic|essay|subtitle):(?:([^:]+):)?([^:]+)$/.exec(originalKey(key));
 		if (edit ? draft.ownerId !== userId : !match || match[4] !== userId) return [];
 		if (match && (match[2] === 'note' || match[2] === 'quick') !== (match[3] == null)) return [];
 		const { data } = draft;
@@ -74,6 +132,20 @@ export function isRestorableDraft(draft: Misskey.entities.NoteDraft, accountId: 
 		&& (!draft.replyId || (draft.reply?.id === draft.replyId && !draft.reply.isHidden))
 		&& (!draft.renoteId || (draft.renote?.id === draft.renoteId && !draft.renote.isHidden))
 		&& (!draft.channelId || draft.channel?.id === draft.channelId);
+}
+
+export async function chooseDraftSource(draft: Misskey.entities.NoteDraft, confirmLocal: () => Promise<boolean>) {
+	const saved = readDrafts()[`cloud:${draft.id}:${draft.userId}`];
+	const copy = saved?.ownerId === draft.userId ? saved : undefined;
+	const identical = copy != null && matchesCloudDraft(copy, draft);
+	const local = copy && !identical && await confirmLocal() ? copy : undefined;
+	// Choosing the server version must not give the editor ownership of unsynced
+	// changes or bypass a pending publication check for the same draft.
+	return {
+		local,
+		baseline: identical ? copy : local,
+		publishUnknown: !!(copy?.data.publishUnknown || copy?.data.publicationId),
+	};
 }
 
 // Saving to the cloud also writes a device copy. A revision alone does not

@@ -3,6 +3,12 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+// Routes are built at boot. A cached admin route must close on a downgrade
+// even if the operator still has moderator access to other pages.
+export function canKeepPanelOpen(user: { isAdmin?: boolean; isModerator?: boolean } | null, wasAdmin: boolean) {
+	return !!user && (user.isAdmin === true || (!wasAdmin && user.isModerator === true));
+}
+
 // Unknown sections stay admin-only until their API permissions are reviewed.
 const moderatorSections = new Set([
 	'', 'overview', 'community-pulse', 'announcements', 'abuses', 'appeals', 'chat-rooms',

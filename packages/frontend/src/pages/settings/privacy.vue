@@ -96,7 +96,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 												<template #label>{{ setting.label }}</template>
 												<template #caption>{{ setting.caption }}</template>
 											</MkSelect>
-											<MkInput v-if="setting.mode === 'custom'" v-model="setting.amount" type="number" :min="1 / FOLLOW_APPROVAL_UNIT_SECONDS[setting.unit]" :max="FOLLOW_APPROVAL_MAX_SECONDS / FOLLOW_APPROVAL_UNIT_SECONDS[setting.unit]" step="any" @update:modelValue="scheduleFollowApprovalSave(setting)">
+											<MkInput v-if="setting.mode === 'custom'" :modelValue="setting.amount" type="number" :min="1 / FOLLOW_APPROVAL_UNIT_SECONDS[setting.unit]" :max="FOLLOW_APPROVAL_MAX_SECONDS / FOLLOW_APPROVAL_UNIT_SECONDS[setting.unit]" step="any" @update:modelValue="scheduleFollowApprovalSave(setting, $event)">
 												<template #label>{{ i18n.ts._followApproval.period }}</template>
 												<template #suffix>{{ setting.unit === 'day' ? i18n.ts._time.day : i18n.ts._time.hour }}</template>
 												<template v-if="followApprovalPeriodToSeconds(setting.amount, setting.unit) == null" #caption>{{ i18n.ts._followApproval.invalidPeriod }}</template>
@@ -265,6 +265,7 @@ import { invalidateRelationships } from '../user/relationship-cache.js';
 import { instance } from '@/instance.js';
 import { settingsSession } from './session.js';
 import { ensureSignin } from '@/i.js';
+import { updateCurrentAccount } from '@/accounts.js';
 import { definePage } from '@/page.js';
 import FormSlot from '@/components/form/slot.vue';
 import { formatDateTimeString } from '@/utility/format-time-string.js';
@@ -325,7 +326,9 @@ const followApprovalUnits = [
 
 const followApprovalSaveTimers = new Map<FollowApprovalSetting['key'], number>();
 
-function scheduleFollowApprovalSave(setting: FollowApprovalSetting) {
+function scheduleFollowApprovalSave(setting: FollowApprovalSetting, amount: number) {
+	if (Object.is(setting.amount, amount)) return;
+	setting.amount = amount;
 	window.clearTimeout(followApprovalSaveTimers.get(setting.key));
 	followApprovalSaveTimers.set(setting.key, window.setTimeout(() => saveFollowApproval(setting), 1000));
 }
@@ -338,6 +341,19 @@ onBeforeUnmount(() => {
 
 let approvalQueue = Promise.resolve();
 const approvalVersions = new Map<FollowApprovalSetting['key'], number>();
+const pendingApprovals = new Set<FollowApprovalSetting['key']>();
+
+function applyApproval(setting: FollowApprovalSetting) {
+	const seconds = $i[setting.key];
+	setting.mode = seconds == null ? 'default' : seconds === 0 ? 'disabled' : 'custom';
+	Object.assign(setting, followApprovalPeriodFromSeconds(seconds || 7 * 86400));
+}
+
+for (const setting of followApprovalSettings.value) {
+	watch(() => $i[setting.key], () => {
+		if (!pendingApprovals.has(setting.key) && !followApprovalSaveTimers.has(setting.key)) applyApproval(setting);
+	});
+}
 
 function saveFollowApproval(setting: FollowApprovalSetting) {
 	window.clearTimeout(followApprovalSaveTimers.get(setting.key));
@@ -348,17 +364,20 @@ function saveFollowApproval(setting: FollowApprovalSetting) {
 	}
 	const value = setting.mode === 'default' ? null : setting.mode === 'disabled' ? 0 : seconds;
 	const key = setting.key;
+	// A numeric input may echo a value supplied by another device.
+	if (!pendingApprovals.has(key) && value === $i[key]) return;
 	const version = (approvalVersions.get(key) ?? 0) + 1;
 	approvalVersions.set(key, version);
+	pendingApprovals.add(key);
 	approvalQueue = approvalQueue.then(async () => {
-		if (!checkSession()) return;
+		if (approvalVersions.get(key) !== version || !checkSession()) return;
 		await os.apiWithDialog('i/update', { [key]: value });
-		$i[key] = value;
+		updateCurrentAccount({ [key]: value });
 	}).catch(() => {
 		if (approvalVersions.get(key) !== version || followApprovalSaveTimers.has(key)) return;
-		const saved = $i[key];
-		setting.mode = saved == null ? 'default' : saved === 0 ? 'disabled' : 'custom';
-		Object.assign(setting, followApprovalPeriodFromSeconds(saved || 7 * 86400));
+		applyApproval(setting);
+	}).finally(() => {
+		if (approvalVersions.get(key) === version) pendingApprovals.delete(key);
 	});
 }
 
@@ -426,11 +445,11 @@ const makeNotesFollowersOnlyBefore_presets = [
 	{ label: i18n.ts.oneYear, value: -31104000 },
 ] satisfies MkSelectItem[];
 
-const makeNotesFollowersOnlyBefore_isCustomMode = ref(
-	makeNotesFollowersOnlyBefore.value != null &&
-	makeNotesFollowersOnlyBefore.value < 0 &&
-	!makeNotesFollowersOnlyBefore_presets.some((preset) => preset.value === makeNotesFollowersOnlyBefore.value),
-);
+function isCustomPeriod(seconds: number | null, presets: { value: number }[]) {
+	return seconds != null && seconds < 0 && !presets.some(preset => preset.value === seconds);
+}
+
+const makeNotesFollowersOnlyBefore_isCustomMode = ref(isCustomPeriod(makeNotesFollowersOnlyBefore.value, makeNotesFollowersOnlyBefore_presets));
 
 const makeNotesFollowersOnlyBefore_selection = computed({
 	get: () => makeNotesFollowersOnlyBefore_isCustomMode.value ? 'custom' : makeNotesFollowersOnlyBefore.value,
@@ -478,11 +497,7 @@ const makeNotesHiddenBefore_presets = [
 	{ label: i18n.ts.oneYear, value: -31104000 },
 ] satisfies MkSelectItem[];
 
-const makeNotesHiddenBefore_isCustomMode = ref(
-	makeNotesHiddenBefore.value != null &&
-	makeNotesHiddenBefore.value < 0 &&
-	!makeNotesHiddenBefore_presets.some((preset) => preset.value === makeNotesHiddenBefore.value),
-);
+const makeNotesHiddenBefore_isCustomMode = ref(isCustomPeriod(makeNotesHiddenBefore.value, makeNotesHiddenBefore_presets));
 
 const makeNotesHiddenBefore_selection = computed({
 	get: () => makeNotesHiddenBefore_isCustomMode.value ? 'custom' : makeNotesHiddenBefore.value,
@@ -518,25 +533,27 @@ async function update_requireSigninToViewContents(value: boolean) {
 
 const busy = ref(false);
 
-function mainValues() {
-	return {
-		hideOnlineStatus: hideOnlineStatus.value,
-		publicReactions: publicReactions.value,
-		isLocked: isLocked.value,
-		autoAcceptFollowed: autoAcceptFollowed.value,
-		isExplorable: isExplorable.value,
-		followingVisibility: followingVisibility.value,
-		followersVisibility: followersVisibility.value,
-		...($i.policies.chatAvailability !== 'unavailable' ? { chatScope: chatScope.value } : {}),
-	};
-}
+const main = reactive({
+	hideOnlineStatus, publicReactions, isLocked, autoAcceptFollowed,
+	isExplorable, followingVisibility, followersVisibility, chatScope,
+});
+const savedMain = reactive({ ...main });
+const mainChanges = computed(() => {
+	const changes = changedSettings(savedMain, main);
+	if ($i.policies.chatAvailability === 'unavailable') delete changes.chatScope;
+	return changes;
+});
 
-const savedMain = ref(mainValues());
-const mainChanges = computed(() => changedSettings(savedMain.value, mainValues()));
+// Another session can update the same account while this form is open.
+for (const key of Object.keys(main) as (keyof typeof main)[]) {
+	watch(() => $i[key], value => {
+		if (main[key] === savedMain[key]) Object.assign(main, { [key]: value });
+		Object.assign(savedMain, { [key]: value });
+	});
+}
 
 async function saveMain() {
 	if (busy.value) return;
-	const next = mainValues();
 	const changes = mainChanges.value;
 	if (!Object.keys(changes).length) return;
 	busy.value = true;
@@ -547,8 +564,8 @@ async function saveMain() {
 		}
 		if (!checkSession()) return;
 		await os.apiWithDialog('i/update', changes);
-		savedMain.value = next;
-		Object.assign($i, changes);
+		Object.assign(savedMain, changes);
+		updateCurrentAccount(changes);
 		invalidateRelationships();
 	} catch {
 		// apiWithDialog reports the error. Keep unsaved changes available for retry.
@@ -561,8 +578,24 @@ const advanced = reactive({
 	noCrawle, preventAiLearning, requireSigninToViewContents,
 	makeNotesFollowersOnlyBefore, makeNotesHiddenBefore,
 });
-let savedAdvanced = { ...advanced };
+const savedAdvanced = { ...advanced };
+let pendingAdvanced: Partial<typeof advanced> = {};
 let saving = false;
+
+for (const key of Object.keys(advanced) as (keyof typeof advanced)[]) {
+	watch(() => $i[key], value => {
+		if (key in pendingAdvanced) return;
+		if (advanced[key] === savedAdvanced[key]) {
+			Object.assign(advanced, { [key]: value });
+			if (key === 'makeNotesFollowersOnlyBefore') {
+				makeNotesFollowersOnlyBefore_isCustomMode.value = isCustomPeriod(makeNotesFollowersOnlyBefore.value, makeNotesFollowersOnlyBefore_presets);
+			} else if (key === 'makeNotesHiddenBefore') {
+				makeNotesHiddenBefore_isCustomMode.value = isCustomPeriod(makeNotesHiddenBefore.value, makeNotesHiddenBefore_presets);
+			}
+		}
+		Object.assign(savedAdvanced, { [key]: value });
+	});
+}
 
 async function save() {
 	if (saving) return;
@@ -577,14 +610,16 @@ async function save() {
 				Object.assign(advanced, savedAdvanced);
 				return;
 			}
+			pendingAdvanced = changes;
 			await misskeyApi('i/update', changes);
-			savedAdvanced = next;
-			Object.assign($i, changes);
+			Object.assign(savedAdvanced, changes);
+			updateCurrentAccount(changes);
 		}
 	} catch {
 		Object.assign(advanced, savedAdvanced);
 		void os.alert({ type: 'error', title: i18n.ts.error, text: i18n.ts.tryAgain });
 	} finally {
+		pendingAdvanced = {};
 		saving = false;
 	}
 }

@@ -15,7 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</button>
 		</MkProfileHeader>
 	</template>
-	<div :class="layout.body">
+	<div ref="body" :class="layout.body">
 		<XSavedTabs v-if="tab === 'saved'" :active="art ? 'art' : 'posts'"/>
 		<nav v-else-if="tab !== 'history'" :class="$style.tabs" :aria-label="i18n.ts._community.manageContent">
 			<button v-for="item in tabs" :key="item.key" class="_button" :aria-current="tab === item.key ? 'page' : undefined" @click="switchTab(item.key)">{{ item.short }}</button>
@@ -134,7 +134,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, markRaw, onActivated, onDeactivated, onBeforeUnmount, ref, shallowReactive, watch } from 'vue';
+import { computed, markRaw, nextTick, onActivated, onDeactivated, onBeforeUnmount, ref, shallowReactive, useTemplateRef, watch } from 'vue';
+import { getScrollContainer } from '@@/js/scroll.js';
+import { visibleScrollAnchor } from '@/composables/use-scroll-position-keeper.js';
 import type { entities } from 'misskey-js';
 import layout from './library/library.module.scss';
 import XSavedTabs from './library/saved-tabs.vue';
@@ -158,6 +160,7 @@ import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { useRouter } from '@/router.js';
 import { removeActivityNote } from '@/utility/community-content.js';
+import { onAppResume } from '@/utility/app-resume.js';
 import { Paginator } from '@/utility/paginator.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { canRemember } from '@/utility/community-history.js';
@@ -194,6 +197,7 @@ const posts = computed(() => markRaw(new Paginator('users/notes', { limit: 15, p
 const comments = markRaw(new Paginator('users/notes', { limit: 15, params: { userId: me.id, repliesOnly: true, withChannelNotes: true } }));
 const paginator = computed(() => tab.value === 'saved' ? favorites : tab.value === 'likes' ? likes.value : tab.value === 'posts' ? posts.value : comments);
 const active = ref(true);
+const body = useTemplateRef('body');
 const artwork = markRaw(new Paginator('i/gallery/posts', { limit: 12, params: { saved: true } }));
 const morePages = computed(() => paginator.value.order.value === 'oldest' ? paginator.value.canFetchNewer.value : paginator.value.canFetchOlder.value);
 const limit = ref(10);
@@ -312,7 +316,7 @@ let timer: number | undefined;
 
 function refreshSoon() {
 	window.clearTimeout(timer);
-	timer = window.setTimeout(() => void paginator.value.reload(), 120);
+	timer = window.setTimeout(() => void refreshActivity(), 120);
 }
 
 useGlobalEvent('noteDeleted', id => {
@@ -348,9 +352,29 @@ useGlobalEvent('myReactionChanged', (id, reaction) => {
 	if (!reaction) removeActivityNote(likes.value, id);
 	else refreshSoon();
 });
+
+async function refreshActivity() {
+	if (!active.value || tab.value === 'history' || manage.value) return;
+	const list = props.art ? artwork : paginator.value;
+	if (list.fetching.value || list.fetchingOlder.value || list.fetchingNewer.value) return;
+	// Do not collapse a paged collection to its first screen on resume.
+	if (list.items.value.length > 100) return;
+	const scroller = getScrollContainer(body.value);
+	const anchor = scroller && scroller.scrollTop > 2 ? visibleScrollAnchor(scroller, scroller.getBoundingClientRect()) : null;
+	const top = anchor?.getBoundingClientRect().top;
+	const scroll = scroller?.scrollTop;
+	await list.init({ keepUntilSuccess: true, preservePages: true });
+	await nextTick();
+	if (active.value && scroller && scroller.scrollTop === scroll && anchor?.isConnected && top != null) {
+		scroller.scrollTop += anchor.getBoundingClientRect().top - top;
+	}
+}
+
+const stopResume = onAppResume(refreshActivity);
 onActivated(() => {
-	if (!active.value && tab.value !== 'history') void (props.art ? artwork : paginator.value).reload();
+	const returning = !active.value;
 	active.value = true;
+	if (returning) void refreshActivity();
 });
 onDeactivated(() => {
 	active.value = false;
@@ -359,6 +383,7 @@ onDeactivated(() => {
 	window.clearTimeout(timer);
 });
 onBeforeUnmount(() => {
+	stopResume();
 	window.clearTimeout(timer);
 	for (const controller of loading.values()) controller.abort();
 });

@@ -4,7 +4,8 @@
  */
 
 import * as Misskey from 'misskey-js';
-import { $i, iAmModerator } from '@/i.js';
+import { $i, iAmAdmin, iAmModerator } from '@/i.js';
+import { canKeepPanelOpen } from '@/utility/admin-access.js';
 import { i18n } from '@/i18n.js';
 import { prefer } from '@/preferences.js';
 import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
@@ -25,7 +26,7 @@ export function getFileMenu(file: Misskey.entities.DriveFile, onHideStateUpdated
 		});
 	}
 
-	if (iAmModerator) {
+	if (iAmModerator && canKeepPanelOpen($i, iAmAdmin)) {
 		menuItems.push({
 			text: file.isSensitive ? i18n.ts.unmarkAsSensitive : i18n.ts.markAsSensitive,
 			icon: 'ti ti-eye-exclamation',
@@ -36,7 +37,7 @@ export function getFileMenu(file: Misskey.entities.DriveFile, onHideStateUpdated
 					text: file.isSensitive ? i18n.ts.unmarkAsSensitiveConfirm : i18n.ts.markAsSensitiveConfirm,
 				});
 
-				if (canceled) return;
+				if (canceled || !canKeepPanelOpen($i, iAmAdmin)) return;
 
 				os.apiWithDialog('drive/files/update', {
 					fileId: file.id,
@@ -56,7 +57,7 @@ export function getFileMenu(file: Misskey.entities.DriveFile, onHideStateUpdated
 		});
 	}
 
-	if (iAmModerator) {
+	if (iAmModerator && canKeepPanelOpen($i, iAmAdmin)) {
 		details.push({
 			type: 'link',
 			text: i18n.ts.moderation,

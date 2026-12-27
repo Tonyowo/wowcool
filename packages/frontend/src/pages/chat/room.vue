@@ -239,6 +239,7 @@ import * as sound from '@/utility/sound.js';
 import { i18n } from '@/i18n.js';
 import { ensureSignin } from '@/i.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { onAppResume } from '@/utility/app-resume.js';
 import { definePage } from '@/page.js';
 import { prefer } from '@/preferences.js';
 import MkButton from '@/components/MkButton.vue';
@@ -350,6 +351,7 @@ const roomJoinCta = computed(() => room.value == null ? getRoomJoinCta({
 }, $i.policies.chatAvailability) : getRoomJoinCta(room.value, $i.policies.chatAvailability));
 
 let pendingRead: string | null = null;
+let resumeCursor: string | null | undefined;
 
 function catchUp() {
 	const scroller = getScrollContainer(timelineEl.value);
@@ -492,6 +494,7 @@ async function initialize() {
 
 	if (initializing.value || disposed) return;
 	roomVersion++;
+	resumeCursor = undefined;
 
 	initializing.value = true;
 	initialized.value = false;
@@ -507,7 +510,7 @@ async function initialize() {
 	pendingRead = null;
 	connection.value?.dispose();
 	connection.value = null;
-	window.document.removeEventListener('visibilitychange', onVisibilitychange);
+	window.document.removeEventListener('visibilitychange', rememberCursor);
 	fetchError.value = null;
 
 	if (props.userId) {
@@ -602,7 +605,7 @@ async function initialize() {
 		}
 	}
 
-	window.document.addEventListener('visibilitychange', onVisibilitychange);
+	window.document.addEventListener('visibilitychange', rememberCursor);
 
 	initialized.value = true;
 	initializing.value = false;
@@ -620,6 +623,7 @@ onActivated(() => {
 });
 
 onDeactivated(() => {
+	rememberCursor();
 	isActivated = false;
 });
 
@@ -836,8 +840,41 @@ function checkMembership() {
 	if (!window.document.hidden && room.value && !room.value.isJoined) void refreshRoomState();
 }
 
-// A disconnect can skip deletion events. Revalidate just the quoted
-// sources in the same conversation, without marking newer messages read.
+// Keep the last contiguous cursor even if live events arrive before catch-up.
+function rememberCursor() {
+	if (initialized.value && resumeCursor === undefined) resumeCursor = messages.value[0]?.id ?? null;
+}
+
+async function recoverMessages(current: NormalizedChatMessage[], valid: () => boolean) {
+	// Cursorless timeline requests mark the conversation read on the server.
+	// Use a nonzero date predating chat when the conversation was empty.
+	while (valid() && resumeCursor !== undefined) {
+		const cursor: string | null = resumeCursor;
+		const page = cursor ? { limit: 100, sinceId: cursor } : { limit: 100, sinceDate: Date.UTC(2020, 0, 1) };
+		const rows = props.userId
+			? await misskeyApi('chat/messages/user-timeline', { userId: props.userId, ...page })
+			: await misskeyApi('chat/messages/room-timeline', { roomId: props.roomId!, ...page });
+		if (!valid()) return;
+		const scroller = getScrollContainer(timelineEl.value);
+		const anchor = scroller && !nearLatest(scroller.scrollTop) && !locating ? messageElements.get(current[0]?.id) : null;
+		const top = anchor?.getBoundingClientRect().top;
+		for (const row of rows) {
+			if (deletedMessageIds.has(row.id) || !insertChatMessage(current, normalizeMessage(row), canFetchMore.value)) continue;
+			if (row.fromUserId !== $i.id && (!pendingRead || row.id > pendingRead)) {
+				pendingRead = row.id;
+				showIndicator.value = true;
+			}
+		}
+		const next = rows.at(-1)?.id;
+		resumeCursor = rows.length === page.limit && next && (!cursor || next > cursor) ? next : undefined;
+		await nextTick();
+		if (!valid()) return;
+		if (scroller && anchor?.isConnected && top != null && !locating) scroller.scrollTop += anchor.getBoundingClientRect().top - top;
+		catchUp();
+	}
+}
+
+// A disconnect can also skip deletion events for quoted sources.
 let refreshingReplies = false;
 let refreshAgain = false;
 
@@ -848,10 +885,12 @@ async function refreshReplies() {
 		return;
 	}
 	refreshingReplies = true;
+	rememberCursor();
 	const current = messages.value;
 	try {
 		await refreshPermission();
-		const valid = () => !disposed && isActivated && current === messages.value && (!props.roomId || room.value?.isJoined);
+		const valid = () => !disposed && isActivated && !window.document.hidden && current === messages.value && (!props.roomId || isJoinedRoom.value);
+		await recoverMessages(current, valid).catch(() => { /* Retry the same cursor on reconnect. */ });
 		if (!valid()) return;
 		formEl.value?.refreshReply();
 		const sources = new Set<string>();
@@ -882,10 +921,10 @@ async function refreshReplies() {
 	}
 }
 
-function onVisibilitychange() {
+onBeforeUnmount(onAppResume(() => {
 	void refreshReplies();
 	catchUp();
-}
+}));
 
 useInterval(() => {
 	if (!isActivated || refreshingRoom) return;
@@ -904,7 +943,8 @@ useGlobalEvent('chatJoinRequestResolved', ({ roomId, accepted }) => {
 });
 
 onMounted(() => {
-	window.addEventListener('online', refreshReplies);
+	window.addEventListener('offline', rememberCursor);
+	useStream().on('_disconnected_', rememberCursor);
 	useStream().on('_connected_', refreshReplies);
 	initialize();
 });
@@ -919,10 +959,11 @@ onActivated(() => {
 
 onBeforeUnmount(() => {
 	disposed = true;
-	window.removeEventListener('online', refreshReplies);
+	window.removeEventListener('offline', rememberCursor);
+	useStream().off('_disconnected_', rememberCursor);
 	useStream().off('_connected_', refreshReplies);
 	connection.value?.dispose();
-	window.document.removeEventListener('visibilitychange', onVisibilitychange);
+	window.document.removeEventListener('visibilitychange', rememberCursor);
 	window.clearTimeout(highlightTimeoutHandle);
 });
 

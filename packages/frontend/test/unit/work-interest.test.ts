@@ -4,7 +4,8 @@
  */
 
 import { beforeEach, expect, test, vi } from 'vitest';
-import { addToInterests, libraryCounts, loadRecentInterests, rememberWorkStatus, savingWorks, workStatuses } from '@/composables/use-work-interest.js';
+import { cleanup, render } from '@testing-library/vue';
+import { addToInterests, useRecentInterests, libraryCounts, loadRecentInterests, rememberWorkStatus, savingWorks, workStatuses } from '@/composables/use-work-interest.js';
 
 const api = vi.hoisted(() => vi.fn());
 vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: api }));
@@ -68,4 +69,76 @@ test('lost response or concurrent write rechecks the record instead of resubmitt
 	expect(await addToInterests('season2')).toBe('existing');
 	expect(workStatuses.get('season2')).toBe('done');
 	expect(api.mock.calls.map(call => call[0])).toEqual(['works/library', 'works/rate', 'works/library']);
+});
+
+test('all visible work cards share one resume refresh and release it when closed', async () => {
+	vi.useFakeTimers();
+	const card = {
+		setup() {
+			useRecentInterests(() => true);
+			return () => null;
+		},
+	};
+	api.mockResolvedValueOnce(empty).mockResolvedValueOnce({ ...empty, items: [row] });
+	const view = render({ components: { Card: card }, template: '<Card/><Card/>' });
+	try {
+		await vi.advanceTimersByTimeAsync(50);
+		expect(api).toHaveBeenCalledTimes(1);
+		window.dispatchEvent(new Event('blur'));
+		window.dispatchEvent(new Event('focus'));
+		window.dispatchEvent(new Event('online'));
+		await vi.advanceTimersByTimeAsync(250);
+		expect(api).toHaveBeenCalledTimes(2);
+		expect(workStatuses.get('season2')).toBe('done');
+		view.unmount();
+		window.dispatchEvent(new Event('online'));
+		await vi.advanceTimersByTimeAsync(250);
+		expect(api).toHaveBeenCalledTimes(2);
+	} finally {
+		cleanup();
+		vi.useRealTimers();
+	}
+});
+
+test('a partial library rechecks removed marks once per visible work without clearing other seasons', async () => {
+	rememberWorkStatus('season2', 'want');
+	rememberWorkStatus('season1', 'done');
+	api.mockResolvedValueOnce({ ...empty, more: true }).mockResolvedValueOnce(empty);
+	const view = render({
+		setup() {
+			useRecentInterests(() => true, () => 'season2');
+			useRecentInterests(() => true, () => 'season2');
+			useRecentInterests(() => true, () => 'unmarked');
+			return () => null;
+		},
+	});
+	try {
+		await loadRecentInterests();
+		expect(api.mock.calls.map(c => c[1])).toEqual([{}, { workId: 'season2' }]);
+		expect(workStatuses.has('season2')).toBe(false);
+		expect(workStatuses.get('season1')).toBe('done');
+	} finally {
+		view.unmount();
+	}
+});
+
+test('a delayed older library entry cannot overwrite a local change', async () => {
+	rememberWorkStatus('season2', 'want');
+	api.mockResolvedValueOnce({ ...empty, more: true }).mockImplementationOnce(async () => {
+		rememberWorkStatus('season2', 'doing');
+		return empty;
+	});
+	const view = render({
+		setup() {
+			useRecentInterests(() => true, () => 'season2');
+			return () => null;
+		},
+	});
+	try {
+		await loadRecentInterests();
+		expect(api).toHaveBeenCalledTimes(2);
+		expect(workStatuses.get('season2')).toBe('doing');
+	} finally {
+		view.unmount();
+	}
 });

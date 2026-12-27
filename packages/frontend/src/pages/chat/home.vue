@@ -98,6 +98,7 @@ import type { ChatHomeFocusTarget, ChatHomeTab, InteractionCategory } from './ho
 import type { PageHeaderItem } from '@/types/page-header.js';
 import { definePage } from '@/page.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { onAppResume } from '@/utility/app-resume.js';
 import { emitChatHomeInvalidated } from './state.js';
 import { useGlobalEvent } from '@/events.js';
 import { useRouter } from '@/router.js';
@@ -372,11 +373,8 @@ function onVisible() {
 	if (active && !window.document.hidden) emitChatHomeInvalidated({ reason: 'visible' });
 }
 
-onMounted(() => {
-	activate();
-	window.document.addEventListener('visibilitychange', onVisible);
-});
-onUnmounted(() => window.document.removeEventListener('visibilitychange', onVisible));
+onMounted(activate);
+onUnmounted(onAppResume(onVisible));
 onActivated(activate);
 
 function deactivate() {

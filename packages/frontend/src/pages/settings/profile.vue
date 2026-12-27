@@ -53,7 +53,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<summary>{{ i18n.ts._communityPreferences.aboutMe }}</summary>
 				<div class="_gaps_m">
 					<SearchMarker :keywords="['language', 'locale']">
-						<MkSelect v-model="profile.lang" :items="languages">
+						<MkSelect v-model="profile.lang" :items="languages" @update:modelValue="saveOption('lang')">
 							<template #label><SearchLabel>{{ i18n.ts._communityPreferences.aboutLang }}</SearchLabel></template>
 						</MkSelect>
 					</SearchMarker>
@@ -103,7 +103,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</SearchMarker>
 
 					<SearchMarker :keywords="['follow', 'message']">
-						<MkInput v-model="profile.followedMessage" :max="200" manualSave :mfmPreview="false">
+						<MkInput v-model="profile.followedMessage" :max="200" manualSave :mfmPreview="false" @savingStateChange="changed => editingMessage = changed" @update:modelValue="saveOption('followedMessage')">
 							<template #label><SearchLabel>{{ i18n.ts._profile.followedMessage }}</SearchLabel></template>
 							<template #caption>
 								<div><SearchText>{{ i18n.ts._profile.followedMessageDescription }}</SearchText></div>
@@ -133,14 +133,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 							<div class="_gaps_m">
 								<SearchMarker :keywords="['cat']">
-									<MkSwitch v-model="profile.isCat">
+									<MkSwitch v-model="profile.isCat" @update:modelValue="saveOption('isCat')">
 										<template #label><SearchLabel>{{ i18n.ts.flagAsCat }}</SearchLabel></template>
 										<template #caption>{{ i18n.ts.flagAsCatDescription }}</template>
 									</MkSwitch>
 								</SearchMarker>
 
 								<SearchMarker :keywords="['bot']">
-									<MkSwitch v-model="profile.isBot">
+									<MkSwitch v-model="profile.isBot" @update:modelValue="saveOption('isBot')">
 										<template #label><SearchLabel>{{ i18n.ts.flagAsBot }}</SearchLabel></template>
 										<template #caption>{{ i18n.ts.flagAsBotDescription }}</template>
 									</MkSwitch>
@@ -172,6 +172,7 @@ import { computed, onUnmounted, reactive, ref, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import ui from './account.module.scss';
 import { useRevealSearch } from './reveal-search.js';
+import { settingsSession } from './session.js';
 import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
@@ -193,10 +194,11 @@ import { store } from '@/store.js';
 import MkInfo from '@/components/MkInfo.vue';
 import MkTextarea from '@/components/MkTextarea.vue';
 import { genId } from '@/utility/id.js';
-import { replaceCurrentAccountData, updateCurrentAccount } from '@/accounts.js';
+import { updateCurrentAccount } from '@/accounts.js';
 
 const vRevealSearch = useRevealSearch();
 const $i = ensureSignin();
+const checkSession = settingsSession($i);
 
 const savedAcceptance = store.model('reactionAcceptance');
 const reactionAcceptance = computed({
@@ -226,6 +228,13 @@ const changes = computed(() => {
 	return patch;
 });
 
+for (const key of Object.keys(original) as (keyof ProfileFields)[]) {
+	watch(() => $i[key], value => {
+		if (!(key in changes.value)) basic[key] = value;
+		original[key] = value;
+	});
+}
+
 function beforeUnload(event: BeforeUnloadEvent) {
 	if (Object.keys(changes.value).length === 0) return;
 	event.preventDefault();
@@ -241,17 +250,25 @@ const languages = [
 	...Object.entries(langmap).map(([code, def]) => ({ label: def.nativeName, value: code })),
 ];
 
-const profile = reactive({
+const profileOptions = () => ({
 	followedMessage: $i.followedMessage,
 	lang: assertVaildLang($i.lang) ? $i.lang : null,
 	isBot: $i.isBot ?? false,
 	isCat: $i.isCat ?? false,
 });
 
-watch(() => profile, () => {
-	save();
-}, {
-	deep: true,
+const profile = reactive(profileOptions());
+type OptionKey = keyof typeof profile;
+const editingMessage = ref(false);
+const pendingOptions = new Map<OptionKey, symbol>();
+let optionQueue = Promise.resolve();
+
+// The manual-save input holds its own text until the user submits it.
+watch(profileOptions, values => {
+	for (const key of Object.keys(values) as OptionKey[]) {
+		if (pendingOptions.has(key) || (key === 'followedMessage' && editingMessage.value)) continue;
+		Object.assign(profile, { [key]: values[key] });
+	}
 });
 
 const fields = ref($i.fields.map(field => ({ id: genId(), name: field.name, value: field.value })) ?? []);
@@ -292,23 +309,29 @@ function deleteField(itemId: string) {
 }
 
 function saveFields() {
+	if (!checkSession()) return;
 	os.apiWithDialog('i/update', {
 		fields: fields.value.filter(field => field.name !== '' && field.value !== '').map(field => ({ name: field.name, value: field.value })),
 	});
 }
 
-function save() {
-	os.apiWithDialog('i/update', {
-		followedMessage: profile.followedMessage === '' ? null : profile.followedMessage,
-		// eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
-		lang: profile.lang || null,
-		isBot: !!profile.isBot,
-		isCat: !!profile.isCat,
-
-	}).then(replaceCurrentAccountData).catch(() => {
-		// apiWithDialog displays errors.
+function saveOption(key: OptionKey) {
+	const version = Symbol();
+	pendingOptions.set(key, version);
+	const value = profile[key] === '' ? null : profile[key];
+	optionQueue = optionQueue.then(async () => {
+		if (pendingOptions.get(key) !== version || !checkSession()) return;
+		const patch = { [key]: value };
+		await os.apiWithDialog('i/update', patch);
+		updateCurrentAccount(patch);
+		if (key === 'isCat' && value) claimAchievement('markedAsCat');
+	}).catch(() => {
+		// apiWithDialog displays errors. Only revert the failed edit.
+		if (pendingOptions.get(key) !== version || (key === 'followedMessage' && editingMessage.value)) return;
+		Object.assign(profile, { [key]: profileOptions()[key] });
+	}).finally(() => {
+		if (pendingOptions.get(key) === version) pendingOptions.delete(key);
 	});
-	if (profile.isCat) claimAchievement('markedAsCat');
 }
 
 async function saveBasic() {
@@ -323,18 +346,19 @@ async function saveBasic() {
 			return;
 		}
 	}
-	if (Object.keys(changes.value).length === 0) return;
+	const patch = changes.value;
+	if (Object.keys(patch).length === 0 || !checkSession()) return;
 	saving.value = true;
 	try {
-		const account = await os.apiWithDialog('i/update', changes.value, undefined, {
+		const account = await os.apiWithDialog('i/update', patch, undefined, {
 			'0b3f9f6a-2f4d-4b1f-9fb4-49d3a2fd7191': {
 				title: i18n.ts.yourNameContainsProhibitedWords,
 				text: i18n.ts.yourNameContainsProhibitedWordsDescription,
 			},
 		});
-		Object.assign(original, changes.value);
-		drafts.delete($i);
-		replaceCurrentAccountData(account);
+		Object.assign(original, patch);
+		if (!Object.keys(changes.value).length) drafts.delete($i);
+		updateCurrentAccount(Object.fromEntries((Object.keys(patch) as (keyof ProfileFields)[]).map(key => [key, account[key]])));
 		claimAchievement('profileFilled');
 		if (basic.name === 'syuilo' || basic.name === 'しゅいろ') claimAchievement('setNameToSyuilo');
 	} catch {

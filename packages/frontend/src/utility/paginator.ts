@@ -10,6 +10,7 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 
 const MAX_ITEMS = 30;
 const MAX_QUEUE_ITEMS = 100;
+const MAX_NOTIFICATION_RECOVERY_PAGES = 8;
 const FIRST_FETCH_LIMIT = 15;
 const SECOND_FETCH_LIMIT = 30;
 
@@ -33,6 +34,13 @@ export type PaginatorCompatibleEndpoints = {
 };
 
 export type ExtractorFunction<P extends IPaginator, T> = (item: UnwrapRef<P['items']>[number]) => T;
+
+type InitialPageOptions = {
+	allowPartial?: boolean;
+	keepUntilSuccess?: boolean;
+	/** Recheck the full loaded window on compatible, bounded collection endpoints. */
+	preservePages?: boolean;
+};
 
 export interface IPaginator<T = unknown, _T = T & MisskeyEntity> {
 	/**
@@ -58,7 +66,7 @@ export interface IPaginator<T = unknown, _T = T & MisskeyEntity> {
 	searchQuery: Ref<null | string>;
 	order: Ref<'newest' | 'oldest'>;
 
-	init(options?: { allowPartial?: boolean; keepUntilSuccess?: boolean }): Promise<void>;
+	init(options?: InitialPageOptions): Promise<void>;
 	reload(): Promise<void>;
 	fetchOlder(): Promise<void>;
 	fetchOlderBatch(limit: number): Promise<void>;
@@ -227,7 +235,7 @@ export class Paginator<
 		return this.items.value.map(x => x.id).sort().at(0);
 	}
 
-	public async init(options?: { allowPartial?: boolean; keepUntilSuccess?: boolean }): Promise<void> {
+	public async init(options?: InitialPageOptions): Promise<void> {
 		const generation = ++this.generation;
 		for (const request of this.requests) request.abort();
 		const keep = options?.keepUntilSuccess && this.items.value.length > 0;
@@ -245,11 +253,13 @@ export class Paginator<
 		this.fetchNewerFailed.value = false;
 		this.fetchOlderFailed.value = false;
 
+		const requestedLimit = this.limit ?? FIRST_FETCH_LIMIT;
+		const pageSize = keep && options?.preservePages ? Math.max(requestedLimit, this.items.value.length) : requestedLimit;
 		const data: E['req'] = {
 			...(typeof this.params === 'function' ? this.params() : this.params),
 			...(this.computedParams ? this.computedParams.value : {}),
 			...(this.searchQuery.value != null && this.searchQuery.value.trim() !== '' ? { [this.searchParamName]: this.searchQuery.value } : {}),
-			limit: this.limit ?? FIRST_FETCH_LIMIT,
+			limit: pageSize,
 			allowPartial: options?.allowPartial ?? true,
 			...((this.initialId == null && this.initialDate == null) && this.initialDirection === 'newer' ? {
 				sinceId: '0',
@@ -296,7 +306,7 @@ export class Paginator<
 		}
 
 		if (this.canFetchDetection === 'limit') {
-			if (apiRes.length < this.limit) {
+			if (apiRes.length < pageSize) {
 				(this.initialDirection === 'older' ? this.canFetchOlder : this.canFetchNewer).value = false;
 			} else {
 				(this.initialDirection === 'older' ? this.canFetchOlder : this.canFetchNewer).value = true;
@@ -382,6 +392,7 @@ export class Paginator<
 	public async fetchNewer(options: {
 		toQueue?: boolean;
 		timeline?: boolean;
+		canContinue?: () => boolean;
 	} = {}): Promise<void> {
 		if (this.fetching.value || this.fetchingNewer.value) return;
 		const generation = this.generation;
@@ -402,6 +413,29 @@ export class Paginator<
 
 		let apiRes = await this.requestPage(data);
 		if (generation !== this.generation) return;
+
+		if (options.timeline && this.endpoint === 'i/notifications') {
+			// The server filters each Redis batch after reading it. Even a single
+			// match can be followed by more pages. Advance only on confirmed IDs.
+			for (let page = 1; apiRes?.length; page++) {
+				const previous = this.timelineCursor;
+				for (const row of apiRes) {
+					if (!this.timelineCursor || row.id > this.timelineCursor) this.timelineCursor = row.id;
+					if (!this.removedDuringFetch.has(row.id)) this.enqueue(row);
+				}
+				// Without a cursor we fetched the latest window in descending order.
+				if (!previous) {
+					this.canFetchOlder.value = true;
+					break;
+				}
+				if (previous === this.timelineCursor || page >= MAX_NOTIFICATION_RECOVERY_PAGES || options.canContinue?.() === false) break;
+				apiRes = await this.requestPage({ ...data, sinceId: this.timelineCursor });
+				if (generation !== this.generation) return;
+			}
+			this.fetchingNewer.value = false;
+			this.fetchNewerFailed.value = apiRes == null;
+			return;
+		}
 
 		if (options.timeline && apiRes && apiRes.length >= MAX_QUEUE_ITEMS && this.timelineCursor) {
 			// sinceId returns the oldest missing posts first. After a long absence,
@@ -482,7 +516,7 @@ export class Paginator<
 	public enqueue(item: T): boolean {
 		if (this.items.value.some(row => row.id === item.id) || this.aheadQueue.some(row => row.id === item.id)) return false;
 		this.aheadQueue.unshift(item);
-		if (this.endpoint === 'notes/timeline' || this.endpoint === 'notes/local-timeline') {
+		if (this.endpoint === 'notes/timeline' || this.endpoint === 'notes/local-timeline' || this.endpoint === 'i/notifications') {
 			this.aheadQueue.sort((a, b) => a.id === b.id ? 0 : a.id > b.id ? -1 : 1);
 		}
 		if (this.aheadQueue.length > MAX_QUEUE_ITEMS) {

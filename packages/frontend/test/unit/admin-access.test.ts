@@ -5,7 +5,7 @@
 
 import { describe, expect, test } from 'vitest';
 import { filterSearchIndexes } from '@/utility/inapp-search.js';
-import { canOpenPanel, showPanelEntry } from '@/utility/admin-access.js';
+import { canKeepPanelOpen, canOpenPanel, showPanelEntry } from '@/utility/admin-access.js';
 
 describe('control panel navigation for staff', () => {
 	test.each([
@@ -63,4 +63,12 @@ test.each(['future-tool', 'roles/123/delete', 'users/settings', 'federation'])('
 
 test.each(['', 'appeals', 'chat-rooms', 'emojis', 'avatar-decorations', 'invites'])('keeps the staff route %s available', section => {
 	expect(showPanelEntry('/admin/' + section, false)).toBe(true);
+});
+
+test('a restored privileged screen closes if its original access level was lost', () => {
+	expect(canKeepPanelOpen(null, false)).toBe(false);
+	expect(canKeepPanelOpen({ isModerator: false, isAdmin: false }, false)).toBe(false);
+	expect(canKeepPanelOpen({ isModerator: true, isAdmin: false }, true)).toBe(false);
+	expect(canKeepPanelOpen({ isModerator: true }, false)).toBe(true);
+	expect(canKeepPanelOpen({ isAdmin: true }, true)).toBe(true);
 });

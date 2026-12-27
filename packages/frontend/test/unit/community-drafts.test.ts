@@ -3,11 +3,12 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { entities } from 'misskey-js';
 import type { StoredDrafts } from '@/utility/community-drafts.js';
-import { getDeviceDrafts, isRestorableDraft, matchesCloudDraft } from '@/utility/community-drafts.js';
+import { chooseDraftSource, createDraftSession, getDeviceDrafts, isRestorableDraft, matchesCloudDraft, readDrafts } from '@/utility/community-drafts.js';
 import { excludedNotificationTypes } from '@/utility/notification-categories.js';
+import { miLocalStorage } from '@/local-storage.js';
 
 const draft: StoredDrafts[string] = {
 	updatedAt: '2026-12-01T00:00:00Z',
@@ -16,6 +17,106 @@ const draft: StoredDrafts[string] = {
 		poll: null, quoteId: null, reactionAcceptance: null, scheduledAt: null,
 	},
 };
+
+describe('concurrent draft sessions', () => {
+	afterEach(() => window.localStorage.removeItem('drafts'));
+
+	test('keeps divergent replies separate through retries, restoration and clearing', () => {
+		const first = createDraftSession();
+		const second = createDraftSession();
+		const key = 'reply:123:a';
+		first.write(key, draft);
+		second.restored(key, readDrafts()[key]);
+		first.write(key, { data: { ...draft.data, text: 'newer' } });
+		second.write(key, null);
+		expect(readDrafts()[key].data.text).toBe('newer');
+		const copy = second.write(key, draft);
+		expect(copy).not.toBe(key);
+		expect(second.write(key, draft)).toBe(copy);
+		expect(getDeviceDrafts(readDrafts(), 'a').map(x => x.replyId)).toEqual(['123', '123']);
+		expect(getDeviceDrafts(readDrafts(), 'b')).toEqual([]);
+		const resumed = createDraftSession();
+		resumed.restored(copy, readDrafts()[copy]);
+		resumed.write(copy, null);
+		expect(Object.keys(readDrafts())).toEqual([key]);
+	});
+
+	test('preserves both pending publication and private content across a concurrent cloud edit', () => {
+		const key = 'cloud:42:a';
+		const pending = createDraftSession();
+		const other = createDraftSession();
+		pending.write(key, { ownerId: 'a', data: { ...draft.data, publicationId: 'pending', publishUnknown: true } });
+		const copy = other.write(key, { ownerId: 'a', data: { ...draft.data, cloudRevision: 5, visibility: 'specified' } });
+		expect(readDrafts()[key].data.publicationId).toBe('pending');
+		expect(getDeviceDrafts(readDrafts(), 'a').find(row => row.key === copy)).toMatchObject({ cloudId: '42', preview: null });
+		const resumed = createDraftSession();
+		resumed.restored(copy, readDrafts()[copy]);
+		expect(resumed.write(key, readDrafts()[copy])).toBe(copy);
+		expect(getDeviceDrafts(readDrafts(), 'b')).toEqual([]);
+	});
+
+	test('opening the cloud version leaves the declined device changes and their pending receipt intact', async () => {
+		const key = 'cloud:42:a';
+		const cloud = { id: '42', userId: 'a', revision: 5 } as entities.NoteDraft;
+		const device = createDraftSession();
+		device.write(key, { ownerId: 'a', data: { ...draft.data, text: 'unsynced', cloudRevision: 5, publicationId: 'pending', publishUnknown: true } });
+		const pending = readDrafts()[key];
+		const source = await chooseDraftSource(cloud, async () => false);
+		expect(source).toEqual({ local: undefined, baseline: undefined, publishUnknown: true });
+		const editor = createDraftSession();
+		editor.restored(key, source.baseline);
+		editor.write(key, null);
+		const copy = editor.write(key, { ownerId: 'a', data: { ...draft.data, cloudRevision: 5 } });
+		expect(copy).not.toBe(key);
+		expect(editor.write(key, { ownerId: 'a', data: { ...draft.data, publicationId: 'second' } })).toBe(copy);
+		expect(readDrafts()[key]).toEqual(pending);
+		expect(readDrafts()[copy].data.publicationId).toBe('second');
+	});
+
+	test('choosing a device version does not claim changes made in another window during confirmation', async () => {
+		const key = 'cloud:42:a';
+		const cloud = { id: '42', userId: 'a', revision: 5 } as entities.NoteDraft;
+		const device = createDraftSession();
+		device.write(key, { ...draft, ownerId: 'a' });
+		const source = await chooseDraftSource(cloud, async () => {
+			device.write(key, { ownerId: 'a', data: { ...draft.data, text: 'newer' } });
+			return true;
+		});
+		expect(source.local?.data.text).toBe('draft');
+		const editor = createDraftSession();
+		editor.restored(key, source.baseline);
+		expect(editor.write(key, draft)).not.toBe(key);
+		expect(readDrafts()[key].data.text).toBe('newer');
+	});
+
+	test('a failed local write does not invalidate the last saved version on retry', () => {
+		const key = 'note:a';
+		const session = createDraftSession();
+		session.write(key, draft);
+		const storage = vi.spyOn(miLocalStorage, 'setItemAsJson').mockImplementationOnce(() => {
+			throw new Error('quota');
+		});
+		try {
+			expect(() => session.write(key, draft)).toThrow('quota');
+		} finally {
+			storage.mockRestore();
+		}
+		expect(session.write(key, draft)).toBe(key);
+		expect(Object.keys(readDrafts())).toEqual([key]);
+	});
+
+	test('cloud migration only removes the uploaded revision, including when another editor wrote during upload', () => {
+		const first = createDraftSession();
+		const second = createDraftSession();
+		first.write('note:a', draft);
+		second.restored('note:a', readDrafts()['note:a']);
+		first.write('note:a', { data: { ...draft.data, text: 'newer' } });
+		second.write('cloud:42:a', draft);
+		expect(readDrafts()['note:a'].data.text).toBe('newer');
+		first.write('cloud:43:a', draft);
+		expect(Object.keys(readDrafts())).toEqual(['cloud:42:a', 'cloud:43:a']);
+	});
+});
 
 describe('device drafts', () => {
 	test('keeps quick and full drafts separate and scoped to their owner', () => {

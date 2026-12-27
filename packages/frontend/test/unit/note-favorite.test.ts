@@ -123,12 +123,44 @@ test('reuses recent checks across scroll remounts but refreshes on focus and exp
 	const next = mount();
 	await vi.advanceTimersByTimeAsync(100);
 	expect(mocks.api).toHaveBeenCalledTimes(1);
+	window.dispatchEvent(new Event('blur'));
 	window.dispatchEvent(new Event('focus'));
-	await vi.advanceTimersByTimeAsync(100);
+	await vi.advanceTimersByTimeAsync(300);
 	expect(mocks.api).toHaveBeenCalledTimes(2);
 	next.unmount();
 	await vi.advanceTimersByTimeAsync(16000);
 	mount();
 	await vi.advanceTimersByTimeAsync(100);
 	expect(mocks.api).toHaveBeenCalledTimes(3);
+});
+
+test('a lost response checks the server once without repeating a successful write', async () => {
+	mocks.api.mockRejectedValueOnce(new TypeError('lost response')).mockResolvedValueOnce({ isFavorited: true });
+	await changeFavorite('lost', true);
+	expect(mocks.api.mock.calls.map(call => call[0])).toEqual(['notes/favorites/create', 'notes/state']);
+	expect(useNoteFavorite('lost').saved.value).toBe(true);
+	expect(mocks.emit).toHaveBeenCalledTimes(1);
+	expect(mocks.alert).not.toHaveBeenCalled();
+});
+
+test('an interrupted recheck keeps the last confirmed bookmark until reconnection', async () => {
+	vi.useFakeTimers();
+	vi.stubGlobal('IntersectionObserver', undefined);
+	mocks.api.mockResolvedValueOnce(['retain']).mockRejectedValueOnce(new TypeError('offline')).mockResolvedValueOnce([]);
+	const view = render({
+		directives: { observeFavorite: vObserveFavorite },
+		template: '<button v-observe-favorite="\'retain\'"/>',
+	});
+	const card = useNoteFavorite('retain');
+	await vi.advanceTimersByTimeAsync(100);
+	expect(card.saved.value).toBe(true);
+	window.dispatchEvent(new Event('blur'));
+	window.dispatchEvent(new Event('focus'));
+	await vi.advanceTimersByTimeAsync(300);
+	expect(card.saved.value).toBe(true);
+	window.dispatchEvent(new Event('online'));
+	await vi.advanceTimersByTimeAsync(300);
+	expect(card.saved.value).toBe(false);
+	expect(mocks.emit).toHaveBeenCalledWith('favoriteChanged', 'retain', false);
+	view.unmount();
 });

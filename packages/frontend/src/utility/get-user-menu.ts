@@ -19,7 +19,8 @@ import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
 import * as os from '@/os.js';
 import { authorFilter } from '@/utility/author-filter.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { $i, iAmModerator } from '@/i.js';
+import { $i, iAmAdmin, iAmModerator } from '@/i.js';
+import { canKeepPanelOpen } from '@/utility/admin-access.js';
 import { notesSearchAvailable, canSearchNonLocalNotes } from '@/utility/check-permissions.js';
 import { antennasCache, userListsCache } from '@/cache.js';
 import { mainRouter } from '@/router.js';
@@ -202,11 +203,12 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 
 	const menuItems: MenuItem[] = [];
 
-	if (iAmModerator) {
+	if (iAmModerator && canKeepPanelOpen($i, iAmAdmin)) {
 		menuItems.push({
 			icon: 'ti ti-user-exclamation',
 			text: i18n.ts.moderation,
 			action: () => {
+				if (!canKeepPanelOpen($i, iAmAdmin)) return;
 				router.push('/admin/user/:userId', {
 					params: {
 						userId: user.id,

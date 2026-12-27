@@ -7,6 +7,7 @@ import { computed, reactive } from 'vue';
 import type { ObjectDirective } from 'vue';
 import { claimAchievement } from '@/utility/achievements.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { onAppResume } from '@/utility/app-resume.js';
 import { globalEvents } from '@/events.js';
 import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';
@@ -21,6 +22,7 @@ const reads = new Map<string, symbol>();
 let observer: IntersectionObserver | undefined;
 let timer: number | undefined;
 let poll: number | undefined;
+let stopResume: (() => void) | undefined;
 
 function forgetFavorite(id: string) {
 	known.delete(id);
@@ -49,7 +51,7 @@ async function fetchBatch(noteIds: string[]) {
 		}
 	} catch {
 		for (const id of noteIds) {
-			if (reads.get(id) === ticket) forgetFavorite(id);
+			if (reads.get(id) === ticket) checkedAt.delete(id);
 		}
 	} finally {
 		for (const id of noteIds) {
@@ -62,7 +64,7 @@ function queue(id: string, refresh = false) {
 	// Ignore quick re-entries, but always revalidate on focus and periodic refresh.
 	const last = checkedAt.get(id);
 	if (!refresh && (reads.has(id) || (last != null && known.has(id) && performance.now() - last < 15000))) return;
-	if (pending.has(id) || window.document.hidden) return;
+	if (pending.has(id) || window.document.hidden || navigator.onLine === false) return;
 	queued.add(id);
 	if (timer != null) return;
 	timer = window.setTimeout(() => {
@@ -82,8 +84,7 @@ function refreshVisible() {
 export const vObserveFavorite: ObjectDirective<HTMLElement, string> = {
 	mounted(el, { value }) {
 		if (!observed.size) {
-			window.addEventListener('focus', refreshVisible);
-			window.document.addEventListener('visibilitychange', refreshVisible);
+			stopResume = onAppResume(refreshVisible);
 			poll = window.setInterval(refreshVisible, 60000);
 		}
 		observed.set(el, value);
@@ -110,8 +111,8 @@ export const vObserveFavorite: ObjectDirective<HTMLElement, string> = {
 		observed.delete(el);
 		visible.delete(el);
 		if (observed.size) return;
-		window.removeEventListener('focus', refreshVisible);
-		window.document.removeEventListener('visibilitychange', refreshVisible);
+		stopResume?.();
+		stopResume = undefined;
 		window.clearInterval(poll);
 		window.clearTimeout(timer);
 		timer = undefined;
@@ -138,7 +139,14 @@ export async function changeFavorite(noteId: string, requested?: boolean, addToC
 			await misskeyApi(save ? 'notes/favorites/create' : 'notes/favorites/delete', { noteId });
 		} catch (err) {
 			// Another device may have completed the same operation.
-			if (!err || typeof err !== 'object' || !('code' in err) || err.code !== (save ? 'ALREADY_FAVORITED' : 'NOT_FAVORITED')) throw err;
+			if (err && typeof err === 'object' && 'code' in err) {
+				if (err.code !== (save ? 'ALREADY_FAVORITED' : 'NOT_FAVORITED')) throw err;
+			} else {
+				// An interrupted response is ambiguous. Read back once, never replay the write.
+				if (navigator.onLine === false) throw err;
+				const state = await misskeyApi('notes/state', { noteId }, undefined, AbortSignal.timeout(10000));
+				if (state?.isFavorited !== save) throw err;
+			}
 		}
 		rememberFavorite(noteId, save);
 		globalEvents.emit('favoriteChanged', noteId, save);

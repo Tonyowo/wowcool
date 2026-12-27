@@ -3,13 +3,17 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/vue';
-import { defineComponent, h, nextTick, ref, Suspense } from 'vue';
+import { defineComponent, h, nextTick, reactive, ref, Suspense } from 'vue';
+import { updateCurrentAccount } from '@/accounts.js';
+import { useForm } from '@/composables/use-form.js';
 import Notifications from '@/pages/settings/notifications.vue';
 import { i18n } from '@/i18n.js';
 import Privacy from '@/pages/settings/privacy.vue';
+import Profile from '@/pages/settings/profile.vue';
 import Security from '@/pages/settings/security.vue';
+import { misskeyApi } from '@/utility/misskey-api.js';
 
 const { save, confirm, session } = vi.hoisted(() => ({
 	save: vi.fn(),
@@ -17,13 +21,29 @@ const { save, confirm, session } = vi.hoisted(() => ({
 	session: vi.fn(() => true),
 }));
 
-vi.mock('@/i.js', () => ({ $i: null, iAmModerator: false, iAmAdmin: false, ensureSignin: () => ({
-	isLocked: true, hideOnlineStatus: false,
-	followingVisibility: 'public', followersVisibility: 'private',
-	policies: { chatAvailability: 'unavailable' },
-	notificationRecieveConfig: { chatRoomInvitationReceived: { type: 'never' }, workReply: { type: 'list', userListId: 'old' } },
-}) }));
+function makeAccount() {
+	return reactive({
+		isLocked: true, hideOnlineStatus: false,
+		noCrawle: false, preventAiLearning: false, followApprovalLocalSeconds: 86400,
+		makeNotesFollowersOnlyBefore: null as number | null,
+		fields: [], followedMessage: 'previous', lang: 'en', isCat: false, isBot: false,
+		followingVisibility: 'public', followersVisibility: 'private',
+		policies: { chatAvailability: 'unavailable' },
+		notificationRecieveConfig: { chatRoomInvitationReceived: { type: 'never' }, workReply: { type: 'list', userListId: 'old' }, mention: { type: 'all' } },
+	});
+}
+
+let account: ReturnType<typeof makeAccount>;
+beforeEach(() => {
+	account = makeAccount();
+});
+
+vi.mock('@/accounts.js', () => ({ updateCurrentAccount: vi.fn(patch => Object.assign(account, patch)) }));
+vi.mock('@/i.js', () => ({ $i: null, iAmModerator: false, iAmAdmin: false, ensureSignin: () => account }));
 vi.mock('@/os.js', () => ({ apiWithDialog: save, confirm }));
+vi.mock('@/store.js', () => ({ store: { model: () => ref(null), s: {} } }));
+vi.mock('@/utility/achievements.js', () => ({ claimAchievement: vi.fn() }));
+vi.mock('@/utility/drive.js', () => ({ chooseDriveFile: vi.fn() }));
 vi.mock('@/instance.js', () => ({ instance: { federation: 'none' } }));
 const historyItems = ref<string[]>([]);
 vi.mock('@/utility/paginator.js', () => ({ Paginator: class {
@@ -48,6 +68,18 @@ const global = {
 	},
 } as const;
 
+const controls = {
+	...global.stubs,
+	MkFolder: { template: '<div><slot/></div>' },
+	MkSwitch: {
+		props: ['modelValue'],
+		template: '<button :aria-pressed="modelValue" @click="$emit(\'update:modelValue\', !modelValue)"><slot name="label"/></button>',
+	},
+	MkSelect: { props: ['modelValue'], template: '<output><slot name="label"/>{{ modelValue }}</output>' },
+	MkInput: { props: ['modelValue'], template: '<label><slot name="label"/><input :value="modelValue"/></label>' },
+	MkAvatar: true, MkTextarea: true, MkDraggable: true,
+};
+
 afterEach(() => {
 	cleanup();
 	vi.clearAllMocks();
@@ -71,6 +103,61 @@ test('privacy settings show save only while modified, keep a failed draft and su
 	await fireEvent.click(action()!);
 	await waitFor(() => expect(action()).toBeNull());
 	expect(save).toHaveBeenCalledTimes(2);
+	expect(updateCurrentAccount).toHaveBeenCalledExactlyOnceWith({ hideOnlineStatus: true });
+});
+
+test('remote privacy changes update open forms without replacing local edits', async () => {
+	const view = render(Privacy, { global });
+	const hide = view.getByRole('switch', { name: i18n.ts.hideOnlineStatus }) as HTMLInputElement;
+	const scope = view.getByRole('combobox', { name: i18n.ts.followersVisibility }) as HTMLSelectElement;
+	const action = () => view.queryByRole('button', { name: i18n.ts._communityAccount.save });
+	await fireEvent.change(scope, { target: { value: 'followers' } });
+	account.hideOnlineStatus = true;
+	account.followersVisibility = 'public';
+	await nextTick();
+	expect(hide.checked).toBe(true);
+	expect(scope.value).toBe('followers');
+	await fireEvent.click(action()!);
+	expect(save).toHaveBeenCalledExactlyOnceWith('i/update', { followersVisibility: 'followers' });
+	await waitFor(() => expect(action()).toBeNull());
+});
+
+test('a profile toggle submits only its key and serializes rapid edits after a remote change', async () => {
+	const view = render(Profile, { global: { stubs: controls } });
+	account.followedMessage = 'remote';
+	account.isBot = true;
+	await nextTick();
+	expect((view.getByLabelText(i18n.ts._profile.followedMessage) as HTMLInputElement).value).toBe('remote');
+	expect(save).not.toHaveBeenCalled();
+	const toggle = view.getByText(i18n.ts.flagAsBot).closest('button')!;
+	expect(toggle.getAttribute('aria-pressed')).toBe('true');
+	const pending = Promise.withResolvers<void>();
+	save.mockReturnValueOnce(pending.promise);
+	await fireEvent.click(toggle);
+	await fireEvent.click(toggle);
+	expect(save).toHaveBeenCalledExactlyOnceWith('i/update', { isBot: false });
+	pending.resolve();
+	await waitFor(() => expect(save).toHaveBeenLastCalledWith('i/update', { isBot: true }));
+	expect(account.followedMessage).toBe('remote');
+	expect(account.isBot).toBe(true);
+});
+
+test('advanced privacy and approval periods follow remote changes without writing them back', async () => {
+	account.isLocked = false;
+	const view = render(Privacy, { global: { stubs: {
+		...controls, FormSlot: { template: '<div><slot/></div>' }, MkDisableSection: { template: '<div><slot/></div>' },
+	} } });
+	account.preventAiLearning = true;
+	account.followApprovalLocalSeconds = 3 * 86400;
+	account.makeNotesFollowersOnlyBefore = -86400;
+	await nextTick();
+	await nextTick();
+	expect(view.getByText(i18n.ts.preventAiLearning).closest('button')!.getAttribute('aria-pressed')).toBe('true');
+	expect((view.getByLabelText(i18n.ts._followApproval.period) as HTMLInputElement).value).toBe('3');
+	expect(save).not.toHaveBeenCalled();
+	expect(misskeyApi).not.toHaveBeenCalledWith('i/update', expect.anything());
+	await fireEvent.click(view.getByText(i18n.ts._communityPreferences.searchEngine));
+	expect(misskeyApi).toHaveBeenCalledWith('i/update', { noCrawle: true });
 });
 
 test('canceling account unlock and a stale session both prevent saving', async () => {
@@ -97,7 +184,12 @@ test('notification changes preserve unavailable lists and hidden chat settings',
 	const name = i18n.ts._communityAccount.save;
 	expect(view.queryByRole('button', { name })).toBeNull();
 	await fireEvent.change(reply, { target: { selectedIndex: 1 } });
+	account.notificationRecieveConfig = { ...account.notificationRecieveConfig, mention: { type: 'never' } };
+	await nextTick();
+	const mention = view.getByRole('combobox', { name: i18n.ts._communityPreferences.mention }) as HTMLSelectElement;
+	expect(mention.selectedOptions[0].textContent).toBe(i18n.ts._communityPreferences.never);
 	const next = {
+		mention: { type: 'never' },
 		reply: { type: 'following' },
 		chatRoomInvitationReceived: { type: 'never' },
 		workReply: { type: 'list', userListId: 'old' },
@@ -106,6 +198,7 @@ test('notification changes preserve unavailable lists and hidden chat settings',
 	await fireEvent.click(view.getByRole('button', { name }));
 	expect(save).toHaveBeenCalledExactlyOnceWith('i/update', { notificationRecieveConfig: next });
 	await waitFor(() => expect(view.queryByRole('button', { name })).toBeNull());
+	expect(updateCurrentAccount).toHaveBeenCalledExactlyOnceWith({ notificationRecieveConfig: next });
 });
 
 test('sign-in history hides empty actions but still allows closing a filter with no matches', async () => {
@@ -124,4 +217,36 @@ test('sign-in history hides empty actions but still allows closing a filter with
 	expect(filter()?.getAttribute('aria-expanded')).toBe('true');
 	await fireEvent.click(filter()!);
 	expect(filter()).toBeNull();
+});
+
+test('admin saves are single-flight and acknowledge only the submitted snapshot', async () => {
+	let finish!: () => void;
+	const submit = vi.fn(() => new Promise<void>(resolve => { finish = resolve; }));
+	const form = useForm({ name: 'old', description: 'untouched' }, submit);
+	form.state.name = 'first';
+	const pending = form.save();
+	form.state.name = 'second';
+	await form.save();
+	form.discard();
+	expect(form.saving.value).toBe(true);
+	expect(submit).toHaveBeenCalledExactlyOnceWith({ name: 'first', description: 'untouched' }, { name: 'first' });
+	finish();
+	await pending;
+	expect(form.savedState.name).toBe('first');
+	expect(form.state.name).toBe('second');
+	expect(form.modifiedCount.value).toBe(1);
+	expect(form.saving.value).toBe(false);
+});
+
+test('failed admin saves retain changes and can be retried', async () => {
+	const submit = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(undefined);
+	const form = useForm({ name: 'old' }, submit);
+	form.state.name = 'new';
+	await expect(form.save()).rejects.toThrow('offline');
+	expect(form.savedState.name).toBe('old');
+	expect(form.modified.value).toBe(true);
+	expect(form.saving.value).toBe(false);
+	await form.save();
+	expect(form.savedState.name).toBe('new');
+	expect(form.modified.value).toBe(false);
 });

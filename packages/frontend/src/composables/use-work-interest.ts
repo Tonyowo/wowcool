@@ -3,8 +3,9 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { shallowReactive, shallowRef } from 'vue';
+import { onActivated, onDeactivated, shallowReactive, shallowRef, ref, watch } from 'vue';
 import type { entities } from 'misskey-js';
+import { onAppResume } from '@/utility/app-resume.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 
 type Status = entities.WorksRateRequest['status'];
@@ -25,12 +26,42 @@ export function rememberWorkStatus(id: string, status: Status) {
 	else workStatuses.set(id, status);
 }
 
+let viewers = 0;
+const visibleCards = new Map<string, number>();
+let stopResume: (() => void) | undefined;
+
+// A shelf can render dozens of work cards. Keep one listener for the active views.
+export function useRecentInterests(enabled: () => boolean, workId?: () => string) {
+	const active = ref(true);
+	onActivated(() => { active.value = true; });
+	onDeactivated(() => { active.value = false; });
+	watch(() => active.value && enabled() ? workId?.() ?? true : false, (visible, _, onCleanup) => {
+		if (!visible) return;
+		if (typeof visible === 'string') visibleCards.set(visible, (visibleCards.get(visible) ?? 0) + 1);
+		if (++viewers === 1) {
+			stopResume = onAppResume(() => {
+				expires = 0;
+				void loadRecentInterests();
+			});
+		}
+		void loadRecentInterests();
+		onCleanup(() => {
+			if (typeof visible === 'string') {
+				const count = visibleCards.get(visible) ?? 0;
+				if (count > 1) visibleCards.set(visible, count - 1);
+				else visibleCards.delete(visible);
+			}
+			if (--viewers === 0) stopResume?.();
+		});
+	}, { immediate: true });
+}
+
 // Share the recent page between cards. Older entries are checked on demand.
 export function loadRecentInterests(): Promise<void> {
 	if (pending) return pending;
 	if (Date.now() < expires) return Promise.resolve();
 	const start = revision;
-	pending = misskeyApi('works/library', {}, undefined, AbortSignal.timeout(12000)).then(page => {
+	pending = misskeyApi('works/library', {}, undefined, AbortSignal.timeout(12000)).then(async page => {
 		if (start !== revision) return;
 		const { want, doing, done, rated } = page;
 		libraryCounts.value = { want, doing, done, rated };
@@ -38,6 +69,19 @@ export function loadRecentInterests(): Promise<void> {
 		for (const item of page.items) {
 			if (item.status !== 'none') workStatuses.set(item.work.id, item.status);
 			else workStatuses.delete(item.work.id);
+		}
+		// A missing card on a partial page may have moved further down or been
+		// removed elsewhere. Recheck only previously marked cards still on screen.
+		if (page.more) {
+			const recent = new Set(page.items.map(item => item.work.id));
+			for (const id of Array.from(visibleCards.keys())) {
+				if (start !== revision) return;
+				if (recent.has(id) || !visibleCards.has(id) || !workStatuses.has(id) || savingWorks.has(id)) continue;
+				const entry = await readEntry(id);
+				if (start !== revision) return;
+				if (entry && entry.status !== 'none') workStatuses.set(id, entry.status);
+				else workStatuses.delete(id);
+			}
 		}
 		expires = Date.now() + 60000;
 	}).catch(() => {

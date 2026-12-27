@@ -16,7 +16,8 @@ vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: vi.fn().mockResolvedVal
 vi.mock('@/accounts.js', () => ({ updateCurrentAccount: vi.fn() }));
 vi.mock('@/preferences.js', () => ({ prefer: { s: {} } }));
 vi.mock('@/store.js', () => ({ store: { s: { realtimeMode: true } } }));
-vi.mock('@/stream.js', () => ({ useStream: () => ({ useChannel: () => ({ on: vi.fn(), dispose: vi.fn() }) }) }));
+const resume = vi.hoisted(() => ({ fetchNewer: vi.fn(), releaseQueue: vi.fn(), on: vi.fn(), off: vi.fn() }));
+vi.mock('@/stream.js', () => ({ useStream: () => ({ on: resume.on, off: resume.off, useChannel: () => ({ on: vi.fn(), dispose: vi.fn() }) }) }));
 vi.mock('@/components/MkNote.vue', () => ({ default: {} }));
 vi.mock('@/components/MkPullToRefresh.vue', () => ({ default: {} }));
 vi.mock('@/components/MkNotification.vue', () => ({ default: { template: '<span/>' } }));
@@ -25,6 +26,8 @@ vi.mock('@/utility/paginator.js', async () => {
 	return {
 		Paginator: class {
 			fetching = ref(false);
+			fetchNewer = resume.fetchNewer;
+			releaseQueue = resume.releaseQueue;
 			error = ref(null);
 			canFetchOlder = ref(false);
 			fetchingOlder = ref(false);
@@ -67,6 +70,29 @@ test.each([true, false])('only marks visible rows in the inbox, previewOnly=%s',
 	}
 	expect(misskeyApi).toHaveBeenCalledExactlyOnceWith('notifications/read', { notificationIds: ['first', 'second'] });
 	expect(updateCurrentAccount).toHaveBeenCalledWith({ hasUnreadNotification: true, unreadNotificationsCount: 1 });
+});
+
+test('recovers missing notifications once and releases them in ID order without marking unseen rows', async () => {
+	vi.clearAllMocks();
+	vi.useFakeTimers();
+	vi.stubGlobal('IntersectionObserver', class {
+		observe() {}
+		unobserve() {}
+		disconnect() {}
+	});
+	const view = render(Timeline, { global: { directives: { appear: {} }, stubs: { MkResult: true, MkLoading: true, MkError: true } } });
+	await nextTick();
+	window.dispatchEvent(new Event('online'));
+	window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+	await vi.advanceTimersByTimeAsync(500);
+	expect(resume.fetchNewer).toHaveBeenCalledExactlyOnceWith({ timeline: true, canContinue: expect.any(Function) });
+	const { canContinue } = resume.fetchNewer.mock.calls[0][0];
+	expect(canContinue()).toBe(true);
+	expect(resume.releaseQueue).toHaveBeenCalledExactlyOnceWith(true);
+	expect(misskeyApi).not.toHaveBeenCalled();
+	view.unmount();
+	expect(canContinue()).toBe(false);
+	expect(resume.off).toHaveBeenCalledWith('_connected_', resume.on.mock.calls[0][1]);
 });
 
 const event = (id: string, user: string, type: 'reaction' | 'renote', target: string) => ({

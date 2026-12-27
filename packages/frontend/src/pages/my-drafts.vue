@@ -45,7 +45,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { nextTick, onActivated, onMounted, onUnmounted, ref, useTemplateRef } from 'vue';
+import { nextTick, onActivated, onDeactivated, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue';
 import { dayLabel, differentDay, timeLabel } from './library/dates.js';
 import layout from './library/library.module.scss';
 import type { entities } from 'misskey-js';
@@ -59,8 +59,8 @@ import { ensureSignin } from '@/i.js';
 import { audienceLabel } from '@/utility/audience-label.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
-import { getDeviceDrafts, isRestorableDraft, readDrafts } from '@/utility/community-drafts.js';
-import { miLocalStorage } from '@/local-storage.js';
+import { cloudDraftChanges, deviceDraftChanges, getDeviceDrafts, isRestorableDraft, readDrafts, storeDrafts } from '@/utility/community-drafts.js';
+import { onAppResume } from '@/utility/app-resume.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import * as os from '@/os.js';
 
@@ -84,7 +84,7 @@ let request = 0;
 async function loadCount() {
 	const id = ++request;
 	const result = await misskeyApi('notes/drafts/count').catch(() => null);
-	if (id === request) count.value = result;
+	if (id === request && result != null) count.value = result;
 }
 
 function selectTab(next: Tab) {
@@ -105,15 +105,42 @@ function refresh() {
 	if (!drafts.value.length) manage.value = false;
 }
 
+let active = true;
+
+function syncLocal() {
+	if (active && tab.value === 'local' && !opening.value && !window.document.hidden) refresh();
+}
+
+function onStorage(event: StorageEvent) {
+	if (event.key == null || event.key === 'drafts') syncLocal();
+}
+
+function onResume() {
+	if (!active || opening.value) return;
+	syncLocal();
+	reloadCloud();
+}
+
+const stopResume = onAppResume(onResume);
+watch(deviceDraftChanges, syncLocal);
+watch(cloudDraftChanges, onResume);
+watch(tab, syncLocal);
 onMounted(() => {
 	refresh();
-	window.addEventListener('storage', refresh);
+	window.addEventListener('storage', onStorage);
 });
 onActivated(() => {
+	active = true;
 	refresh();
 	reloadCloud();
 });
-onUnmounted(() => window.removeEventListener('storage', refresh));
+onDeactivated(() => {
+	active = false;
+});
+onUnmounted(() => {
+	stopResume();
+	window.removeEventListener('storage', onStorage);
+});
 
 async function newPost() {
 	await os.post();
@@ -126,7 +153,7 @@ async function remove(draft: Draft) {
 	const latest = readDrafts();
 	if (latest[draft.key]?.updatedAt === draft.updatedAt) {
 		delete latest[draft.key];
-		miLocalStorage.setItemAsJson('drafts', latest);
+		storeDrafts(latest);
 	}
 	refresh();
 }

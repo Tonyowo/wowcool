@@ -33,6 +33,7 @@ import { prefer } from '@/preferences.js';
 import { $i } from '@/i.js';
 import { launchPlugins } from '@/plugin.js';
 import { initTelemetry } from '@/telemetry.js';
+import { onAppResume } from '@/utility/app-resume.js';
 import { accountSessionChanged } from '@/utility/account-session.js';
 
 export async function common(createVue: () => Promise<App<Element>>) {
@@ -121,6 +122,17 @@ export async function common(createVue: () => Promise<App<Element>>) {
 		window.location.reload();
 	});
 
+	// A page restored from Safari's back-forward cache may have missed both events.
+	function checkSession() {
+		if (!window.document.hidden && accountSessionChanged(accountSnapshot, miLocalStorage.getItem('account'))) window.location.reload();
+	}
+
+	window.addEventListener('pageshow', event => {
+		if (event.persisted) checkSession();
+	});
+	window.document.addEventListener('visibilitychange', checkSession);
+	if ($i?.token) onAppResume(() => { void refreshCurrentAccount(true); });
+
 	//#region Set lang attr
 	const html = window.document.documentElement;
 	html.setAttribute('lang', lang);
@@ -206,7 +218,7 @@ export async function common(createVue: () => Promise<App<Element>>) {
 	// Keep screen on
 	const onVisibilityChange = () => window.document.addEventListener('visibilitychange', () => {
 		if (window.document.visibilityState === 'visible') {
-			navigator.wakeLock.request('screen');
+			void navigator.wakeLock.request('screen').catch(() => undefined);
 		}
 	});
 	if (prefer.s.keepScreenOn && 'wakeLock' in navigator) {
@@ -217,7 +229,7 @@ export async function common(createVue: () => Promise<App<Element>>) {
 				// https://webkit.org/blog/13862/the-user-activation-api/
 				window.document.addEventListener(
 					'click',
-					() => navigator.wakeLock.request('screen').then(onVisibilityChange),
+					() => navigator.wakeLock.request('screen').then(onVisibilityChange).catch(() => undefined),
 					{ once: true },
 				);
 			});

@@ -136,7 +136,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import ui from './account.module.scss';
-import { useTemplateRef, computed, ref, markRaw } from 'vue';
+import { useTemplateRef, computed, ref, markRaw, watch } from 'vue';
 import { notificationTypes } from 'misskey-js';
 import * as Misskey from 'misskey-js';
 import MkPreferenceContainer from '@/components/MkPreferenceContainer.vue';
@@ -153,6 +153,7 @@ import MkButton from '@/components/MkButton.vue';
 import * as os from '@/os.js';
 import { settingsSession } from './session.js';
 import { ensureSignin } from '@/i.js';
+import { updateCurrentAccount } from '@/accounts.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
@@ -318,6 +319,15 @@ const edited = computed(() => alertTypes.filter(type => {
 	return previous.type !== current.type || (current.type === 'list' && previous.type === 'list' && previous.userListId !== current.userListId);
 }));
 
+watch(() => $i.notificationRecieveConfig, config => {
+	const pending = new Set(edited.value);
+	for (const type of alertTypes) {
+		const value = config[type] ?? { type: 'all' };
+		if (!pending.has(type)) draft.value[type] = value;
+		saved.value[type] = value;
+	}
+}, { deep: true });
+
 async function savePreferences() {
 	if (!checkSession()) return;
 	if (saving.value || !edited.value.length) return;
@@ -326,7 +336,7 @@ async function savePreferences() {
 	saving.value = true;
 	try {
 		const updated = await os.apiWithDialog('i/update', { notificationRecieveConfig: next });
-		$i.notificationRecieveConfig = updated.notificationRecieveConfig;
+		updateCurrentAccount({ notificationRecieveConfig: updated.notificationRecieveConfig });
 		saved.value = { ...draft.value };
 	} catch {
 		// apiWithDialog reports the error. Keep unsaved changes available for retry.

@@ -8,11 +8,15 @@ import { lang } from '@@/js/config.js';
 export async function initializeSw() {
 	if (!('serviceWorker' in navigator)) return;
 
-	navigator.serviceWorker.register('/sw.js', { scope: '/', type: 'classic' });
-	navigator.serviceWorker.ready.then(registration => {
+	try {
+		await navigator.serviceWorker.register('/sw.js', { scope: '/', type: 'classic' });
+		const registration = await navigator.serviceWorker.ready;
 		registration.active?.postMessage({
 			msg: 'initialize',
 			lang,
 		});
-	});
+	} catch {
+		// WebKit may expose the API but deny registration in a restricted window.
+		// The app can continue online without offline navigation.
+	}
 }

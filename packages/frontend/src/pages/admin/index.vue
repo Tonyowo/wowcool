@@ -4,7 +4,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div ref="el" class="hiyeyicy" :class="{ wide: !narrow }">
+<MkResult v-if="!canKeepPanelOpen($i, iAmAdmin)" type="empty" :text="i18n.ts.permissionDeniedErrorDescription">
+	<MkA class="_link" to="/">{{ i18n.ts.home }}</MkA>
+</MkResult>
+<div v-else ref="el" class="hiyeyicy" :class="{ wide: !narrow }">
 	<nav v-show="!narrow || currentPage?.route.name == null" class="nav" :aria-label="i18n.ts.controlPanel">
 		<div class="heading">
 			<i class="ti ti-dashboard" aria-hidden="true"></i>
@@ -43,7 +46,7 @@ import type { SuperMenuDef } from '@/components/MkSuperMenu.vue';
 import type { PageMetadata } from '@/page.js';
 import { i18n } from '@/i18n.js';
 import MkSuperMenu from '@/components/MkSuperMenu.vue';
-import { iAmAdmin } from '@/i.js';
+import { $i, iAmAdmin } from '@/i.js';
 import { instance } from '@/instance.js';
 import { lookup } from '@/utility/lookup.js';
 import * as os from '@/os.js';
@@ -52,7 +55,7 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import { lookupUser, lookupUserByEmail, lookupFile } from '@/utility/admin-lookup.js';
 import { definePage, provideMetadataReceiver, provideReactiveMetadata } from '@/page.js';
 import { useRouter } from '@/router.js';
-import { showPanelEntry } from '@/utility/admin-access.js';
+import { canKeepPanelOpen, showPanelEntry } from '@/utility/admin-access.js';
 import { filterSearchIndexes, genSearchIndexes } from '@/utility/inapp-search.js';
 
 const allowed = (path: string) => showPanelEntry(path, !!iAmAdmin);

@@ -7,6 +7,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/vue';
 import { defineComponent, h, nextTick, Suspense } from 'vue';
 import { Nirax } from '@/lib/nirax.js';
+import { $i } from '@/i.js';
 import { DI } from '@/di.js';
 import NestedRouterView from '@/components/global/NestedRouterView.vue';
 import Settings from '@/pages/settings/index.vue';
@@ -40,7 +41,10 @@ const router = new Nirax([{
 	],
 }], '/settings/theme', true, {});
 vi.mock('@/router.js', () => ({ mainRouter: null, useRouter: () => router }));
-vi.mock('@/i.js', () => ({ $i: null, iAmAdmin: false }));
+vi.mock('@/i.js', async () => {
+	const { reactive } = await import('vue');
+	return { $i: reactive({ isAdmin: false, isModerator: true }), iAmAdmin: false };
+});
 vi.mock('@/instance.js', () => ({ instance: { federation: 'none' } }));
 vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: vi.fn().mockResolvedValue([]) }));
 vi.mock('@/preferences.js', () => ({ prefer: { r: { devMode: { value: false }, communityDesktopNavigation: { value: true } } } }));
@@ -69,6 +73,7 @@ function renderPanel(component: typeof Settings | typeof Admin) {
 	return render(wrapper, { global: { components: { NestedRouterView }, provide: { [DI.router]: router, [DI.routerCurrentDepth]: 1 }, stubs: {
 		PageWithHeader: { props: ['overridePageMetadata'], template: '<div>{{ overridePageMetadata?.title }}<slot/></div>' },
 		MkLoading: { template: '<span>Loading</span>' }, MkA: true,
+		MkResult: { props: ['text'], template: '<div>{{ text }}</div>' },
 	} } });
 }
 
@@ -127,4 +132,19 @@ test('the moderation panel loads visible section titles only', async () => {
 	await nextTick();
 	expect(view.getByText('Loading')).toBeTruthy();
 	expect(view.queryByText(i18n.ts.announcements)).toBeNull();
+});
+
+test('losing moderator access removes an open panel and its pending section', async () => {
+	router.pushByPath('/admin/announcements');
+	const view = renderPanel(Admin);
+	await view.findByText(i18n.ts.announcements);
+	try {
+		$i!.isModerator = false;
+		await view.findByText(i18n.ts.permissionDeniedErrorDescription);
+		expect(view.queryByText(i18n.ts.announcements)).toBeNull();
+		expect(view.queryByText('Loading')).toBeNull();
+		expect(view.queryByRole('navigation', { hidden: true })).toBeNull();
+	} finally {
+		$i!.isModerator = true;
+	}
 });

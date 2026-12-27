@@ -6,9 +6,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <PageWithHeader v-model:tab="tab" :tabs="headerTabs" :swipable="true">
 	<template #header>
-		<MkProfileHeader :class="{ [$style.staff]: own && mobile && iAmModerator }" :title="own ? i18n.ts._community.myProfile : i18n.ts._communityProfile.publicPage">
+		<MkProfileHeader :class="{ [$style.staff]: own && mobile && canManage }" :title="own ? i18n.ts._community.myProfile : i18n.ts._communityProfile.publicPage">
 			<div v-if="own && mobile" :class="$style.actions">
-				<MkA v-if="iAmModerator" to="/admin" :aria-label="i18n.ts.controlPanel"><i class="ti ti-dashboard" aria-hidden="true"></i></MkA>
+				<MkA v-if="canManage" to="/admin" :aria-label="i18n.ts.controlPanel"><i class="ti ti-dashboard" aria-hidden="true"></i></MkA>
 				<MkA to="/settings" :aria-label="i18n.ts.settings"><i class="ti ti-settings" aria-hidden="true"></i></MkA>
 			</div>
 			<button v-else-if="user" class="_button" :aria-label="i18n.ts.share" @click="shareUrl(userPage(user, undefined, true))"><i class="ti ti-share" aria-hidden="true"></i></button>
@@ -66,7 +66,8 @@ import { acct as getAcct, userPage } from '@@/js/user.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { definePage } from '@/page.js';
 import { i18n } from '@/i18n.js';
-import { $i, iAmModerator } from '@/i.js';
+import { $i, iAmAdmin, iAmModerator } from '@/i.js';
+import { canKeepPanelOpen } from '@/utility/admin-access.js';
 import { serverContext, assertServerContext } from '@/server-context.js';
 
 const XHome = defineAsyncComponent(() => import('./home.vue'));
@@ -102,6 +103,7 @@ const timelineControls = ref(false);
 const hasMedia = ref<boolean | null>(null);
 const user = ref<null | Misskey.entities.UserDetailed>(CTX_USER);
 const mobile = inject('communityMobileLayout', ref(false));
+const canManage = computed(() => iAmModerator && canKeepPanelOpen($i, iAmAdmin));
 const own = computed(() => !!$i && user.value?.id === $i.id);
 const profileOwner = inject<ShallowRef<Misskey.entities.User | null> | null>('profileOwner', null);
 const active = ref(true);

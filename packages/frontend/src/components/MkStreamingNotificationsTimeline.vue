@@ -64,6 +64,7 @@ import { prefer } from '@/preferences.js';
 import { store } from '@/store.js';
 import { isSeparatorNeeded, getSeparatorInfo } from '@/utility/timeline-date-separate.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { onAppResume } from '@/utility/app-resume.js';
 import { groupNotifications } from '@/utility/notification-groups.js';
 import { updateCurrentAccount } from '@/accounts.js';
 import { $i } from '@/i.js';
@@ -196,11 +197,7 @@ const POLLING_INTERVAL =
 	MIN_POLLING_INTERVAL;
 
 if (!store.s.realtimeMode) {
-	useInterval(async () => {
-		paginator.fetchNewer({
-			toQueue: false,
-		});
-	}, POLLING_INTERVAL, {
+	useInterval(recoverNotifications, POLLING_INTERVAL, {
 		immediate: false,
 		afterMounted: true,
 	});
@@ -215,7 +212,7 @@ function isTop() {
 }
 
 function releaseQueue() {
-	paginator.releaseQueue();
+	paginator.releaseQueue(true);
 	if (rootEl.value) scrollToTop(rootEl.value);
 }
 
@@ -223,7 +220,7 @@ let scrollContainer: HTMLElement | null = null;
 
 function onScrollContainerScroll() {
 	if (isTop()) {
-		paginator.releaseQueue();
+		paginator.releaseQueue(true);
 	}
 }
 
@@ -244,7 +241,7 @@ watch(visibility, () => {
 		isPausingUpdate = true;
 	} else { // 'visible'
 		isPausingUpdate = false;
-		if (isTop()) {
+		if (active && isTop()) {
 			releaseQueue();
 		}
 	}
@@ -254,7 +251,7 @@ function onNotification(notification: Misskey.entities.Notification) {
 	const isMuted = props.excludeTypes ? props.excludeTypes.includes(notification.type as typeof notificationTypes[number]) : false;
 
 	if (!isMuted && !paginator.items.value.some(item => item.id === notification.id)) {
-		if (isTop() && !isPausingUpdate) {
+		if (active && isTop() && !isPausingUpdate) {
 			paginator.prepend(notification);
 		} else {
 			paginator.enqueue(notification);
@@ -273,14 +270,29 @@ function resumeRead() {
 	scheduleRead();
 }
 
+function canRecover() {
+	return active && !window.document.hidden && navigator.onLine !== false;
+}
+
+async function recoverNotifications() {
+	if (!canRecover()) return;
+	resumeRead();
+	if (paginator.error.value) return paginator.init();
+	// Use the confirmed HTTP cursor. A live arrival can be newer than a missed notification.
+	await paginator.fetchNewer({ timeline: true, canContinue: canRecover });
+	if (canRecover() && isTop()) paginator.releaseQueue(true);
+}
+
 onDeactivated(() => { active = false; });
 onActivated(() => {
+	if (active) return;
 	active = true;
-	resumeRead();
+	void recoverNotifications();
 });
 
+onUnmounted(onAppResume(recoverNotifications));
 onMounted(() => {
-	window.addEventListener('online', resumeRead);
+	useStream().on('_connected_', recoverNotifications);
 	paginator.init();
 
 	if (paginator.computedParams) {
@@ -308,7 +320,7 @@ onMounted(() => {
 onUnmounted(() => {
 	active = false;
 	readGeneration++;
-	window.removeEventListener('online', resumeRead);
+	useStream().off('_connected_', recoverNotifications);
 	observer.disconnect();
 	visibleIds.clear();
 	intersecting.clear();

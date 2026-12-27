@@ -199,6 +199,65 @@ test.each(['notes/timeline', 'notes/local-timeline'] as const)('repairs gaps bef
 	expect(feed.items.value.map(n => n.id)).toEqual(['05', '04', '02', '01']);
 });
 
+test('filtered notification recovery follows short pages without skipping live or previously queued rows', async () => {
+	const feed = new Paginator('i/notifications', { params: { excludeTypes: ['reaction'], markAsRead: false } });
+	api.mockResolvedValueOnce(page('000')).mockResolvedValueOnce(page('001')).mockResolvedValueOnce(page('101')).mockResolvedValueOnce([]);
+	await feed.init();
+	feed.enqueue(page('102')[0] as typeof feed.items.value[number]);
+	await feed.fetchNewer({ timeline: true });
+	expect(api.mock.calls.slice(1).map(call => call[1])).toEqual(['000', '001', '101'].map(sinceId =>
+		expect.objectContaining({ sinceId, excludeTypes: ['reaction'], markAsRead: false })));
+	expect(feed.items.value.map(item => item.id)).toEqual(['000']);
+	feed.releaseQueue(true);
+	expect(feed.items.value.map(item => item.id)).toEqual(['102', '101', '001', '000']);
+});
+
+test('notification recovery preserves the last confirmed cursor on interruption, failure and repeated IDs', async () => {
+	const feed = new Paginator('i/notifications', {});
+	api.mockResolvedValueOnce(page('01')).mockResolvedValueOnce(page('02')).mockResolvedValueOnce(page('03'))
+		.mockRejectedValueOnce(rateLimitError).mockResolvedValueOnce(page('03'));
+	await feed.init();
+	await feed.fetchNewer({ timeline: true, canContinue: () => false });
+	expect(api).toHaveBeenCalledTimes(2);
+	await feed.fetchNewer({ timeline: true });
+	expect(feed.fetchNewerFailed.value).toBe(true);
+	await feed.fetchNewer({ timeline: true });
+	expect(api.mock.calls.slice(1).map(call => (call[1] as { sinceId: string }).sinceId)).toEqual(['01', '02', '03', '03']);
+	expect(feed.fetchNewerFailed.value).toBe(false);
+	feed.releaseQueue(true);
+	expect(feed.items.value.map(item => item.id)).toEqual(['03', '02', '01']);
+});
+
+test('notification recovery bounds request bursts, keeps recent live arrivals and resumes from the last page', async () => {
+	const feed = new Paginator('i/notifications', {});
+	api.mockResolvedValueOnce(page('000'));
+	await feed.init();
+	feed.enqueue(page('999')[0] as typeof feed.items.value[number]);
+	for (let batch = 0; batch < 8; batch++) {
+		api.mockResolvedValueOnce(Array.from({ length: 15 }, (_, i) => page(String(batch * 15 + i + 101))[0]));
+	}
+	await feed.fetchNewer({ timeline: true });
+	expect(api).toHaveBeenCalledTimes(9);
+	expect(feed.queuedAheadItemsCount.value).toBe(100);
+	api.mockResolvedValueOnce([]);
+	await feed.fetchNewer({ timeline: true });
+	expect(api.mock.lastCall?.[1]).toMatchObject({ sinceId: '220' });
+	feed.releaseQueue(true);
+	expect(feed.items.value.slice(0, 2).map(item => item.id)).toEqual(['999', '220']);
+	expect(feed.canFetchOlder.value).toBe(true);
+});
+
+test('an initially empty inbox opens older pagination even if the latest filtered window has a single row', async () => {
+	const feed = new Paginator('i/notifications', {});
+	api.mockResolvedValueOnce([]).mockResolvedValueOnce(page('02')).mockResolvedValueOnce(page('01'));
+	await feed.init();
+	await feed.fetchNewer({ timeline: true });
+	feed.releaseQueue(true);
+	await feed.fetchOlder();
+	expect(api.mock.lastCall?.[1]).toMatchObject({ untilId: '02' });
+	expect(feed.items.value.map(item => item.id)).toEqual(['02', '01']);
+});
+
 test('a full catch-up window rebases on the latest page and discards stale older pagination', async () => {
 	const feed = new Paginator('notes/local-timeline', {});
 	const older = Promise.withResolvers<MisskeyEntity[]>();
@@ -366,4 +425,17 @@ test('reload cancels obsolete reads and invalid responses do not replace existin
 	expect(feed.items.value.map(row => row.id)).toEqual(['02']);
 	expect(feed.fetchNewerFailed.value).toBe(true);
 	expect(feed.fetching.value).toBe(false);
+});
+
+test('refreshing a collection keeps the loaded window and uses its size to detect the end', async () => {
+	const feed = new Paginator('i/favorites', { canFetchDetection: 'limit', limit: 2 });
+	const saved = [...page('04'), ...page('03'), ...page('02'), ...page('01')];
+	api.mockResolvedValueOnce(saved).mockResolvedValueOnce(saved.slice(1));
+	await feed.init();
+	const refresh = feed.init({ keepUntilSuccess: true, preservePages: true });
+	expect(feed.items.value).toHaveLength(4);
+	await refresh;
+	expect(api.mock.calls[1][1]).toMatchObject({ limit: 4 });
+	expect(feed.items.value.map(row => row.id)).toEqual(['03', '02', '01']);
+	expect(feed.canFetchOlder.value).toBe(false);
 });

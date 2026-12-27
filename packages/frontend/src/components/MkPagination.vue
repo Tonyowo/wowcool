@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div>
 		<MkPaginationControl v-if="props.withControl" :paginator="paginator" style="margin-bottom: 10px"/>
 
-		<MkLoading v-if="paginator.fetching.value"/>
+		<MkLoading v-if="paginator.fetching.value && !paginator.items.value.length"/>
 
 		<MkError v-else-if="paginator.error.value" @retry="paginator.init()"/>
 

@@ -276,8 +276,14 @@ export async function mainBoot() {
 		if (store.s.realtimeMode) {
 			const stream = useStream();
 
+			let disconnected = false;
+			stream.on('_connected_', () => {
+				if (disconnected && !window.document.hidden) void refreshCurrentAccount(true);
+				disconnected = false;
+			});
 			let reloadDialogShowing = false;
 			stream.on('_disconnected_', async () => {
+				disconnected = true;
 				if (prefer.s.serverDisconnectedBehavior === 'reload') {
 					window.location.reload();
 				} else if (prefer.s.serverDisconnectedBehavior === 'dialog') {

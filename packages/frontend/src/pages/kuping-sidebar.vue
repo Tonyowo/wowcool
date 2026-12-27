@@ -67,7 +67,7 @@ import { useRouter } from '@/router.js';
 import { watchlist, watchFailed, refreshProgress } from '@/composables/use-watchlist.js';
 import { topicPath } from '@/utility/community-topics.js';
 import { catalogueCategories, workTags } from '@/utility/interest-directory.js';
-import { libraryCounts, loadRecentInterests } from '@/composables/use-work-interest.js';
+import { libraryCounts, useRecentInterests } from '@/composables/use-work-interest.js';
 import { sidebarScoreKey } from '@/composables/work-score.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import XDistribution from './kuping-distribution.vue';
@@ -98,9 +98,7 @@ function rankingPath(board?: string) {
 }
 
 const stats = computed(() => path.value === '/works' || path.value === '/works/ranking' ? libraryCounts.value : undefined);
-watch(path, page => {
-	if ($i && (page === '/works' || page === '/works/ranking')) void loadRecentInterests();
-}, { immediate: true });
+useRecentInterests(() => !!$i && (path.value === '/works' || path.value === '/works/ranking'));
 
 watch([path, category, previewBoard], ([page, id, board], _, onCleanup) => {
 	ranked.value = [];

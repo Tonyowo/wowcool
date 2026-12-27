@@ -277,7 +277,7 @@ import { localReactionAcceptance, restrictAudience, splitAudience } from '@/util
 import { cleanPublishedDraft } from '@/utility/published-drafts.js';
 import type { StoredDrafts } from '@/utility/community-drafts.js';
 import { genId } from '@/utility/id.js';
-import { readDrafts, isRestorableDraft, matchesCloudDraft } from '@/utility/community-drafts.js';
+import { chooseDraftSource, cloudDraftChanges, createDraftSession, readDrafts, isRestorableDraft, storeDrafts } from '@/utility/community-drafts.js';
 import { useComposerOffline } from '@/composables/use-composer-offline.js';
 import { matchesSession } from '@/utility/account-session.js';
 import { miLocalStorage } from '@/local-storage.js';
@@ -430,6 +430,7 @@ const isEditing = computed(() => props.editNote != null);
 const editRevision = props.editNote?.revision ?? 0;
 
 const limitedRecipient = computed(() => props.specified && 'canFederate' in props.specified && props.specified.canFederate === true ? props.specified : null);
+const draftSession = createDraftSession();
 const draftKey = computed((): string => {
 	if (serverDraftId.value) return `cloud:${serverDraftId.value}:${$i.id}`;
 	if (props.localDraftKey) return props.localDraftKey;
@@ -1074,19 +1075,11 @@ function showOtherSettings() {
 					}
 					if (result && 'createdDraft' in result && key === draftKey.value) {
 						serverDraftId.value = result.createdDraft.id;
-						try {
-							const drafts = readDrafts();
-							if (drafts[key]?.ownerId === $i.id) {
-								drafts[key].data.cloudRevision = serverRevision.value;
-								drafts[draftKey.value] = drafts[key];
-								delete drafts[key];
-								miLocalStorage.setItemAsJson('drafts', drafts);
-							}
-						} catch {
-							draftStatus.value = 'failed';
-						}
 					}
-					if (result) saveDraft();
+					if (result) {
+						saveDraft();
+						cloudDraftChanges.value++;
+					}
 				} finally {
 					savingCloudDraft.value = false;
 					submitting.value = false;
@@ -1337,7 +1330,7 @@ function beginPublication() {
 	if (props.instant || props.mock) return true;
 	publication = { key: draftKey.value, id: genId() };
 	try {
-		writeDraft(publication.id);
+		publication.key = writeDraft(publication.id);
 		draftStatus.value = 'saved';
 		return true;
 	} catch {
@@ -1364,7 +1357,7 @@ function finishPublication(success: boolean) {
 			delete current.data.publicationId;
 			current.data.publishUnknown = publishUnknown.value;
 		}
-		miLocalStorage.setItemAsJson('drafts', drafts);
+		storeDrafts(drafts);
 	} catch {
 		draftStatus.value = 'failed';
 		if (success) void os.alert({ type: 'warning', text: i18n.ts._communitySearch.storageError });
@@ -1383,18 +1376,11 @@ function saveDraft() {
 }
 
 function writeDraft(publicationId?: string) {
-	const draftsData = readDrafts();
-
 	if (!publicationId && !isEditing.value && !serverDraftId.value && !draftText.value.trim() && !cw.value && !files.value.length && !poll.value && !quoteId.value && !publishUnknown.value && !(withHashtags.value && hashtags.value)) {
-		if (draftsData[draftKey.value]) {
-			delete draftsData[draftKey.value];
-			miLocalStorage.setItem('drafts', JSON.stringify(draftsData));
-		}
-		return;
+		return draftSession.write(draftKey.value, null);
 	}
 
-	draftsData[draftKey.value] = {
-		updatedAt: new Date().toISOString(),
+	return draftSession.write(draftKey.value, {
 		ownerId: $i.id,
 		channelId: targetChannel.value?.id,
 		replyId: replyTargetNote.value?.id,
@@ -1420,9 +1406,7 @@ function writeDraft(publicationId?: string) {
 			publishUnknown: publicationId != null || publishUnknown.value,
 			editRevision: isEditing.value ? editRevision : undefined,
 		},
-	};
-
-	miLocalStorage.setItem('drafts', JSON.stringify(draftsData));
+	});
 }
 
 async function saveServerDraft(options: {
@@ -1521,6 +1505,7 @@ async function post(ev?: PointerEvent) {
 			if (!beginPublication()) return;
 			try {
 				await saveServerDraft({ isActuallyScheduled: true });
+				cloudDraftChanges.value++;
 			} catch (err) {
 				const code = (err as { code?: string } | null)?.code;
 				publishUnknown.value = typeof code !== 'string' || code === 'INTERNAL_ERROR';
@@ -1901,7 +1886,7 @@ async function restoreDeviceDraft({ data }: StoredDrafts[string]) {
 	postAccount.value = null;
 	serverRevision.value = data.cloudRevision;
 	visibleUsers.value = users;
-	publishUnknown.value = data.publishUnknown ?? false;
+	publishUnknown.value = !!(data.publishUnknown || data.publicationId);
 	const restored = restoreEssay(data.text, props.workEssay?.footer, data.essayTitle);
 	essayTitle.value = restored.title ?? '';
 	text.value = restored.body;
@@ -1921,15 +1906,14 @@ async function restoreDeviceDraft({ data }: StoredDrafts[string]) {
 
 async function restoreCloudDraft(draft: Misskey.entities.NoteDraft) {
 	if (!isRestorableDraft(draft, $i.id) || isEditing.value || draft.fileIds.some((id, index) => draft.files?.[index]?.id !== id)) throw new Error('Unavailable draft');
-	const copy = readDrafts()[`cloud:${draft.id}:${$i.id}`];
-	const useCopy = copy != null && copy.ownerId === $i.id && !matchesCloudDraft(copy, draft)
-		&& !(await os.confirm({ type: 'question', text: i18n.ts._community.draftConflict })).canceled;
-	if (useCopy) {
-		await restoreDeviceDraft(copy);
+	const source = await chooseDraftSource(draft, async () =>
+		!(await os.confirm({ type: 'question', text: i18n.ts._community.draftConflict })).canceled);
+	if (source.local) {
+		await restoreDeviceDraft(source.local);
 	} else {
 		visibleUsers.value = await resolveRecipients(draft.visibleUserIds);
 		confirmDraftAuthor.value = false;
-		publishUnknown.value = false;
+		publishUnknown.value = source.publishUnknown;
 		essayTitle.value = '';
 		text.value = draft.text ?? '';
 		useCw.value = draft.cw != null;
@@ -1957,7 +1941,8 @@ async function restoreCloudDraft(draft: Misskey.entities.NoteDraft) {
 	uploader.reset();
 	postAccount.value = null;
 	serverDraftId.value = draft.id;
-	if (!useCopy) serverRevision.value = draft.revision;
+	draftSession.restored(draftKey.value, source.baseline);
+	if (!source.local) serverRevision.value = draft.revision;
 	renoteTargetNote.value = draft.renote ?? null;
 	replyTargetNote.value = draft.reply ?? null;
 	targetChannel.value = draft.channel ?? null;
@@ -2150,7 +2135,8 @@ async function initializeDraft() {
 		}
 
 		if (!props.instant && !props.mention && (!props.specified || limitedRecipient.value) && !props.mock) {
-			const saved = readDrafts()[draftKey.value];
+			const key = props.localDraftKey ?? draftKey.value;
+			const saved = readDrafts()[key];
 			if (saved && (!saved.ownerId || saved.ownerId === $i.id)) {
 				const stale = isEditing.value && saved.data.editRevision !== editRevision;
 				if (!stale || !(await os.confirm({
@@ -2159,6 +2145,7 @@ async function initializeDraft() {
 					text: i18n.ts._community.restoreOlderDraft,
 				})).canceled) {
 					await restoreDeviceDraft(saved);
+					draftSession.restored(key, saved);
 					draftStatus.value = 'saved';
 					return;
 				}

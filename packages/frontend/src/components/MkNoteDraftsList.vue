@@ -150,7 +150,9 @@ watch(() => paginator.items.value.length, length => {
 }, { immediate: true });
 
 function refresh() {
-	return paginator.init({ keepUntilSuccess: true });
+	// The drafts endpoint accepts at most 100 rows in one request.
+	if (paginator.items.value.length > 100) return;
+	return paginator.init({ keepUntilSuccess: true, preservePages: true });
 }
 
 // The composer closes immediately after publishing. Its conditional cloud

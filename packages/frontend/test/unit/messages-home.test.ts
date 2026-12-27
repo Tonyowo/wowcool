@@ -47,6 +47,25 @@ const options = { global: { stubs: {
 afterEach(() => { cleanup(); vi.clearAllMocks(); $i!.hasUnreadNotification = false; $i!.policies.chatAvailability = 'available'; });
 
 describe('message destination', () => {
+	test('refreshes the inbox on network recovery and cached page restoration only while mounted', async ({ onTestFinished }) => {
+		vi.useFakeTimers();
+		onTestFinished(() => { vi.useRealTimers(); });
+		const view = render(ChatHome, options);
+		const restore = Object.assign(new Event('pageshow'), { persisted: true });
+		window.dispatchEvent(new Event('pageshow'));
+		await vi.advanceTimersByTimeAsync(180);
+		expect(emitChatHomeInvalidated).not.toHaveBeenCalled();
+		window.dispatchEvent(new Event('online'));
+		window.dispatchEvent(restore);
+		await vi.advanceTimersByTimeAsync(180);
+		expect(emitChatHomeInvalidated).toHaveBeenCalledTimes(1);
+		view.unmount();
+		window.dispatchEvent(new Event('online'));
+		window.dispatchEvent(restore);
+		await vi.advanceTimersByTimeAsync(180);
+		expect(emitChatHomeInvalidated).toHaveBeenCalledTimes(1);
+	});
+
 	test('only interactions override the default notification empty state', async () => {
 		const view = render(ChatHome, { ...options, props: { tab: 'interactions' } });
 		expect(view.getByText(i18n.ts._messageCenter.emptyInteractions).getAttribute('data-icon')).toBe('ti-message-heart');

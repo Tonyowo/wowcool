@@ -404,18 +404,10 @@ const infoForm = useForm({
 	inquiryUrl: meta.inquiryUrl ?? '',
 	repositoryUrl: meta.repositoryUrl ?? '',
 	impressumUrl: meta.impressumUrl ?? '',
-}, async (state) => {
+}, async (_state, changes) => {
 	await os.apiWithDialog('admin/update-meta', {
-		name: state.name,
-		shortName: state.shortName === '' ? null : state.shortName,
-		description: state.description,
-		maintainerName: state.maintainerName,
-		maintainerEmail: state.maintainerEmail,
-		tosUrl: state.tosUrl,
-		privacyPolicyUrl: state.privacyPolicyUrl,
-		inquiryUrl: state.inquiryUrl,
-		repositoryUrl: state.repositoryUrl,
-		impressumUrl: state.impressumUrl,
+		...changes,
+		...(changes.shortName === '' ? { shortName: null } : {}),
 	});
 	fetchInstance(true);
 });
@@ -433,12 +425,8 @@ const serviceWorkerForm = useForm({
 	enableServiceWorker: meta.enableServiceWorker,
 	swPublicKey: meta.swPublickey ?? '',
 	swPrivateKey: meta.swPrivateKey ?? '',
-}, async (state) => {
-	await os.apiWithDialog('admin/update-meta', {
-		enableServiceWorker: state.enableServiceWorker,
-		swPublicKey: state.swPublicKey,
-		swPrivateKey: state.swPrivateKey,
-	});
+}, async (_state, changes) => {
+	await os.apiWithDialog('admin/update-meta', changes);
 	fetchInstance(true);
 });
 
@@ -451,16 +439,10 @@ const urlPreviewForm = useForm({
 	urlPreviewUserAgent: meta.urlPreviewUserAgent ?? '',
 	urlPreviewSummaryProxyUrl: meta.urlPreviewSummaryProxyUrl ?? '',
 	urlPreviewSensitiveList: meta.urlPreviewSensitiveList.join('\n'),
-}, async (state) => {
+}, async (_state, changes) => {
 	await os.apiWithDialog('admin/update-meta', {
-		urlPreviewEnabled: state.urlPreviewEnabled,
-		urlPreviewAllowRedirect: state.urlPreviewAllowRedirect,
-		urlPreviewTimeout: state.urlPreviewTimeout,
-		urlPreviewMaximumContentLength: state.urlPreviewMaximumContentLength,
-		urlPreviewRequireContentLength: state.urlPreviewRequireContentLength,
-		urlPreviewUserAgent: state.urlPreviewUserAgent,
-		urlPreviewSummaryProxyUrl: state.urlPreviewSummaryProxyUrl,
-		urlPreviewSensitiveList: state.urlPreviewSensitiveList.split('\n'),
+		...changes,
+		urlPreviewSensitiveList: changes.urlPreviewSensitiveList?.split('\n'),
 	});
 	fetchInstance(true);
 });
@@ -475,16 +457,10 @@ const federationForm = useForm({
 	allowExternalApRedirect: meta.allowExternalApRedirect,
 	cacheRemoteFiles: meta.cacheRemoteFiles,
 	cacheRemoteSensitiveFiles: meta.cacheRemoteSensitiveFiles,
-}, async (state) => {
+}, async (state, changes) => {
 	await os.apiWithDialog('admin/update-meta', {
-		federation: state.federation,
-		federationHosts: [...new Set(state.federationHosts.split('\n').map(host => host.trim().toLowerCase()).filter(Boolean))],
-		deliverSuspendedSoftware: state.deliverSuspendedSoftware,
-		signToActivityPubGet: state.signToActivityPubGet,
-		proxyRemoteFiles: state.proxyRemoteFiles,
-		allowExternalApRedirect: state.allowExternalApRedirect,
-		cacheRemoteFiles: state.cacheRemoteFiles,
-		cacheRemoteSensitiveFiles: state.cacheRemoteSensitiveFiles,
+		...changes,
+		federationHosts: changes.federationHosts == null ? undefined : [...new Set(changes.federationHosts.split('\n').map(host => host.trim().toLowerCase()).filter(Boolean))],
 	});
 	if (state.federation !== 'none') {
 		limited.value = false;
