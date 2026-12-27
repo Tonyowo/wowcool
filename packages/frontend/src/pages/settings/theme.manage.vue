@@ -48,7 +48,7 @@ import MkSelect from '@/components/MkSelect.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkButton from '@/components/MkButton.vue';
 import { removeTheme, themeName } from '@/theme.js';
-import { getBuiltinThemes } from '@@/js/theme.js';
+import { getBuiltinThemes, isLegacyTheme } from '@@/js/theme.js';
 import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
@@ -69,7 +69,7 @@ const {
 	items: computed<MkSelectItem<string | null>[]>(() => [{
 		type: 'group',
 		label: i18n.ts._theme.installedThemes,
-		items: installedThemes.value.map(x => ({ label: themeName(x), value: x.id })),
+		items: installedThemes.value.filter(t => !isLegacyTheme(t)).map(x => ({ label: themeName(x), value: x.id })),
 	}, {
 		type: 'group',
 		label: i18n.ts._theme.builtinThemes,
@@ -83,7 +83,7 @@ const themes = computed(() => [...installedThemes.value, ...builtinThemes.value]
 getBuiltinThemes().then(items => {
 	builtinThemes.value = items;
 	if (selectedThemeId.value == null) {
-		selectedThemeId.value = themes.value.some(t => t.id === activeThemeId.value) ? activeThemeId.value : defaultThemeId.value;
+		selectedThemeId.value = themes.value.some(t => !isLegacyTheme(t) && t.id === activeThemeId.value) ? activeThemeId.value : defaultThemeId.value;
 	}
 });
 

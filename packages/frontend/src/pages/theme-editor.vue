@@ -26,7 +26,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</label>
 		<div v-if="!validColors" role="alert">{{ labels.hex }}</div>
 		<div v-if="codeDirty" role="status">{{ labels.unsaved }}</div>
-		<button class="_button" :class="ui.submit" :disabled="!valid || saving" @click="saveAs">{{ (theme.base === 'dark') === store.r.darkMode.value ? labels.save : i18n.ts.saveAs + ' · ' + (theme.base === 'dark' ? i18n.ts.dark : i18n.ts.light) }}</button>
+		<button class="_button" :class="ui.submit" :disabled="!valid || saving" @click="saveAs">{{ i18n.ts.saveAs }}</button>
 
 		<MkFolder>
 			<template #icon><i class="ti ti-palette"></i></template>
@@ -243,9 +243,7 @@ async function saveAs() {
 	try {
 		const copy = deepClone({ ...theme.value, id: genId(), name: theme.value.name.trim() });
 		await addTheme(copy);
-		prefer.commit(copy.base === 'dark' ? 'darkTheme' : 'lightTheme', copy);
 		endPreview();
-		if ((copy.base === 'dark') === store.s.darkMode) themeManager.updateTheme(copy);
 		changed.value = false;
 		os.alert({ type: 'success', text: i18n.tsx._theme.installed({ name: copy.name }) });
 	} catch (error) {

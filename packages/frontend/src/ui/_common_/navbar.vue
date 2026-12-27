@@ -821,7 +821,7 @@ async function more(ev: MouseEvent) {
 	align-items: center;
 	gap: 8px;
 	line-height: 1;
-	color: var(--MI_THEME-primaryButtonFg, var(--MI_THEME-fgOnAccent));
+	color: var(--MI_THEME-publishButtonFg, var(--MI_THEME-fgOnAccent));
 
 	.postIcon {
 		flex: none;
@@ -832,7 +832,7 @@ async function more(ev: MouseEvent) {
 	}
 
 	&::before {
-		background: var(--MI_THEME-primaryButton, var(--MI_THEME-accent));
+		background: var(--MI_THEME-publishButton, var(--MI_THEME-accent));
 	}
 
 	&:focus-visible::before {
@@ -840,7 +840,7 @@ async function more(ev: MouseEvent) {
 	}
 
 	&:hover::before {
-		background: var(--MI_THEME-primaryButtonHover, var(--MI_THEME-accent));
+		background: var(--MI_THEME-publishButtonHover, var(--MI_THEME-accent));
 	}
 }
 

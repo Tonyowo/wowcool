@@ -14,7 +14,7 @@ import type { App } from 'vue';
 import widgets from '@/widgets/index.js';
 import directives from '@/directives/index.js';
 import components from '@/components/index.js';
-import { themeManager } from '@/theme.js';
+import { activeThemePair, initializeThemeMode, themeManager } from '@/theme.js';
 import { isDeviceDarkmode } from '@/utility/is-device-darkmode.js';
 import { i18n } from '@/i18n.js';
 import { refreshCurrentAccount, login } from '@/accounts.js';
@@ -175,33 +175,13 @@ export async function common(createVue: () => Promise<App<Element>>) {
 	// NOTE: この処理は必ずダークモード判定処理より後に来ること(初回のテーマ適用のため)
 	// NOTE: この処理は必ずサーバーテーマ適用処理より後に来ること(二重発火を防ぐため)
 	// see: https://github.com/misskey-dev/misskey/issues/16562
-	watch(store.r.darkMode, (darkMode) => {
-		const theme = (() => {
-			if (darkMode) {
-				return isSafeMode ? defaultDarkTheme : (prefer.s.darkTheme ?? defaultDarkTheme);
-			} else {
-				return isSafeMode ? defaultLightTheme : (prefer.s.lightTheme ?? defaultLightTheme);
-			}
-		})();
-
-		themeManager.updateTheme(theme);
-	}, { immediate: true });
+	initializeThemeMode(store.s.darkMode);
+	watch(() => {
+		if (isSafeMode) return store.r.darkMode.value ? defaultDarkTheme : defaultLightTheme;
+		return store.r.darkMode.value ? activeThemePair.value.dark : activeThemePair.value.light;
+	}, theme => themeManager.updateTheme(theme), { immediate: true });
 
 	window.document.documentElement.dataset.colorScheme = store.s.darkMode ? 'dark' : 'light';
-
-	if (!isSafeMode) {
-		watch(prefer.r.darkTheme, (theme) => {
-			if (store.s.darkMode) {
-				themeManager.updateTheme(theme ?? defaultDarkTheme);
-			}
-		});
-
-		watch(prefer.r.lightTheme, (theme) => {
-			if (!store.s.darkMode) {
-				themeManager.updateTheme(theme ?? defaultLightTheme);
-			}
-		});
-	}
 
 	watch(prefer.r.overridedDeviceKind, (kind) => {
 		updateDeviceKind(kind);

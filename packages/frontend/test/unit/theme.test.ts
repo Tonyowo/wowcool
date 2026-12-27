@@ -5,7 +5,7 @@
 
 import { afterEach, assert, beforeEach, describe, test, vi } from 'vitest';
 import tinycolor from 'tinycolor2';
-import { compile } from '@@/js/theme.js';
+import { compile, getBuiltinThemes, isLegacyTheme, resolveThemePair, themePairs } from '@@/js/theme.js';
 import miLight from '@@/themes/l-light.json5';
 import miVivid from '@@/themes/l-vivid.json5';
 import light from '@@/themes/l-wowcool.json5';
@@ -317,4 +317,51 @@ describe('WowCool legacy default migration', () => {
 			assert.strictEqual(migrateSelectedTheme(key === 'lightTheme' ? 'darkTheme' : 'lightTheme', old), old);
 		}
 	});
+});
+
+test('WowCool offers five distinct readable palettes per mode and hides legacy choices', async () => {
+	const choices = await getBuiltinThemes();
+	assert.isTrue(isLegacyTheme(miLight));
+	assert.isTrue(isLegacyTheme(miVivid));
+	assert.equal(new Set(choices.map(t => t.id)).size, 10);
+	for (const mode of ['light', 'dark']) {
+		const group = choices.filter(t => t.base === mode);
+		assert.lengthOf(group, 5);
+		assert.equal(new Set(group.map(t => t.props.accent)).size, 5);
+		for (const theme of group) {
+			assert.isFalse(isLegacyTheme(theme));
+			const base = mode === 'dark' ? darkTheme : lightTheme;
+			const colors = compile({ ...theme, props: { ...base.props, ...theme.props } });
+			assert.equal(tinycolor(colors.publishButtonFg).toHexString(), '#ffffff');
+			for (const surface of [colors.publishButton, colors.publishButtonHover]) {
+				assert.isAtLeast(tinycolor.readability(colors.publishButtonFg, surface), 4.5, theme.name + ' publish');
+			}
+			if (theme.id !== light.id && theme.id !== dark.id) {
+				assert.equal(colors.brand, colors.accent);
+				assert.equal(colors.wallpaperTint, tinycolor(light.props.brand).toRgbString());
+			}
+			for (const [text, surface] of [['fg', 'panel'], ['muted', 'panel'], ['accent', 'panel'], ['fgOnAccent', 'accent'], ['primaryButtonFg', 'primaryButton'], ['primaryButtonFg', 'primaryButtonHover']]) {
+				assert.isAtLeast(tinycolor.readability(colors[text], colors[surface]), 4.5, theme.name + ' ' + text);
+			}
+		}
+	}
+});
+
+test('each color family stays paired across mode changes and legacy mismatches', () => {
+	for (const pair of themePairs) {
+		if (pair.light.id !== light.id) {
+			assert.lengthOf(pair.light.name, 3);
+			assert.equal(pair.light.name, pair.dark.name);
+			assert.isAtLeast(tinycolor(pair.light.props.primaryButton).toHsl().l, 0.6);
+		}
+		const hue = (t: Theme) => tinycolor(t.props.accent).toHsl().h;
+		assert.isBelow(Math.abs(hue(pair.light) - hue(pair.dark)), 10);
+		for (const darkMode of [false, true]) {
+			assert.strictEqual(resolveThemePair(pair.light, pair.dark, darkMode), pair);
+			assert.strictEqual(resolveThemePair(null, pair.dark, darkMode), pair);
+			assert.strictEqual(resolveThemePair(pair.light, null, darkMode), pair);
+			assert.strictEqual(resolveThemePair(pair.light, dark, darkMode), darkMode ? themePairs[0] : pair);
+		}
+	}
+	assert.strictEqual(resolveThemePair(miLight, null, false), themePairs[0]);
 });

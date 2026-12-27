@@ -17,33 +17,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<label :class="ui.toggle">{{ labels.system }}<input v-model="syncDeviceDarkMode" type="checkbox" role="switch"/></label>
 		<MkInfo v-if="isSafeMode" warn>{{ i18n.ts.themeIsDefaultBecauseSafeMode }}</MkInfo>
-		<template v-else>
-			<details v-reveal-search :class="ui.details" @toggle="loadChoices">
-				<summary>{{ labels.otherThemes }}</summary>
-				<SearchMarker :keywords="['light', 'theme']">
-					<label :class="ui.choice"><SearchLabel>{{ i18n.ts._communityPreferences.light }}</SearchLabel>
-						<select v-model="lightThemeId">
-							<option v-for="t in lightChoices" :key="t.id" :value="t.id">{{ themeName(t) }}</option>
-						</select>
-					</label>
-				</SearchMarker>
-				<SearchMarker :keywords="['dark', 'theme']">
-					<label :class="ui.choice"><SearchLabel>{{ i18n.ts._communityPreferences.dark }}</SearchLabel>
-						<select v-model="darkThemeId">
-							<option v-for="t in darkChoices" :key="t.id" :value="t.id">{{ themeName(t) }}</option>
-						</select>
-					</label>
-				</SearchMarker>
-			</details>
-		</template>
+		<SearchMarker v-else :keywords="['light', 'dark', 'theme']">
+			<label :class="ui.choice"><SearchLabel>{{ i18n.ts.theme }}</SearchLabel>
+				<select v-model="pairId">
+					<option v-for="pair in themePairs" :key="pair.light.id" :value="pair.light.id">{{ themeName(pair.light) }}</option>
+				</select>
+			</label>
+		</SearchMarker>
 	</div>
 	<p :class="ui.hint">{{ labels.instant }}</p>
 	<details v-reveal-search :class="ui.details">
 		<summary>{{ i18n.ts.advancedSettings }}</summary>
 		<div class="_gaps_m">
-			<MkA to="/settings/theme/manage" :class="ui.row"><i class="ti ti-settings-2" aria-hidden="true"></i><span>{{ labels.manage }}</span><small v-if="themesCount">{{ themesCount }}</small><i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 			<MkA v-if="prefer.r.devMode.value" to="/theme-editor" :class="ui.row"><i class="ti ti-brush" aria-hidden="true"></i><span>{{ i18n.ts._toolbox.edit }}</span><i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
-			<MkA to="/settings/theme/install" :class="ui.row"><i class="ti ti-download" aria-hidden="true"></i><span>{{ labels.install }}</span><i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 			<SearchMarker :keywords="['sync', 'themes', 'devices']">
 				<MkSwitch :modelValue="themesSyncEnabled" @update:modelValue="changeThemesSyncEnabled">
 					<template #label><i class="ti ti-cloud-cog"></i> <SearchLabel>{{ i18n.ts._settings.enableSyncThemesBetweenDevices }}</SearchLabel></template>
@@ -58,24 +44,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 import ui from './account.module.scss';
 import { useRevealSearch } from './reveal-search.js';
 import { computed, ref, watch } from 'vue';
-import JSON5 from 'json5';
-import defaultLightTheme from '@@/themes/l-wowcool.json5';
-import defaultDarkTheme from '@@/themes/d-wowcool.json5';
 import { isSafeMode } from '@@/js/config.js';
-import type { Theme } from '@@/js/theme.js';
 import MkSwitch from '@/components/MkSwitch.vue';
 import MkInfo from '@/components/MkInfo.vue';
-import { handleThemeInstallError, installTheme, themeName } from '@/theme.js';
+import { activeThemePair as selectedPair, handleThemeInstallError, installTheme, themeName } from '@/theme.js';
 import { $i } from '@/i.js';
 import baseLight from '@@/themes/_light.json5';
 import baseDark from '@@/themes/_dark.json5';
-import { compile, getBuiltinThemes } from '@@/js/theme.js';
+import { compile, themePairs } from '@@/js/theme.js';
 import { isDeviceDarkmode } from '@/utility/is-device-darkmode.js';
 import { toggleDarkMode } from '@/utility/toggle-dark-mode.js';
 import { store } from '@/store.js';
 import { i18n } from '@/i18n.js';
-import { instance } from '@/instance.js';
-import { uniqueBy } from '@/utility/array.js';
 import { definePage } from '@/page.js';
 import { prefer } from '@/preferences.js';
 import { getPlainDragData } from '@/drag-and-drop.js';
@@ -83,45 +63,17 @@ import { getPlainDragData } from '@/drag-and-drop.js';
 const vRevealSearch = useRevealSearch();
 const labels = i18n.ts._communityPreferences;
 
-const installedThemes = prefer.r.themes;
-const builtinThemes = ref<Theme[]>([]);
-
-async function loadChoices(event: Event) {
-	if (!(event.currentTarget as HTMLDetailsElement).open || builtinThemes.value.length) return;
-	builtinThemes.value = await getBuiltinThemes();
-}
-
-const instanceDarkTheme = computed<Theme | null>(() => instance.defaultDarkTheme ? JSON5.parse(instance.defaultDarkTheme) : null);
-const instanceLightTheme = computed<Theme | null>(() => instance.defaultLightTheme ? JSON5.parse(instance.defaultLightTheme) : null);
-const themes = computed(() => uniqueBy([instanceDarkTheme.value, instanceLightTheme.value, defaultLightTheme, defaultDarkTheme, ...builtinThemes.value, ...installedThemes.value].filter(x => x != null), theme => theme.id));
-
-const darkTheme = prefer.r.darkTheme;
-const darkThemeId = computed({
-	get() {
-		return darkTheme.value ? darkTheme.value.id : defaultDarkTheme.id;
-	},
-	set(id) {
-		const t = themes.value.find(x => x.id === id);
-		if (t) { // テーマエディタでテーマを作成したときなどは、themesに反映されないため undefined になる
-			prefer.commit('darkTheme', t);
-		}
-	},
-});
-const lightTheme = prefer.r.lightTheme;
-const lightThemeId = computed({
-	get() {
-		return lightTheme.value ? lightTheme.value.id : defaultLightTheme.id;
-	},
-	set(id) {
-		const t = themes.value.find(x => x.id === id);
-		if (t) { // テーマエディタでテーマを作成したときなどは、themesに反映されないため undefined になる
-			prefer.commit('lightTheme', t);
-		}
+const pairId = computed({
+	get: () => selectedPair.value.light.id,
+	set(id: string) {
+		const pair = themePairs.find(item => item.light.id === id);
+		if (!pair) return;
+		prefer.commit('lightTheme', pair.light);
+		prefer.commit('darkTheme', pair.dark);
 	},
 });
 
 const syncDeviceDarkMode = prefer.model('syncDeviceDarkMode');
-const themesCount = computed(() => installedThemes.value.length);
 
 watch(syncDeviceDarkMode, () => {
 	if (syncDeviceDarkMode.value) {
@@ -177,9 +129,7 @@ definePage(() => ({
 	icon: 'ti ti-palette',
 }));
 
-const lightChoices = computed(() => uniqueBy([lightTheme.value ?? defaultLightTheme, ...themes.value.filter(t => (t.base ?? t.kind) === 'light')], t => t.id));
-const darkChoices = computed(() => uniqueBy([darkTheme.value ?? defaultDarkTheme, ...themes.value.filter(t => (t.base ?? t.kind) === 'dark')], t => t.id));
-const modes = computed(() => [lightChoices.value[0], darkChoices.value[0]].map((theme, index) => {
+const modes = computed(() => [selectedPair.value.light, selectedPair.value.dark].map((theme, index) => {
 	const dark = index === 1;
 	const base = dark ? baseDark : baseLight;
 	const palette = compile({ ...theme, props: { ...base.props, ...theme.props } });

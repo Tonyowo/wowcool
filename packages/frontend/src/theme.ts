@@ -5,14 +5,14 @@
 
 // TODO: (可能な部分を)sharedに抽出して frontend-embed と共通化
 
-import { ref, nextTick } from 'vue';
+import { computed, ref, nextTick } from 'vue';
 import { EventEmitter } from 'eventemitter3';
 import wowCoolLight from '@@/themes/l-wowcool.json5';
 import wowCoolDark from '@@/themes/d-wowcool.json5';
 import lightTheme from '@@/themes/_light.json5';
 import darkTheme from '@@/themes/_dark.json5';
 import { version } from '@@/js/config.js';
-import { getBuiltinThemes, themeProps, compile } from '@@/js/theme.js';
+import { getBuiltinThemes, resolveThemePair, wowCoolThemes, themeProps, compile } from '@@/js/theme.js';
 import type { Theme, CompiledTheme } from '@@/js/theme.js';
 import { deepClone } from '@/utility/clone.js';
 import { miLocalStorage } from '@/local-storage.js';
@@ -21,7 +21,13 @@ import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';
 import { prefer } from '@/preferences.js';
 
-const wowCoolThemes = [wowCoolLight, wowCoolDark];
+// Only preference changes should resolve a mixed legacy selection again.
+const initialDarkMode = ref(false);
+export const activeThemePair = computed(() => resolveThemePair(prefer.r.lightTheme.value, prefer.r.darkTheme.value, initialDarkMode.value));
+
+export function initializeThemeMode(dark: boolean) {
+	initialDarkMode.value = dark;
+}
 
 export function themeName(theme: Theme) {
 	const labels = i18n.ts._communityPreferences;
@@ -127,10 +133,15 @@ class ThemeManager extends EventEmitter<ThemeManagerEvents> {
 		if (window.document.startViewTransition != null && window.document.visibilityState === 'visible' && !window.document.getElementById('splash')) {
 			window.document.documentElement.classList.add('_themeChanging_');
 			try {
-				window.document.startViewTransition(async () => {
+				const transition = window.document.startViewTransition(async () => {
 					this.updateAttributes();
 					await nextTick();
-				}).finished.then(() => {
+				});
+				// A newer mode change can skip the snapshot while still applying the update.
+				void transition.ready.catch((error: unknown) => {
+					if (!(error instanceof DOMException && error.name === 'AbortError')) console.error(error);
+				});
+				void transition.finished.then(() => {
 					window.document.documentElement.classList.remove('_themeChanging_');
 					this.emit('themeChanged');
 				});

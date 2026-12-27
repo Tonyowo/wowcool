@@ -219,8 +219,8 @@ watch(rootEl, (el, _, onCleanup) => {
 			height: 36px;
 			margin-top: -2px;
 			border-radius: 50%;
-			background: var(--MI_THEME-primaryButton, var(--MI_THEME-accent));
-			color: var(--MI_THEME-primaryButtonFg, var(--MI_THEME-fgOnAccent));
+			background: var(--MI_THEME-publishButton, var(--MI_THEME-accent));
+			color: var(--MI_THEME-publishButtonFg, var(--MI_THEME-fgOnAccent));
 
 			.itemIcon {
 				width: 24px;
