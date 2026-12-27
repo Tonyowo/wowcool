@@ -1,20 +1,12 @@
-## Summary
-This is a release PR.
+<!-- 哇酷发布说明。请核对目标为 Tonyowo/wowcool 的 main 分支。 -->
+<!-- https://github.com/Tonyowo/wowcool/blob/main/CONTRIBUTING.md -->
 
-For more information on the release instructions, please see:
-https://github.com/misskey-dev/misskey/blob/develop/docs/contributing/maintainer-guide.md#release
+## 哇酷版本与范围
 
-## For reviewers
-- CHANGELOGに抜け漏れは無いか
-- バージョンの上げ方は適切か
-- 他にこのリリースに含めなければならない変更は無いか
-- 全体的な変更内容を俯瞰し問題は無いか
-- レビューされていないコミットがある場合は、それが問題ないか
-- 最終的な動作確認を行い問題は無いか
+<!-- 填写拟发布的 wowcool-v* 标签、比较基线、用户可见变化和已知限制。若包含上游改动，请附来源提交。 -->
 
-などを確認し、リリースする準備が整っていると思われる場合は approve してください。
+## 验收与回滚
 
-## Checklist
-- [ ] package.jsonのバージョンが正しく更新されている
-- [ ] CHANGELOGが過不足無く更新されている
-- [ ] CIが全て通っている
+- [ ] 核对本次提交范围、相关测试与构建结果。
+- [ ] 说明配置、数据迁移和旧版本兼容性。
+- [ ] 记录备份、回滚方式与上线后的验证步骤，隐藏生产环境私密信息。

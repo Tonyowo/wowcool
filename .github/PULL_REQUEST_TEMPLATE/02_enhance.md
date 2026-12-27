@@ -1,23 +1,14 @@
-<!-- ℹ お読みください / README
-PRありがとうございます！ PRを作成する前に、コントリビューションガイドをご確認ください:
-Thank you for your PR! Before creating a PR, please check the contribution guide:
-https://github.com/misskey-dev/misskey/blob/develop/CONTRIBUTING.md
--->
+<!-- 请向 Tonyowo/wowcool 的 main 分支提交。请勿包含密钥或私人数据。 -->
+<!-- https://github.com/Tonyowo/wowcool/blob/main/CONTRIBUTING.md -->
 
-## What
-<!-- このPRで何をしたのか？ どう変わるのか？ -->
-<!-- What did you do with this PR? How will it change things? -->
+## 使用场景
 
-## Why
-<!-- なぜそうするのか？ どういう意図なのか？ 何が困っているのか？ -->
-<!-- Why do you do it? What are your intentions? What is the problem? -->
+<!-- 谁会用到这项改进？现有操作哪里不便？ -->
 
-## Additional info (optional)
-<!-- テスト観点など -->
-<!-- Test perspective, etc -->
+## 调整前后
 
-## Checklist
-- [ ] Read the [contribution guide](https://github.com/misskey-dev/misskey/blob/develop/CONTRIBUTING.md)
-- [ ] Test working in a local environment
-- [ ] (If needed) Update CHANGELOG.md
-- [ ] (If possible) Add tests
+<!-- 描述用户会看到的差异。界面改动欢迎附桌面端和手机端的演示截图。 -->
+
+## 验证结果
+
+<!-- 说明测试结果、兼容性和未覆盖的场景。 -->

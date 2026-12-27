@@ -1,23 +1,14 @@
-<!-- ℹ お読みください / README
-PRありがとうございます！ PRを作成する前に、コントリビューションガイドをご確認ください:
-Thank you for your PR! Before creating a PR, please check the contribution guide:
-https://github.com/misskey-dev/misskey/blob/develop/CONTRIBUTING.md
--->
+<!-- 请向 Tonyowo/wowcool 的 main 分支提交。请勿在此公开漏洞细节或用户信息。 -->
+<!-- https://github.com/Tonyowo/wowcool/blob/main/CONTRIBUTING.md -->
 
-## What
-<!-- このPRで何をしたのか？ どう変わるのか？ -->
-<!-- What did you do with this PR? How will it change things? -->
+## 如何重现
 
-## Why
-<!-- なぜそうするのか？ どういう意図なのか？ 何が困っているのか？ -->
-<!-- Why do you do it? What are your intentions? What is the problem? -->
+<!-- 简述环境、操作步骤和预期表现。 -->
 
-## Additional info (optional)
-<!-- テスト観点など -->
-<!-- Test perspective, etc -->
+## 原因与修复
 
-## Checklist
-- [ ] Read the [contribution guide](https://github.com/misskey-dev/misskey/blob/develop/CONTRIBUTING.md)
-- [ ] Test working in a local environment
-- [ ] (If needed) Update CHANGELOG.md
-- [ ] (If possible) Add tests
+<!-- 哪一步出了问题，怎样修复，有哪些相邻功能可能受影响？ -->
+
+## 回归验证
+
+<!-- 附上复现用例和修复后的测试结果。界面问题可附脱敏的前后对比。 -->

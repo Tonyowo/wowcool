@@ -1,3 +1,23 @@
+# 参与哇酷 WowCool
+
+欢迎用中文提交文档、设计和代码改进。哇酷的开发与合入分支是 **[`Tonyowo/wowcool:main`](https://github.com/Tonyowo/wowcool/tree/main)**。创建 Pull Request 时请核对目标仓库，在 Fork 网络里尤其容易选到 Misskey 上游。
+
+1. 先看[从一个用例开始](./README.md#参与开发)和[项目地图](./docs/wowcool/PROJECT.md)，从最新的 `main` 新建自己的分支。
+2. 尽量让一次改动解决一个问题。例如修复「查看讨论会误改进度」，可以先写一个能重现问题的测试，再修改对应组件。
+3. 在本地运行[相关测试](./docs/contributing/testing.md)。描述复现步骤、修改效果和验证结果，注明没有覆盖的场景。涉及界面的改动欢迎附上使用演示账号的截图或录屏。
+4. 推送到自己的 Fork，向哇酷提交 Pull Request。提交前请检查变更列表，移除本地配置、密钥、个人信息和无关的生成文件。
+
+## 常用参考
+
+- [前端](./docs/contributing/frontend.md) · [后端和数据库](./docs/contributing/backend.md) · [ActivityPub](./docs/contributing/activitypub.md) · [代码风格](./docs/contributing/coding-guidelines.md)
+- 哇酷专用文案请参考[多语言覆盖](./packages/i18n/src/custom-locale-overrides.ts)。上游的语言文件只手动编辑 `locales/ja-JP.yml`，其余语言的 YAML 来自翻译同步。
+- 使用编程助手时请参考[仓库约定](./AGENTS.md)。安全问题请私下报告，不要在公开的 Issue、Pull Request 或演示资料中披露漏洞细节。上游报告渠道见 [SECURITY.md](./SECURITY.md)。
+
+<details>
+<summary>Misskey 上游贡献指南原文（仅供向上游贡献时参考）</summary>
+
+下文提到的开发分支、Issue 和沟通渠道属于 Misskey 上游。参与哇酷请按本页开头的流程操作。
+
 # Contribution guide
 We're glad you're interested in contributing Misskey! In this document you will find the information you need to contribute to the project.
 
@@ -89,3 +109,5 @@ If your language is not listed in Crowdin, please open an issue. We will add it 
 For newly added languages, once the translation progress per language exceeds 70%, it will be officially introduced into Misskey and made available to users.
 
 ![Crowdin](https://d322cqt584bo4o.cloudfront.net/misskey/localized.svg)
+
+</details>
