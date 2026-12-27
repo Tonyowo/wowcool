@@ -91,6 +91,7 @@ import {
 	parseChatHomeFocus,
 	parseChatHomeTab,
 	parseCategory,
+	parseSystemCategory,
 	primaryChatTab,
 } from './home.route.js';
 import type { ChatConversationFilter } from './history-items.js';
@@ -194,7 +195,7 @@ const systemCategories = [
 	{ key: 'security', label: i18n.ts.security },
 	{ key: 'achievements', label: i18n.ts.achievements },
 ] as const;
-const systemCategory = ref<typeof systemCategories[number]['key']>('system');
+const systemCategory = ref(parseSystemCategory(props.category));
 const excludeTypes = computed(() => excludedNotificationTypes(tab.value === 'notifications' ? systemCategory.value : category.value));
 const directNotesPaginator = markRaw(new Paginator('notes/mentions', {
 	limit: 10,
@@ -289,6 +290,7 @@ function homeQuery(target: ChatHomeTab) {
 	return buildChatHomeQuery({
 		tab: target,
 		category: category.value,
+		systemCategory: systemCategory.value,
 		filter: filter.value,
 		q: q.value,
 		focus: groupsFocusTarget.value,
@@ -318,6 +320,7 @@ function syncRoute() {
 	const currentQuery = buildChatHomeQuery({
 		tab: parseChatHomeTab(props.tab),
 		category: parseCategory(props.category),
+		systemCategory: parseSystemCategory(props.category),
 		filter: parseChatHomeFilter(props.filter),
 		q: props.q ?? '',
 		focus: parseChatHomeFocus(props.focus),
@@ -412,13 +415,14 @@ watch(() => props.focus, (value) => {
 
 watch(() => props.category, value => {
 	category.value = parseCategory(value);
+	systemCategory.value = parseSystemCategory(value);
 });
 
 watch(() => props.side, (side, wasSide) => {
 	if (wasSide && !side) syncRoute();
 }, { flush: 'post' });
 
-watch([tab, filter, q, groupsFocusTarget, category], () => {
+watch([tab, filter, q, groupsFocusTarget, category, systemCategory], () => {
 	syncRoute();
 });
 
@@ -492,7 +496,8 @@ if (!props.side && !props.embedded) definePage(() => ({
 
 .bar {
 	box-sizing: border-box;
-	width: var(--inbox-rail, 100%);
+	// Allow for the scroll gutter even when the directory spans both columns.
+	width: var(--inbox-bar-width, 100%);
 	max-width: 100%;
 	position: relative;
 	background: var(--MI_THEME-panel);

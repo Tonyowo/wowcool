@@ -1441,6 +1441,7 @@ const keymap = {
 	}
 
 	.footerButton {
+		scroll-margin-block: calc(var(--MI-stickyTop, 0px) + 12px) max(calc(var(--MI-stickyBottom, 0px) + 12px), 76px);
 		color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 		> i { font-size: 1.15rem; }
 		&.liked { color: var(--MI_THEME-love); }

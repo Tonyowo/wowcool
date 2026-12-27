@@ -294,6 +294,7 @@ export const ROUTE_DEF = [{
 	loginRequired: true,
 }, {
 	path: '/works/library',
+	reuseOnQueryChange: true,
 	query: { filter: 'initialFilter' },
 	component: page(() => import('@/pages/kuping-library.vue')),
 	loginRequired: true,

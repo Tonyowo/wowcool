@@ -7,8 +7,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 <div class="_gaps">
 	<div v-if="!focusTarget" :class="$style.groupActions">
 		<button class="_button" :aria-label="labels.backToChats" :title="labels.backToChats" @click="emit('back')"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
-		<button class="_button" :aria-pressed="!showDiscover" @click="emit('focus', null)">{{ labels.groupHub }}</button>
-		<button v-if="canManageGroups" class="_button" :aria-pressed="showDiscover" @click="emit('focus', 'discover')">{{ i18n.ts._community.publicRooms }}</button>
+		<div :class="$style.destinations">
+			<button class="_button" :aria-pressed="!showDiscover" @click="emit('focus', null)">{{ labels.groupHub }}</button>
+			<button v-if="canManageGroups" class="_button" :aria-pressed="showDiscover" @click="emit('focus', 'discover')">{{ i18n.ts._community.publicRooms }}</button>
+		</div>
 		<button v-if="canManageGroups" class="_button" :title="i18n.ts._community.newGroup" :aria-label="i18n.ts._community.newGroup" @click="createRoom"><i class="ti ti-users-plus" aria-hidden="true"></i></button>
 		<button v-if="canManageGroups" class="_button" :title="i18n.ts._community.joinLink" :aria-label="i18n.ts._community.joinLink" @click="joinByLink"><i class="ti ti-link" aria-hidden="true"></i></button>
 	</div>
@@ -38,11 +40,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div v-if="suggestions.length" class="_gaps_s">
 			<h3 :class="$style.sectionTitle"><i class="ti ti-sparkles" aria-hidden="true"></i> {{ daily.suggested }}</h3>
 			<small>{{ daily.suggestionHint }}</small>
-			<XRoom v-for="room in suggestions" :key="room.id" :room="room"/>
+			<div :class="$style.rooms">
+				<XRoom v-for="room in suggestions" :key="room.id" :room="room"/>
+			</div>
 		</div>
 		<div v-if="directory.length" class="_gaps_s">
 			<h3 v-if="suggestions.length" :class="$style.sectionTitle">{{ daily.others }}</h3>
-			<XRoom v-for="room in directory" :key="room.id" :room="room"/>
+			<div :class="$style.rooms">
+				<XRoom v-for="room in directory" :key="room.id" :room="room"/>
+			</div>
 		</div>
 		<MkResult v-else-if="!suggestions.length && !recommending && !discoverFetching && !discoverError" type="empty" :emptyIcon="submittedQuery ? 'ti-search' : 'ti-users-group'" :text="submittedQuery ? i18n.ts.notFound : i18n.ts._groupChat.noPublic">
 			<button v-if="submittedQuery" class="_button _link" @click="discoverQuery = ''; searchDiscover()">{{ i18n.ts.reset }}</button>
@@ -150,10 +156,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</section>
 
 	<section v-if="!focusTarget && !showDiscover" class="_gaps_s">
-		<div v-if="allRooms.length > 1 || hasMore || roomFilter !== 'all'" :class="$style.filters">
+		<div v-if="showRoleFilters" :class="$style.filters" role="group" :aria-label="i18n.ts.filter">
 			<button
 				v-for="item in filterItems"
 				:key="item.value"
+				type="button"
 				class="_button"
 				:class="[$style.filterChip, roomFilter === item.value ? $style.filterChipActive : null]"
 				:aria-pressed="roomFilter === item.value"
@@ -163,10 +170,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</button>
 		</div>
 
-		<div v-if="filteredRooms.length > 0" class="_gaps_s">
+		<div v-if="filteredRooms.length > 0" :class="$style.rooms">
 			<XRoom v-for="room in filteredRooms" :key="room.id" :room="room"/>
 		</div>
-		<MkResult v-else-if="!fetching && !fetchError" type="empty" emptyIcon="ti-users-group" :text="i18n.ts._groupChat.noGroups"/>
+		<MkResult v-else-if="!fetching && !fetchError && !hasMore" type="empty" emptyIcon="ti-users-group" :text="i18n.ts._groupChat.noGroups"/>
 		<MkLoading v-if="fetching"/>
 	</section>
 	<MkButton v-if="hasMore && !showDiscover" rounded :disabled="fetching" @click="fetchAll(true)">{{ i18n.ts.loadMore }}</MkButton>
@@ -258,7 +265,7 @@ const filterItems: { value: GroupFilter; label: string }[] = [{
 	label: i18n.ts._groupChat.managed,
 }, {
 	value: 'joined',
-	label: i18n.ts._groupChat.joined,
+	label: i18n.ts._groupChat.member,
 }];
 
 const allRooms = computed(() => {
@@ -288,17 +295,17 @@ const allRooms = computed(() => {
 	});
 });
 
-const filteredRooms = computed(() => {
-	switch (roomFilter.value) {
-		case 'managed':
-			return allRooms.value.filter(room => room.myRole === 'owner' || room.myRole === 'admin');
-		case 'joined':
-			return allRooms.value.filter(room => room.myRole !== 'owner' && room.myRole !== 'admin');
-		case 'all':
-		default:
-			return allRooms.value;
-	}
+function isManaged(room: Misskey.entities.ChatRoom) {
+	return room.myRole === 'owner' || room.myRole === 'admin';
+}
+
+const showRoleFilters = computed(() => hasMore.value || (allRooms.value.some(isManaged) && allRooms.value.some(room => !isManaged(room))));
+watch(showRoleFilters, visible => {
+	if (!visible) roomFilter.value = 'all';
 });
+const filteredRooms = computed(() => roomFilter.value === 'all'
+	? allRooms.value
+	: allRooms.value.filter(room => isManaged(room) === (roomFilter.value === 'managed')));
 
 const approvalRooms = computed(() => allRooms.value.filter(room => room.canManageJoinRequests && (room.pendingRequestCount ?? 0) > 0));
 const hasTasks = computed(() => invitations.value.length || requests.value.length || approvalRooms.value.length);
@@ -679,6 +686,19 @@ useGlobalEvent('chatRoomCollectionsInvalidated', (payload) => {
 	}
 }
 
+.destinations {
+	display: flex;
+	flex: 1;
+	max-width: 20rem;
+	margin-inline: auto;
+}
+
+.rooms {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+	gap: 12px;
+}
+
 .discoverControls {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) auto;
@@ -719,7 +739,7 @@ useGlobalEvent('chatRoomCollectionsInvalidated', (payload) => {
 }
 
 .filterChip {
-	min-height: 40px;
+	min-height: 44px;
 	padding: 6px 12px;
 	border-radius: 999px;
 	font-size: 0.9rem;
@@ -728,8 +748,9 @@ useGlobalEvent('chatRoomCollectionsInvalidated', (payload) => {
 }
 
 .filterChipActive {
-	color: var(--MI_THEME-accent);
-	background: color(from var(--MI_THEME-accent) srgb r g b / 0.12);
+	font-weight: 600;
+	color: color-mix(in srgb, var(--MI_THEME-accent) 85%, var(--MI_THEME-fg));
+	background: var(--MI_THEME-accentedBg);
 	border-color: color(from var(--MI_THEME-accent) srgb r g b / 0.32);
 }
 </style>

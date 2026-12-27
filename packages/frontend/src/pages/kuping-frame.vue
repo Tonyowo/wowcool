@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <PageWithHeader tab="kuping" :tabs="showDiscovery ? discoveryTabs : []" @update:tab="navigate">
 	<template #header>
-		<MkPageHeader v-if="showDiscovery" reserveActions tab="kuping" :tabs="prefer.s.showPageTabBarBottom ? [] : discoveryTabs" communityHome canOmitTitle displayMyAvatar :actions="[{ icon: searchOpen ? 'ti ti-x' : 'ti ti-search', text: current === 'discover' ? i18n.ts._communityGuide.findWork : i18n.ts.search, handler: search }]" @update:tab="navigate"/>
+		<MkPageHeader v-if="showDiscovery" reserveActions tab="kuping" :tabs="prefer.s.showPageTabBarBottom ? [] : discoveryTabs" communityHome canOmitTitle displayMyAvatar :actions="[{ icon: searchOpen ? 'ti ti-x' : 'ti ti-search', text: searchOpen ? i18n.ts.close : current === 'discover' ? i18n.ts._communityGuide.findWork : i18n.ts.search, handler: search }]" @update:tab="navigate"/>
 		<XNav v-if="current" :current="current"><slot name="tools"/></XNav>
 		<slot name="header"/>
 	</template>

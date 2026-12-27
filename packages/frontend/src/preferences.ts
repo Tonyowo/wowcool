@@ -159,8 +159,11 @@ createVisibilityAwareInterval(() => {
 	if (!store.s.enablePreferencesAutoCloudBackup) return;
 	if (prefer.profile.modifiedAt <= latestBackupAt) return;
 
-	cloudBackup().then(() => {
-		latestBackupAt = Date.now();
+	const modifiedAt = prefer.profile.modifiedAt;
+	cloudBackup().then(saved => {
+		if (saved) latestBackupAt = modifiedAt;
+	}).catch(() => {
+		// Offline or busy. Leave the revision pending for the next visible tick.
 	});
 }, 1000 * 60 * 3);
 //#endregion

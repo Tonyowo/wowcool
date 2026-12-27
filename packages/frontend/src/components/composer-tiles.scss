@@ -56,6 +56,8 @@
 			margin: 4px;
 			border: 1px dashed color-mix(in srgb, var(--MI_THEME-accent) 40%, transparent);
 			background: var(--MI_THEME-bg);
+			color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+			&:hover { color: var(--MI_THEME-accent); }
 			font-size: 12px;
 			i { font-size: 21px; }
 		}

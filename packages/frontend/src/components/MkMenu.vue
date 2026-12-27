@@ -45,7 +45,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button ref="closeButton" type="button" class="_button" :aria-label="i18n.ts.close" @click="close()"><i class="ti ti-x" aria-hidden="true"></i></button>
 		</div>
 		<template v-for="item in (items2 ?? [])">
-			<div v-if="item.type === 'divider'" role="separator" tabindex="-1" :class="$style.divider"></div>
+			<div v-if="item.type === 'divider'" role="separator" :class="$style.divider"></div>
 
 			<div v-else-if="item.type === 'label'" role="presentation" :class="[$style.label]">
 				<span>{{ item.text }}</span>

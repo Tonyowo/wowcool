@@ -8,7 +8,7 @@ import { cleanup, fireEvent, render, waitFor } from '@testing-library/vue';
 import type { entities } from 'misskey-js';
 import Episodes from '@/pages/kuping-episodes.vue';
 import { i18n } from '@/i18n.js';
-import { saveProgress } from '@/composables/use-watchlist.js';
+import { refreshProgress, saveProgress, watchFailed } from '@/composables/use-watchlist.js';
 
 vi.mock('@/i.js', () => ({ $i: { id: 'reader' } }));
 vi.mock('@/os.js', () => ({ confirm: vi.fn() }));
@@ -23,6 +23,7 @@ vi.mock('@/composables/use-watchlist.js', async () => {
 
 afterEach(() => {
 	cleanup();
+	watchFailed.value = false;
 	vi.clearAllMocks();
 });
 
@@ -33,6 +34,16 @@ function openPage() {
 		global: { stubs: { MkA: { props: ['to'], template: '<a :href="to"><slot/></a>' } } },
 	});
 }
+
+test('progress errors explain what failed and retry only refreshes progress', async () => {
+	watchFailed.value = true;
+	const view = openPage();
+	expect(view.getByRole('alert').textContent).toContain(i18n.ts._kuping.progressLoadError);
+	vi.mocked(refreshProgress).mockClear();
+	await fireEvent.click(view.getByRole('button', { name: i18n.ts.retry }));
+	expect(refreshProgress).toHaveBeenCalledOnce();
+	expect(saveProgress).not.toHaveBeenCalled();
+});
 
 test('episode selection keeps adjacent items in place and does not write progress', async () => {
 	const view = openPage();

@@ -12,9 +12,10 @@ import Topics from '@/pages/explore.topics.vue';
 import { useTopicSubscriptions } from '@/composables/use-topic-subscriptions.js';
 
 const api = vi.hoisted(() => vi.fn());
+const replace = vi.hoisted(() => vi.fn());
 vi.mock('@/i.js', () => ({ $i: { id: 'alice' } }));
 vi.mock('@/instance.js', () => ({ instance: { interestCategories: [{ id: 'game', name: 'Games' }] } }));
-vi.mock('@/router.js', () => ({ mainRouter: {}, useRouter: () => ({ currentRoute: { value: { path: '/works' } } }) }));
+vi.mock('@/router.js', () => ({ mainRouter: {}, useRouter: () => ({ currentRoute: { value: { path: '/works' } }, replace }) }));
 vi.mock('@/page.js', () => ({ definePage: vi.fn() }));
 vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: api }));
 vi.mock('@/utility/paginator.js', () => ({ Paginator: vi.fn() }));
@@ -31,7 +32,7 @@ vi.mock('@/components/MkNotesTimeline.vue', () => ({ default: {} }));
 vi.mock('@/pages/discussion-updates.vue', () => ({ default: {} }));
 vi.mock('@/pages/explore.picks.vue', () => ({ default: {} }));
 vi.mock('@/pages/discovery-cover.vue', () => ({ default: {} }));
-vi.mock('@/pages/kuping-frame.vue', () => ({ default: { template: '<slot/>' } }));
+vi.mock('@/pages/kuping-frame.vue', () => ({ default: { template: '<slot name="header"/><slot/>' } }));
 vi.mock('@/pages/kuping-cover.vue', () => ({ default: { template: '<span/>' } }));
 vi.mock('@/pages/kuping-alerts.vue', () => ({ default: { template: '<span/>' } }));
 vi.mock('@/pages/kuping-recommendations.vue', () => ({ default: { template: '<span/>' } }));
@@ -41,13 +42,14 @@ vi.mock('@/pages/kuping-lookup.vue', () => ({ default: {} }));
 const global = { stubs: {
 	MkA: { props: ['to'], template: '<a :href="to"><slot/></a>' },
 	MkLoading: true, MkError: true, MkUserName: true, MkTime: true, MkAvatar: true,
-	MkResult: { props: ['text'], template: '<span>{{ text }}</span>' },
+	MkResult: { props: ['text'], template: '<div><span>{{ text }}</span><slot/></div>' },
 } };
 
 afterEach(() => {
 	cleanup();
 	vi.mocked(useTopicSubscriptions).mockClear();
 	api.mockReset();
+	replace.mockReset();
 });
 
 test('embedded search leaves the sync warning to its parent and places close before the results', async () => {
@@ -69,12 +71,40 @@ test('an empty topic query result gives different guidance from an empty directo
 	api.mockResolvedValue([]);
 	const view = render(Topics, { props: { subscriptions: false }, global });
 	await view.findByText(i18n.ts._community.topicsEmpty);
-	await view.rerender({ initialQuery: 'unknown' });
+	expect(view.queryByRole('link')).toBeNull();
+	await view.rerender({ initialQuery: '＃春日散步＃' });
 	await view.findByText(i18n.ts._communitySearch.empty);
+	expect(view.getByRole('link').getAttribute('href')).toBe('/tags/' + encodeURIComponent('春日散步'));
 	expect(view.queryByText(i18n.ts._community.topicsEmpty)).toBeNull();
+	await view.rerender({ initialQuery: 'two tags' });
+	expect(view.queryByRole('link')).toBeNull();
 });
 
 const games = ['first', 'second', 'third'].map(id => ({ id, title: id, category: 'game', mediaInfo: '' }));
+
+test('a category miss can search across categories without losing the title or alias', async () => {
+	api.mockResolvedValueOnce([]).mockResolvedValueOnce([
+		{ ...games[0], title: '星际穿越', category: 'film', aliases: 'Interstellar', year: 2014 },
+	]);
+	const view = render(Catalogue, { props: { initialCategory: 'game', query: 'Interstellar' }, global });
+	await fireEvent.click(await view.findByText(i18n.ts._communitySearch.moreScope));
+	await view.findByText('星际穿越');
+	expect(replace).toHaveBeenCalledWith('/works', { query: { q: 'Interstellar' } });
+	expect(api).toHaveBeenLastCalledWith('works/search', expect.objectContaining({ query: 'Interstellar', category: undefined }), undefined, expect.any(AbortSignal));
+	expect(view.getByText('Interstellar')).toBeTruthy();
+	expect(view.getByRole('heading').textContent).toContain(i18n.ts._communitySearch.results);
+	expect(view.queryByText(i18n.ts._kuping.ranking)).toBeNull();
+});
+
+test('clearing the search field keeps it focused when the URL catches up', async () => {
+	api.mockResolvedValue([]);
+	const view = render(Catalogue, { props: { query: 'unknown' }, global });
+	const input = view.getByRole('searchbox');
+	await fireEvent.click(await view.findByText(i18n.ts._communitySearch.clearInput));
+	await view.rerender({ query: undefined });
+	expect(view.getByRole('searchbox')).toBe(input);
+	expect(document.activeElement).toBe(input);
+});
 
 function catalogue(daily: typeof games, hot: typeof games = [], initialCategory = 'game', season: typeof games = []) {
 	api.mockImplementation(async (path: string) => path === 'works/discover'

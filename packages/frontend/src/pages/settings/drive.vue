@@ -8,7 +8,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<SearchMarker :keywords="['capacity', 'usage']">
 		<h2 :class="ui.sectionTitle"><i class="ti ti-cloud" aria-hidden="true"></i><SearchLabel>{{ i18n.ts._mediaManager.storage }}</SearchLabel></h2>
 		<MkLoading v-if="fetching"/>
-		<button v-else-if="usage == null || capacity == null" class="_textButton" @click="loadUsage">{{ i18n.ts.retry }}</button>
+		<div v-else-if="usage == null || capacity == null" :class="$style.loadError">
+			<span role="status">{{ i18n.ts._communityEditor.failed }}</span>
+			<button type="button" class="_textButton" @click="loadUsage">{{ i18n.ts.retry }}</button>
+		</div>
 		<div v-else class="_caption">
 			{{ formatDriveUsage(usage, capacity) }} · {{ formatUploadLimit($i.policies.maxFileSizeMb) }}
 			<progress v-if="capacity > 0" :class="$style.meter" :aria-label="i18n.ts.usageAmount" :max="capacity" :value="usage"></progress>
@@ -337,6 +340,20 @@ definePage(() => ({
 </script>
 
 <style lang="scss" module>
+.loadError {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+
+	button {
+		flex: none;
+		min-width: 44px;
+		min-height: 44px;
+	}
+}
+
 .meter {
 	display: block;
 	width: 100%;

@@ -9,7 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="$style.header">
 			<div :class="[feed.bar, $style.bar]">
 				<button class="_button" :aria-label="i18n.ts.goBack" @click="back"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
-				<MkInput ref="field" v-model="input" autofocus type="search" :maxLength="100" :ariaLabel="i18n.ts.search" :placeholder="notesSearchAvailable && usersSearchAvailable ? labels.placeholder : i18n.ts.search" @enter="submit(input)">
+				<MkInput ref="field" v-model="input" :autofocus="!query" type="search" :maxLength="100" :ariaLabel="i18n.ts.search" :placeholder="notesSearchAvailable && usersSearchAvailable ? labels.placeholder : i18n.ts.search" @enter="submit(input)">
 					<template #prefix><i class="ti ti-search" aria-hidden="true"></i></template>
 					<template v-if="input" #suffix>
 						<button type="button" class="_button" :class="$style.clear" :aria-label="i18n.ts.clear" @click="clearInput"><i class="ti ti-x" aria-hidden="true"></i></button>

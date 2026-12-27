@@ -76,8 +76,8 @@ const isEdited = computed(() => props.note.updatedAt != null && props.note.updat
 	padding: 1px 5px;
 	border-radius: 5px;
 	font-size: 0.78em;
-	color: var(--MI_THEME-accent);
-	background: color-mix(in srgb, var(--MI_THEME-accent) 12%, transparent);
+	color: color-mix(in srgb, var(--MI_THEME-accent) 85%, var(--MI_THEME-fg));
+	background: var(--MI_THEME-accentedBg);
 }
 
 .name {

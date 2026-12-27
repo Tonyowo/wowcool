@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <XFrame :current="$i && !featured ? 'discover' : undefined" :searchOpen="searchOpen" @search="toggleSearch">
 	<template #tools>
 		<button v-if="$i?.canPublishSubtitles" class="_button" :class="$style.subtitleManager" :title="i18n.ts._subtitles.manage" :aria-label="i18n.ts._subtitles.manage" @click="router.push('/works/subtitles/manage')"><i class="ti ti-badge-cc" aria-hidden="true"></i></button>
-		<button v-if="!mobile" class="_button" :aria-label="i18n.ts._communityGuide.findWork" :aria-expanded="searchOpen" @click="toggleSearch"><i class="ti" :class="searchOpen ? 'ti-x' : 'ti-search'" aria-hidden="true"></i></button>
+		<button v-if="!mobile" class="_button" :aria-label="searchOpen ? i18n.ts.close : i18n.ts._communityGuide.findWork" :aria-expanded="searchOpen" @click="toggleSearch"><i class="ti" :class="searchOpen ? 'ti-x' : 'ti-search'" aria-hidden="true"></i></button>
 	</template>
 	<template #header>
 		<div v-if="featured || !$i" :class="[feed.bar, $style.header]">
@@ -17,7 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div :class="$style.tools">
 				<MkA v-if="$i && !rail" to="/works/calendar" :aria-label="kp.calendarTitle"><i class="ti ti-calendar-event" aria-hidden="true"></i></MkA>
 				<MkA v-if="$i && !rail" to="/works/library" :aria-label="kp.library"><i class="ti ti-books" aria-hidden="true"></i></MkA>
-				<button class="_button" :aria-label="i18n.ts.search" :aria-expanded="searchOpen" @click="toggleSearch"><i class="ti ti-search" aria-hidden="true"></i></button>
+				<button class="_button" :aria-label="searchOpen ? i18n.ts.close : i18n.ts.search" :aria-expanded="searchOpen" @click="toggleSearch"><i class="ti" :class="searchOpen ? 'ti-x' : 'ti-search'" aria-hidden="true"></i></button>
 			</div>
 		</div>
 		<div v-if="searchOpen" :class="$style.search">
@@ -29,7 +29,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button class="_button" :aria-pressed="!category" @click="category = ''">{{ i18n.ts.all }}</button>
 			<button v-for="row in categories" :key="row.id" class="_button" :title="counts.has(row.id) ? row.name + ' · ' + counts.get(row.id) : row.name" :aria-pressed="category === row.id" @click="category = row.id">{{ row.name }}</button>
 		</div>
-		<XWorkAlerts v-if="$i && !featured && !category && !text.trim()"/>
+		<XWorkAlerts v-if="$i && !featured && !category && !searchTerm"/>
 		<section v-if="spotlight.length" class="_panel" :class="$style.section">
 			<div :class="$style.heading">
 				<h2><i class="ti" :class="isHot ? 'ti-flame' : 'ti-calendar-heart'" aria-hidden="true"></i> {{ isHot ? kp.hotWeek : kp.dailyShelf }}</h2>
@@ -53,7 +53,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<button class="_button _link" @click="jumpToCatalogue">{{ kp.all }} <i class="ti ti-arrow-down" aria-hidden="true"></i></button>
 			</div>
 		</section>
-		<XRecommendations v-if="$i && !featured && !category && !text.trim()" :hotIds="shelfIds"/>
+		<XRecommendations v-if="$i && !featured && !category && !searchTerm" :hotIds="shelfIds"/>
 		<section v-if="discovery?.fresh?.length" class="_panel" :class="$style.section">
 			<div :class="$style.heading">
 				<h2><i class="ti ti-new-section" aria-hidden="true"></i> {{ kp.freshShelf }}</h2>
@@ -95,7 +95,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				{{ kp.allPicks }} <i class="ti ti-chevron-right" aria-hidden="true"></i>
 			</MkA>
 		</section>
-		<MkA v-else-if="!featured && !category && !text.trim() && picks.length" to="/works?featured=1" class="_link" :class="$style.editorial">
+		<MkA v-else-if="!featured && !category && !searchTerm && picks.length" to="/works?featured=1" class="_link" :class="$style.editorial">
 			{{ kp.allPicks }} <i class="ti ti-chevron-right" aria-hidden="true"></i>
 		</MkA>
 		<section v-if="discovery?.reviews.length || discoveryError" class="_panel" :class="$style.section">
@@ -125,18 +125,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</template>
 			<MkError v-if="discoveryError" @retry="discover"/>
 		</section>
-		<div v-if="$i && !rail && !featured && !category && !text.trim()" :class="$style.links">
+		<div v-if="$i && !rail && !featured && !category && !searchTerm" :class="$style.links">
 			<MkA to="/works/peers" class="_panel" :class="$style.peers">
 				<i class="ti ti-user-heart" aria-hidden="true"></i>
 				<div><strong>{{ kp.peersTitle }}</strong><small>{{ kp.peersLead }}</small></div>
 				<i class="ti ti-chevron-right" aria-hidden="true"></i>
 			</MkA>
 		</div>
-		<XEssays v-if="!featured && !category && !text.trim()"/>
+		<XEssays v-if="!featured && !category && !searchTerm"/>
 		<section ref="catalogue" tabindex="-1" class="_panel" :class="[$style.section, $style.catalogue]">
 			<div :class="$style.heading">
-				<h2><i class="ti ti-layout-grid" aria-hidden="true"></i> {{ featured ? kp.featured : selectedName || kp.all }} <small v-if="category && !text.trim() && !featured && counts.has(category)">{{ counts.get(category) }}</small></h2>
-				<MkA v-if="!spotlight.length" :to="rankingPath" class="_link">{{ kp.ranking }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+				<h2 v-if="searchTerm" aria-live="polite"><i class="ti ti-list-search" aria-hidden="true"></i> {{ i18n.ts._communitySearch.results }} <small v-if="works.length && !more">{{ works.length }}</small></h2>
+				<h2 v-else><i class="ti ti-layout-grid" aria-hidden="true"></i> {{ featured ? kp.featured : selectedName || kp.all }} <small v-if="category && !featured && counts.has(category)">{{ counts.get(category) }}</small></h2>
+				<MkA v-if="!searchTerm && !spotlight.length" :to="rankingPath" class="_link">{{ kp.ranking }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 			</div>
 			<div v-if="featured && works.length" :class="$style.selections">
 				<MkA v-for="work in works" :key="work.id" :data-scroll-anchor="work.id" :to="'/works/' + work.id">
@@ -149,17 +150,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 				</MkA>
 			</div>
-			<div v-else-if="works.length" :class="$style.grid">
+			<div v-else-if="works.length" :class="searchTerm ? $style.matches : $style.grid">
 				<div v-for="work in works" :key="work.id" :data-scroll-anchor="work.id" :class="$style.pick">
 					<MkA :to="'/works/' + work.id" :class="$style.tile">
 						<XCover :work="work"/>
-						<strong class="_nowrap" :title="work.title">{{ work.title }}</strong>
-						<small v-if="!selectedName || work.count || work.year">
-							<b v-if="work.count" :title="fmt.voters({ n: work.count })">★ {{ work.average.toFixed(1) }}</b>
-							{{ [!selectedName && catalogueName(work.category, work.categoryName, work.parent), work.year].filter(Boolean).join(' · ') }}
-						</small>
-						<small v-if="mediaLine(work.mediaInfo)" class="_nowrap" :title="mediaLine(work.mediaInfo)">{{ mediaLine(work.mediaInfo) }}</small>
-						<small v-if="work.episodes" class="_link">{{ fmt.available({ n: work.episodes }) }}</small>
+						<span :class="$style.tileText">
+							<strong :class="{ _nowrap: !searchTerm }" :title="work.title">{{ work.title }}</strong>
+							<small v-if="searchTerm || !selectedName || work.count || work.year">
+								<b v-if="work.count" :title="fmt.voters({ n: work.count })">★ {{ work.average.toFixed(1) }}</b>
+								{{ [(!selectedName || searchTerm) && catalogueName(work.category, work.categoryName, work.parent), work.year].filter(Boolean).join(' · ') }}
+							</small>
+							<small v-if="mediaLine(work.mediaInfo)" class="_nowrap" :title="mediaLine(work.mediaInfo)">{{ mediaLine(work.mediaInfo) }}</small>
+							<small v-if="searchTerm && work.aliases && work.aliases !== work.title" class="_nowrap" :title="work.aliases">{{ work.aliases }}</small>
+							<small v-if="work.episodes" class="_link">{{ fmt.available({ n: work.episodes }) }}</small>
+						</span>
 					</MkA>
 					<MkWorkInterest :work="work"/>
 				</div>
@@ -167,13 +171,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkLoading v-if="loading"/>
 			<MkError v-else-if="failed" @retry="load(works.length > 0)"/>
 			<MkResult v-else-if="!works.length" type="empty" emptyIcon="ti-search" :text="text || category || featured ? kp.noMatch : kp.empty">
-				<button v-if="text || category" type="button" class="_textButton" @click="text = ''; category = ''">{{ i18n.ts.reset }}</button>
+				<button v-if="searchTerm && category" type="button" class="_textButton" @click="category = ''">{{ i18n.ts._communitySearch.moreScope }}</button>
+				<button v-else-if="searchTerm" type="button" class="_textButton" @click="text = ''; input?.focus()">{{ i18n.ts._communitySearch.clearInput }}</button>
+				<button v-else-if="category" type="button" class="_textButton" @click="category = ''">{{ kp.all }}</button>
 				<MkA v-else-if="featured" class="_link" to="/works">{{ kp.explore }}</MkA>
 				<MkA v-else class="_link" to="/explore#topics">{{ i18n.ts._community.findTopics }}</MkA>
 			</MkResult>
 			<MkButton v-else-if="more" rounded full @click="load(true)">{{ i18n.ts.more }}</MkButton>
 		</section>
-		<XLookup v-if="$i && text.trim() && !featured && !loading && !failed && !more" :key="JSON.stringify([text, category])" :query="text.trim()" :category="category" @imported="load()"/>
+		<XLookup v-if="$i && searchTerm && !featured && !loading && !failed && !more" :key="JSON.stringify([text, category])" :query="searchTerm" :category="category" @imported="load()"/>
 	</div>
 </XFrame>
 </template>
@@ -226,6 +232,7 @@ const selectedName = computed(() => categories.value.find(row => row.id === cate
 const rankingPath = computed(() => '/works/ranking' + (category.value ? '?category=' + encodeURIComponent(category.value) : ''));
 const hotPath = computed(() => rankingPath.value + (category.value ? '&' : '?') + 'board=hot');
 const text = ref(props.query?.slice(0, 120) ?? '');
+const searchTerm = computed(() => text.value.trim());
 const input = ref<HTMLInputElement>();
 const searchOpen = ref(Boolean(text.value));
 const catalogue = useTemplateRef('catalogue');
@@ -261,7 +268,7 @@ let discoveryRequest: AbortController | undefined;
 async function discover() {
 	discoveryRequest?.abort();
 	discoveryError.value = false;
-	if (props.featured || text.value.trim()) return;
+	if (props.featured || searchTerm.value) return;
 	const current = discoveryRequest = new AbortController();
 	const timeout = window.setTimeout(() => current.abort(), 15000);
 	try {
@@ -320,7 +327,7 @@ async function load(append = false) {
 	loading.value = true;
 	failed.value = false;
 	try {
-		const query = text.value.trim();
+		const query = searchTerm.value;
 		const rows = await misskeyApi('works/search', {
 			query, category: category.value || undefined, featured: props.featured ? true : undefined,
 			limit: pageSize + 1, offset: append ? works.value.length : 0,
@@ -345,7 +352,10 @@ async function load(append = false) {
 
 watch(() => props.initialCategory, value => category.value = selectedCategory(value));
 watch(() => props.query, q => {
-	text.value = q?.slice(0, 120) ?? '';
+	const next = q?.slice(0, 120) ?? '';
+	// Clearing the input also updates the URL. Keep the field available for the next query.
+	if (text.value === next) return;
+	text.value = next;
 	searchOpen.value = !!text.value;
 });
 watch([text, category, () => props.featured], (_, old, onCleanup) => {
@@ -670,6 +680,24 @@ definePage(() => ({ title: kp.name, icon: 'ti ti-star' }));
 	p { margin: 6px 0 12px; line-height: 1.7; }
 }
 .grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 20px 14px; }
+.matches {
+	.pick {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: center;
+		> button { margin-top: 0; max-width: 7em; }
+		& + .pick { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--MI_THEME-divider); }
+	}
+	.tile {
+		display: grid;
+		grid-template-columns: clamp(52px, 18%, 76px) minmax(0, 1fr);
+		align-content: center;
+		gap: 2px 12px;
+		align-items: center;
+		strong { margin-top: 0; overflow-wrap: anywhere; }
+	}
+}
+.tileText { display: flex; flex-direction: column; min-width: 0; gap: 4px; }
 .tile {
 	display: flex;
 	flex-direction: column;

@@ -45,6 +45,8 @@ defineProps<{
 
 <style lang="scss" module>
 .root {
+	min-width: 0;
+	overflow-wrap: anywhere;
 	padding: 16px;
 	display: block;
 	text-decoration: none;

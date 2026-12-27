@@ -22,7 +22,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div :class="$style.row">
 						<MkAvatar :user="selected" :class="$style.avatar"/>
 						<div :class="$style.identity">
-							<strong><MkUserName :user="selected"/></strong>
+							<strong><MkUserName :user="selected" :interactiveBadge="false"/></strong>
 							<small>@{{ selected.username }}</small>
 						</div>
 					</div>
@@ -39,10 +39,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<small>{{ kind === 'admin' ? t.admin : t.hint }}</small>
 				<article v-for="member in groups[kind]" :key="member.user.id" :class="$style.member">
 					<MkAvatar :user="member.user" :class="$style.avatar"/>
-					<div :class="$style.identity">
-						<MkA :to="`/admin/user/${member.user.id}`"><strong><MkUserName :user="member.user"/></strong></MkA>
-						<small>@{{ member.user.username }}<template v-if="member.user.host">@{{ member.user.host }}</template></small>
-					</div>
+					<MkA :to="`/admin/user/${member.user.id}`" :class="$style.identity">
+						<strong class="_nowrap"><MkUserName :user="member.user" :interactiveBadge="false"/></strong>
+						<small class="_nowrap">@{{ member.user.username }}<template v-if="member.user.host">@{{ member.user.host }}</template></small>
+					</MkA>
 					<div :class="$style.grants">
 						<div v-for="grant in member.grants" :key="grant.id" :class="$style.row">
 							<small>
@@ -272,6 +272,10 @@ definePage(() => ({ title: t.title, icon: 'ti ti-user-shield' }));
 }
 .avatar { width: 44px; height: 44px; flex: none; }
 .identity {
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	min-height: 44px;
 	flex: 1;
 	min-width: 0;
 	> * { display: block; }

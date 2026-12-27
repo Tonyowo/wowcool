@@ -10,15 +10,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 	@contextmenu.stop="() => {}"
 >
 	<template v-if="!self">
-		<span :class="$style.schema">{{ urlForDisplay.schema }}//</span>
+		<span>{{ urlForDisplay.schema }}//</span>
 		<span :class="$style.hostname">{{ urlForDisplay.hostname }}</span>
 		<span v-if="urlForDisplay.port != ''">:{{ urlForDisplay.port }}</span>
 	</template>
 	<template v-if="urlForDisplay.pathname === '/' && self">
 		<span :class="$style.self">{{ urlForDisplay.hostname }}</span>
 	</template>
-	<span v-if="urlForDisplay.pathname != ''" :class="$style.pathname">{{ self ? urlForDisplay.pathname.substring(1) : urlForDisplay.pathname }}</span>
-	<span :class="$style.query">{{ urlForDisplay.query }}</span>
+	<span v-if="urlForDisplay.pathname != ''">{{ self ? urlForDisplay.pathname.substring(1) : urlForDisplay.pathname }}</span>
+	<span>{{ urlForDisplay.query }}</span>
 	<span :class="$style.hash">{{ urlForDisplay.hash }}</span>
 	<i v-if="target === '_blank'" :class="$style.icon" class="ti ti-external-link"></i>
 </component>
@@ -90,20 +90,8 @@ if (props.showUrlPreview && isEnabledUrlPreview.value) {
 	font-weight: bold;
 }
 
-.schema {
-	color: color(from currentcolor srgb r g b / 0.5); // DOMノード全体をopacityで半透明化するより文字色を半透明化した方が若干レンダリングパフォーマンスが良い
-}
-
 .hostname {
 	font-weight: bold;
-}
-
-.pathname {
-	color: color(from currentcolor srgb r g b / 0.8); // DOMノード全体をopacityで半透明化するより文字色を半透明化した方が若干レンダリングパフォーマンスが良い
-}
-
-.query {
-	color: color(from currentcolor srgb r g b / 0.5); // DOMノード全体をopacityで半透明化するより文字色を半透明化した方が若干レンダリングパフォーマンスが良い
 }
 
 .hash {

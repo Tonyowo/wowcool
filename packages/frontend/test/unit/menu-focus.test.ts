@@ -94,6 +94,7 @@ describe('popup menu focus and dismissal', () => {
 				items: [
 					{ type: 'label', text: 'Section' },
 					{ text: 'First', action: vi.fn() },
+					{ type: 'divider' },
 					{ type: 'radio', text: 'Sort', ref: ref('date'), options: [], disabled: true },
 					new Promise<never>(() => {}),
 					{ text: 'Last', action: vi.fn() },
@@ -102,6 +103,7 @@ describe('popup menu focus and dismissal', () => {
 			global,
 		});
 		await nextTick();
+		expect(view.getByRole('separator').hasAttribute('tabindex')).toBe(false);
 		const first = view.getByRole('menuitem', { name: 'First' });
 		const last = view.getByRole('menuitem', { name: 'Last' });
 		const close = view.getByRole('button', { name: i18n.ts.close });

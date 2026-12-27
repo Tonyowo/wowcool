@@ -69,6 +69,7 @@ test('opens one exact account and preserves its subtitle grant and revision on d
 	confirm.mockResolvedValue({ canceled: false });
 	const page = openPage();
 	const input = await page.findByDisplayValue('Creators');
+	expect(page.getByText('@artist').closest('a')?.getAttribute('href')).toBe('/admin/user/exact');
 	expect(api.mock.calls[0].slice(0, 2)).toEqual(['users/show', { userIds: ['exact'] }]);
 	expect(page.getByText(i18n.ts.save).hasAttribute('disabled')).toBe(true);
 	await fireEvent.click(page.getByText(labels.official));

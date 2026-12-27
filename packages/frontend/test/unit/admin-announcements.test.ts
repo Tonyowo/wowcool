@@ -34,7 +34,7 @@ vi.mock('@/components/MkTextarea.vue', () => ({ default: {
 vi.mock('@/components/MkSelect.vue', () => ({ default: { template: '<div/>' } }));
 vi.mock('@/components/MkSwitch.vue', () => ({ default: { template: '<div/>' } }));
 vi.mock('@/components/MkRadios.vue', () => ({ default: { template: '<div/>' } }));
-vi.mock('@/components/MkFolder.vue', () => ({ default: { template: '<section><slot name="label"/><slot/></section>' } }));
+vi.mock('@/components/MkFolder.vue', () => ({ default: { template: '<section><slot name="label"/><slot name="caption"/><slot/><slot name="footer"/></section>' } }));
 vi.mock('@/components/MkButton.vue', () => ({ default: { template: '<button><slot/></button>' } }));
 vi.mock('@/components/MkInfo.vue', () => ({ default: { template: '<aside><slot/></aside>' } }));
 vi.mock('@/pages/admin/event-target.vue', () => ({ default: {} }));
@@ -48,7 +48,7 @@ function openPanel() {
 	return render(Announcements, { global: {
 		directives: { appear: {} },
 		stubs: {
-			PageWithHeader: { props: ['actions'], template: '<main><button :disabled="actions[0].disabled" @click="actions[0].handler()">new</button><slot/></main>' },
+			PageWithHeader: { template: '<main><slot/></main>' },
 			MkLoading: true, MkTime: true, MkA: true, MkResult: true, MkError: true,
 		},
 	} });
@@ -59,13 +59,33 @@ afterEach(() => {
 	vi.resetAllMocks();
 });
 
+test('global announcements start with a blank title, and event templates are a separate choice', async () => {
+	api.mockResolvedValueOnce([]);
+	const page = openPanel();
+	const create = page.getByRole('button', { name: i18n.ts._communityPanel.announcement });
+	await waitFor(() => expect(create.hasAttribute('disabled')).toBe(false));
+	await fireEvent.click(create);
+	const [title, body] = page.getAllByRole('textbox');
+	expect((title as HTMLInputElement).value).toBe('');
+	await fireEvent.update(body, '**Hello**\nBody');
+	expect(page.getByText('Hello')).toBeTruthy();
+	expect(page.getByText(i18n.ts.save).hasAttribute('disabled')).toBe(true);
+	const templates = page.getByRole('button', { name: i18n.ts._communitySeason.create });
+	await fireEvent.click(templates);
+	await fireEvent.click(page.getByText(i18n.ts._communityLayout.eventLabel));
+	expect(page.getByDisplayValue('【活动】')).toBeTruthy();
+	expect(page.getByDisplayValue('**Hello** Body')).toBeTruthy();
+	expect(templates.getAttribute('aria-expanded')).toBe('false');
+	expect(write).not.toHaveBeenCalled();
+});
+
 test('global drafts stay separate from user-specific announcements, including after a modal save and archive change', async () => {
 	api.mockResolvedValueOnce([]).mockResolvedValueOnce([active, { ...active, id: 'other', title: 'Different recipient', userId: 'other' }])
 		.mockResolvedValueOnce([active]).mockResolvedValueOnce([read]);
 	popup.mockResolvedValue({ dispose: vi.fn() });
 	selectUser.mockResolvedValueOnce(user);
 	const page = openPanel();
-	const add = page.getByText('new');
+	const add = page.getByRole('button', { name: i18n.ts._communityPanel.announcement });
 	await waitFor(() => expect(add.hasAttribute('disabled')).toBe(false));
 	await fireEvent.click(add);
 	await fireEvent.update(page.getAllByRole('textbox')[0], 'Global draft');
@@ -83,7 +103,7 @@ test('global drafts stay separate from user-specific announcements, including af
 	await fireEvent.click(page.getByText(i18n.ts.archived));
 	expect(await page.findByText(i18n.ts.messageRead, { exact: false })).toBeTruthy();
 	expect(api.mock.lastCall?.[1]).toMatchObject({ userId: user.id, status: 'archived' });
-	expect(add.hasAttribute('disabled')).toBe(true);
+	expect(page.queryByRole('button', { name: i18n.ts._communityPanel.announcement })).toBeNull();
 	await fireEvent.click(page.getByText(i18n.ts.global));
 	expect(page.getByDisplayValue('Global draft')).toBeTruthy();
 	expect(page.queryByText(active.title)).toBeNull();

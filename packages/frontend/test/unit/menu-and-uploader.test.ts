@@ -220,7 +220,12 @@ describe('menu and uploader regressions', () => {
 		});
 
 		assert.exists(view.getByText('hello.jpg'));
-		assert.exists(view.getByRole('button', { name: i18n.ts.menu }));
+		const menu = view.getByRole('button', { name: i18n.ts.menu });
+		const preview = view.getByRole('button', { name: i18n.ts.preview + ' · hello.jpg' });
+		assert.equal(menu.parentElement, preview.parentElement);
+		assert.isNull(menu.parentElement?.closest('button, [role="button"]'));
+		await fireEvent.click(menu);
+		assert.lengthOf(view.emitted('showMenu'), 1);
 		const video = { ...item, thumbnail: null, file: new File(['video'], 'clip.mp4', { type: 'video/mp4' }) };
 		await view.rerender({ items: [video], composer: true });
 		assert.equal(view.container.querySelector('video')?.getAttribute('src'), 'blob:test#t=0.1');

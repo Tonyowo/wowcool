@@ -49,7 +49,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkInput v-model="input" type="search" :autofocus="!!sharedSubscriptions" :placeholder="i18n.ts._community.topicsSearch" :ariaLabel="i18n.ts._community.topicsSearch" large @enter="openTopic">
 				<template #prefix><i class="ti ti-search" aria-hidden="true"></i></template>
 				<template v-if="term" #suffix>
-					<button type="button" class="_button" :class="$style.open" :aria-label="i18n.ts.search" @click="openTopic"><i class="ti ti-arrow-right" aria-hidden="true"></i></button>
+					<button type="button" class="_button" :class="$style.open" :aria-label="i18n.ts._community.topicTitle + ' #' + term" @click="openTopic"><i class="ti ti-arrow-right" aria-hidden="true"></i></button>
 				</template>
 			</MkInput>
 			<button v-if="sharedSubscriptions" type="button" class="_textButton" @click="emit('close')">{{ i18n.ts.close }}</button>
@@ -79,7 +79,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 				<MkLoading v-if="searching"/>
 				<MkError v-else-if="searchFailed" @retry="search"/>
-				<MkResult v-else-if="!results.length" type="empty" :text="term ? i18n.ts._communitySearch.empty : i18n.ts._community.topicsEmpty"/>
+				<MkResult v-else-if="!results.length" type="empty" emptyIcon="ti-hash" :text="term ? i18n.ts._communitySearch.empty : i18n.ts._community.topicsEmpty">
+					<MkA v-if="$i && term" class="_link" :to="topicPath(term)">{{ i18n.ts._community.topicPost }} #{{ term }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+				</MkResult>
 			</template>
 		</section>
 	</template>

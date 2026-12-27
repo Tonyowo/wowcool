@@ -21,7 +21,14 @@ vi.mock('@/components/MkFolder.vue', () => ({ default: { template: '<section><sl
 vi.mock('@/components/MkUserCardMini.vue', () => ({ default: { props: ['user'], template: '<span>{{ user.username }}</span>' } }));
 vi.mock('@/components/MkInput.vue', () => ({ default: {} }));
 vi.mock('@/components/MkInfo.vue', () => ({ default: { template: '<aside><slot/></aside>' } }));
-vi.mock('@/pages/chat/XRoom.vue', () => ({ default: {} }));
+vi.mock('@/pages/chat/XRoom.vue', () => ({ default: { props: ['room'], template: '<span>{{ room.name }}</span>' } }));
+
+function directory() {
+	return render(Groups, {
+		props: { focusTarget: null, tasks: [], summaryFailed: false },
+		global: { stubs: { MkLoading: true, MkResult: { props: ['text'], template: '<p>{{ text }}</p>' } } },
+	});
+}
 
 function queue(count = 0) {
 	return render(Groups, {
@@ -36,6 +43,43 @@ afterEach(() => {
 	cleanup();
 	vi.resetAllMocks();
 	mocks.user.policies.chatAvailability = 'available';
+});
+
+test('avoids displaying redundant room filters when all rooms are managed', async () => {
+	mocks.api.mockResolvedValueOnce([{ ...room, myRole: 'owner' }])
+		.mockResolvedValueOnce([{ room: { ...room, id: 'other', name: '观影会', myRole: 'admin' } }]);
+	const view = directory();
+	await view.findByText('观影会');
+	expect(view.getByText('画社')).toBeTruthy();
+	expect(view.queryByRole('group', { name: i18n.ts.filter })).toBeNull();
+});
+
+test('filters by membership and management, deduplicating rooms returned by both endpoints', async () => {
+	const owned = { ...room, myRole: 'owner' };
+	mocks.api.mockResolvedValueOnce([owned]).mockResolvedValueOnce([
+		{ room: owned },
+		{ room: { ...room, id: 'joined', name: '动画社', myRole: 'member' } },
+	]);
+	const view = directory();
+	await view.findByText('动画社');
+	expect(view.getAllByText('画社')).toHaveLength(1);
+	await fireEvent.click(view.getByText(i18n.ts._groupChat.member));
+	expect(view.queryByText('画社')).toBeNull();
+	expect(view.getByText('动画社')).toBeTruthy();
+	await fireEvent.click(view.getByText(i18n.ts._groupChat.managed));
+	expect(view.queryByText('动画社')).toBeNull();
+	expect(view.getByText('画社')).toBeTruthy();
+});
+
+test('does not declare an empty collection before the last page and clears an obsolete filter', async () => {
+	mocks.api.mockResolvedValueOnce(Array.from({ length: 100 }, (_, i) => ({ ...room, id: String(i), myRole: 'owner' })))
+		.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+	const view = directory();
+	await fireEvent.click(await view.findByText(i18n.ts._groupChat.member));
+	expect(view.queryByText(i18n.ts._groupChat.noGroups)).toBeNull();
+	await fireEvent.click(view.getByText(i18n.ts.loadMore));
+	await vi.waitFor(() => expect(view.getAllByText('画社')).toHaveLength(100));
+	expect(view.queryByRole('group', { name: i18n.ts.filter })).toBeNull();
 });
 
 test('does not open the approval API for a room without approval permission', async () => {

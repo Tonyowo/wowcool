@@ -46,10 +46,12 @@ const home = useTemplateRef('home');
 const detail = computed(() => Boolean(props.userId || props.roomId));
 const roomKey = computed(() => JSON.stringify([props.userId, props.roomId, props.messageId, props.inviteCode]));
 const list = shallowRef<Inbox>({});
-const chats = computed(() => primaryChatTab(availableChatHomeTab(list.value.tab, $i?.policies.chatAvailability !== 'unavailable')) === 'conversation');
+const listTab = computed(() => availableChatHomeTab(list.value.tab, $i?.policies.chatAvailability !== 'unavailable'));
+const chats = computed(() => listTab.value === 'conversation');
 watchEffect(() => {
 	if (detail.value) {
-		if (!chats.value) list.value = {};
+		// Groups use the full directory until a room opens, then stay in its side rail.
+		if (primaryChatTab(listTab.value) !== 'conversation') list.value = {};
 		return;
 	}
 	const { tab, filter, q, focus, category } = props;
@@ -102,6 +104,7 @@ definePage(() => ({
 	@container inbox (min-width: 718px) {
 		.frame > .inbox {
 			--inbox-rail: 320px;
+			--inbox-bar-width: calc(var(--inbox-rail) - 16px);
 		}
 
 		.chats > .inbox, .detail > .inbox {

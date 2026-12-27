@@ -166,7 +166,7 @@ definePage(() => ({ title: kp.calendarTitle, icon: 'ti ti-calendar-event' }));
 <style module lang="scss">
 .card {
 	padding: clamp(12px, 3vw, 22px);
-	small { display: block; line-height: 1.6; font-size: 13px; opacity: .85; }
+	small { display: block; line-height: 1.6; font-size: 13px; }
 	.nav button { font-size: 14px; }
 	button { min-height: 42px; }
 }

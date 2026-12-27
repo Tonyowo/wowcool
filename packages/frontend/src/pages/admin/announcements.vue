@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader :actions="headerActions" :tabs="headerTabs">
+<PageWithHeader>
 	<div class="_spacer" style="--MI_SPACER-w: 900px;">
 		<div class="_gaps">
 			<div class="_panel" :class="$style.tabs" role="group" :aria-label="i18n.ts.filter">
@@ -13,28 +13,36 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 			<MkInfo v-if="!recipient && announcementsStatus === 'active' && announcements.length > 5" warn>{{ i18n.ts._announcement.tooManyActiveAnnouncementDescription }}</MkInfo>
 
-			<details v-if="!recipient && announcementsStatus === 'active'">
-				<summary :class="$style.create">{{ i18n.ts._communitySeason.create }}</summary>
+			<div v-if="recipient" class="_panel" :class="$style.recipient">
+				<div>
+					<strong>{{ i18n.ts.recipient }} · @{{ recipient.username }}</strong>
+					<small>{{ i18n.ts._visibility.specifiedDescription }}</small>
+				</div>
+				<MkButton rounded @click="recipient = undefined"><i class="ti ti-arrow-back-up"></i> {{ i18n.ts.global }}</MkButton>
+			</div>
+			<div v-if="activeStatus === 'active'" :class="$style.create">
+				<MkButton primary rounded :disabled="saving || (!recipient && loading)" @click="recipient ? editUserAnnouncement() : add()">
+					<i class="ti ti-plus" aria-hidden="true"></i> {{ i18n.ts._communityPanel.announcement }}
+				</MkButton>
+				<button v-if="!recipient" type="button" class="_button" :class="$style.templates" :aria-expanded="showTemplates" @click="showTemplates = !showTemplates">
+					{{ i18n.ts._communitySeason.create }}
+					<i class="ti" :class="showTemplates ? 'ti-chevron-up' : 'ti-chevron-down'" aria-hidden="true"></i>
+				</button>
+			</div>
+			<div v-if="showTemplates && !recipient && announcementsStatus === 'active'" class="_gaps_s">
 				<p>{{ i18n.ts._communitySeason.hint }}</p>
 				<MkSelect v-model="category" :items="categoryItems">
 					<template #label>{{ i18n.ts.category }}</template>
 				</MkSelect>
 				<div class="_buttons">
-					<MkButton :disabled="loading" rounded @click="add(category ? '【活动】【' + category + '】' : '【活动】')"><i class="ti ti-calendar-event"></i> {{ i18n.ts._communityLayout.eventLabel }}</MkButton>
-					<MkButton v-for="kind in seasonCategories" :key="kind.key" :disabled="loading" rounded @click="add(kind.prefix)">
+					<MkButton :disabled="loading || saving" rounded @click="add(category ? '【活动】【' + category + '】' : '【活动】')"><i class="ti ti-calendar-event"></i> {{ i18n.ts._communityLayout.eventLabel }}</MkButton>
+					<MkButton v-for="kind in seasonCategories" :key="kind.key" :disabled="loading || saving" rounded @click="add(kind.prefix)">
 						<i :class="kind.icon" aria-hidden="true"></i> {{ i18n.ts._communitySeason[kind.key] }}
 					</MkButton>
 				</div>
-			</details>
+			</div>
 
 			<template v-if="recipient && recipientList">
-				<div class="_panel" :class="$style.recipient">
-					<div>
-						<strong>{{ i18n.ts.recipient }} · @{{ recipient.username }}</strong>
-						<small>{{ i18n.ts._visibility.specifiedDescription }}</small>
-					</div>
-					<MkButton rounded @click="recipient = undefined"><i class="ti ti-arrow-back-up"></i> {{ i18n.ts.global }}</MkButton>
-				</div>
 				<MkPagination :key="recipient.id + recipientStatus" :paginator="recipientList">
 					<template #default>
 						<button v-for="item in recipientItems" :key="item.id" class="_button _panel" :class="$style.recipient" @click="editUserAnnouncement(item)">
@@ -53,7 +61,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 			<template v-else>
 				<MkFolder v-for="announcement in announcements" :key="announcement.id ?? announcement._id" :defaultOpen="announcement.id == null">
-					<template #label>{{ announcement.title }}</template>
+					<template #label>{{ announcement.title || i18n.ts.draft }}</template>
 					<template #icon>
 						<i v-if="announcement.icon === 'info'" class="ti ti-info-circle"></i>
 						<i v-else-if="announcement.icon === 'warning'" class="ti ti-alert-triangle" style="color: var(--MI_THEME-warn);"></i>
@@ -61,7 +69,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<i v-else-if="announcement.icon === 'success'" class="ti ti-check" style="color: var(--MI_THEME-success);"></i>
 					</template>
 					<template #caption>
-						<span :class="$style.announcementText">{{ announcement.text }}</span>
+						<span :class="$style.announcementText">{{ preview(announcement.text) }}</span>
 						<span v-if="announcement.autoArchiveAt" :class="$style.autoArchiveAt">
 							<i class="ti ti-calendar-time" aria-hidden="true"></i> {{ i18n.ts._announcement.autoArchiveAt }} · {{ announcement.autoArchiveAt.replace('T', ' ') }}
 						</span>
@@ -75,7 +83,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</template>
 
 					<div class="_gaps" :inert="saving">
-						<MkInput v-model="announcement.title">
+						<MkInput v-model="announcement.title" :autofocus="announcement.id == null">
 							<template #label>{{ i18n.ts.title }}</template>
 							<template #caption>{{ i18n.ts._communityGrowth.eventHint }}</template>
 						</MkInput>
@@ -187,6 +195,7 @@ const { model: category, def: categoryItems } = useMkSelect({
 
 const loading = ref(true);
 const loadingMore = ref(false);
+const showTemplates = ref(false);
 
 const announcementErrors: ApiWithDialogCustomErrors = {
 	'2989e0fa-ca07-4633-91b1-a997e00d1d13': { title: i18n.ts._communityGrowth.target, text: i18n.ts._communityGrowth.invalid },
@@ -276,11 +285,18 @@ async function editUserAnnouncement(announcement?: Misskey.entities.AdminAnnounc
 	});
 }
 
+function preview(text: string) {
+	// Keep the folder button plain text. Rendering MFM here would nest links inside a button.
+	return text.trim().split('\n', 1)[0].replace(/\*\*([^*]+)\*\*/g, '$1');
+}
+
 function add(prefix = '') {
+	if (saving.value || loading.value || recipient.value || announcementsStatus.value !== 'active') return;
+	showTemplates.value = false;
 	announcements.value.unshift({
 		_id: genId(),
 		id: null,
-		title: prefix || i18n.ts._communityPanel.announcement,
+		title: prefix,
 		text: '',
 		eventTarget: null,
 		imageUrl: null,
@@ -293,6 +309,7 @@ function add(prefix = '') {
 		originalAutoArchiveAt: null,
 		userId: null,
 	});
+	return announcements.value[0];
 }
 
 function manage(item: EditableAnnouncement, ev: MouseEvent) {
@@ -304,8 +321,8 @@ function manage(item: EditableAnnouncement, ev: MouseEvent) {
 					await switchList('active');
 					if (announcementsStatus.value === 'archived') return;
 				}
-				add(item.title);
-				Object.assign(announcements.value[0], { title: item.title, text: item.text, imageUrl: item.imageUrl, eventTarget: item.eventTarget, forExistingUsers: item.forExistingUsers });
+				const copy = add(item.title);
+				if (copy) Object.assign(copy, { title: item.title, text: item.text, imageUrl: item.imageUrl, eventTarget: item.eventTarget, forExistingUsers: item.forExistingUsers });
 			},
 		} : null,
 		item.isActive
@@ -426,16 +443,6 @@ async function refresh(append = false) {
 
 void refresh();
 
-const headerActions = computed(() => [{
-	asFullButton: true,
-	icon: 'ti ti-plus',
-	text: i18n.ts.add,
-	handler: () => recipient.value ? editUserAnnouncement() : add(),
-	disabled: (!recipient.value && loading.value) || activeStatus.value === 'archived',
-}]);
-
-const headerTabs = computed(() => []);
-
 definePage(() => ({
 	title: i18n.ts.announcements,
 	icon: 'ti ti-speakerphone',
@@ -471,8 +478,19 @@ definePage(() => ({
 }
 
 .create {
-	cursor: pointer;
-	padding-block: 12px;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 16px;
+}
+
+.templates {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 44px;
+	color: var(--MI_THEME-accent);
+	text-align: start;
 }
 
 .recipient {

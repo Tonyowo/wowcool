@@ -31,10 +31,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<article v-for="user in rows" :key="user.id" class="_panel _gaps_s" :class="$style.panel">
 				<div :class="$style.row">
 					<MkAvatar :user="user" :class="$style.avatar"/>
-					<div :class="$style.identity">
-						<MkA :to="`/admin/user/${user.id}`" class="_nowrap"><strong><MkUserName :user="user"/></strong></MkA>
+					<MkA :to="`/admin/user/${user.id}`" :class="$style.identity">
+						<strong class="_nowrap"><MkUserName :user="user" :interactiveBadge="false"/></strong>
 						<small class="_nowrap">@{{ user.username }}</small>
-					</div>
+					</MkA>
 					<small v-if="user.username.includes('.')">{{ i18n.ts.isSystemAccount }}</small>
 					<small v-else-if="'isDeleted' in user && user.isDeleted">{{ i18n.ts.accountDeleted }}</small>
 					<template v-else-if="user.isSuspended">
@@ -259,7 +259,16 @@ definePage(() => ({ title: labels.title, icon: 'ti ti-rosette-discount-check' })
 .description { --MI-textareaMinHeight: 82px; }
 .exceeded { color: var(--MI_THEME-error); font-weight: bold; }
 .avatar { width: 48px; height: 48px; flex: none; }
-.identity { flex: 1; min-width: 0; > * { display: block; } small { margin-top: 3px; } }
+.identity {
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	min-height: 44px;
+	flex: 1;
+	min-width: 0;
+	> * { display: block; }
+	small { margin-top: 3px; }
+}
 .action { background: var(--MI_THEME-accentedBg); color: var(--MI_THEME-accent); padding: 0 14px; min-height: 44px; border-radius: 24px; }
 .form { border-top: 1px solid var(--MI_THEME-divider); padding-top: 12px; }
 @container (max-width: 480px) {

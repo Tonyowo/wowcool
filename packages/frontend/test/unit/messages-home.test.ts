@@ -6,6 +6,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/vue';
 import ChatHome from '@/pages/chat/home.vue';
+import Messages from '@/pages/messages.vue';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -34,6 +35,7 @@ vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: vi.fn().mockResolvedVal
 vi.mock('@/utility/paginator.js', () => ({ Paginator: class { constructor(public endpoint: string, public options: unknown) {} } }));
 vi.mock('@/pages/chat/home.home.vue', () => ({ default: { template: '<div data-testid="conversations"><slot name="tools"/><slot/><button data-testid="discover" @click="$emit(\'discoverGroups\')"/></div>' } }));
 vi.mock('@/pages/chat/home.groups.vue', () => ({ default: { template: '<div data-testid="groups"/>' } }));
+vi.mock('@/pages/chat/room.vue', () => ({ default: { template: '<div data-testid="room"/>' } }));
 vi.mock('@/components/MkNotesTimeline.vue', () => ({ default: { props: ['paginator'], template: '<div data-testid="private-notes" :data-visibility="paginator.options.params.visibility"/>' } }));
 
 const PageHeader = {
@@ -47,6 +49,20 @@ const options = { global: { stubs: {
 afterEach(() => { cleanup(); vi.clearAllMocks(); $i!.hasUnreadNotification = false; $i!.policies.chatAvailability = 'available'; });
 
 describe('message destination', () => {
+	test('uses a full directory for groups and preserves it beside an opened room', async () => {
+		const view = render(Messages, { ...options, props: { tab: 'groups' } });
+		const groups = view.getByTestId('groups');
+		expect(view.queryByText(i18n.ts._messageCenter.pickChat)).toBeNull();
+		await view.rerender({ roomId: 'anime', tab: undefined });
+		expect(view.getByTestId('room')).toBeTruthy();
+		expect(view.getByTestId('groups')).toBe(groups);
+		await view.rerender({ roomId: undefined, tab: 'groups' });
+		expect(view.getByTestId('groups')).toBe(groups);
+		await view.rerender({ tab: 'conversation' });
+		expect(view.queryByTestId('groups')).toBeNull();
+		expect(view.getByText(i18n.ts._messageCenter.pickChat)).toBeTruthy();
+	});
+
 	test('refreshes the inbox on network recovery and cached page restoration only while mounted', async ({ onTestFinished }) => {
 		vi.useFakeTimers();
 		onTestFinished(() => { vi.useRealTimers(); });
@@ -307,11 +323,25 @@ test('security and achievements are distinct from interaction activity', async (
 	const view = render(ChatHome, { ...options, props: { tab: 'notifications' } });
 	const excludes = () => view.getByTestId('activity').getAttribute('data-excluded')?.split(',');
 	await fireEvent.click(view.getByText(i18n.ts.security));
+	expect(useRouter().replace).toHaveBeenLastCalledWith('/my/messages', { query: { tab: 'notifications', category: 'security' } });
 	expect(excludes()).not.toContain('login');
 	expect(excludes()).not.toContain('createToken');
 	expect(excludes()).toContain('achievementEarned');
 	await fireEvent.click(view.getByText(i18n.ts.achievements));
+	expect(useRouter().replace).toHaveBeenLastCalledWith('/my/messages', { query: { tab: 'notifications', category: 'achievements' } });
 	expect(excludes()).not.toContain('achievementEarned');
 	expect(excludes()).toContain('login');
 	expect(excludes()).toContain('reaction');
+});
+
+test('restores notification filters from the URL and discards invalid filters', async () => {
+	const view = render(ChatHome, { ...options, props: { tab: 'notifications', category: 'security' } });
+	const selected = (title: string) => view.getByRole('button', { name: title }).getAttribute('aria-pressed');
+	expect(selected(i18n.ts.security)).toBe('true');
+	await view.rerender({ category: 'achievements' });
+	expect(selected(i18n.ts.achievements)).toBe('true');
+	await fireEvent.click(view.getByText(i18n.ts.all));
+	expect(useRouter().replace).toHaveBeenLastCalledWith('/my/messages', { query: { tab: 'notifications' } });
+	await view.rerender({ category: 'comments' });
+	expect(selected(i18n.ts.all)).toBe('true');
 });

@@ -5,9 +5,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div
-	:class="[$style.root, { [$style.dialog]: dialogMode, [$style.quick]: quick }]"
+	:class="[$style.root, { [$style.dialog]: dialogMode, [$style.quick]: quick, [$style.keyboard]: keyboardNavigation }]"
 	:role="dialogMode ? 'dialog' : undefined"
 	:aria-label="dialogMode ? dialogTitle : undefined"
+	@keydown.tab.capture="keyboardNavigation = true"
+	@pointerdown.capture="keyboardNavigation = false"
 	@dragover.stop="onDragover"
 	@dragenter="onDragenter"
 	@dragleave="onDragleave"
@@ -58,27 +60,29 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<button class="_button" :class="$style.backToEditor" @click="uploadsCollapsed = true">{{ i18n.ts._communityViewing.backToEditor }}</button>
 	</section>
 	<div v-show="!showUploads" ref="editorBody" :inert="submitting" :class="$style.editorBody" @focusin="emojiOpen = false; revealCaret()">
-		<div v-if="dialogMode" :class="$style.identity">
-			<div :class="$style.headerLeft">
-				<button ref="accountMenuEl" :aria-label="canSwitchAccount ? i18n.ts._communityLayout.switchAccount : undefined" class="_button" :disabled="!canSwitchAccount || submitting || restoringDraft" @click="openAccountMenu">
-					<img :class="$style.avatar" :src="(postAccount ?? $i).avatarUrl" alt="" style="border-radius: 100%;"/>
-					<span>
-						<strong class="_nowrap"><MkUserName :user="postAccount ?? $i" :interactiveBadge="false"/></strong>
-						<MkAcct class="_nowrap" :user="postAccount ?? $i"/>
-					</span>
-					<i v-if="canSwitchAccount" class="ti ti-chevron-down" aria-hidden="true"></i>
-				</button>
+		<div :class="$style.authorRow">
+			<div v-if="dialogMode" :class="$style.identity">
+				<div :class="$style.headerLeft">
+					<button ref="accountMenuEl" :aria-label="canSwitchAccount ? i18n.ts._communityLayout.switchAccount : undefined" class="_button" :disabled="!canSwitchAccount || submitting || restoringDraft" @click="openAccountMenu">
+						<img :class="$style.avatar" :src="(postAccount ?? $i).avatarUrl" alt="" style="border-radius: 100%;"/>
+						<span>
+							<strong class="_nowrap"><MkUserName :user="postAccount ?? $i" :interactiveBadge="false"/></strong>
+							<MkAcct class="_nowrap" :user="postAccount ?? $i"/>
+						</span>
+						<i v-if="canSwitchAccount" class="ti ti-chevron-down" aria-hidden="true"></i>
+					</button>
+				</div>
 			</div>
-		</div>
-		<div :class="$style.audience">
-			<button v-if="targetChannel == null" ref="visibilityButton" class="_button" :aria-label="i18n.ts._community.audience + ' · ' + visibilityLabel" :disabled="isEditing || audienceLimit === 'specified' || !!specified" @click="setVisibility">
-				<i v-if="dialogMode" class="ti" :class="audienceIcon[audience]" aria-hidden="true"></i>
-				<span v-else>{{ i18n.ts._community.audience }}</span>
-				<strong>{{ visibilityLabel }}</strong>
-				<i v-if="!isEditing && audienceLimit !== 'specified' && !specified" class="ti ti-chevron-down" aria-hidden="true"></i>
-			</button>
-			<span v-else class="_nowrap"><i class="ti ti-device-tv" aria-hidden="true"></i> {{ targetChannel.name }}</span>
-			<span v-if="!privateAudience && (effectiveLocalOnly || replyTargetNote?.canFederate) && (instance.federation !== 'none' || replyTargetNote?.canFederate)" v-tooltip.top="disableFederationTooltip">{{ effectiveLocalOnly ? i18n.ts._community.localOnly : i18n.ts._community.federated }}</span>
+			<div :class="$style.audience">
+				<button v-if="targetChannel == null" ref="visibilityButton" class="_button" :aria-label="i18n.ts._community.audience + ' · ' + visibilityLabel" :disabled="isEditing || audienceLimit === 'specified' || !!specified" @click="setVisibility">
+					<i v-if="dialogMode" class="ti" :class="audienceIcon[audience]" aria-hidden="true"></i>
+					<span v-else>{{ i18n.ts._community.audience }}</span>
+					<strong>{{ visibilityLabel }}</strong>
+					<i v-if="!isEditing && audienceLimit !== 'specified' && !specified" class="ti ti-chevron-down" aria-hidden="true"></i>
+				</button>
+				<span v-else class="_nowrap"><i class="ti ti-device-tv" aria-hidden="true"></i> {{ targetChannel.name }}</span>
+				<span v-if="!privateAudience && (effectiveLocalOnly || replyTargetNote?.canFederate) && (instance.federation !== 'none' || replyTargetNote?.canFederate)" v-tooltip.top="disableFederationTooltip">{{ effectiveLocalOnly ? i18n.ts._community.localOnly : i18n.ts._community.federated }}</span>
+			</div>
 		</div>
 		<MkInfo v-if="restoreFailed" warn>{{ i18n.ts._community.draftUnavailable }} <MkButton small @click="initializeDraft">{{ i18n.ts.retry }}</MkButton></MkInfo>
 		<div v-if="replyTargetNote || renoteTargetNote" :class="$style.targetNote">
@@ -123,7 +127,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<input ref="cwInputEl" v-model="cw" :class="$style.cw" :placeholder="cwInputPlaceholder" :aria-label="cwInputPlaceholder" :aria-invalid="cwTextLength > maxCwTextLength" required @keydown="onKeydown" @keyup="onKeyup" @compositionend="onCompositionEnd">
 			<div v-if="maxCwTextLength - cwTextLength < 20" :class="['_acrylic', $style.cwTextCount, { [$style.cwTextOver]: cwTextLength > maxCwTextLength }]">{{ maxCwTextLength - cwTextLength }}</div>
 		</div>
-		<div :class="[$style.textOuter, { [$style.withCw]: useCw }]">
+		<div :class="[$style.textOuter, { [$style.withCw]: useCw, [$style.fill]: dialogMode && !withHashtags && !poll && !files.length && !uploader.items.value.length }]">
 			<div v-if="targetChannel" :class="$style.colorBar" :style="{ background: targetChannel.color }"></div>
 			<MkPostFormTextEditor ref="textEditorEl" v-model="text" :class="$style.text" :disabled="posting || posted" :readonly="restoringDraft || restoreFailed" :placeholder="placeholder" :aria-label="placeholder" :aria-invalid="textLength > maxTextLength" :aria-describedby="dialogMode || textLength ? textCountId : undefined" data-testid="post-form-text" @keydown="onKeydown" @keyup="onKeyup" @paste="onPaste" @compositionupdate="onCompositionUpdate" @compositionend="onCompositionEnd" @replyVisibleEdit="editReplyVisible"/>
 		</div>
@@ -731,6 +735,7 @@ function addMissingMention() {
 }
 
 const editorBody = useTemplateRef('editorBody');
+const keyboardNavigation = ref(false);
 
 let caretFrame = 0;
 
@@ -2392,6 +2397,8 @@ defineExpose({
 	white-space: nowrap;
 }
 
+.authorRow { display: contents; }
+
 .audience {
 	display: flex;
 	flex-wrap: wrap;
@@ -2747,11 +2754,21 @@ defineExpose({
 	}
 
 	.editorBody {
+		display: flex;
+		flex-direction: column;
 		flex: 1 1 auto;
 		min-height: 0;
 		overflow: auto;
 		overscroll-behavior: contain;
 		padding-block: 22px 4px;
+		> * { flex-shrink: 0; }
+	}
+	.authorRow { display: flow-root; }
+	.textOuter.fill {
+		display: flex;
+		flex-direction: column;
+		flex-grow: 1;
+		.text { flex: 1 0 auto; }
 	}
 	.identity {
 		float: inline-start;
@@ -2785,9 +2802,15 @@ defineExpose({
 		min-height: 130px;
 		max-height: none;
 		font-size: max(16px, 1rem);
-		&:focus-visible {
-			box-shadow: inset 3px 0 var(--MI_THEME-accent);
-		}
+		caret-color: var(--MI_THEME-accent);
+	}
+	&.keyboard .text:focus-visible {
+		outline: 2px solid var(--MI_THEME-focus);
+		outline-offset: -2px;
+		border-radius: 8px;
+	}
+	@media (forced-colors: active) {
+		.text:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }
 	}
 	.targetNote {
 		margin: 0 var(--compose-pad) 14px;
@@ -2795,6 +2818,11 @@ defineExpose({
 		border-radius: 12px;
 		background: var(--MI_THEME-bg);
 		overflow-wrap: anywhere;
+		a[href^="/tags/"] {
+			display: inline-block;
+			line-height: max(1.4em, 24px);
+			max-width: 100%;
+		}
 		[data-media-layout] {
 			max-width: min(100%, 240px);
 			margin-inline: 0;

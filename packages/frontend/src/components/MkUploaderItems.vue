@@ -31,10 +31,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 					...getTouchDragStyle(item.id),
 				}"
 				:title="item.name"
-				role="button"
-				tabindex="0"
-				@click="onActivate(item, $event)"
-				@keydown.space.enter.self.prevent="onActivate(item, $event)"
 				@contextmenu.prevent.stop="onContextmenu(item, $event)"
 				@touchstart="onItemTouchStart(item, $event)"
 			>
@@ -49,7 +45,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div v-if="item.isSensitive" :class="$style.itemSensitive">
 						<i class="ti ti-eye-exclamation"></i>
 					</div>
-					</div>
+				</div>
 				<div v-if="!composer" :class="$style.fileInfo">
 					<strong class="_nowrap">{{ item.name }}</strong>
 					<small v-if="item.uploadFailed" role="alert">{{ i18n.ts.error }}</small>
@@ -59,9 +55,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<small v-else class="_nowrap">{{ item.caption || item.file.type }}</small>
 				</div>
 				<button
+					v-if="isPreviewable(item.file.type)"
+					type="button" class="_button" :class="$style.preview"
+					:aria-label="i18n.ts.preview + ' · ' + item.name"
+					@click="onActivate(item)"
+				></button>
+				<button
 					type="button"
 					class="_button"
 					:class="$style.menuButton"
+					aria-haspopup="menu"
+					:aria-description="item.name"
 					:aria-label="i18n.ts.menu"
 					draggable="false"
 					@touchstart.stop
@@ -141,29 +145,25 @@ function onContextmenu(item: UploaderItem, ev: PointerEvent) {
 	emit('showMenuViaContextmenu', item, ev);
 }
 
-async function onActivate(item: UploaderItem, ev: MouseEvent | KeyboardEvent) {
+async function onActivate(item: UploaderItem) {
 	if (shouldSuppressActivation()) return;
-	if (isPreviewable(item.file.type)) {
-		const contents = props.items
-			.filter(item => isPreviewable(item.file.type))
-			.map<Content>(item => ({
-				id: item.id,
-				type: getType(item.file.type),
-				url: item.objectUrl,
-				thumbnailUrl: item.thumbnail,
-				filename: getUploadName(item),
-			}));
+	const contents = props.items
+		.filter(item => isPreviewable(item.file.type))
+		.map<Content>(item => ({
+			id: item.id,
+			type: getType(item.file.type),
+			url: item.objectUrl,
+			thumbnailUrl: item.thumbnail,
+			filename: getUploadName(item),
+		}));
 
-		const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkLightbox.vue').then(x => x.default), {
+	const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkLightbox.vue').then(x => x.default), {
 		returnFocusTo: window.document.activeElement instanceof HTMLElement ? window.document.activeElement : null,
-			defaultIndex: contents.findIndex(content => content.id === item.id),
-			contents: contents,
-		}, {
-			closed: () => dispose(),
-		});
-	} else if (ev instanceof KeyboardEvent) {
-		emit('showMenu', item, ev);
-	}
+		defaultIndex: contents.findIndex(content => content.id === item.id),
+		contents: contents,
+	}, {
+		closed: () => dispose(),
+	});
 }
 </script>
 
@@ -191,6 +191,7 @@ async function onActivate(item: UploaderItem, ev: MouseEvent | KeyboardEvent) {
 
 .item {
 	position: relative;
+	isolation: isolate;
 	display: block;
 	width: 100%;
 	aspect-ratio: 1;
@@ -265,6 +266,14 @@ async function onActivate(item: UploaderItem, ev: MouseEvent | KeyboardEvent) {
 
 .item.itemTouchDropTarget {
 	box-shadow: inset 0 0 0 2px color(from var(--MI_THEME-accent) srgb r g b / 0.7);
+}
+
+.preview {
+	position: absolute;
+	inset: 0;
+	z-index: 2;
+	cursor: inherit;
+	border-radius: inherit;
 }
 
 .menuButton {

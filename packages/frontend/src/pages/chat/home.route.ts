@@ -10,9 +10,14 @@ export type ChatHomeTab = typeof chatHomeTabs[number];
 
 export const interactionCategories = ['interactions', 'comments', 'mentions', 'likes', 'reposts', 'followers'] as const;
 export type InteractionCategory = typeof interactionCategories[number];
+export type SystemCategory = 'system' | 'security' | 'achievements';
 
 export function parseCategory(value?: string): InteractionCategory {
 	return value && includes(interactionCategories, value) ? value : 'interactions';
+}
+
+export function parseSystemCategory(value?: string): SystemCategory {
+	return value === 'security' || value === 'achievements' ? value : 'system';
 }
 
 export function primaryChatTab(tab: ChatHomeTab) {
@@ -56,19 +61,20 @@ export function parseChatHomeFocus(value: string | null | undefined): ChatHomeFo
 export function buildChatHomeQuery(state: {
 	tab: ChatHomeTab;
 	category?: InteractionCategory;
+	systemCategory?: SystemCategory;
 	filter: ChatConversationFilter;
 	q: string;
 	focus: ChatHomeFocusTarget | null;
 }): Partial<{
 	tab: ChatHomeTab;
-	category?: InteractionCategory;
+	category?: InteractionCategory | SystemCategory;
 	filter: ChatConversationFilter;
 	q: string;
 	focus: ChatHomeFocusTarget;
 }> {
 	const query: Partial<{
 		tab: ChatHomeTab;
-		category?: InteractionCategory;
+		category?: InteractionCategory | SystemCategory;
 		filter: ChatConversationFilter;
 		q: string;
 		focus: ChatHomeFocusTarget;
@@ -80,6 +86,10 @@ export function buildChatHomeQuery(state: {
 
 	if (state.tab === 'interactions' && state.category && state.category !== 'interactions') {
 		query.category = state.category;
+	}
+
+	if (state.tab === 'notifications' && state.systemCategory && state.systemCategory !== 'system') {
+		query.category = state.systemCategory;
 	}
 
 	if (state.filter !== 'all') {

@@ -47,7 +47,7 @@ function renderTeam() {
 	}), { props: { active: true }, global: { stubs: {
 		PageWithHeader: { template: '<main><slot/></main>' },
 		MkA: { props: ['to'], template: '<a :href="to"><slot/></a>' },
-		MkUserName: { props: ['user'], template: '<span>{{ user.username }}</span>' },
+		MkUserName: { props: ['user', 'interactiveBadge'], template: '<span>{{ user.username }}<span v-if="interactiveBadge !== false" role="button"></span></span>' },
 		MkAvatar: true, MkLoading: true, MkError: true,
 	} } });
 }
@@ -72,6 +72,7 @@ test('lists only the owner and effective manual staff, even with legacy grants',
 	expect(page.queryByText(rule.name)).toBeNull();
 	expect(page.getByText(i18n.ts.administrator + ' · 1')).toBeTruthy();
 	expect(page.getByText(t.staff + ' · 1')).toBeTruthy();
+	expect(page.getAllByRole('link').every(link => link.textContent?.includes('@') && !link.querySelector('[role=button]'))).toBe(true);
 	expect(page.getAllByRole('link').map(a => a.getAttribute('href')).sort()).toEqual(['/admin/user/member', '/admin/user/root']);
 	expect(page.getByText(t.admin)).toBeTruthy();
 	const actions = page.getAllByText(t.remove);

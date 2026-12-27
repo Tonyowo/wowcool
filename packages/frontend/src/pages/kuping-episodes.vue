@@ -11,7 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			{{ work.total ? fmt.expandEpisodes({ n: count }) : i18n.ts.all }} <i class="ti" :class="expanded ? 'ti-chevron-up' : 'ti-chevron-down'" aria-hidden="true"></i>
 		</button>
 	</div>
-	<div v-if="watchFailed" role="alert">{{ i18n.ts._community.topicSyncError }} <button class="_textButton" @click="refreshProgress">{{ i18n.ts.retry }}</button></div>
+	<div v-if="watchFailed" role="alert">{{ kp.progressLoadError }} <button type="button" class="_textButton" @click="refreshProgress">{{ i18n.ts.retry }}</button></div>
 	<div v-if="$i && current" :class="$style.row">
 		<strong>{{ watched ? fmt.throughEpisode({ n: watched }) : labels.notStarted }}</strong>
 		<button type="button" class="_textButton" :disabled="disabled" :aria-expanded="editing" @click="editing = !editing">{{ i18n.ts.manage }} <i class="ti" :class="editing ? 'ti-chevron-up' : 'ti-chevron-down'" aria-hidden="true"></i></button>
