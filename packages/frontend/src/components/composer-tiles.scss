@@ -19,12 +19,10 @@
 		background: color-mix(in srgb, var(--MI_THEME-panel) 90%, transparent);
 	}
 	.composer {
-		.#{$grid} {
-			max-width: none;
-			> * {
-				flex-basis: 25%;
-				max-width: 25%;
-			}
+		&, .#{$grid} { display: contents; }
+		.#{$grid} > * {
+			flex-basis: calc(100% / var(--compose-columns, 3));
+			max-width: calc(100% / var(--compose-columns, 3));
 		}
 		.menuButton {
 			top: 4px;
@@ -50,9 +48,11 @@
 		.#{$grid} > .addButton {
 			display: flex;
 			box-sizing: border-box;
-			flex-direction: column;
 			gap: 6px;
-			flex-basis: calc(25% - 8px);
+			max-width: none;
+			flex-basis: calc(100% - 8px);
+			min-height: var(--MI-touchTarget);
+			aspect-ratio: auto;
 			margin: 4px;
 			border: 1px dashed color-mix(in srgb, var(--MI_THEME-accent) 40%, transparent);
 			background: var(--MI_THEME-bg);
@@ -68,16 +68,6 @@
 				inset: -4px -8px -12px -4px;
 			}
 			.remove::before { inset-inline: -8px -4px; }
-		}
-		@container (max-width: 480px) {
-			.#{$grid} > * { flex-basis: calc(100% / 3); max-width: calc(100% / 3); }
-			.#{$grid} > .addButton {
-				flex-direction: row;
-				max-width: none;
-				flex-basis: calc(100% - 8px);
-				min-height: var(--MI-touchTarget);
-				aspect-ratio: auto;
-			}
 		}
 	}
 }

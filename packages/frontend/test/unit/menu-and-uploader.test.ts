@@ -177,7 +177,7 @@ describe('menu and uploader regressions', () => {
 		assert.deepEqual(queue!.items.value.map(item => item.id), ['kept']);
 	});
 
-	test('uploader items render queued image previews', async () => {
+	function renderQueuedImage() {
 		const item: UploaderItem = {
 			id: 'item-1',
 			name: 'hello.jpg',
@@ -219,6 +219,11 @@ describe('menu and uploader regressions', () => {
 			},
 		});
 
+		return { item, view };
+	}
+
+	test('uploader items render queued image previews', async () => {
+		const { item, view } = renderQueuedImage();
 		assert.exists(view.getByText('hello.jpg'));
 		const menu = view.getByRole('button', { name: i18n.ts.menu });
 		const preview = view.getByRole('button', { name: i18n.ts.preview + ' · hello.jpg' });
@@ -231,5 +236,41 @@ describe('menu and uploader regressions', () => {
 		assert.equal(view.container.querySelector('video')?.getAttribute('src'), 'blob:test#t=0.1');
 		await view.rerender({ items: [{ ...video, isSensitive: true }] });
 		assert.isNull(view.container.querySelector('video'));
+	});
+
+	test('queued tiles keep numbering after draft files and only sort within their own group', async () => {
+		const { item, view } = renderQueuedImage();
+		const other = { ...item, id: 'item-2', name: 'other.jpg' };
+		await view.rerender({ items: [item, other], composer: true, offset: 2 });
+		const [first, second] = view.container.querySelectorAll<HTMLElement>('[data-grid-sort-id]');
+		assert.exists(view.getByText('3'));
+		assert.exists(view.getByText('4'));
+		const existing = document.createElement('div');
+		existing.dataset.gridSortId = 'draft';
+		const hit = vi.fn<typeof document.elementsFromPoint>();
+		const originalHitTest = Object.getOwnPropertyDescriptor(document, 'elementsFromPoint');
+		Object.defineProperty(document, 'elementsFromPoint', { configurable: true, value: hit });
+		const rect = vi.spyOn(second, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 200, 90, 90));
+		vi.useFakeTimers();
+		try {
+			const start = { identifier: 1, clientX: 50, clientY: 220 } as Touch;
+			const point = { ...start, clientX: 102 } as Touch;
+			const drag = async (target: HTMLElement) => {
+				hit.mockReturnValue([target]);
+				await fireEvent.touchStart(first, { touches: [start], changedTouches: [start] });
+				vi.advanceTimersByTime(300);
+				await fireEvent.touchMove(first, { touches: [point], changedTouches: [point] });
+				await fireEvent.touchEnd(first, { touches: [], changedTouches: [point] });
+			};
+			await drag(existing);
+			assert.isUndefined(view.emitted('update:items'));
+			await drag(second);
+			assert.deepEqual(view.emitted('update:items'), [[[other, item]]]);
+		} finally {
+			vi.useRealTimers();
+			rect.mockRestore();
+			if (originalHitTest) Object.defineProperty(document, 'elementsFromPoint', originalHitTest);
+			else Reflect.deleteProperty(document, 'elementsFromPoint');
+		}
 	});
 });

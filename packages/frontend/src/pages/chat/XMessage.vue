@@ -60,7 +60,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 			/>
 		</div>
 		<MkMediaList v-if="message.file" :class="$style.media" :mediaList="[message.file]" :user="message.fromUser"/>
-		<MkUrlPreview v-for="url in urls" :key="url" :url="url" style="margin: 8px 0;"/>
 		<div :class="$style.footer">
 			<time v-if="!isSearchResult" :datetime="message.createdAt" :title="new Date(message.createdAt).toLocaleString()">{{ time }}</time>
 			<button v-if="canReply && !isSearchResult" class="_button" :aria-label="i18n.ts.reply" :title="i18n.ts.reply" @mousedown.prevent @click="emit('reply')"><i class="ti ti-arrow-back-up" aria-hidden="true"></i></button>
@@ -94,14 +93,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { computed, onBeforeUnmount, onDeactivated, provide, ref } from 'vue';
-import * as mfm from 'mfm-js';
 import * as Misskey from 'misskey-js';
 import { isLink } from '@@/js/is-link.js';
 import type { MenuItem } from '@/types/menu.js';
 import type { NormalizedChatMessage } from './room.vue';
-import { extractUrlFromMfm } from '@/utility/extract-url-from-mfm.js';
 import { formatChatSystemEventText, isSystemChatMessage } from '@/utility/chat-system-event-text.js';
-import MkUrlPreview from '@/components/MkUrlPreview.vue';
 import MkContentHidden from '@/components/MkContentHidden.vue';
 import { chatReplyChain } from './state.js';
 import { hideList, useTemporaryHide } from '@/utility/temporary-hide.js';
@@ -163,7 +159,6 @@ const showSenderHeader = computed(() => {
 	if (isRoomMessage.value) return !isMe.value || props.isSearchResult;
 	return !isMe.value && prefer.s['chat.showSenderName'];
 });
-const urls = computed(() => props.message.text && !isSystemMessage.value ? extractUrlFromMfm(mfm.parse(props.message.text)) : []);
 const searchResultTarget = computed(() => {
 	if (!props.isSearchResult) return null;
 
@@ -200,6 +195,7 @@ let mentionedByHold = false;
 onBeforeUnmount(clearAvatarLongPress);
 onDeactivated(clearAvatarLongPress);
 
+provide(DI.disableUrlPreview, true);
 provide(DI.mfmEmojiReactCallback, (reaction) => {
 	if ($i.policies.chatAvailability !== 'available' || isSystemMessage.value) return;
 

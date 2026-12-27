@@ -127,7 +127,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<input ref="cwInputEl" v-model="cw" :class="$style.cw" :placeholder="cwInputPlaceholder" :aria-label="cwInputPlaceholder" :aria-invalid="cwTextLength > maxCwTextLength" required @keydown="onKeydown" @keyup="onKeyup" @compositionend="onCompositionEnd">
 			<div v-if="maxCwTextLength - cwTextLength < 20" :class="['_acrylic', $style.cwTextCount, { [$style.cwTextOver]: cwTextLength > maxCwTextLength }]">{{ maxCwTextLength - cwTextLength }}</div>
 		</div>
-		<div :class="[$style.textOuter, { [$style.withCw]: useCw, [$style.fill]: dialogMode && !withHashtags && !poll && !files.length && !uploader.items.value.length }]">
+		<div :class="[$style.textOuter, { [$style.withCw]: useCw, [$style.withGallery]: attachmentCount >= 4, [$style.fill]: dialogMode && !withHashtags && !poll && !attachmentCount }]">
 			<div v-if="targetChannel" :class="$style.colorBar" :style="{ background: targetChannel.color }"></div>
 			<MkPostFormTextEditor ref="textEditorEl" v-model="text" :class="$style.text" :disabled="posting || posted" :readonly="restoringDraft || restoreFailed" :placeholder="placeholder" :aria-label="placeholder" :aria-invalid="textLength > maxTextLength" :aria-describedby="dialogMode || textLength ? textCountId : undefined" data-testid="post-form-text" @keydown="onKeydown" @keyup="onKeyup" @paste="onPaste" @compositionupdate="onCompositionUpdate" @compositionend="onCompositionEnd" @replyVisibleEdit="editReplyVisible"/>
 		</div>
@@ -141,33 +141,35 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<button v-for="tag in suggestions" :key="tag" class="_button" @pointerdown="preserveTextSelection" @click="addTopic(tag)">#{{ discussionLabel(tag) }}</button>
 			</div>
 		</div>
-		<XPostFormAttaches
-			v-model="files"
-			:composer="dialogMode"
-			:locked="submitting"
-			:maxFiles="MAX_NOTE_FILES"
-			:showAddButton="uploader.items.value.length === 0 && files.length > 0 && files.length < MAX_NOTE_FILES"
-			@add="chooseFileFromPc"
-			@detach="detachFile"
-			@changeSensitive="updateFileSensitive"
-			@changeName="updateFileName"
-		/>
-		<div v-if="uploader.items.value.length > 0" :class="$style.pending">
-			<MkTip v-if="!dialogMode" k="postFormUploader">
-				{{ i18n.ts._postForm.uploaderTip }}
-			</MkTip>
-			<MkUploaderItems
-				:items="uploader.items.value"
+		<div v-if="attachmentCount" :class="[$style.attachments, { [$style.twoColumns]: attachmentCount === 2 || attachmentCount === 4 }]">
+			<XPostFormAttaches
+				v-model="files"
 				:composer="dialogMode"
 				:locked="submitting"
-				:offset="files.length"
-				:showAddButton="files.length + uploader.items.value.length < MAX_NOTE_FILES"
-				@update:items="updateQueuedFiles"
-				@remove="uploader.removeItem"
-				@selectMore="chooseFileFromPc"
-				@showMenu="(item, ev) => showPerUploadItemMenu(item, ev)"
-				@showMenuViaContextmenu="(item, ev) => showPerUploadItemMenuViaContextmenu(item, ev)"
+				:maxFiles="MAX_NOTE_FILES"
+				:showAddButton="uploader.items.value.length === 0 && attachmentCount < MAX_NOTE_FILES"
+				@add="chooseFileFromPc"
+				@detach="detachFile"
+				@changeSensitive="updateFileSensitive"
+				@changeName="updateFileName"
 			/>
+			<div v-if="uploader.items.value.length > 0" :class="$style.pending">
+				<MkTip v-if="!dialogMode" k="postFormUploader">
+					{{ i18n.ts._postForm.uploaderTip }}
+				</MkTip>
+				<MkUploaderItems
+					:items="uploader.items.value"
+					:composer="dialogMode"
+					:locked="submitting"
+					:offset="files.length"
+					:showAddButton="attachmentCount < MAX_NOTE_FILES"
+					@update:items="updateQueuedFiles"
+					@remove="uploader.removeItem"
+					@selectMore="chooseFileFromPc"
+					@showMenu="(item, ev) => showPerUploadItemMenu(item, ev)"
+					@showMenuViaContextmenu="(item, ev) => showPerUploadItemMenuViaContextmenu(item, ev)"
+				/>
+			</div>
 		</div>
 		<MkPollEditor v-if="poll" v-model="poll" :readonly="isEditing" @destroyed="poll = null"/>
 		<MkInfo v-if="limitedRecipient || replyTargetNote?.canFederate">{{ effectiveLocalOnly ? i18n.ts._community.localOnly : i18n.ts._communityViewing.limited }}</MkInfo>
@@ -429,6 +431,7 @@ uploader.events.on('itemUploaded', ctx => {
 	uploader.removeItem(ctx.item);
 });
 
+const attachmentCount = computed(() => files.value.length + uploader.items.value.length);
 const isEditing = computed(() => props.editNote != null);
 // The live note may change while the editor is open.
 const editRevision = props.editNote?.revision ?? 0;
@@ -827,8 +830,7 @@ async function notifyFileLimit() {
 }
 
 function limitAdditionalAttachments<T>(items: T[]): T[] {
-	const currentCount = files.value.length + uploader.items.value.length;
-	const remaining = Math.max(0, MAX_NOTE_FILES - currentCount);
+	const remaining = Math.max(0, MAX_NOTE_FILES - attachmentCount.value);
 	if (items.length <= remaining) {
 		return items;
 	}
@@ -2711,6 +2713,7 @@ defineExpose({
 
 }
 
+.attachments { display: contents; }
 .pending { padding: 12px; }
 .dialog {
 	--compose-pad: 26px;
@@ -2770,6 +2773,7 @@ defineExpose({
 		flex-grow: 1;
 		.text { flex: 1 0 auto; }
 	}
+	.textOuter.withGallery .text { min-height: 72px; }
 	.identity {
 		float: inline-start;
 		max-width: 47%;
@@ -2842,7 +2846,18 @@ defineExpose({
 		&::placeholder { color: var(--MI_THEME-muted, var(--MI_THEME-fg)); opacity: 1; }
 		&:focus { box-shadow: inset 0 0 0 2px var(--MI_THEME-accent); }
 	}
-	.pending { padding: 0 var(--compose-pad); }
+	// Keep existing files and newly selected files in one continuous row order.
+	.attachments {
+		position: relative;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-start;
+		align-self: center;
+		width: calc(100% - 2 * var(--compose-pad) + 8px);
+		max-width: clamp(364px, 46dvh, 480px);
+		&.twoColumns { --compose-columns: 2; }
+	}
+	.pending { display: contents; }
 	.topicChips, .trends {
 		display: flex;
 		gap: 7px;

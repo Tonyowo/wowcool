@@ -25,7 +25,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { defineAsyncComponent, computed, ref, watch } from 'vue';
+import { defineAsyncComponent, computed, inject, ref, watch } from 'vue';
 import type { Ref } from 'vue';
 import { url as local } from '@@/js/config.js';
 import { maybeMakeRelative, parseUrlForDisplay } from '@@/js/url.js';
@@ -34,6 +34,7 @@ import * as os from '@/os.js';
 import { useTooltip } from '@/composables/use-tooltip.js';
 import { hasInlinePreview } from '@/utility/extract-url-from-mfm.js';
 import { isEnabledUrlPreview } from '@/utility/url-preview.js';
+import { DI } from '@/di.js';
 
 const props = withDefaults(defineProps<{
 	url: string;
@@ -52,7 +53,7 @@ const target = computed(() => self.value ? null : '_blank');
 
 const el = ref();
 
-if (props.showUrlPreview && isEnabledUrlPreview.value) {
+if (props.showUrlPreview && isEnabledUrlPreview.value && !inject(DI.disableUrlPreview, false)) {
 	// URL が変わったら古い URL のプレビューを閉じる
 	let previewShowing: Ref<boolean> | null = null;
 	watch(() => props.url, () => {

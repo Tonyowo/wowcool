@@ -459,6 +459,5 @@ function showFileMenu(file: Misskey.entities.DriveFile, ev: MouseEvent | Pointer
 	}
 }
 
-.root.composer { padding: 0 var(--compose-pad); }
 @include tiles.composer-tiles(files);
 </style>

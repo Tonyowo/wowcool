@@ -108,20 +108,9 @@ export function useLongPressGridSort<T extends SortableItem>(options: {
 		const rootEl = options.rootEl.value;
 		if (rootEl == null) return null;
 
-		const rootRect = rootEl.getBoundingClientRect();
-		if (
-			clientX < rootRect.left - 24 ||
-			clientX > rootRect.right + 24 ||
-			clientY < rootRect.top - 24 ||
-			clientY > rootRect.bottom + 24
-		) {
-			return null;
-		}
-
 		for (const element of window.document.elementsFromPoint(clientX, clientY)) {
-			if (!(element instanceof HTMLElement) || !rootEl.contains(element)) continue;
-
 			const targetEl = element.closest<HTMLElement>('[data-grid-sort-id]');
+			if (targetEl && !rootEl.contains(targetEl)) return null;
 			const targetId = targetEl?.dataset.gridSortId ?? null;
 
 			if (targetId != null && targetId !== touchDraggingItemId.value) {
@@ -136,7 +125,11 @@ export function useLongPressGridSort<T extends SortableItem>(options: {
 			const targetId = tileEl.dataset.gridSortId ?? null;
 			if (targetId == null || targetId === touchDraggingItemId.value) continue;
 
+			// The group can use display: contents and have no box of its own.
 			const rect = tileEl.getBoundingClientRect();
+			if (clientX < rect.left - 24 || clientX > rect.right + 24 ||
+				clientY < rect.top - 24 || clientY > rect.bottom + 24) continue;
+
 			const centerX = rect.left + rect.width / 2;
 			const centerY = rect.top + rect.height / 2;
 			const distance = (centerX - clientX) ** 2 + (centerY - clientY) ** 2;
