@@ -29,7 +29,7 @@
 import { lstatSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, extname } from 'node:path';
 
-import { DEFAULT_INTEGRATION_REFS, findClosestMergeBase, gitLines, gitMergeBase, gitPaths } from './lib/git.mjs';
+import { findClosestMergeBase, getIntegrationRefs, gitLines, gitMergeBase, gitPaths } from './lib/git.mjs';
 
 /** CI の対象ディレクトリ。この配列を CI とローカル検査の両方が使う。 */
 const TARGET_DIRECTORIES = [
@@ -130,7 +130,7 @@ function resolveMergeBase(explicitRef) {
 	if (explicitRef !== null) return gitMergeBase(explicitRef);
 
 	try {
-		return findClosestMergeBase(DEFAULT_INTEGRATION_REFS);
+		return findClosestMergeBase(getIntegrationRefs());
 	} catch (error) {
 		const detail = error instanceof Error ? ` — ${error.message}` : '';
 		throw new OperationalError(`統合先の merge-base を解決できない。--base <ref> を指定すること${detail}`);

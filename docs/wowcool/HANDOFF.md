@@ -2,7 +2,9 @@
 
 **长期界面要求**　所有新增和修改的界面（含酷评、管理后台）都要与当前社区 UI 的设计、排版和配色保持一致。开发和验收时遵循[双端设计规范](DESIGN.md)。
 
-**2026-12-20 统一发布基线**　下文为历史记录。以 origin/custom、服务器源码 HEAD 和 systemd 实际 WorkingDirectory 中的 RELEASE_SHA 三者核对结果为准，禁止直接激活旧候选。构建后执行 `node scripts/wowcool/check-release.mjs`，正式候选加 `--production <完整提交号>`。校验首页两栏、四种语言构建、访客文案、关系页和有限联邦。上线前验证升级备份、迁移、双端登录及外站账号跳转。运行包单独创建 .config/wowcool-limited-federation，重启后核验后端子进程环境、入口文件、历史关系和中继。保留旧版本及静态资源供回滚，旧目录的清理计划不得套用新目录。
+**仓库与分支**　[哇酷](https://github.com/Tonyowo/wowcool) 使用 `main`（原 `custom`）。与 Misskey 比较时使用 `upstream/master`，参见 [README](../../README.md)。新发布脚本和新 Git 包使用 `refs/heads/main`。历史归档按其原始分支名校验。文档和开发工具更新无需部署，运行版本以实际构建的 `RELEASE_SHA` 为准。
+
+**统一发布基线**　以 `origin/main`、服务器源码 HEAD 和 systemd 实际 WorkingDirectory 中的 RELEASE_SHA 三者核对结果为准，禁止直接激活旧候选。构建后执行 `node scripts/wowcool/check-release.mjs`，正式候选加 `--production <完整提交号>`。校验首页两栏、四种语言构建、访客文案、关系页和有限联邦。上线前验证升级备份、迁移、双端登录及外站账号跳转。运行包单独创建 .config/wowcool-limited-federation，重启后核验后端子进程环境、入口文件、历史关系和中继。保留旧版本及静态资源供回滚，旧目录的清理计划不得套用新目录。
 
 **历史本地改动**　登录页已移除访客“先逛逛”入口，仅保留“新用户注册”和“登录”按钮。两者使用不同的主题色处理，暂未部署线上。
 

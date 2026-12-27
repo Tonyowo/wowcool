@@ -10,7 +10,13 @@ import { TextDecoder } from 'node:util';
 
 const UTF8_DECODER = new TextDecoder('utf-8', { fatal: true });
 
-export const DEFAULT_INTEGRATION_REFS = ['origin/develop', 'develop', 'origin/master', 'master'];
+// Prefer the remote base so unpushed commits on main are included in local checks.
+export function getIntegrationRefs() {
+	const refs = gitLines(['for-each-ref', '--format=%(refname)', 'refs/remotes/origin/main', 'refs/heads/main']);
+	if (refs.includes('refs/remotes/origin/main')) return ['origin/main'];
+	if (refs.includes('refs/heads/main')) return ['main'];
+	return ['origin/develop', 'develop', 'origin/master', 'master'];
+}
 
 class GitOperationError extends Error {}
 

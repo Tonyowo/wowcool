@@ -24,7 +24,7 @@ import { statSync } from 'node:fs';
 import { join } from 'node:path';
 import { execaSync } from 'execa';
 
-import { DEFAULT_INTEGRATION_REFS, findClosestMergeBase, gitLines, gitMergeBase, gitPaths } from './lib/git.mjs';
+import { findClosestMergeBase, getIntegrationRefs, gitLines, gitMergeBase, gitPaths } from './lib/git.mjs';
 
 const LINT_TARGETS = [
 	{ root: 'packages/backend', pattern: /^packages\/backend\/(src|test-federation)\/.*\.ts$/ },
@@ -54,7 +54,7 @@ function resolveMergeBase(explicitRef) {
 	if (explicitRef !== null) return gitMergeBase(explicitRef);
 
 	try {
-		return findClosestMergeBase(DEFAULT_INTEGRATION_REFS);
+		return findClosestMergeBase(getIntegrationRefs());
 	} catch (error) {
 		const detail = error instanceof Error ? ` — ${error.message}` : '';
 		throw new OperationalError(`統合先の merge-base を解決できない。--base <ref> または MISSKEY_BASE_REF を指定すること${detail}`);

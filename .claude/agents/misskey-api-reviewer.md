@@ -17,13 +17,13 @@ Misskey バックエンド (`packages/backend`) の REST API エンドポイン�
 呼び出し元から明示的にファイルが渡されたらそれを優先する。渡されなかった場合は **PR / ブランチ全体の差分** を取得する (未コミット差分のみではないことに注意)。
 
 ```bash
-BASE=$(git merge-base origin/develop HEAD)
+BASE=$(git merge-base origin/main HEAD)
 { git diff --name-only "$BASE"...HEAD; git diff --name-only HEAD; git ls-files --others --exclude-standard; } \
   | sort -u \
   | grep -E '^packages/backend/src/server/api/endpoints/.*\.ts$'
 ```
 
-`origin/develop` が無い環境では `develop` または `master` にフォールバックする。
+`origin/main` が無い環境では ローカルの `main` にフォールバックする。
 
 加えて以下も同じ baseline で差分対象に含める:
 
@@ -101,7 +101,7 @@ grep -F "'<category>/<name>'" packages/backend/src/server/api/endpoint-list.ts
 `meta` / `paramDef` / `res` を変更したら、PR / ブランチに `packages/misskey-js/src/autogen/` 配下の差分が含まれているか確認する:
 
 ```bash
-BASE=$(git merge-base origin/develop HEAD)
+BASE=$(git merge-base origin/main HEAD)
 git diff --name-only "$BASE"...HEAD -- packages/misskey-js/src/autogen/
 ```
 

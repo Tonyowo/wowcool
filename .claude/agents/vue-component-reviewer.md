@@ -17,13 +17,13 @@ Misskey フロントエンド (`packages/frontend`) の Vue 3 SFC 変更を機�
 呼び出し元から明示的にファイルが渡されたらそれを優先する。渡されなかった場合は **PR / ブランチ全体の差分** を取得する (未コミット差分のみではないことに注意)。
 
 ```bash
-BASE=$(git merge-base origin/develop HEAD)
+BASE=$(git merge-base origin/main HEAD)
 { git diff --name-only "$BASE"...HEAD; git diff --name-only HEAD; git ls-files --others --exclude-standard; } \
   | sort -u \
   | grep -E '^packages/frontend/src/.*\.vue$'
 ```
 
-`origin/develop` が無い環境では `develop` または `master` にフォールバックする。
+`origin/main` が無い環境では ローカルの `main` にフォールバックする。
 
 `.ts` を一律で含めると本エージェントの守備範囲外 (composable / store / service 層) まで巻き込んで誤検知が増えるため、対象は `.vue` のみとし、Storybook 併設チェックのために以下を **別リスト** として追加する:
 
@@ -59,7 +59,7 @@ BASE=$(git merge-base origin/develop HEAD)
 差分検出:
 
 ```bash
-BASE=$(git merge-base origin/develop HEAD)
+BASE=$(git merge-base origin/main HEAD)
 git diff --name-only "$BASE"...HEAD -- 'locales/*.yml' | grep -v 'ja-JP.yml'
 ```
 
@@ -75,7 +75,7 @@ git diff --name-only "$BASE"...HEAD -- 'locales/*.yml' | grep -v 'ja-JP.yml'
 ハードコード検出:
 
 ```bash
-BASE=$(git merge-base origin/develop HEAD)
+BASE=$(git merge-base origin/main HEAD)
 git diff "$BASE"...HEAD -- 'packages/frontend/src/**/*.vue' \
   | grep -E '^\+' | grep -E '#[0-9a-fA-F]{3,8}\b|rgba?\('
 ```
@@ -88,7 +88,7 @@ git diff "$BASE"...HEAD -- 'packages/frontend/src/**/*.vue' \
 検出:
 
 ```bash
-BASE=$(git merge-base origin/develop HEAD)
+BASE=$(git merge-base origin/main HEAD)
 git diff "$BASE"...HEAD -- 'packages/frontend/src/**/*.vue' \
   | grep -E '^\+' | grep -E '\b(alert|confirm|prompt)\s*\('
 ```
@@ -109,7 +109,7 @@ git diff "$BASE"...HEAD -- 'packages/frontend/src/**/*.vue' \
 検出 (新規追加された `Mk*.vue` をサブディレクトリ含めて拾う):
 
 ```bash
-BASE=$(git merge-base origin/develop HEAD)
+BASE=$(git merge-base origin/main HEAD)
 git diff --name-only --diff-filter=A "$BASE"...HEAD -- \
   'packages/frontend/src/components/**/Mk*.vue' \
   | sed 's/\.vue$/.stories.impl.ts/' \
