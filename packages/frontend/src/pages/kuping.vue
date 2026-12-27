@@ -648,10 +648,10 @@ definePage(() => ({ title: kp.name, icon: 'ti ti-star' }));
 }
 
 .section {
-	padding: 21px;
+	padding: 18px;
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
-	gap: 17px;
+	gap: 14px;
 	h2 { margin: 0; font-size: var(--MI-sectionTitle); }
 	i { color: var(--MI_THEME-brand, var(--MI_THEME-accent)); }
 }
@@ -675,26 +675,31 @@ definePage(() => ({ title: kp.name, icon: 'ti ti-star' }));
 	flex-direction: column;
 	gap: 4px;
 	strong { margin-top: 5px; }
-	small { color: var(--home-muted, var(--MI_THEME-fg)); overflow-wrap: anywhere; }
+	small { color: var(--home-muted, var(--MI_THEME-fg)); font-size: .9rem; line-height: 1.4; overflow-wrap: anywhere; }
 }
 
 @media (max-width: 600px) {
 	.hero { min-height: 136px; }
 	.seasonLink { min-height: 44px; font-size: 14px; }
-	.section { padding: 15px; gap: 13px; }
+	.section { padding: 14px; gap: 10px; }
 	.grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 10px; }
 	.grid.hot {
 		grid-template-columns: none;
 		grid-auto-flow: column;
 		grid-auto-columns: calc((100% - 20px) / 3);
-		&:has(> :nth-child(4)) { grid-auto-columns: 28%; }
+		&:has(> :nth-child(4)) {
+			grid-auto-columns: calc((100% - 30px) / 3.4);
+			@media (max-width: 359px) {
+				grid-auto-columns: calc((100% - 20px) / 2.65);
+			}
+		}
 		overflow-x: auto;
 		scroll-snap-type: x proximity;
 		scrollbar-width: thin;
 		> .pick { scroll-snap-align: start; }
 	}
 	.hot:not(.shortShelf) .year { display: none; }
-	.tile strong { font-size: 13px; }
+	.tile strong { font-size: 1rem; }
 }
 
 .grid.shortShelf {

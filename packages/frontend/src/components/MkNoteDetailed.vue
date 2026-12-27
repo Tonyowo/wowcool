@@ -1178,7 +1178,16 @@ const keymap = {
 		padding: var(--inset) var(--inset) 10px;
 		font-size: 1.14rem;
 	}
-	.noteHeader { margin-bottom: 12px; }
+	.context { padding-inline: var(--inset); }
+	.replyTo, .replyToMore {
+		--note-account-size: .88rem;
+		opacity: 1;
+		padding: 4px var(--inset) 12px;
+		font-size: .95rem;
+		line-height: 1.5;
+		color: var(--home-muted, var(--MI_THEME-fg));
+	}
+	.noteHeader { margin-bottom: 10px; }
 	.noteHeaderAvatar { width: var(--avatar); height: var(--avatar); }
 	.noteHeaderBody {
 		gap: 2px;
@@ -1194,7 +1203,7 @@ const keymap = {
 		color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 		opacity: 1;
 	}
-	.noteFooterInfo { margin-block: 12px 4px; }
+	.noteFooterInfo { margin-block: 9px 4px; }
 	.menu {
 		flex: none;
 		width: 44px;
@@ -1248,7 +1257,7 @@ const keymap = {
 		flex: none;
 		white-space: nowrap;
 		padding-inline: 16px;
-		min-height: 58px;
+		min-height: 52px;
 		border: 0;
 		> i { display: none; }
 	}
@@ -1279,7 +1288,7 @@ const keymap = {
 		.noteHeaderBody { padding-left: 10px; }
 		.footer { margin-top: 2px; }
 		.gallery { margin-top: 9px; }
-		.tab { min-height: 54px; padding-inline: 12px; }
+		.tab { min-height: 46px; padding-inline: 12px; }
 		.footerButton { font-size: 1rem; }
 	}
 }

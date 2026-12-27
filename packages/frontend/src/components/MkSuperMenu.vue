@@ -502,8 +502,8 @@ function searchOnKeyDown(ev: KeyboardEvent) {
 	color: var(--home-ink, var(--MI_THEME-fg));
 
 	> .group {
-		& + .group { margin-top: 18px; padding-top: 0; border: 0; }
-		> .title { font-size: .93rem; line-height: 20px; margin-bottom: 10px; }
+		& + .group { margin-top: 14px; padding-top: 0; border: 0; }
+		> .title { font-size: .93rem; font-weight: 600; line-height: 1.5; margin-bottom: 6px; color: var(--home-ink, var(--MI_THEME-fg)); }
 		> .items {
 			background: var(--MI_THEME-panel);
 			border-radius: 11px;
@@ -554,8 +554,8 @@ function searchOnKeyDown(ev: KeyboardEvent) {
 		> .group {
 			> .title { margin-left: 8px; font-size: 1rem; }
 			> .items > .item {
-				min-height: 48px;
-				padding-inline: 14px 22px;
+				min-height: 46px;
+				padding-inline: 12px 20px;
 				& + .item { border-top: 1px solid var(--MI_THEME-divider); }
 			}
 		}

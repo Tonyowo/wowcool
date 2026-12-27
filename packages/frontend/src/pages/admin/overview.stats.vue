@@ -123,7 +123,7 @@ onMounted(load);
 	}
 
 	header { flex-wrap: nowrap; }
-	header strong, .period strong { font-size: 1.08rem; }
+	header strong, .period strong { font-size: 1.08rem; color: var(--home-ink, var(--MI_THEME-fg)); }
 	header button {
 		margin-inline-start: auto;
 		flex: 0 0 44px;
@@ -145,7 +145,7 @@ onMounted(load);
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));
 	gap: 10px;
-	margin: 4px 0 16px;
+	margin: 4px 0 12px;
 
 	> div {
 		padding: 14px;
@@ -164,25 +164,25 @@ onMounted(load);
 	}
 }
 
-.period { padding-top: 8px; }
+.period { padding-top: 4px; }
 
 .grid {
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));
-	margin: 8px 0 14px;
+	margin: 8px 0;
 	gap: 10px;
 	@container adminForm (min-width: 690px) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 
 .card {
-	padding: 14px 12px;
+	padding: 12px;
 	border-radius: 12px;
 	background: var(--MI_THEME-bg);
 	overflow-wrap: anywhere;
 	span { display: flex; align-items: center; gap: 6px; font-size: .92rem; }
 	i { color: var(--MI_THEME-accent); font-size: 1.15rem; }
-	div { margin-top: 8px; font-variant-numeric: tabular-nums; }
+	div { margin-top: 5px; font-variant-numeric: tabular-nums; }
 	b { font-size: 1.38rem; }
-	@container adminForm (max-width: 380px) { padding: 12px 8px; }
+	@container adminForm (max-width: 380px) { padding: 10px 8px; }
 }
 </style>

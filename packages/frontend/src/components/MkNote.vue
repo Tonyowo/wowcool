@@ -1395,7 +1395,7 @@ const keymap = {
 .root.compact {
 	.article {
 		display: flex;
-		padding: var(--comment-padding, 12px var(--inset, 16px));
+		padding: var(--comment-padding, 10px var(--inset, 16px));
 	}
 	.avatar {
 		width: var(--comment-avatar, 36px);
@@ -1499,11 +1499,11 @@ const keymap = {
 	--chip-count: 13px;
 
 	.article {
-		padding: 22px 22px 12px;
+		padding: 18px 20px 8px;
 	}
 
 	.avatar {
-		margin-right: 15px;
+		margin-right: 12px;
 	}
 
 	.main > .cardHeader {
@@ -1518,7 +1518,7 @@ const keymap = {
 	}
 
 	.media {
-		margin-top: 13.5px;
+		margin-top: 10px;
 	}
 
 	.reactions {
@@ -1562,13 +1562,13 @@ const keymap = {
 		--chip-count: 12px;
 
 		.article {
-			padding: 16px 16px 6px;
+			padding: 14px 13px 4px;
 		}
 
 		.avatar {
-			width: 39px;
-			height: 39px;
-			margin-right: 10px;
+			width: 36px;
+			height: 36px;
+			margin-right: 9px;
 		}
 
 		.main > .cardHeader {
@@ -1577,7 +1577,7 @@ const keymap = {
 		}
 
 		.text {
-			line-height: 1.62;
+			line-height: 1.65;
 		}
 
 		.media, .reactions {

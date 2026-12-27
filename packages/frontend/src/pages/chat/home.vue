@@ -563,11 +563,11 @@ if (!props.side && !props.embedded) definePage(() => ({
 	flex-direction: column;
 	align-items: center;
 	justify-content: center;
-	gap: 2px;
+	gap: 4px;
 	min-width: 44px;
 	min-height: 44px;
 	border-radius: 12px;
-	span { font-size: .8rem; line-height: 1.2; overflow-wrap: anywhere; }
+	span { font-size: .9rem; line-height: 1.35; overflow-wrap: anywhere; }
 	max-width: 26%;
 	padding-inline: 3px;
 	color: var(--MI_THEME-accent);

@@ -25,11 +25,9 @@
 	}
 }
 
-@media (min-width: 961px) {
-	.cover.emptyCover {
-		aspect-ratio: auto;
-		height: clamp(60px, 10cqi, 88px);
-	}
+.cover.emptyCover {
+	aspect-ratio: auto;
+	height: clamp(60px, 10cqi, 88px);
 }
 
 .top {
@@ -153,6 +151,6 @@
 	.actions {
 		gap: 7px;
 		padding-top: 38px;
-		> a, > .action { font-size: .82rem; padding: 0 10px; }
+		> a, > .action { font-size: .9rem; padding: 0 10px; }
 	}
 }

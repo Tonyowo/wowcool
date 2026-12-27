@@ -384,8 +384,8 @@ watch(searchQuery, (value) => {
 }
 
 .searchSectionMeta {
-	font-size: 0.82rem;
-	color: color-mix(in srgb, var(--MI_THEME-fg) 62%, transparent);
+	font-size: .9rem;
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 }
 
 .searchResultItem {

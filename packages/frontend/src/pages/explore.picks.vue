@@ -244,7 +244,7 @@ onUnmounted(() => request?.abort());
 		min-width: 0;
 	}
 	b { color: var(--MI_THEME-accent); }
-	small { margin-left: auto; flex: none; color: var(--MI_THEME-muted, var(--MI_THEME-fg)); }
+	small { margin-left: auto; flex: none; font-size: .9rem; font-variant-numeric: tabular-nums; color: var(--MI_THEME-muted, var(--MI_THEME-fg)); }
 	button, .followed {
 		display: grid;
 		place-items: center;
@@ -265,8 +265,8 @@ onUnmounted(() => request?.abort());
 	font-size: var(--MI-sectionTitle);
 	display: block;
 	border-top: 1px solid var(--MI_THEME-divider);
-	margin: 8px 0 10px;
-	padding-top: 14px;
+	margin: 6px 0 8px;
+	padding-top: 10px;
 }
 .discussions { padding-inline: 14px; }
 @media (max-width: 700px) {
@@ -284,7 +284,7 @@ onUnmounted(() => request?.abort());
 		flex: none;
 		max-width: 85%;
 		border-radius: 20px;
-		padding: 0 13px;
+		padding: 0 11px;
 		line-height: var(--MI-actionHeight);
 		font-size: .95em;
 		color: var(--MI_THEME-accent);

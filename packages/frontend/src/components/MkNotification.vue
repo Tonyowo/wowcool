@@ -512,14 +512,14 @@ function getActualReactedUsersCount(notification: Misskey.entities.Notification)
 }
 
 .root.inbox {
-	padding: 18px 0;
+	padding: 14px 0;
 	gap: 12px;
-	font-size: .93rem;
+	font-size: 1rem;
 	.head { margin-right: 0; }
 	.header { gap: 6px; flex-wrap: wrap; white-space: normal; }
 	.headerName { font-weight: 600; white-space: nowrap; }
 	.tail { display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); }
-	.headerTime { margin-inline-start: auto; white-space: nowrap; color: var(--MI_THEME-muted, var(--MI_THEME-fg)); }
+	.headerTime { font-variant-numeric: tabular-nums; margin-inline-start: auto; white-space: nowrap; color: var(--MI_THEME-muted, var(--MI_THEME-fg)); }
 	.quote { display: none; }
 	@container (max-width: 500px) {
 		.head { width: 36px; height: 36px; }
