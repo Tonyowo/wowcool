@@ -4,6 +4,7 @@
  */
 
 import * as fs from 'node:fs';
+import { publicFileName } from '@/misc/media-privacy.js';
 import type { DriveFilesRepository, MiDriveFile } from '@/models/_.js';
 import { createTemp } from '@/misc/create-temp.js';
 import type { DownloadService } from '@/core/DownloadService.js';
@@ -94,7 +95,7 @@ export class FileServerFileResolver {
 				url: file.uri,
 				fileRole: isThumbnail ? 'thumbnail' : isWebpublic ? 'webpublic' : 'original',
 				file,
-				filename: file.name,
+				filename: publicFileName(file),
 			};
 		}
 
@@ -108,7 +109,7 @@ export class FileServerFileResolver {
 				kind: 'stored',
 				fileRole: isThumbnail ? 'thumbnail' : 'webpublic',
 				file,
-				filename: file.name,
+				filename: publicFileName(file),
 				mime, ext,
 				path,
 			};
@@ -118,7 +119,7 @@ export class FileServerFileResolver {
 			kind: 'stored',
 			fileRole: 'original',
 			file,
-			filename: file.name,
+			filename: publicFileName(file),
 			// 古いファイルは修正前のmimeを持っているのでできるだけ修正してあげる
 			mime: this.fileInfoService.fixMime(file.type),
 			ext: null,

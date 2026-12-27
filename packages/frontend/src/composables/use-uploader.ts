@@ -17,7 +17,7 @@ import { genId } from '@/utility/id.js';
 import { i18n } from '@/i18n.js';
 import { prefer } from '@/preferences.js';
 import { isWebpSupported } from '@/utility/isWebpSupported.js';
-import { uploadFile, UploadAbortedError } from '@/utility/drive.js';
+import { privateMediaName, uploadFile, UploadAbortedError } from '@/utility/drive.js';
 import * as os from '@/os.js';
 import { isPreviewable, getType } from '@/utility/lightbox.js';
 import { ensureSignin } from '@/i.js';
@@ -105,6 +105,10 @@ export function getUploadName({ name, suffix }: { name: string; suffix?: string 
 	return !suffix || name.endsWith(suffix) ? name : name + suffix;
 }
 
+export function getTransferName({ name: displayName, uploadName, suffix, file }: { name: string; uploadName?: string; suffix?: string; file?: File | Blob }): string {
+	return getUploadName({ name: uploadName ?? (file && privateMediaName(file)) ?? displayName, suffix });
+}
+
 export function useUploader(options: {
 	postMedia?: boolean;
 	folderId?: string | null;
@@ -135,15 +139,13 @@ export function useUploader(options: {
 		const id = genId();
 		const filename = file.name ?? 'untitled';
 		const extension = getFileExtension(filename);
-		const shouldKeepOriginalFilename = file.type.startsWith('image/')
-			? false
-			: (options.keepOriginalFilename ?? prefer.s.keepOriginalFilename);
+		const shouldKeepOriginalFilename = options.keepOriginalFilename ?? prefer.s.keepOriginalFilename;
 		const watermarkPreset = uploaderFeatures.value.watermark && $i.policies.watermarkAvailable ? (prefer.s.watermarkPresets.find(p => p.id === prefer.s.defaultWatermarkPresetId) ?? null) : null;
 		const objectUrl = window.URL.createObjectURL(file);
 		items.value.push({
 			id,
 			name: filename,
-			uploadName: shouldKeepOriginalFilename ? filename : id + extension,
+			uploadName: privateMediaName(file) ?? (shouldKeepOriginalFilename ? filename : id + extension),
 			suffix: '',
 			progress: null,
 			thumbnail: THUMBNAIL_SUPPORTED_TYPES.includes(file.type) ? objectUrl : null,
@@ -574,7 +576,7 @@ export function useUploader(options: {
 
 		const { filePromise, abort } = uploadFile(item.preprocessedFile ?? item.file, {
 			postMedia: options.postMedia,
-			name: getUploadName(item),
+			name: getTransferName(item),
 			folderId: options.folderId === undefined ? ($i.isAdmin ? prefer.s.uploadFolder : null) : options.folderId,
 			isSensitive: isSensitiveForced() || (item.isSensitive ?? false),
 			caption: item.caption ?? null,
@@ -820,7 +822,7 @@ export function useUploader(options: {
 			if (!output.target.buffer?.byteLength || output.target.buffer.byteLength >= item.file.size) {
 				item.preprocessedFile = markRaw(item.file);
 				item.compressedSize = null;
-				item.uploadName = item.name;
+				item.uploadName = privateMediaName(item.file) ?? item.uploadName;
 				updateItemObjectUrls(item, item.file);
 				return;
 			}
@@ -829,7 +831,7 @@ export function useUploader(options: {
 			item.uploadName = replaceFileExtension(item.uploadName ?? item.name, '.mp4');
 		} else {
 			item.compressedSize = null;
-			item.uploadName = item.name;
+			item.uploadName = privateMediaName(item.file) ?? item.uploadName;
 		}
 
 		updateItemObjectUrls(item, preprocessedFile);

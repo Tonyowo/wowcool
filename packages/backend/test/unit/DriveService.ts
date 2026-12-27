@@ -82,12 +82,13 @@ describe('Drive upload limits', () => {
 			perUserDriveChart: { update: vi.fn() },
 		});
 		Object.defineProperties(service, { save: { value: save }, expireOldFile: { value: expireOldFile } });
-		return { result: service.addFile({ user, path: 'fixture', force: true, mediaOnly: host == null }), user, calcDriveUsageOf, expireOldFile, save };
+		return { result: service.addFile({ user, name: host == null ? 'private.jpg' : null, path: fileURLToPath(new URL('../resources/192.jpg', import.meta.url)), force: true, mediaOnly: host == null }), user, calcDriveUsageOf, expireOldFile, save };
 	}
 
 	test('local uploads at the per-file limit never sum or evict existing files', async () => {
 		const { result, calcDriveUsageOf, expireOldFile, save } = upload(null);
 		await expect(result).resolves.toMatchObject({ userId: 'u', userHost: null });
+		expect(save).toHaveBeenCalledWith(expect.anything(), expect.any(String), expect.stringMatching(/^[a-f0-9-]{36}\.jpg$/), 'image/jpeg', undefined, mb);
 		expect(save).toHaveBeenCalledOnce();
 		expect(calcDriveUsageOf).not.toHaveBeenCalled();
 		expect(expireOldFile).not.toHaveBeenCalled();

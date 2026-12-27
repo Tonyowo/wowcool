@@ -32,22 +32,18 @@ const mimeExtensionMap = {
 	'image/webp': '.webp',
 } as const;
 
-function getFileExtension(filename: string) {
-	const dotIndex = filename.lastIndexOf('.');
-	return dotIndex > 0 ? filename.slice(dotIndex) : '';
+export function privateMediaName(file: File | Blob): string | null {
+	const extension = file instanceof File ? /\.(?:avif|bmp|gif|heic|heif|ico|jpe?g|jxl|png|svg|tiff?|webp|mp4|mov|mkv|webm|mpeg|m4v|avi)$/i.exec(file.name)?.[0] : undefined;
+	if (!file.type.startsWith('image/') && !file.type.startsWith('video/') && !extension) return null;
+	const suffix = mimeExtensionMap[file.type as keyof typeof mimeExtensionMap] ?? extension ?? '';
+	return crypto.randomUUID() + suffix;
 }
 
-function getDefaultUploadName(file: File | Blob, explicitName?: string) {
-	if (explicitName != null) return explicitName;
-
-	if (file.type.startsWith('image/')) {
-		const extension = file instanceof File
-			? getFileExtension(file.name)
-			: mimeExtensionMap[file.type as keyof typeof mimeExtensionMap] ?? '';
-		return `${genId()}${extension}`;
-	}
-
-	return file instanceof File ? file.name : 'untitled';
+export function appendUploadFile(formData: FormData, file: File | Blob, explicitName?: string) {
+	const name = explicitName ?? privateMediaName(file) ?? (file instanceof File ? file.name : 'untitled');
+	// Both the multipart filename and the API field are visible to the server.
+	formData.append('file', file, name);
+	formData.append('name', name);
 }
 
 export class UploadAbortedError extends Error {
@@ -170,8 +166,7 @@ export function uploadFile(file: File | Blob, options: {
 		formData.append('i', $i.token);
 		formData.append('force', 'true');
 		if (options.postMedia) formData.append('postMedia', 'true');
-		formData.append('file', file);
-		formData.append('name', getDefaultUploadName(file, options.name));
+		appendUploadFile(formData, file, options.name);
 		formData.append('isSensitive', options.isSensitive ? 'true' : 'false');
 		if (options.caption != null) formData.append('comment', options.caption);
 		if (options.folderId) formData.append('folderId', options.folderId);

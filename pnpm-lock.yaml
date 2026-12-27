@@ -469,6 +469,9 @@ importers:
       deep-email-validator:
         specifier: 0.1.27
         version: 0.1.27
+      exiftool-vendored.pl:
+        specifier: 13.69.0
+        version: 13.69.0
       fastify:
         specifier: 5.12.8
         version: 5.12.8
@@ -5436,6 +5439,11 @@ packages:
 
   exifreader@4.56.0:
     resolution: {integrity: sha512-RRj73ODOn9GnJmE0DSU0kYE+7IfInS+fMFlh9GDN8Zs5DXBaR7XE6ShG1ItM6XtaiWZI5MvEAHZPRFEvDUMo7A==}
+    hasBin: true
+
+  exiftool-vendored.pl@13.69.0:
+    resolution: {integrity: sha512-tCbhL4cDt2PcYOmuXb0QX+njNNALqKECpMe4o+HhtV6KY7aCSvOyeb3rGpglXi9BSJeuMb7dTkKeER4twShAnw==}
+    os: ['!win32']
     hasBin: true
 
   expect-type@1.4.0:
@@ -13164,6 +13172,8 @@ snapshots:
   exifreader@4.56.0:
     optionalDependencies:
       '@xmldom/xmldom': 0.9.12
+
+  exiftool-vendored.pl@13.69.0: {}
 
   expect-type@1.4.0: {}
 

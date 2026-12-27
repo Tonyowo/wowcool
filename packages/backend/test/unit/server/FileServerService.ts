@@ -441,7 +441,7 @@ describe('FileServerService', () => {
 			expect(res.statusCode).toBe(200);
 			expect(res.headers['content-type']).toBe('image/png');
 			expect(res.headers['cache-control']).toBe('max-age=31536000, immutable');
-			expect(res.headers['content-disposition'] ?? '').toContain('sample-thumb.png');
+			expect(res.headers['content-disposition'] ?? '').toMatch(/file-[a-zA-Z0-9_-]+-thumb\.png/);
 			expect(res.rawPayload).toEqual(thumbnailBuffer);
 			expect(res.headers['content-length']).toBe(String(thumbnailBuffer.length));
 		});
@@ -470,7 +470,7 @@ describe('FileServerService', () => {
 			expect(res.statusCode).toBe(200);
 			expect(res.headers['content-type']).toBe('image/png');
 			expect(res.headers['cache-control']).toBe('max-age=31536000, immutable');
-			expect(res.headers['content-disposition'] ?? '').toContain('sample-web.png');
+			expect(res.headers['content-disposition'] ?? '').toMatch(/file-[a-zA-Z0-9_-]+-web\.png/);
 			expect(res.rawPayload).toEqual(webpublicBuffer);
 			expect(res.headers['content-length']).toBe(String(webpublicBuffer.length));
 		});
@@ -530,7 +530,7 @@ describe('FileServerService', () => {
 			expect(res.headers['content-type']).toBe('image/png');
 			expect(res.headers['cache-control']).toBe('max-age=31536000, immutable');
 			expect(res.headers['content-length']).toBe(String(dummyBuffer.length));
-			expect(res.headers['content-disposition'] ?? '').toContain('remote.png');
+			expect(res.headers['content-disposition'] ?? '').toMatch(/file-[a-zA-Z0-9_-]+\.png/);
 		});
 
 		test('GET /files/:key 外部リンクを Range で部分配信する', async () => {
@@ -796,7 +796,7 @@ describe('FileServerService', () => {
 			expect(res.statusCode).toBe(200);
 			expect(res.headers['content-type']).toBe('image/png');
 			expect(res.headers['cache-control']).toBe('max-age=31536000, immutable');
-			expect(res.headers['content-disposition'] ?? '').toContain('dummy.png');
+			expect(res.headers['content-disposition'] ?? '').toMatch(/file-[a-zA-Z0-9_-]+\.png/);
 		});
 	});
 });

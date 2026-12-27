@@ -12,8 +12,9 @@ import MkMenu from '@/components/MkMenu.vue';
 import MkUploaderItems from '@/components/MkUploaderItems.vue';
 import { popups } from '@/os.js';
 import { preferState } from '../setup.unit.js';
-import { useUploader, getUploadName, IMAGE_EDITING_SUPPORTED_TYPES, THUMBNAIL_SUPPORTED_TYPES } from '@/composables/use-uploader.js';
+import { useUploader, getUploadName, getTransferName, IMAGE_EDITING_SUPPORTED_TYPES, THUMBNAIL_SUPPORTED_TYPES } from '@/composables/use-uploader.js';
 import type { UploaderItem } from '@/composables/use-uploader.js';
+import { appendUploadFile, privateMediaName } from '@/utility/drive.js';
 import { getDragData, setDragData } from '@/drag-and-drop.js';
 import { i18n } from '@/i18n.js';
 
@@ -38,6 +39,27 @@ describe('menu and uploader regressions', () => {
 		assert.equal(getUploadName({ name: '1.png', suffix: '.png' }), '1.png');
 		assert.equal(getUploadName({ name: '1', suffix: '.webp' }), '1.webp');
 		assert.equal(getUploadName({ name: 'undefined.png', suffix: '' }), 'undefined.png');
+	});
+
+	test('image upload keeps the local filename out of both multipart fields', () => {
+		const file = new File(['test'], 'private-name.png', { type: 'image/png' });
+		const uploadName = privateMediaName(file)!;
+		assert.notEqual(uploadName, privateMediaName(file));
+		assert.match(uploadName, /^[a-f0-9-]{36}\.png$/);
+		const data = new FormData();
+		appendUploadFile(data, file, getTransferName({ name: file.name, uploadName }));
+		assert.equal(data.get('name'), uploadName);
+		assert.equal((data.get('file') as File).name, uploadName);
+		assert.equal(file.name, 'private-name.png');
+		assert.equal(privateMediaName(new File([], 'notes.txt')), null);
+		assert.match(privateMediaName(new File([], 'private.mov', { type: 'video/quicktime' }))!, /^[a-f0-9-]{36}\.mov$/);
+		assert.notEqual(privateMediaName(new File([], 'private.PNG')), null);
+		const video = new File([], 'private.MP4');
+		const form = new FormData();
+		appendUploadFile(form, video, getTransferName({ name: video.name, file: video }));
+		assert.match(String(form.get('name')), /^[a-f0-9-]{36}\.MP4$/);
+		assert.equal((form.get('file') as File).name, form.get('name'));
+		assert.equal(getTransferName({ name: file.name, uploadName: 'custom.webp' }), 'custom.webp');
 	});
 
 	test('drawer announces the current switch and radio states', async () => {

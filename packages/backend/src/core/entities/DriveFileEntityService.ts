@@ -6,6 +6,7 @@
 import { forwardRef, Inject, Injectable } from '@nestjs/common';
 import { In } from 'typeorm';
 import { DI } from '@/di-symbols.js';
+import { publicFileName } from '@/misc/media-privacy.js';
 import type { DriveFilesRepository, MiMeta } from '@/models/_.js';
 import type { Config } from '@/config.js';
 import type { Packed } from '@/misc/json-schema.js';
@@ -202,7 +203,7 @@ export class DriveFileEntityService {
 		return await awaitAll<Packed<'DriveFile'>>({
 			id: file.id,
 			createdAt: this.idService.parse(file.id).date.toISOString(),
-			name: file.name,
+			name: opts.self ? file.name : publicFileName(file),
 			type: file.type,
 			md5: file.md5,
 			size: file.size,
@@ -241,7 +242,7 @@ export class DriveFileEntityService {
 		return await awaitAll<Packed<'DriveFile'>>({
 			id: file.id,
 			createdAt: this.idService.parse(file.id).date.toISOString(),
-			name: file.name,
+			name: opts.self ? file.name : publicFileName(file),
 			type: file.type,
 			md5: file.md5,
 			size: file.size,

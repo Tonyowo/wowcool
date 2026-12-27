@@ -11,6 +11,7 @@ import type { Sharp } from 'sharp';
 import { sharpBmp } from '@misskey-dev/sharp-read-bmp';
 import { In, IsNull } from 'typeorm';
 import { DeleteObjectCommandInput, PutObjectCommandInput, NoSuchKey } from '@aws-sdk/client-s3';
+import { withCleanUpload } from '@/misc/media-privacy.js';
 import { mediaTypes } from '@/misc/media-storage.js';
 import { claimMedia, leaseMediaJobs } from '@/misc/media-cleanup.js';
 import { DI } from '@/di-symbols.js';
@@ -465,7 +466,14 @@ export class DriveService {
 	 *
 	 */
 	@bindThis
-	public async addFile({
+	public async addFile(args: AddFileArgs): Promise<MiDriveFile> {
+		if (args.mediaOnly && args.user?.host === null && !args.isLink) {
+			return withCleanUpload(args.path, path => this.addPreparedFile({ ...args, path }));
+		}
+		return this.addPreparedFile(args);
+	}
+
+	private async addPreparedFile({
 		user,
 		path,
 		name = null,
@@ -519,7 +527,7 @@ export class DriveService {
 		//}
 
 		// detect name
-		const baseName = anonymizeImageName && isMimeImage(info.type.mime, 'sharp-convertible-image-with-bmp')
+		const baseName = (mediaOnly && user?.host === null) || anonymizeImageName && isMimeImage(info.type.mime, 'sharp-convertible-image-with-bmp')
 			? randomUUID()
 			: (name && this.driveFileEntityService.validateFileName(name)) ? name : 'untitled';
 
