@@ -18,17 +18,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 		>
 		</MkTab>
 	</template>
-	<MkNotesTimeline v-if="tab === 'featured'" :noGap="!local" :homeCard="local" :withControl="!local || withControl" :paginator="featuredPaginator" :pullToRefresh="false" :class="$style.tl"/>
-	<MkNotesTimeline v-else :noGap="!local" :homeCard="local" :withControl="!local || withControl" :paginator="notesPaginator" :pullToRefresh="false" :class="$style.tl"/>
+	<div ref="rootEl">
+		<MkNotesTimeline :key="tab === 'featured' ? 'featured' : 'notes'" :noGap="!local" :homeCard="local" :withControl="!local || withControl" :paginator="paginator" :pullToRefresh="false" :class="$style.tl"/>
+	</div>
 </MkStickyContainer>
 </template>
 
 <script lang="ts" setup>
-import { ref, computed, markRaw } from 'vue';
+import { ref, computed, markRaw, useTemplateRef } from 'vue';
 import * as Misskey from 'misskey-js';
 import { useLibraryFilters } from '../library/filters.js';
 import MkNotesTimeline from '@/components/MkNotesTimeline.vue';
 import MkTab from '@/components/MkTab.vue';
+import { useReadingPosition } from '@/composables/use-reading-position.js';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
 import { Paginator } from '@/utility/paginator.js';
@@ -61,10 +63,22 @@ const notesPaginator = markRaw(new Paginator('users/notes', {
 	})),
 }));
 
-useLibraryFilters(props.view === 'featured' ? featuredPaginator : notesPaginator, computed(() => !local.value || !!props.withControl));
+const paginator = computed(() => tab.value === 'featured' ? featuredPaginator : notesPaginator);
+useLibraryFilters(paginator, computed(() => !local.value || !!props.withControl));
+
+// The profile can be recreated on back, before the async list has reached its old height.
+useReadingPosition(useTemplateRef('rootEl'), () => {
+	const list = paginator.value;
+	if (list.initialDate != null || list.order.value !== 'newest') return undefined;
+	return JSON.stringify([props.user.id, props.view ?? 'posts', tab.value]);
+}, () => {
+	const list = paginator.value;
+	if (list.canFetchOlder.value && !list.fetching.value && !list.fetchingOlder.value && !list.fetchOlderFailed.value) return list.fetchOlder();
+	return undefined;
+});
 
 defineExpose({
-	reload: () => (tab.value === 'featured' ? featuredPaginator : notesPaginator).reload(),
+	reload: () => paginator.value.reload(),
 });
 </script>
 

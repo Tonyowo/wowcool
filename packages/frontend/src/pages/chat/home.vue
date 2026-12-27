@@ -45,6 +45,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				:filter="filter"
 				:query="q"
 				@unread="historyUnread = $event"
+				@discoverGroups="openGroups('discover')"
 				@update:filter="filter = $event"
 				@update:query="q = $event"
 			>
@@ -349,6 +350,7 @@ async function fetchCounts() {
 }
 
 function openGroups(target: GroupFocusTarget) {
+	if (target === 'discover' && $i?.policies.chatAvailability !== 'available') return;
 	groupsFocusTarget.value = target;
 	if (props.side) navigateToInbox('groups');
 	else tab.value = 'groups';
@@ -565,7 +567,9 @@ if (!props.side && !props.embedded) definePage(() => ({
 	min-width: 44px;
 	min-height: 44px;
 	border-radius: 12px;
-	span { font-size: 11px; line-height: 1.2; }
+	span { font-size: .8rem; line-height: 1.2; overflow-wrap: anywhere; }
+	max-width: 26%;
+	padding-inline: 3px;
 	color: var(--MI_THEME-accent);
 	font-size: 20px;
 	&:hover, &:focus-visible { background: var(--MI_THEME-accentedBg); }

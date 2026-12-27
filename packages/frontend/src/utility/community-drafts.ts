@@ -33,6 +33,7 @@ export type StoredDrafts = {
 			publicationId?: string;
 			editRevision?: number;
 			cloudRevision?: number;
+			confirmAuthor?: boolean;
 		};
 	};
 };
@@ -81,7 +82,7 @@ export function matchesCloudDraft(copy: StoredDrafts[string], draft: Misskey.ent
 	const data = copy.data;
 	if (copy.ownerId !== draft.userId || !Number.isSafeInteger(draft.revision) || draft.revision < 1 || data?.cloudRevision !== draft.revision) return false;
 	// Preserve the choice for an unfinished publish or device-specific editor state.
-	if (data.publishUnknown || data.publicationId || data.editRevision != null || data.essayTitle || data.poll || draft.poll) return false;
+	if (data.confirmAuthor || data.publishUnknown || data.publicationId || data.editRevision != null || data.essayTitle || data.poll || draft.poll) return false;
 	const recipients = data.visibleUserIds ?? [];
 	return (copy.channelId ?? null) === draft.channelId
 		&& (copy.replyId ?? null) === draft.replyId

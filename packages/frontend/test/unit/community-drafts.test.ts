@@ -115,7 +115,7 @@ describe('device drafts', () => {
 		} as unknown as entities.NoteDraft;
 		expect(matchesCloudDraft(copy, cloud)).toBe(true);
 		for (const changes of [
-			{ cloudRevision: undefined }, { cloudRevision: 2 }, { publishUnknown: true }, { publicationId: 'pending' },
+			{ confirmAuthor: true }, { cloudRevision: undefined }, { cloudRevision: 2 }, { publishUnknown: true }, { publicationId: 'pending' },
 			{ text: 'changed' }, { hashtags: 'art' }, { useCw: true }, { privateAudience: 'self' as const },
 			{ localOnly: true }, { quoteId: 'other' }, { visibleUserIds: ['b'] }, { files: [{ id: 'new' } as entities.DriveFile] },
 		]) {

@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<SearchMarker path="/settings/mute-block" :label="i18n.ts.muteAndBlock" icon="ti ti-ban" :keywords="['mute', 'block']">
+<SearchMarker path="/settings/mute-block" :label="i18n.ts._communityProtection.title" icon="ti ti-ban" :keywords="['mute', 'block']">
 	<section :class="$style.panel">
 		<div :class="[feed.bar, $style.header]">
 			<button class="_button" :aria-label="i18n.ts.goBack" @click="back"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
@@ -69,11 +69,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<i class="ti ti-chevron-right" aria-hidden="true"></i>
 					</MkA>
 				</SearchMarker>
-				<MkA to="/my/reports" :class="$style.link">
-					<i class="ti ti-report-search" aria-hidden="true"></i>
-					<span>{{ i18n.ts._communityGrowth.reports }}</span>
-					<i class="ti ti-chevron-right" aria-hidden="true"></i>
-				</MkA>
+				<SearchMarker path="/my/reports" :label="i18n.ts._communityGrowth.reports" icon="ti ti-report-search">
+					<MkA to="/my/reports" :class="$style.link">
+						<i class="ti ti-report-search" aria-hidden="true"></i>
+						<span>{{ i18n.ts._communityGrowth.reports }}</span>
+						<i class="ti ti-chevron-right" aria-hidden="true"></i>
+					</MkA>
+				</SearchMarker>
 			</template>
 			<template v-else-if="section === 'words'">
 				<XWordMute :muted="$i.mutedWords" :save="saveMutedWords">

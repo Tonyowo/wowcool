@@ -39,7 +39,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 		</div>
 		<footer>
-			<small>{{ labels.privacy }}</small>
+			<small v-if="cards.some(item => item.data.value === '—')">{{ labels.privacy }}</small>
 			<MkA class="_link" to="/admin/community-pulse">{{ labels.title }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 		</footer>
 	</template>
@@ -133,7 +133,11 @@ onMounted(load);
 		&:hover { background: var(--MI_THEME-accentedBg); }
 	}
 
-	footer { justify-content: space-between; font-size: .94rem; }
+	footer {
+		justify-content: space-between;
+		font-size: .94rem;
+		a { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; margin-inline-start: auto; }
+	}
 	small { color: var(--home-muted, var(--MI_THEME-fg)); font-size: .88rem; }
 }
 

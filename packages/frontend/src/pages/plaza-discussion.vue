@@ -4,16 +4,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div v-if="returning || picks.length" class="_panel" :class="$style.panel">
-	<strong>{{ returning ? labels.resumeDiscussion : labels.discussions }}</strong>
+<div v-if="returning || picks.length" class="_panel" :class="[$style.panel, { [$style.single]: !picks.length }]">
+	<strong v-if="picks.length">{{ returning ? labels.resumeDiscussion : labels.discussions }}</strong>
 	<button class="_button" type="button" :aria-label="i18n.ts.close" @click="dismiss"><i class="ti ti-x" aria-hidden="true"></i></button>
 	<MkA v-if="returning" :class="[$style.link, $style.resume]" :to="discussionLocation(returning)">
 		<i class="ti ti-message-reply" :class="$style.bubble" aria-hidden="true"></i>
 		<div>
 			<strong>{{ returning.note.userId === $i?.id ? labels.resumePost : labels.resumeComment }}</strong>
-			<div class="_nowrap">{{ getNoteSummary(returning.note) }}</div>
+			<div class="_nowrap" :class="$style.excerpt">{{ summary(returning.note) }}</div>
 		</div>
-		<i class="ti ti-chevron-right" aria-hidden="true"></i>
+		<i v-if="picks.length" class="ti ti-chevron-right" aria-hidden="true"></i>
 	</MkA>
 	<template v-for="pick in picks" :key="pick.id">
 		<MkA :id="prefix + pick.id" :to="'/notes/' + pick.id" :class="$style.link">
@@ -95,7 +95,7 @@ const matches = computed(() => {
 });
 
 function summary(note: entities.Note) {
-	const text = getNoteSummary(note).replace(/\s+/gu, ' ').trim();
+	const text = getNoteSummary(note, { showFiles: !note.text?.trim(), showReply: false }).replace(/\s+/gu, ' ').trim();
 	const tag = matches.value.get(note);
 	return tag && text.endsWith(' #' + tag) ? text.slice(0, -tag.length - 2) : text;
 }
@@ -197,6 +197,18 @@ useGlobalEvent('authorExcluded', id => {
 	border-radius: 50%;
 	font-size: 18px;
 }
+
+.single {
+	padding-block: 10px;
+	> button { grid-column: 2; grid-row: 1; }
+	.resume {
+		grid-column: 1;
+		grid-row: 1;
+		grid-template-columns: 36px minmax(0, 1fr);
+	}
+}
+
+.excerpt { color: var(--MI_THEME-muted, var(--MI_THEME-fg)); }
 
 .byline .topic {
 	max-width: 60%;

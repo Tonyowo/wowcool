@@ -38,7 +38,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 			<div :class="$style.tools">
 				<template v-if="tab === 'hot'">
-					<button type="button" class="_button" :aria-label="growth.rankingRule" :aria-expanded="showRule" @click="toggleRule">
+					<button v-if="$i" type="button" class="_button" :aria-label="growth.rankingRule" :aria-expanded="showRule" @click="toggleRule">
 						<i class="ti ti-adjustments-spark" :class="$style.info" aria-hidden="true"></i>
 						<span>{{ growth.rankingRule }}</span>
 						<i class="ti" :class="showRule ? 'ti-chevron-up' : 'ti-chevron-down'" aria-hidden="true"></i>
@@ -49,10 +49,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 		</div>
 		<div v-if="tab === 'hot' && showRule" :class="$style.rule">
-			<div>{{ growth.rank }}</div>
+			<MkSwitch v-if="$i" :modelValue="personal" :ariaLabel="growth.topicPersonal" @update:modelValue="togglePersonal">{{ growth.topicPersonal }}</MkSwitch>
+			<div v-if="$i" :class="$style.preferenceHint">{{ growth.rank }}</div>
 			<button v-if="headerTabs.length" type="button" class="_textButton" :disabled="busy" @click="reload"><i class="ti ti-refresh" aria-hidden="true"></i> {{ i18n.ts.reload }}</button>
 			<button v-if="canReset" type="button" class="_textButton" @click="resetFeedback">{{ growth.resetPicks }}</button>
-			<MkSwitch v-if="$i" :modelValue="personal" :ariaLabel="growth.topicPersonal" @update:modelValue="togglePersonal">{{ growth.topicPersonal }}</MkSwitch>
 		</div>
 	</template>
 	<div v-if="tab === 'users'" :class="feed.feed">
@@ -87,8 +87,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</div>
 		</div>
-		<XTopics discover :subscriptions="section === 'subscriptions'" @browse="tab = 'topics'">
-			<XTopics :subscriptions="false" :class="$style.topicSearch"/>
+		<XTopics v-slot="{ closeSearch, subscriptionState }" discover :subscriptions="section === 'subscriptions'" @browse="tab = 'topics'">
+			<XTopics :subscriptions="false" :sharedSubscriptions="subscriptionState" @close="closeSearch"/>
 		</XTopics>
 	</template>
 	<XEvents v-else-if="section === 'events'"/>
@@ -102,7 +102,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import XFeatured from './explore.featured.vue';
-import { computed, defineAsyncComponent, inject, provide, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, inject, onActivated, provide, ref, watch } from 'vue';
 import { prefer } from '@/preferences.js';
 import MkSwitch from '@/components/MkSwitch.vue';
 import { feedFeedback, recommendationFeedback } from '@/utility/recommendation-feedback.js';
@@ -132,6 +132,9 @@ const router = useRouter();
 const openSearch = inject('openCommunitySearch', () => router.push('/search'));
 const sidebarSearch = inject('communitySidebarSearch', ref(false));
 const personal = ref(discussionPreferences().personalize);
+onActivated(() => {
+	personal.value = discussionPreferences().personalize;
+});
 const feedback = recommendationFeedback($i?.id ?? 'guest');
 provide(feedFeedback, feedback);
 const canReset = computed(() => !!$i && feedback.items.value.length > 0);
@@ -397,6 +400,10 @@ definePage(() => ({
 	overflow: auto;
 	> button { margin-inline-end: 16px; min-height: 44px; }
 }
+.preferenceHint {
+	margin-top: 4px;
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+}
 .secondary {
 	border-top: 1px solid var(--MI_THEME-divider);
 	> :first-child { min-height: 54px; }
@@ -432,10 +439,6 @@ definePage(() => ({
 .create {
 	padding: 16px;
 	small { line-height: 1.5; opacity: .8; }
-}
-.topicSearch.topicSearch {
-	width: 100%;
-	padding: 0;
 }
 .matches {
 	display: flex;

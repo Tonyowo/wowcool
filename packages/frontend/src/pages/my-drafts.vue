@@ -12,7 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</MkProfileHeader>
 	</template>
 	<div :class="[layout.body, $style.section]">
-		<div :class="$style.shortcuts">
+		<div :class="$style.shortcuts" role="group" :aria-label="i18n.ts._communityViewing.draftBox">
 			<button v-for="item in tabs" :key="item.key" class="_button" :aria-pressed="item.key === tab" :disabled="opening" @click="selectTab(item.key)">{{ item.title }}</button>
 		</div>
 		<MkNoteDraftsList v-if="tab !== 'local'" :key="tab" ref="cloud" :scheduled="tab === 'scheduled'" :opening="opening" @restore="resumeCloud" @deleted="loadCount"/>
@@ -37,7 +37,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</button>
 				<button v-if="manage" class="_button" :class="$style.remove" :disabled="opening" :aria-label="i18n.ts.delete" @click="remove(draft)"><i class="ti ti-trash" aria-hidden="true"></i></button>
 			</article>
-			<p>{{ i18n.ts._community.localInfo }}</p>
+			<p :class="$style.count">{{ i18n.ts._community.localInfo }}</p>
 		</template>
 		<p v-if="tab !== 'local' && count != null" :class="$style.count">{{ i18n.ts.draftsAndScheduledNotes }} · {{ count }} / {{ me.policies.noteDraftLimit }}</p>
 	</div>
@@ -202,7 +202,11 @@ definePage(() => ({
 	p { font-size: .93rem; color: var(--MI_THEME-muted, var(--MI_THEME-fg)); }
 }
 
-.count { text-align: center; }
+.count {
+	text-align: center;
+	line-height: 1.6;
+	text-wrap: pretty;
+}
 
 .shortcuts {
 	display: flex;
@@ -210,7 +214,7 @@ definePage(() => ({
 	font-size: .93rem;
 	flex-wrap: wrap;
 	button {
-		min-height: 40px;
+		min-height: 44px;
 		padding-inline: clamp(6px, 2.5vw, 12px);
 		border-radius: 99px;
 		&[aria-pressed=true] {

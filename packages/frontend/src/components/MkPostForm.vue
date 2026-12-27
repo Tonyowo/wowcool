@@ -60,12 +60,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div v-show="!showUploads" ref="editorBody" :inert="submitting" :class="$style.editorBody" @focusin="emojiOpen = false; revealCaret()">
 		<div v-if="dialogMode" :class="$style.identity">
 			<div :class="$style.headerLeft">
-				<button ref="accountMenuEl" v-click-anime v-tooltip="i18n.ts.account" :aria-label="i18n.ts.account" class="_button" :disabled="submitting || restoringDraft" @click="openAccountMenu">
+				<button ref="accountMenuEl" :aria-label="canSwitchAccount ? i18n.ts._communityLayout.switchAccount : undefined" class="_button" :disabled="!canSwitchAccount || submitting || restoringDraft" @click="openAccountMenu">
 					<img :class="$style.avatar" :src="(postAccount ?? $i).avatarUrl" alt="" style="border-radius: 100%;"/>
 					<span>
 						<strong class="_nowrap"><MkUserName :user="postAccount ?? $i"/></strong>
 						<MkAcct class="_nowrap" :user="postAccount ?? $i"/>
 					</span>
+					<i v-if="canSwitchAccount" class="ti ti-chevron-down" aria-hidden="true"></i>
 				</button>
 			</div>
 		</div>
@@ -101,6 +102,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkInfo v-if="replyTargetNote && privateAudience !== replyTargetNote.privateAudience" warn>{{ i18n.ts._community.chooseReplyAudience }}</MkInfo>
 		<MkInfo v-else-if="replyTargetNote?.privateAudience === 'friends'">{{ i18n.ts._community.friendsReply }}</MkInfo>
 		<MkInfo v-else-if="replyTargetNote?.visibility === 'followers' && !replyTargetNote.user.host && visibility === 'followers'">{{ i18n.ts._community.followersReply }}</MkInfo>
+		<MkInfo v-if="confirmDraftAuthor" warn>{{ labels.confirmDraftAuthor }}</MkInfo>
 		<MkInfo v-if="retiredDestination">{{ i18n.ts._community.retiredDestination }}</MkInfo>
 		<MkInfo v-if="scheduledAt != null" :class="$style.scheduledAt">
 			<I18n :src="i18n.ts.scheduleToPostOnX" tag="span">
@@ -118,7 +120,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<input v-model="essayTitle" :disabled="submitting || restoringDraft || restoreFailed" :placeholder="i18n.ts._kuping.essayTitle" :aria-label="i18n.ts._kuping.essayTitle" @keydown.enter="onEssayEnter" @keyup="onKeyup" @compositionend="onCompositionEnd"/>
 		</div>
 		<div v-if="useCw" :class="$style.cwOuter">
-			<input ref="cwInputEl" v-model="cw" :class="$style.cw" :placeholder="cwInputPlaceholder" @keydown="onKeydown" @keyup="onKeyup" @compositionend="onCompositionEnd">
+			<input ref="cwInputEl" v-model="cw" :class="$style.cw" :placeholder="cwInputPlaceholder" :aria-label="cwInputPlaceholder" :aria-invalid="cwTextLength > maxCwTextLength" required @keydown="onKeydown" @keyup="onKeyup" @compositionend="onCompositionEnd">
 			<div v-if="maxCwTextLength - cwTextLength < 20" :class="['_acrylic', $style.cwTextCount, { [$style.cwTextOver]: cwTextLength > maxCwTextLength }]">{{ maxCwTextLength - cwTextLength }}</div>
 		</div>
 		<div :class="[$style.textOuter, { [$style.withCw]: useCw }]">
@@ -129,7 +131,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button v-for="tag in selectedTopics" :key="tag" class="_button" :aria-label="i18n.ts.remove + ' #' + discussionLabel(tag)" @click="removeTopic(tag)"># {{ discussionLabel(tag) }} <i class="ti ti-x" aria-hidden="true"></i></button>
 		</div>
 		<div @focusout="onTopicBlur">
-			<input v-show="withHashtags && (!dialogMode || editingTopics || !canShowChips)" ref="hashtagsInputEl" v-model="hashtags" :aria-label="i18n.ts.hashtags" :class="$style.hashtags" :placeholder="i18n.ts.hashtags" list="hashtags" @keydown.enter="!$event.isComposing && hashtagsInputEl?.blur()">
+			<input v-show="withHashtags && (!dialogMode || editingTopics || !canShowChips)" ref="hashtagsInputEl" v-model="hashtags" :aria-label="dialogMode ? i18n.ts._community.topic : i18n.ts.hashtags" :class="$style.hashtags" :placeholder="dialogMode ? i18n.ts._communityLayout.topicEntry : i18n.ts.hashtags" list="hashtags" @keydown.enter="!$event.isComposing && hashtagsInputEl?.blur()">
 			<div v-if="withHashtags && (!dialogMode || editingTopics || !canShowChips) && suggestions.length" :class="$style.trends">
 				<span><i class="ti ti-hash" aria-hidden="true"></i> {{ i18n.ts._communityViewing.suggestTopics }}</span>
 				<button v-for="tag in suggestions" :key="tag" class="_button" @pointerdown="preserveTextSelection" @click="addTopic(tag)">#{{ discussionLabel(tag) }}</button>
@@ -177,6 +179,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 	<footer v-show="!showUploads" ref="footerEl" :class="$style.footer">
 		<div v-if="dialogMode || textLength" :class="$style.editorMeta">
+			<button v-if="showDraftBox" type="button" class="_button" :class="$style.draftLink" :disabled="submitting || restoringDraft || savingCloudDraft" @pointerdown="preserveTextSelection" @click="openDraftBox">
+				<i class="ti ti-file-pencil" aria-hidden="true"></i>{{ i18n.ts._communityViewing.draftBox }}
+			</button>
 			<span v-if="dialogMode" role="status">
 				<template v-if="draftSaved && !offline && !uploader.items.value.length">{{ labels.saved }}</template>
 			</span>
@@ -186,8 +191,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button class="_button" :class="$style.footerButton" :aria-label="i18n.ts._community.media" @click="chooseFileFromPc"><i class="ti ti-photo-plus" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._communityLayout.mediaTool }}</span></button>
 			<button class="_button" :class="$style.footerButton" data-emoji-toggle :disabled="emojiDisabled" :aria-expanded="emojiOpen" :aria-label="emojiOpen ? i18n.ts.text : i18n.ts.emoji" @pointerdown="preserveTextSelection" @click="toggleEmoji"><i :class="emojiOpen ? 'ti ti-keyboard' : 'ti ti-mood-happy'" aria-hidden="true"></i><span class="_nowrap">{{ emojiOpen ? i18n.ts.text : i18n.ts.emoji }}</span></button>
 			<button v-if="!isConversation || withHashtags" class="_button" :class="[$style.footerButton, { [$style.footerButtonActive]: withHashtags }]" :aria-label="i18n.ts._community.topic" :aria-pressed="withHashtags" @click="toggleTopics"><i class="ti ti-hash" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._community.topic }}</span></button>
-			<button v-if="!isConversation" class="_button" :class="$style.footerButton" :aria-label="i18n.ts._communityLayout.matchWork" @pointerdown="preserveTextSelection" @click="insertWork"><i :class="postIcons.matchWork" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._communityLayout.workTool }}</span></button>
-			<button class="_button" :class="$style.footerButton" :aria-label="i18n.ts.mention" @pointerdown="preserveTextSelection" @click="insertMention"><i class="ti ti-at" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._communityLayout.mentionTool }}</span></button>
+			<button v-if="!isConversation" class="_button" :class="$style.footerButton" :aria-label="i18n.ts._communityLayout.workTool" :title="i18n.ts._communityLayout.matchWork" @pointerdown="preserveTextSelection" @click="insertWork"><i :class="postIcons.matchWork" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._communityLayout.workTool }}</span></button>
+			<button class="_button" :class="$style.footerButton" :aria-label="i18n.ts._communityLayout.mentionTool" @pointerdown="preserveTextSelection" @click="insertMention"><i class="ti ti-at" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._communityLayout.mentionTool }}</span></button>
 			<button v-if="quick" class="_button" :class="[$style.footerButton, { [$style.footerButtonActive]: poll }]" :aria-label="i18n.ts.poll" :aria-pressed="!!poll" @click="togglePoll"><i class="ti ti-chart-bar" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts.poll }}</span></button>
 			<button v-if="dialogMode" ref="otherSettingsButton" :aria-label="i18n.ts._communityLayout.moreTool" class="_button" :class="$style.footerButton" :disabled="submitting || restoringDraft" @pointerdown="preserveTextSelection" @click="showOtherSettings"><i class="ti ti-dots" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._communityLayout.moreTool }}</span></button>
 			<button v-else class="_button" :class="[$style.footerButton, { [$style.footerButtonActive]: showingOptions }]" :aria-expanded="showingOptions" @pointerdown="preserveTextSelection" @click="showingOptions = !showingOptions"><i class="ti ti-dots" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._communityLayout.moreTool }}</span></button>
@@ -261,7 +266,7 @@ import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
 import { ensureSignin, notesCount, incNotesCount } from '@/i.js';
 import { confirmPublicPost, postReceipt } from '@/utility/first-week.js';
-import { getAccounts, getAccountMenu } from '@/accounts.js';
+import { accountList, getAccounts, getAccountMenu } from '@/accounts.js';
 import { deepClone } from '@/utility/clone.js';
 import MkRippleEffect from '@/components/MkRippleEffect.vue';
 import { useRouter } from '@/router.js';
@@ -476,7 +481,7 @@ const placeholder = computed((): string => {
 	}
 });
 
-const cwInputPlaceholder = computed(() => i18n.ts.annotation);
+const cwInputPlaceholder = computed(() => props.dialogMode && !props.workEssay ? i18n.ts._communityLayout.foldPrompt : i18n.ts.annotation);
 
 const isComment = computed(() => props.commentContext?.topLevel && props.commentContext.targetId === replyTargetNote.value?.id);
 const isConversation = computed(() => props.dialogMode && !!(replyTargetNote.value || renoteTargetNote.value));
@@ -507,6 +512,10 @@ const submitIcon = computed((): string => {
 });
 
 const labels = i18n.ts._communityContent;
+const postAccount = ref<Misskey.entities.UserDetailed | null>(null);
+// A local draft belongs to the signed-in user, even when composing as another account.
+// Never silently publish it as the signed-in user or reselect a different account.
+const confirmDraftAuthor = ref(false);
 const draftStatus = ref<'saved' | 'failed' | null>(null);
 const draftText = computed(() => withEssayFooter(authoredText.value, props.workEssay?.footer));
 const composedText = computed(() => appendTopics(draftText.value, withHashtags.value ? hashtags.value : ''));
@@ -551,7 +560,7 @@ const canPost = computed((): boolean => {
 	if (retiredDestination.value || (replyTargetNote.value && privateAudience.value !== replyTargetNote.value.privateAudience)) return false;
 	if (visibility.value === 'specified' && !privateAudience.value && !visibleUsers.value.length && !replyTargetNote.value) return false;
 	if (props.workEssay && !text.value.trim()) return false;
-	return !restoringDraft.value && !restoreFailed.value && !props.mock && !submitting.value && !publishUnknown.value && !posting.value && !posted.value && !uploader.uploading.value && (uploader.items.value.length === 0 || uploader.readyForUpload.value) &&
+	return !confirmDraftAuthor.value && !restoringDraft.value && !restoreFailed.value && !props.mock && !submitting.value && !publishUnknown.value && !posting.value && !posted.value && !uploader.uploading.value && (uploader.items.value.length === 0 || uploader.readyForUpload.value) &&
 		(
 			1 <= text.value.trim().length ||
 			1 <= files.value.length ||
@@ -990,13 +999,21 @@ function showOtherSettings() {
 			break;
 	}
 
+	let focusWarning = false;
 	const menuItems: MenuItem[] = [];
 	if (props.dialogMode) {
 		if (isConversation.value) {
 			if (!withHashtags.value) menuItems.push({ icon: 'ti ti-hash', text: i18n.ts._community.topic, action: toggleTopics });
 			menuItems.push({ icon: postIcons.matchWork, text: i18n.ts._communityLayout.matchWork, action: insertWork });
 		}
-		if (!props.workEssay) menuItems.push({ icon: 'ti ti-text-caption', text: useCw.value ? i18n.ts._communityLayout.contentRemove : i18n.ts._communityLayout.contentHint, action: () => { useCw.value = !useCw.value; } });
+		if (!props.workEssay) menuItems.push({
+			icon: 'ti ti-text-caption',
+			text: useCw.value ? i18n.ts._communityLayout.contentRemove : i18n.ts._communityLayout.contentHint,
+			action: () => {
+				useCw.value = !useCw.value;
+				focusWarning = useCw.value;
+			},
+		});
 		if (!isEditing.value) menuItems.push({ icon: 'ti ti-chart-bar', text: poll.value ? i18n.ts.remove + ' · ' + i18n.ts.poll : i18n.ts.poll, action: togglePoll });
 		if (canAddReplyVisible.value) menuItems.push({ icon: postIcons.commentGate, text: i18n.ts._communityLayout.commentGate, action: insertReplyVisible });
 		menuItems.push({ icon: 'ti ti-cloud-download', text: i18n.ts.fromDrive, action: chooseFileFromDrive });
@@ -1074,9 +1091,6 @@ function showOtherSettings() {
 			},
 		});
 	}
-	if (props.dialogMode && !props.instant && !props.mock && !restoreFailed.value) {
-		menuItems.push({ icon: 'ti ti-file-pencil', text: i18n.ts._communityViewing.draftBox, action: openDraftBox });
-	}
 	if (menuItems.length > toolsEnd) menuItems.push({ type: 'divider' });
 	const settingsStart = menuItems.length;
 	// New posts use the account preference. Keep overrides editable on older posts and drafts.
@@ -1089,7 +1103,7 @@ function showOtherSettings() {
 	if (!isEditing.value && !targetChannel.value && audienceLimit.value !== 'specified' && !props.specified) {
 		menuItems.push({
 			icon: 'ti ti-mail-share',
-			text: i18n.ts._visibility.specified,
+			text: i18n.ts._communityLayout.onlySelected,
 			action: addVisibleUser,
 		});
 		if (instance.federation !== 'none' && visibility.value !== 'specified' && !inheritedLocalOnly.value && !isLocalOnlyForcedByReplyVisible.value) {
@@ -1119,7 +1133,15 @@ function showOtherSettings() {
 		},
 	});
 
-	os.popupMenu(menuItems, otherSettingsButton.value, props.dialogMode ? { menuTitle: i18n.ts._communityViewing.moreTools, preferMoreSpace: true } : undefined);
+	os.popupMenu(menuItems, otherSettingsButton.value, props.dialogMode ? {
+		menuTitle: i18n.ts._communityViewing.moreTools,
+		preferMoreSpace: true,
+		onClosed: () => {
+			if (!focusWarning) return;
+			cwInputEl.value?.focus({ preventScroll: true });
+			cwInputEl.value?.scrollIntoView({ block: 'nearest' });
+		},
+	} : undefined);
 }
 //#endregion
 
@@ -1375,6 +1397,7 @@ function writeDraft(publicationId?: string) {
 		replyId: replyTargetNote.value?.id,
 		renoteId: renoteTargetNote.value?.id,
 		data: {
+			confirmAuthor: (confirmDraftAuthor.value || postAccount.value != null) || undefined,
 			cloudRevision: serverRevision.value,
 			hashtags: withHashtags.value ? hashtags.value : '',
 			text: draftText.value,
@@ -1592,7 +1615,7 @@ async function post(ev?: PointerEvent) {
 			} else {
 				await os.alert({
 					type: 'error',
-					text: 'cannot find the token of the selected account.',
+					text: labels.confirmDraftAuthor,
 				});
 				return;
 			}
@@ -1863,8 +1886,6 @@ function showActions(ev: PointerEvent) {
 	})), ev.currentTarget ?? ev.target);
 }
 
-const postAccount = ref<Misskey.entities.UserDetailed | null>(null);
-
 async function resolveRecipients(ids: string[] = []) {
 	const users = ids.length ? await misskeyApi('users/show', { userIds: ids }) : [];
 	if (ids.some(id => !users.some(user => user.id === id))) throw new Error('Missing draft recipient');
@@ -1873,6 +1894,8 @@ async function resolveRecipients(ids: string[] = []) {
 
 async function restoreDeviceDraft({ data }: StoredDrafts[string]) {
 	const users = await resolveRecipients(data.visibleUserIds);
+	confirmDraftAuthor.value = data.confirmAuthor === true;
+	postAccount.value = null;
 	serverRevision.value = data.cloudRevision;
 	visibleUsers.value = users;
 	publishUnknown.value = data.publishUnknown ?? false;
@@ -1902,6 +1925,7 @@ async function restoreCloudDraft(draft: Misskey.entities.NoteDraft) {
 		await restoreDeviceDraft(copy);
 	} else {
 		visibleUsers.value = await resolveRecipients(draft.visibleUserIds);
+		confirmDraftAuthor.value = false;
 		publishUnknown.value = false;
 		essayTitle.value = '';
 		text.value = draft.text ?? '';
@@ -1965,13 +1989,17 @@ function showDraftsDialog(scheduled: boolean) {
 	});
 }
 
+const showDraftBox = computed(() => props.dialogMode && !props.instant && !props.mock && !restoreFailed.value);
+const canSwitchAccount = computed(() => !props.mock && (confirmDraftAuthor.value || postAccount.value != null || accountList().some(a => a.id !== $i.id)));
+
 async function openAccountMenu(ev: PointerEvent) {
 	if (props.mock) return;
+	const anchor = ev.currentTarget ?? ev.target;
 
 	const items = await getAccountMenu({
 		withExtraOperation: false,
 		includeCurrentAccount: true,
-		active: postAccount.value != null ? postAccount.value.id : $i.id,
+		active: confirmDraftAuthor.value ? undefined : postAccount.value?.id ?? $i.id,
 		onChoose: (account) => {
 			if (submitting.value || restoringDraft.value) return;
 			if (account.id === $i.id) {
@@ -1979,8 +2007,15 @@ async function openAccountMenu(ev: PointerEvent) {
 			} else {
 				postAccount.value = account;
 			}
+			confirmDraftAuthor.value = false;
+			if (hasDraftContent.value || cw.value || quoteId.value || hashtags.value) saveDraft();
 		},
 	});
+
+	if (props.dialogMode) {
+		os.popupMenu(items, anchor);
+		return;
+	}
 
 	os.popupMenu([{
 		type: 'button',
@@ -1996,7 +2031,7 @@ async function openAccountMenu(ev: PointerEvent) {
 		action: () => {
 			showDraftsDialog(true);
 		},
-	}, { type: 'divider' }, ...items], (ev.currentTarget ?? ev.target ?? undefined) as HTMLElement | undefined);
+	}, { type: 'divider' }, ...items], anchor);
 }
 
 function showPerUploadItemMenu(item: UploaderItem, ev: MouseEvent | PointerEvent | KeyboardEvent) {
@@ -2542,6 +2577,18 @@ defineExpose({
 	overflow-wrap: anywhere;
 }
 
+.draftLink {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	min-height: 40px;
+	flex: none;
+	font-size: 13px;
+	color: var(--MI_THEME-accent);
+	i { font-size: 16px; }
+	&:hover { text-decoration: underline; }
+}
+
 .textCount {
 	margin-inline-start: auto;
 	font-size: inherit;
@@ -2723,6 +2770,8 @@ defineExpose({
 	.headerLeft {
 		padding: 0;
 		button { display: flex; align-items: center; min-width: 0; text-align: start; gap: 12px; }
+		button:disabled { opacity: 1; cursor: default; }
+		button > i { color: var(--MI_THEME-muted, var(--MI_THEME-fg)); }
 		button > span { display: grid; min-width: 0; gap: 3px; font-size: 12px; color: var(--MI_THEME-muted, var(--MI_THEME-fg)); }
 		strong { font-size: 14px; color: var(--MI_THEME-fg); }
 	}
@@ -2756,7 +2805,8 @@ defineExpose({
 			max-width: min(100%, var(--single-ratio, 1.5) * clamp(90px, 20dvh, 174px));
 		}
 	}
-	.hashtags {
+	.cwOuter { clear: both; margin-bottom: 10px; }
+	.cw, .hashtags {
 		width: calc(100% - 2 * var(--compose-pad));
 		margin-inline: var(--compose-pad);
 		border: 0;

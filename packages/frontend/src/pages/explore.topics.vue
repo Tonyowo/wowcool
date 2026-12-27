@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div :class="styles.feed">
-	<div v-if="failed" class="_panel" :class="$style.error" role="alert">
+	<div v-if="failed && !sharedSubscriptions" class="_panel" :class="$style.error" role="alert">
 		{{ i18n.ts._community.topicSyncError }}
 		<MkButton small rounded @click="refresh">{{ i18n.ts.retry }}</MkButton>
 	</div>
@@ -41,16 +41,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</template>
 		</template>
 	</template>
-	<XPicks v-else-if="discover" :subscribed="topics" :disabled="loading || saving || failed" :activity="activity" :trends="results" :searching="searching" :searchFailed="searchFailed" :preferred="[...topics, ...tracking]" @subscribe="toggle" @retry="search">
-		<slot></slot>
+	<XPicks v-else-if="discover" v-slot="{ closeSearch }" :subscribed="topics" :disabled="loading || saving || failed" :activity="activity" :trends="results" :searching="searching" :searchFailed="searchFailed" :preferred="[...topics, ...tracking]" @subscribe="toggle" @retry="search">
+		<slot :closeSearch="closeSearch" :subscriptionState="subscriptionState"></slot>
 	</XPicks>
 	<template v-else>
-		<MkInput v-model="input" type="search" :placeholder="i18n.ts._community.topicsSearch" :ariaLabel="i18n.ts._community.topicsSearch" large @enter="openTopic">
-			<template #prefix><i class="ti ti-search" aria-hidden="true"></i></template>
-			<template v-if="term" #suffix>
-				<button type="button" class="_button" :class="$style.open" :aria-label="i18n.ts.search" @click="openTopic"><i class="ti ti-arrow-right" aria-hidden="true"></i></button>
-			</template>
-		</MkInput>
+		<div :class="$style.searchBar">
+			<MkInput v-model="input" type="search" :autofocus="!!sharedSubscriptions" :placeholder="i18n.ts._community.topicsSearch" :ariaLabel="i18n.ts._community.topicsSearch" large @enter="openTopic">
+				<template #prefix><i class="ti ti-search" aria-hidden="true"></i></template>
+				<template v-if="term" #suffix>
+					<button type="button" class="_button" :class="$style.open" :aria-label="i18n.ts.search" @click="openTopic"><i class="ti ti-arrow-right" aria-hidden="true"></i></button>
+				</template>
+			</MkInput>
+			<button v-if="sharedSubscriptions" type="button" class="_textButton" @click="emit('close')">{{ i18n.ts.close }}</button>
+		</div>
 		<section class="_panel" :class="$style.panel">
 			<h2 :class="$style.title">{{ input.trim() ? i18n.ts.searchResult : i18n.ts._community.recentTopics }}</h2>
 			<MkInfo v-if="input.trim() && !term" warn>{{ i18n.ts._community.invalidTopic }}</MkInfo>
@@ -110,10 +113,11 @@ import { Paginator } from '@/utility/paginator.js';
 
 const covers = useTopicCovers();
 const communityHome = inject('communityHome', ref(false));
-const props = defineProps<{ subscriptions: boolean; discover?: boolean; initialQuery?: string }>();
-const emit = defineEmits<{ browse: [] }>();
+const props = defineProps<{ subscriptions: boolean; discover?: boolean; sharedSubscriptions?: ReturnType<typeof useTopicSubscriptions>; initialQuery?: string }>();
+const emit = defineEmits<{ browse: []; close: [] }>();
 const router = useRouter();
-const { topics, loading, saving, failed, refresh, toggle } = useTopicSubscriptions();
+const subscriptionState = props.sharedSubscriptions ?? useTopicSubscriptions();
+const { topics, loading, saving, failed, refresh, toggle } = subscriptionState;
 const managing = ref(false);
 watch(() => props.subscriptions, () => { managing.value = false; });
 
@@ -219,6 +223,14 @@ onUnmounted(() => {
 </script>
 
 <style lang="scss" module>
+.searchBar {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	grid-auto-flow: column;
+	gap: var(--home-gap);
+	> button { min-width: var(--MI-touchTarget); min-height: 44px; }
+}
+
 .manage {
 	display: flex;
 	align-items: center;

@@ -253,7 +253,7 @@ describe('community home sidebar', () => {
 			: []);
 		const view = render(HomeSidebar, { ...options, props: { roomsEnabled: true } });
 		await view.findByText('Drawing');
-		const count = (n: number) => view.getByText(i18n.tsx.nUsers({ n }), { exact: false });
+		const count = (n: number) => view.getByText(i18n.tsx._groupChat.members({ n }), { exact: false });
 		for (let i = 0; i < 2; i++) globalEvents.emit('chatJoinRequestResolved', { roomId: 'Drawing', accepted: true });
 		await nextTick();
 		expect(count(17)).toBeTruthy();

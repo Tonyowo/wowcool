@@ -128,6 +128,25 @@ test('plaza comment opens the right top-level editor without following the post 
 	expect(api).toHaveBeenCalledTimes(1);
 });
 
+test('a single discussion update keeps one clear link to its thread and a compact safe summary', async () => {
+	api.mockResolvedValueOnce([]);
+	const view = plaza();
+	const row = { note: { ...note('root', 'me'), text: 'new\nphoto', files: [{}] }, threadId: 'top', commentId: 'reply', participated: true };
+	await view.rerender({ continuation: row, suggest: false });
+	const link = view.getByRole('link');
+	expect(link.getAttribute('href')).toBe('/notes/root?comment=top&discussion=reply');
+	expect(link.textContent).toContain(i18n.ts._communityLayout.resumePost);
+	expect(view.queryByText(i18n.ts._communityLayout.resumeDiscussion)).toBeNull();
+	expect(view.getByText('new photo')).toBeTruthy();
+	await view.rerender({ continuation: { ...row, note: { ...row.note, text: null } } });
+	expect(link.textContent).toContain(i18n.tsx.withNFiles({ n: 1 }));
+	await view.rerender({ continuation: { ...row, note: { ...row.note, cw: 'spoilers' } } });
+	expect(link.textContent).toContain('spoilers');
+	expect(link.textContent).not.toContain('photo');
+	await fireEvent.click(view.getByRole('button', { name: i18n.ts.close }));
+	expect(view.queryByRole('link')).toBeNull();
+});
+
 test.each(['plaza', 'following'])('a late %s request cannot restore a deleted note', async surface => {
 	const pending = Promise.withResolvers<unknown>();
 	api.mockReturnValueOnce(pending.promise);

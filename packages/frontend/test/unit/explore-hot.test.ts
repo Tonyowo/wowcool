@@ -4,7 +4,8 @@
  */
 
 import { afterEach, expect, test, vi } from 'vitest';
-import { cleanup, render, waitFor } from '@testing-library/vue';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/vue';
+import { i18n } from '@/i18n.js';
 import ExploreHot from '@/pages/explore.hot.vue';
 import ExplorePicks from '@/pages/explore.picks.vue';
 import { recommendationFeedback } from '@/utility/recommendation-feedback.js';
@@ -215,4 +216,32 @@ test('keeps cached scroll anchors mounted while loading optional suggestions on 
 	expect(anchor.isConnected).toBe(true);
 	pending.resolve([]);
 	await view.findByText('new');
+});
+
+test('topic search replaces the panel and restores focus without closing on IME escape', async () => {
+	const view = render(ExplorePicks, {
+		props: {
+			subscribed: [], disabled: false, trends: [], preferred: [], searching: true, searchFailed: false,
+			activity: [{ tag: 'film', authors: 2, posts: 2, latest: Date.now(), created: null, participated: false }],
+		},
+		slots: { default: `<template #default="{ closeSearch }"><input type="search"><button @click="closeSearch()">${i18n.ts.close}</button></template>` },
+		global: { stubs: { MkLoading: true, MkError: true, MkResult: true, MkA: true } },
+	});
+	const labels = i18n.ts._community;
+	const search = () => view.getByRole('button', { name: labels.topicSearchAction });
+	await fireEvent.click(view.getByRole('button', { name: labels.followTopic + ' #film' }));
+	expect(view.emitted().subscribe).toEqual([['film']]);
+	await view.rerender({ subscribed: ['film'] });
+	expect(view.getByRole('status').textContent).toBe(labels.followingTopic);
+	expect(view.queryByRole('button', { name: labels.followTopic + ' #film' })).toBeNull();
+	await fireEvent.click(search());
+	expect(view.queryByText(labels.hotTopics)).toBeNull();
+	const field = view.getByRole('searchbox');
+	await fireEvent.keyDown(field, { key: 'Escape', isComposing: true });
+	expect(field.isConnected).toBe(true);
+	await fireEvent.keyDown(field, { key: 'Escape' });
+	expect(document.activeElement).toBe(search());
+	await fireEvent.click(search());
+	await fireEvent.click(view.getByRole('button', { name: i18n.ts.close }));
+	expect(document.activeElement).toBe(search());
 });

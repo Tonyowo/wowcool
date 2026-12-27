@@ -7,9 +7,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 <div :class="[$style.row, { [$style.compact]: compact }]">
 	<MkAvatar :user="item.user" :class="$style.avatar"/>
 	<div :class="$style.body">
-		<MkA class="_nowrap" :class="$style.name" :to="userPage(item.user)" :title="'@' + item.user.username"><MkUserName :user="item.user"/></MkA>
+		<MkA :class="$style.name" :to="userPage(item.user)" :title="'@' + item.user.username">
+			<span class="_nowrap"><MkUserName :user="item.user"/></span>
+			<MkAcct v-if="item.tag" class="_nowrap" :class="$style.handle" :user="item.user"/>
+		</MkA>
 		<MkA v-if="item.note && item.tag" :class="$style.work" :to="notePage(item.note)" :title="reason">
-			<span class="_nowrap"><i class="ti ti-pencil" aria-hidden="true"></i> {{ reason }}</span>
+			<span class="_nowrap">{{ reason }}</span>
 			<span v-if="!compact" class="_nowrap" :class="$style.preview">
 				<template v-if="warning">{{ i18n.ts._watchlist.ahead }}</template>
 				<template v-else>{{ getNoteSummary(item.note, { showFiles: !item.note.text }).replace(/\s+/g, ' ') }}</template>
@@ -68,13 +71,24 @@ if (props.item.note) useNoteCapture({ note: props.item.note, parentNote: null, f
 	padding-block: 8px;
 }
 
-.name, .work, .detail, .work > span {
+.work, .detail, .work > span {
 	display: block;
 }
 
 .name {
+	display: flex;
+	align-items: baseline;
+	gap: 6px;
 	font-size: 14px;
 	font-weight: 600;
+	> span { min-width: 0; }
+}
+
+.handle {
+	max-width: 55%;
+	font-size: 12px;
+	font-weight: 400;
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 }
 
 .work, .detail {

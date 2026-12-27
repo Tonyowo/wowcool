@@ -16469,9 +16469,13 @@ export interface Locale extends ILocale {
          */
         "ratingStale": string;
         /**
-         * 該当する作品はありません
+         * 「見たい」「遊びたい」を選ぶと、ここに作品が追加されます。
          */
         "emptyShelf": string;
+        /**
+         * 視聴履歴を読み込めませんでした。
+         */
+        "progressLoadError": string;
         /**
          * 作者・出版元・プラットフォームなど
          */
@@ -17380,6 +17384,30 @@ export interface Locale extends ILocale {
         "reviewHint": string;
     };
     "_communityPanel": {
+        /**
+         * ユーザー名または @ユーザー名@ドメイン
+         */
+        "usernameHint": string;
+        /**
+         * アカウントの所属先
+         */
+        "memberSource": string;
+        /**
+         * 登録の新しい順
+         */
+        "newestUsers": string;
+        /**
+         * 登録の古い順
+         */
+        "oldestUsers": string;
+        /**
+         * 更新の新しい順
+         */
+        "newestUpdates": string;
+        /**
+         * 更新の古い順
+         */
+        "oldestUpdates": string;
         /**
          * このサーバーのみ
          */
@@ -18625,6 +18653,14 @@ export interface Locale extends ILocale {
     };
     "_communityAccount": {
         /**
+         * この端末から削除
+         */
+        "removeDevice": string;
+        /**
+         * この端末から {account} を削除しますか？アカウント自体は削除されません。次回はログインが必要です。
+         */
+        "removeDeviceConfirm": ParameterizedString<"account">;
+        /**
          * プライバシーとチャット
          */
         "privacyTitle": string;
@@ -19281,15 +19317,27 @@ export interface Locale extends ILocale {
          */
         "mentionTool": string;
         /**
+         * 選んだ人のみに公開
+         */
+        "onlySelected": string;
+        /**
+         * 折りたたむ理由を入力（必須）
+         */
+        "foldPrompt": string;
+        /**
+         * 話題名をスペースで区切って入力
+         */
+        "topicEntry": string;
+        /**
          * その他
          */
         "moreTool": string;
         /**
-         * 内容の注意書きを追加
+         * 本文を折りたたむ
          */
         "contentHint": string;
         /**
-         * 内容の注意書きを削除
+         * 折りたたみを解除
          */
         "contentRemove": string;
         /**
@@ -19297,7 +19345,7 @@ export interface Locale extends ILocale {
          */
         "commentGate": string;
         /**
-         * みんなの話題を見る
+         * おすすめを見る
          */
         "continueFeed": string;
         /**
@@ -19309,11 +19357,11 @@ export interface Locale extends ILocale {
          */
         "peerFallback": string;
         /**
-         * 個別
+         * 新規チャット
          */
         "newChat": string;
         /**
-         * グループ
+         * マイグループ
          */
         "chatGroups": string;
         /**
@@ -19989,7 +20037,7 @@ export interface Locale extends ILocale {
          */
         "viewProfile": string;
         /**
-         * チャットを検索
+         * メッセージやグループを検索
          */
         "findChat": string;
         /**
@@ -20579,15 +20627,15 @@ export interface Locale extends ILocale {
          */
         "newcomers": string;
         /**
-         * 24時間以内の活性化
+         * 24時間以内の活性化率
          */
         "activation": string;
         /**
-         * 初投稿への有効な返信
+         * 初投稿への有効な返信率
          */
         "answer": string;
         /**
-         * 翌日の閲覧
+         * 翌日の閲覧率
          */
         "reading": string;
         /**
@@ -21103,7 +21151,7 @@ export interface Locale extends ILocale {
          */
         "week": string;
         /**
-         * 最近の人気投稿と新しい話題を組み合わせ、同じ投稿や作者の連続を減らします。個人設定が有効な場合は購読、フォロー、視聴記録を参考にし、閲覧済みの投稿を後回しにします。
+         * フォロー、購読、視聴記録をもとに未読の投稿を優先します。この端末の「トピック」にも反映されます。
          */
         "rank": string;
         /**
@@ -21115,7 +21163,7 @@ export interface Locale extends ILocale {
          */
         "topicPreferences": string;
         /**
-         * 購読と視聴記録を優先
+         * おすすめをパーソナライズ
          */
         "topicPersonal": string;
         /**
@@ -21127,7 +21175,7 @@ export interface Locale extends ILocale {
          */
         "topicRestore": string;
         /**
-         * この端末のおすすめにのみ反映されます。
+         * トピックを選ぶと関連する投稿もこの端末のおすすめから非表示になります。
          */
         "topicHelp": string;
         /**
@@ -21236,6 +21284,10 @@ export interface Locale extends ILocale {
          * 未送信ファイルは下書きに保存されません
          */
         "pending": string;
+        /**
+         * 投稿前にアイコンを押して、投稿するアカウントを選び直してください。
+         */
+        "confirmDraftAuthor": string;
         /**
          * 投稿アカウントにログインしてから下書きを保存してください
          */
@@ -21515,7 +21567,7 @@ export interface Locale extends ILocale {
          */
         "recentHint": string;
         /**
-         * このブラウザーに直近100件の公開投稿のIDと閲覧日時だけを保存します。
+         * このブラウザーに公開投稿の閲覧履歴を直近100件まで保存します。オフにしても既存の履歴は残ります。
          */
         "historyHint": string;
         /**
@@ -21857,9 +21909,13 @@ export interface Locale extends ILocale {
          */
         "weekActivity": ParameterizedString<"n">;
         /**
-         * 購読、視聴記録、最近の公開投稿を参考にします。
+         * 購読、視聴記録、公開投稿を参考にします。この端末の「おすすめ」にも反映されます。
          */
         "topicPersonalHint": string;
+        /**
+         * トピックを検索
+         */
+        "topicSearchAction": string;
         /**
          * メディア
          */
@@ -21989,7 +22045,7 @@ export interface Locale extends ILocale {
          */
         "localDrafts": string;
         /**
-         * このブラウザのこのアカウントにのみ保存されます。
+         * 端末の下書きはこのブラウザーにのみ保存され、サイトデータを消去すると復元できません。
          */
         "localInfo": string;
         /**
@@ -22029,7 +22085,7 @@ export interface Locale extends ILocale {
          */
         "groupReview": string;
         /**
-         * グループを探す
+         * 趣味グループを探す
          */
         "discoverGroups": string;
         /**

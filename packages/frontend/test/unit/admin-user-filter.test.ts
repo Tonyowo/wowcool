@@ -81,3 +81,14 @@ test('uses the local index for an account with the current server name', () => {
 test.each(['', '@Haru', 'Haru', 'Haru@', '@@Haru@remote.example', 'haru@host/path', '@a@b@c', 'a@remote server'])('leaves incomplete handles or regular prefixes alone (%s)', input => {
 	expect(parseUserFilter(input, 'home.example')).toBeNull();
 });
+
+test('user search advertises complete handles and accepts the pasted server without changing the saved filter', async () => {
+	const view = openRemoteFilters();
+	const input = view.getByLabelText(i18n.ts.username);
+	expect(input.getAttribute('placeholder')).toBe(i18n.ts._communityPanel.usernameHint);
+	await fireEvent.update(input, '@Haru@Photo.Example');
+	await vi.advanceTimersByTimeAsync(250);
+	expect(view.query()).toMatchObject({ origin: 'remote', username: 'Haru', hostname: 'photo.example' });
+	await fireEvent.update(input, '');
+	expect(view.query()).toMatchObject({ origin: 'remote', username: '', hostname: '' });
+});

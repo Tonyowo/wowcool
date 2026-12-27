@@ -32,7 +32,7 @@ vi.mock('@/components/MkStreamingNotificationsTimeline.vue', () => ({
 vi.mock('@/page.js', () => ({ definePage: vi.fn() }));
 vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: vi.fn().mockResolvedValue({ invitations: 0, myRequests: 0, pendingRequests: 0 }) }));
 vi.mock('@/utility/paginator.js', () => ({ Paginator: class { constructor(public endpoint: string, public options: unknown) {} } }));
-vi.mock('@/pages/chat/home.home.vue', () => ({ default: { template: '<div data-testid="conversations"><slot name="tools"/><slot/></div>' } }));
+vi.mock('@/pages/chat/home.home.vue', () => ({ default: { template: '<div data-testid="conversations"><slot name="tools"/><slot/><button data-testid="discover" @click="$emit(\'discoverGroups\')"/></div>' } }));
 vi.mock('@/pages/chat/home.groups.vue', () => ({ default: { template: '<div data-testid="groups"/>' } }));
 vi.mock('@/components/MkNotesTimeline.vue', () => ({ default: { props: ['paginator'], template: '<div data-testid="private-notes" :data-visibility="paginator.options.params.visibility"/>' } }));
 
@@ -147,6 +147,23 @@ describe('message destination', () => {
 		expect(useRouter().push).toHaveBeenCalledWith('/my/messages', { query: { tab: 'groups', filter: 'direct' } });
 		expect(view.getByTestId('conversations')).toBe(list);
 		expect(useRouter().replace).not.toHaveBeenCalled();
+	});
+
+	test.each([false, true])('opens the interest group directory directly from an empty chat list (side=%s)', async side => {
+		const view = render(ChatHome, { ...options, props: { side } });
+		await fireEvent.click(view.getByTestId('discover'));
+		const router = useRouter();
+		expect(side ? router.push : router.replace).toHaveBeenCalledExactlyOnceWith('/my/messages', { query: { tab: 'groups', focus: 'discover' } });
+		expect(view.queryByTestId('conversations') != null).toBe(side);
+	});
+
+	test('blocks group discovery on read-only accounts while keeping joined groups accessible', async () => {
+		$i!.policies.chatAvailability = 'readonly';
+		const view = render(ChatHome, options);
+		await fireEvent.click(view.getByTestId('discover'));
+		expect(useRouter().replace).not.toHaveBeenCalled();
+		await fireEvent.click(view.getByRole('button', { name: i18n.ts._communityLayout.chatGroups }));
+		expect(useRouter().replace).toHaveBeenCalledExactlyOnceWith('/my/messages', { query: { tab: 'groups' } });
 	});
 
 	test('separates notifications and interactions and retains group and direct post shortcuts', async () => {

@@ -23,7 +23,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<header>
 			<i class="ti ti-flame" aria-hidden="true"></i>
 			<strong>{{ i18n.ts._communityContent.trending }}</strong>
-			<MkA to="/explore#topics">{{ i18n.ts.more }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+			<MkA to="/explore#topics" :aria-label="i18n.ts.more + ' · ' + i18n.ts._communityContent.trending">{{ i18n.ts.more }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 		</header>
 		<MkA v-for="(stat, index) in trends" :key="stat.tag" :to="topicPath(stat.tag)" :class="$style.topic">
 			<b>{{ index + 1 }}</b>
@@ -39,8 +39,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<i class="_peopleSuggestionIcon" aria-hidden="true"></i>
 			<strong>{{ i18n.ts._communityGrowth.people }}</strong>
 			<button v-if="authors.length > 3" class="_button" type="button" @click="nextBatch">{{ i18n.ts._communityGrowth.next }} <i class="ti ti-arrows-shuffle" aria-hidden="true"></i></button>
-			<button v-else-if="embedded" class="_button" type="button" @click="emit('expand')">{{ i18n.ts.more }} <i class="ti ti-chevron-right" aria-hidden="true"></i></button>
-			<MkA v-else to="/explore#users">{{ i18n.ts.more }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+			<button v-else-if="embedded" class="_button" type="button" :aria-label="i18n.ts.more + ' · ' + i18n.ts._communityGrowth.people" @click="emit('expand')">{{ i18n.ts.more }} <i class="ti ti-chevron-right" aria-hidden="true"></i></button>
+			<MkA v-else to="/explore#users" :aria-label="i18n.ts.more + ' · ' + i18n.ts._communityGrowth.people">{{ i18n.ts.more }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 		</header>
 		<MkLoading v-if="pending || loading"/>
 		<button v-else-if="error" type="button" class="_textButton" @click="recommend">{{ i18n.ts.retry }}</button>
@@ -58,12 +58,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<header>
 			<i class="ti ti-heart-handshake" aria-hidden="true"></i>
 			<strong>{{ i18n.ts._community.publicRooms }}</strong>
-			<MkA to="/explore#groups">{{ i18n.ts.more }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+			<MkA to="/explore#groups" :aria-label="i18n.ts.more + ' · ' + i18n.ts._community.publicRooms">{{ i18n.ts.more }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 		</header>
 		<MkA v-for="room in rooms" :key="room.id" :to="'/chat/room/' + room.id" :class="$style.room">
 			<img v-if="room.avatarUrl" :src="room.avatarUrl" alt="" loading="lazy" referrerpolicy="no-referrer"/>
 			<i v-else class="ti ti-users-group" aria-hidden="true"></i>
-			<span><strong class="_nowrap" :title="room.name">{{ room.name }}</strong><small>{{ i18n.tsx.nUsers({ n: room.memberCount }) }} · {{ roomStatus(room) }}</small></span>
+			<span><strong class="_nowrap" :title="room.name">{{ room.name }}</strong><small>{{ i18n.tsx._groupChat.members({ n: room.memberCount }) }} · {{ roomStatus(room) }}</small></span>
 			<i class="ti ti-chevron-right" aria-hidden="true"></i>
 		</MkA>
 	</section>

@@ -4,10 +4,12 @@
  */
 
 import { afterEach, expect, test, vi } from 'vitest';
-import { cleanup, render } from '@testing-library/vue';
+import { cleanup, fireEvent, render } from '@testing-library/vue';
+import { ref } from 'vue';
 import { i18n } from '@/i18n.js';
 import Catalogue from '@/pages/kuping.vue';
 import Topics from '@/pages/explore.topics.vue';
+import { useTopicSubscriptions } from '@/composables/use-topic-subscriptions.js';
 
 const api = vi.hoisted(() => vi.fn());
 vi.mock('@/i.js', () => ({ $i: { id: 'alice' } }));
@@ -19,7 +21,7 @@ vi.mock('@/utility/paginator.js', () => ({ Paginator: vi.fn() }));
 vi.mock('@/os.js', () => ({ confirm: vi.fn() }));
 vi.mock('@/composables/use-reading-position.js', () => ({ useReadingPosition: vi.fn() }));
 vi.mock('@/composables/use-topic-covers.js', () => ({ useTopicCovers: () => new Map() }));
-vi.mock('@/composables/use-topic-subscriptions.js', () => ({ useTopicSubscriptions: () => ({ topics: { value: [] } }) }));
+vi.mock('@/composables/use-topic-subscriptions.js', () => ({ useTopicSubscriptions: vi.fn(() => ({ topics: { value: [] } })) }));
 vi.mock('@/composables/use-watchlist.js', () => ({ watchlist: { value: null }, refreshProgress: vi.fn() }));
 vi.mock('@/components/MkButton.vue', () => ({ default: { template: '<button><slot/></button>' } }));
 vi.mock('@/components/MkWorkInterest.vue', () => ({ default: { template: '<span/>' } }));
@@ -44,7 +46,23 @@ const global = { stubs: {
 
 afterEach(() => {
 	cleanup();
+	vi.mocked(useTopicSubscriptions).mockClear();
 	api.mockReset();
+});
+
+test('embedded search leaves the sync warning to its parent and places close before the results', async () => {
+	api.mockResolvedValue([]);
+	const sharedSubscriptions = {
+		topics: ref<string[]>([]), failed: ref(true), loading: ref(false), saving: ref(false), refresh: vi.fn(), toggle: vi.fn(),
+	};
+	const view = render(Topics, { props: { subscriptions: false, sharedSubscriptions }, global });
+	expect(useTopicSubscriptions).not.toHaveBeenCalled();
+	const close = view.getByRole('button', { name: i18n.ts.close });
+	expect(view.queryByRole('alert')).toBeNull();
+	const heading = view.getByRole('heading');
+	expect(close.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+	await fireEvent.click(close);
+	expect(view.emitted().close).toHaveLength(1);
 });
 
 test('an empty topic query result gives different guidance from an empty directory', async () => {
@@ -70,6 +88,7 @@ test('a daily shelf covering an entire category in another order leaves the cata
 	await view.findByText('first');
 	expect(view.queryByText(i18n.ts._kuping.dailyShelf)).toBeNull();
 	expect(view.container.querySelectorAll('a[href="/works/second"]')).toHaveLength(1);
+	expect(view.container.querySelector('a[href="/works/second"]')?.textContent).toBe('second');
 	expect(view.container.querySelector('a[href="/works/ranking?category=game"]')).not.toBeNull();
 });
 

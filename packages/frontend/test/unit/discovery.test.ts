@@ -5,7 +5,7 @@
 
 import { afterEach, expect, test, vi } from 'vitest';
 import { cleanup, render, fireEvent } from '@testing-library/vue';
-import { defineComponent, h, ref } from 'vue';
+import { defineComponent, h, KeepAlive, nextTick, ref } from 'vue';
 import Explore from '@/pages/explore.vue';
 import { i18n } from '@/i18n.js';
 import { recommendationFeedback } from '@/utility/recommendation-feedback.js';
@@ -159,6 +159,31 @@ test('only offers to reset recommendation feedback when there is something to cl
 	expect(reset()).toBeNull();
 	feedback.refresh();
 	expect(feedback.items.value).toEqual([]);
+});
+
+test('restoring a cached recommendation panel picks up the preference changed on Topics', async () => {
+	const active = ref(true);
+	const key = 'topicPicks:alice';
+	localStorage.setItem(key, JSON.stringify({ personal: false }));
+	try {
+		const view = render(defineComponent({
+			setup: () => () => h(KeepAlive, null, { default: () => active.value ? h(Explore, { initialTab: 'hot' }) : null }),
+		}), { global: {
+			provide: { communityHome: ref(true) },
+			stubs: { PageWithHeader: PageHeader, MkPageHeader: true },
+		} });
+		await fireEvent.click(view.getByRole('button', { name: i18n.ts._communityGrowth.rankingRule }));
+		const toggle = () => view.getByRole('checkbox', { name: i18n.ts._communityGrowth.topicPersonal }) as HTMLInputElement;
+		expect(toggle().checked).toBe(false);
+		active.value = false;
+		await nextTick();
+		localStorage.setItem(key, JSON.stringify({ personal: true }));
+		active.value = true;
+		await nextTick();
+		expect(toggle().checked).toBe(true);
+	} finally {
+		localStorage.removeItem(key);
+	}
 });
 
 test('mobile keeps the primary navigation above the active controls', async () => {

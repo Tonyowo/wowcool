@@ -22,7 +22,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</button>
 			</div>
 		</section>
-		<div v-if="watchFailed" class="_panel" :class="$style.card" role="alert">{{ i18n.ts._community.topicSyncError }} <button class="_textButton" @click="refreshProgress">{{ i18n.ts.retry }}</button></div>
+		<div v-if="watchFailed" class="_panel" :class="$style.card" role="alert">{{ kp.progressLoadError }} <button class="_textButton" @click="refreshProgress">{{ i18n.ts.retry }}</button></div>
 		<section v-if="continuing.length" class="_panel" :class="$style.card">
 			<div :class="$style.heading">
 				<strong><i class="ti ti-player-play" aria-hidden="true"></i> {{ kp.track }}</strong>

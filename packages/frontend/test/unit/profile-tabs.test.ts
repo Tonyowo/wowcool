@@ -42,6 +42,9 @@ test('relationship tabs stay stable across requests and do not disclose private 
 	const labels = () => view.getAllByRole('button').map(button => button.textContent?.trim());
 	const initial = labels();
 	expect(initial).toHaveLength(4);
+	await fireEvent.click(view.getByRole('button', { name: i18n.ts._communityRelations.requests }));
+	expect(router.replaceByPath).toHaveBeenCalledExactlyOnceWith('/my/follow-requests');
+	router.replaceByPath.mockClear();
 	await fireEvent.click(view.getByText(i18n.ts._communityRelations.mutual));
 	expect(router.replaceByPath).toHaveBeenCalledExactlyOnceWith('/@me/following#mutual');
 	await view.rerender({ current: 'requests' });

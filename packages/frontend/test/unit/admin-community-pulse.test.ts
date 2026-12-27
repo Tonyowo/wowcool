@@ -140,3 +140,13 @@ test('dashboard totals use local accounts and notes, recover independently and a
 	expect(load).toHaveBeenCalledTimes(2);
 	expect(api).toHaveBeenCalledWith('stats', {});
 });
+
+test('the overview only explains missing metrics when a displayed value is unavailable', async () => {
+	load.mockResolvedValueOnce([previous, current, { ...live, activated: 0, mature: 7, read: 5, eligible: 8, answered: 1, first: 6 }]);
+	const page = render(Stats, { global });
+	expect(await page.findByText('0.0%')).toBeTruthy();
+	expect(page.queryByText(labels.privacy)).toBeNull();
+	load.mockResolvedValueOnce([previous, current, live]);
+	await fireEvent.click(page.getByRole('button', { name: i18n.ts.reload }));
+	expect(await page.findByText(labels.privacy)).toBeTruthy();
+});

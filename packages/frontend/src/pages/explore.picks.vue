@@ -4,22 +4,27 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<section class="_panel" :class="$style.panel">
+<section v-if="!browse" class="_panel" :class="$style.panel">
 	<header>
-		<strong>{{ browse ? topics.findTopics : settings ? labels.topicPreferences : hot.length ? topics.hotTopics : topics.recentTopics }}</strong>
-		<button class="_button" :aria-expanded="settings" :aria-label="labels.topicPreferences" @click="settings = !settings; browse = false"><i class="ti ti-adjustments" aria-hidden="true"></i></button>
-		<button class="_button" :aria-expanded="browse" :aria-label="topics.topicsSearch" @click="browse = !browse; settings = false"><i :class="browse ? 'ti ti-x' : 'ti ti-list-search'" aria-hidden="true"></i></button>
+		<strong>{{ settings ? labels.topicPreferences : hot.length ? topics.hotTopics : topics.recentTopics }}</strong>
+		<button type="button" class="_button" :aria-expanded="settings" :aria-label="settings ? i18n.ts.close : labels.topicPreferences" @click="settings = !settings">
+			<i class="ti" :class="settings ? 'ti-x' : 'ti-adjustments'" aria-hidden="true"></i>{{ settings ? i18n.ts.close : labels.topicPreferences }}
+		</button>
+		<button ref="searchToggle" type="button" class="_button" @click="browse = true; settings = false">
+			<i class="ti ti-list-search" aria-hidden="true"></i>{{ topics.topicSearchAction }}
+		</button>
 	</header>
 	<div v-if="settings" class="_gaps_s" :class="$style.preferences">
 		<MkSwitch v-if="$i" :ariaLabel="labels.topicPersonal" :modelValue="personal" @update:modelValue="setPersonal">{{ labels.topicPersonal }}</MkSwitch>
-		<small>{{ topics.topicPersonalHint }} {{ labels.topicHelp }}</small>
+		<small v-if="$i">{{ topics.topicPersonalHint }}</small>
+		<small v-if="manageable.length">{{ labels.topicHelp }}</small>
 		<div :class="$style.tags">
 			<button v-for="tag in manageable" :key="tag" type="button" class="_button" :aria-label="(hidden.includes(tag) ? labels.topicRestore : labels.topicHide) + ' #' + tag" @click="toggleTag(tag)">
 				#{{ tag }} <span v-if="hidden.includes(tag)">{{ labels.topicRestore }}</span> <i class="ti" :class="hidden.includes(tag) ? 'ti-rotate-2' : 'ti-x'" aria-hidden="true"></i>
 			</button>
 		</div>
 	</div>
-	<template v-else-if="!browse">
+	<template v-else>
 		<div v-if="hot.length" :class="$style.ranking">
 			<div v-for="(row, index) in hot" :key="row.tag" :class="$style.entry">
 				<MkA :to="topicPath(row.tag)">
@@ -27,8 +32,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<span class="_nowrap">#{{ row.tag }}</span>
 					<small>{{ i18n.tsx._community.weekActivity({ n: row.posts }) }}</small>
 				</MkA>
-				<button v-if="$i" class="_button" :disabled="disabled || subscribed.includes(row.tag)" :aria-label="(subscribed.includes(row.tag) ? topics.followingTopic : topics.followTopic) + ' #' + row.tag" @click="emit('subscribe', row.tag)">
-					<i class="ti" :class="subscribed.includes(row.tag) ? 'ti-check' : 'ti-plus'" aria-hidden="true"></i>
+				<span v-if="$i && subscribed.includes(row.tag)" :class="$style.followed" role="status">{{ topics.followingTopic }}</span>
+				<button v-else-if="$i" type="button" class="_button" :disabled="disabled" :aria-label="topics.followTopic + ' #' + row.tag" @click="emit('subscribe', row.tag)">
+					<span>{{ topics.subscriptions }}</span>
 				</button>
 			</div>
 		</div>
@@ -40,7 +46,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</template>
 	</template>
 </section>
-<slot v-if="browse"></slot>
+<div v-if="browse" @keydown.esc="closeSearch">
+	<slot :closeSearch="closeSearch"></slot>
+</div>
 <MkLoading v-else-if="pending"/>
 <MkError v-else-if="failed" @retry="load"/>
 <MkResult v-else-if="!posts.length" type="empty" :text="topics.boardEmpty">
@@ -54,7 +62,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, inject, onUnmounted, ref, shallowRef, watch } from 'vue';
+import { computed, inject, nextTick, onActivated, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import type { entities } from 'misskey-js';
 import MkButton from '@/components/MkButton.vue';
 import MkNote from '@/components/MkNote.vue';
@@ -80,14 +88,30 @@ const labels = i18n.ts._communityGrowth;
 const topics = i18n.ts._community;
 const settings = ref(false);
 const browse = ref(false);
+const searchToggle = useTemplateRef('searchToggle');
+
+async function closeSearch(event?: KeyboardEvent) {
+	if (event?.isComposing || event?.keyCode === 229) return;
+	event?.preventDefault();
+	browse.value = false;
+	await nextTick();
+	searchToggle.value?.focus({ preventScroll: true });
+}
+
 const key = `topicPicks:${$i?.id ?? 'guest'}` as const;
 const personal = ref(true);
 const hidden = ref<string[]>([]);
-try {
-	const saved = miLocalStorage.getItemAsJson(key);
-	personal.value = saved?.personal !== false;
-	if (Array.isArray(saved?.hidden)) hidden.value = topicNames(saved.hidden);
-} catch { /* Use the defaults if browser storage is unavailable. */ }
+
+function readPreferences() {
+	try {
+		const saved = miLocalStorage.getItemAsJson(key);
+		personal.value = saved?.personal !== false;
+		hidden.value = Array.isArray(saved?.hidden) ? topicNames(saved.hidden) : [];
+	} catch { /* Keep the current settings if browser storage is unavailable. */ }
+}
+
+readPreferences();
+onActivated(readPreferences);
 
 provideDiscovery(() => personal.value && $i ? 'topics' : null);
 
@@ -188,7 +212,16 @@ onUnmounted(() => request?.abort());
 		align-items: center;
 		gap: 8px;
 		strong { flex: 1; font-size: var(--MI-sectionTitle); }
-		button { min-height: 44px; min-width: var(--MI-touchTarget); color: var(--MI_THEME-muted, var(--MI_THEME-fg)); }
+		button {
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			gap: 4px;
+			min-height: 44px;
+			min-width: var(--MI-touchTarget);
+			font-size: .93em;
+			color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+		}
 		button:hover, button[aria-expanded=true] { color: var(--MI_THEME-accent); }
 	}
 }
@@ -212,15 +245,20 @@ onUnmounted(() => request?.abort());
 	}
 	b { color: var(--MI_THEME-accent); }
 	small { margin-left: auto; flex: none; color: var(--MI_THEME-muted, var(--MI_THEME-fg)); }
-	button {
+	button, .followed {
 		display: grid;
 		place-items: center;
-		width: var(--MI-touchTarget);
-		height: 44px;
-		margin-right: -6px;
+		flex: none;
+		margin-inline-start: 8px;
+		min-width: 60px;
+		min-height: 44px;
+		font-size: .9em;
+	}
+	.followed { color: var(--MI_THEME-muted, var(--MI_THEME-fg)); }
+	button {
 		color: var(--MI_THEME-accent);
-		i { padding: 6px; border-radius: 50%; background: var(--MI_THEME-accentedBg); }
-		&:hover:enabled i { color: var(--MI_THEME-fgOnAccent); background: var(--MI_THEME-accent); }
+		span { width: 100%; line-height: 2.3; border-radius: 20px; background: var(--MI_THEME-accentedBg); }
+		&:hover:enabled span { color: var(--MI_THEME-fgOnAccent); background: var(--MI_THEME-accent); }
 	}
 }
 .heading {

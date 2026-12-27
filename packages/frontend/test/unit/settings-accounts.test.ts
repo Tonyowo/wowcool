@@ -1,0 +1,65 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+import { afterEach, expect, test, vi } from 'vitest';
+import { cleanup, fireEvent, render } from '@testing-library/vue';
+import { host } from '@@/js/config.js';
+import Accounts from '@/pages/settings/accounts.vue';
+import { i18n } from '@/i18n.js';
+
+const actions = vi.hoisted(() => ({
+	confirm: vi.fn(), popupMenu: vi.fn(), alert: vi.fn(), getAccountWithSigninDialog: vi.fn(),
+	getAccountWithSignupDialog: vi.fn(), removeAccount: vi.fn(), switchAccount: vi.fn(),
+}));
+vi.mock('@/i.js', () => ({ ensureSignin: () => ({ id: 'me', username: 'alice' }) }));
+vi.mock('@/instance.js', () => ({ instance: { disableRegistration: true } }));
+vi.mock('@/page.js', () => ({ definePage: vi.fn() }));
+vi.mock('@/os.js', () => actions);
+vi.mock('@/accounts.js', () => ({
+	...actions,
+	accountList: () => [{ host, id: 'me', username: 'alice' }, { host, id: 'bob', username: 'bob', token: 'session' }],
+}));
+vi.mock('@/pages/settings/account-panel.vue', () => ({ default: { template: '<main><slot/></main>' } }));
+
+const global = { stubs: {
+	SearchMarker: { template: '<div><slot/></div>' },
+	MkAvatar: true, MkUserName: true,
+} };
+
+afterEach(() => {
+	cleanup();
+	vi.resetAllMocks();
+});
+
+test('the current account is informational and both sign-in flows open directly', async () => {
+	actions.getAccountWithSigninDialog.mockResolvedValue(null);
+	actions.getAccountWithSignupDialog.mockResolvedValue(null);
+	const page = render(Accounts, { global });
+	expect(page.getAllByText('@alice')).toHaveLength(1);
+	expect(page.getByText('@alice').closest('button')).toBeNull();
+	expect(page.getByText(i18n.ts.invitationRequiredToRegister)).toBeTruthy();
+	await fireEvent.click(page.getByText(i18n.ts._communityAccount.add));
+	expect(actions.getAccountWithSigninDialog).toHaveBeenCalledOnce();
+	await fireEvent.click(page.getByText(i18n.ts._communityLayout.newAccount));
+	expect(actions.getAccountWithSignupDialog).toHaveBeenCalledOnce();
+	expect(actions.popupMenu).not.toHaveBeenCalled();
+});
+
+test('switching and removing another account are distinct, and removal confirms the device scope', async () => {
+	const page = render(Accounts, { global });
+	await fireEvent.click(page.getByText('@bob'));
+	const [change, remove] = actions.popupMenu.mock.calls[0][0];
+	change.action();
+	expect(actions.switchAccount).toHaveBeenCalledWith(host, 'bob');
+	expect(remove.text).toBe(i18n.ts._communityAccount.removeDevice);
+	actions.confirm.mockResolvedValueOnce({ canceled: true }).mockResolvedValueOnce({ canceled: false });
+	await remove.action();
+	expect(actions.confirm.mock.calls[0][0].text).toContain('@bob');
+	expect(actions.removeAccount).not.toHaveBeenCalled();
+	actions.removeAccount.mockResolvedValueOnce(false);
+	await remove.action();
+	expect(actions.removeAccount).toHaveBeenCalledWith(host, 'bob', 'session');
+	expect(actions.alert).toHaveBeenCalledWith(expect.objectContaining({ text: i18n.ts._communityAccount.stale }));
+});

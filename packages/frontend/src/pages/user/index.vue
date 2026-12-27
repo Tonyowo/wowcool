@@ -20,8 +20,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<button v-for="item in prefer.s.showPageTabBarBottom ? [] : headerTabs" :key="item.key" class="_button" :aria-pressed="tab === item.key" @click="tab = item.key">
 					{{ item.title }}
 				</button>
-				<button v-if="sortable" class="_button" :class="$style.sort" :title="i18n.ts.sort" :aria-label="i18n.ts.sort" :aria-expanded="sorting" @click="sorting = !sorting">
-					<i class="ti ti-arrows-sort" aria-hidden="true"></i>
+				<button v-if="sortable" type="button" class="_button" :class="$style.sort" :title="i18n.ts.filter" :aria-label="i18n.ts.filter" :aria-expanded="sorting" @click="sorting = !sorting">
+					<i class="ti ti-adjustments" aria-hidden="true"></i>
+					<span>{{ i18n.ts.filter }}</span>
 				</button>
 				<span v-else-if="local" :class="$style.sort" aria-hidden="true"></span>
 			</div>
@@ -305,8 +306,19 @@ div.staff {
 }
 
 .sort.sort {
-	flex: 0 0 44px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 4px;
+	flex: 0 0 76px;
 	padding: 0;
+	min-height: 44px;
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+	span { font-size: .9rem; }
 	&[aria-expanded=true] { color: var(--MI_THEME-accent); }
+	@media (max-width: 359px) {
+		flex-basis: 60px;
+		i { display: none; }
+	}
 }
 </style>

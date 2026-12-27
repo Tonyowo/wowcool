@@ -176,7 +176,7 @@ const allSections = computed<SuperMenuDef[]>(() => [{
 		active: currentPage.value?.route.name === 'team',
 	}, {
 		icon: 'ti ti-ticket',
-		text: i18n.ts.invite,
+		text: i18n.ts.invitationCode,
 		to: '/admin/invites',
 		active: currentPage.value?.route.name === 'invites',
 	}],
@@ -336,7 +336,7 @@ provideReactiveMetadata(INFO);
 
 function adminLookup(ev: PointerEvent) {
 	os.popupMenu([{
-		text: i18n.ts.user,
+		text: i18n.ts.usernameOrUserId,
 		icon: 'ti ti-user-search',
 		action: () => {
 			lookupUser();
@@ -348,7 +348,7 @@ function adminLookup(ev: PointerEvent) {
 			lookupUserByEmail();
 		},
 	}] : []), {
-		text: i18n.ts.file,
+		text: i18n.ts.fileIdOrUrl,
 		icon: 'ti ti-file-search',
 		action: () => {
 			lookupFile();

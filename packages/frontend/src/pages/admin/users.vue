@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div class="_spacer" style="--MI_SPACER-w: 900px;">
 		<div class="_gaps">
 			<div :class="$style.toolbar">
-				<MkInput v-model="searchUsername" type="search" :ariaLabel="i18n.ts.username" :placeholder="i18n.ts.username" autocapitalize="off" :spellcheck="false">
+				<MkInput v-model="searchUsername" type="search" :ariaLabel="i18n.ts.username" :placeholder="i18n.ts._communityPanel.usernameHint" autocapitalize="off" :spellcheck="false">
 					<template #prefix><i class="ti ti-search" aria-hidden="true"></i></template>
 				</MkInput>
 				<button type="button" class="_button" :class="$style.toggle" :aria-expanded="expanded" @click="expanded = !expanded">
@@ -24,7 +24,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<template #label>{{ i18n.ts.state }}</template>
 					</MkSelect>
 					<MkSelect v-if="!parsedAccount" v-model="origin" :items="originDef">
-						<template #label>{{ i18n.ts.instance }}</template>
+						<template #label>{{ i18n.ts._communityPanel.memberSource }}</template>
 					</MkSelect>
 				</div>
 				<MkInput v-if="!parsedAccount && origin !== 'local'" v-model="searchHost" type="search" :ariaLabel="i18n.ts.host" autocapitalize="off" :spellcheck="false">
@@ -81,10 +81,10 @@ const {
 	def: sortDef,
 } = useMkSelect({
 	items: [
-		{ label: `${i18n.ts.registeredDate} (${i18n.ts.ascendingOrder})`, value: '-createdAt' },
-		{ label: `${i18n.ts.registeredDate} (${i18n.ts.descendingOrder})`, value: '+createdAt' },
-		{ label: `${i18n.ts.lastUsed} (${i18n.ts.ascendingOrder})`, value: '-updatedAt' },
-		{ label: `${i18n.ts.lastUsed} (${i18n.ts.descendingOrder})`, value: '+updatedAt' },
+		{ label: i18n.ts._communityPanel.oldestUsers, value: '-createdAt' },
+		{ label: i18n.ts._communityPanel.newestUsers, value: '+createdAt' },
+		{ label: i18n.ts._communityPanel.oldestUpdates, value: '-updatedAt' },
+		{ label: i18n.ts._communityPanel.newestUpdates, value: '+updatedAt' },
 	],
 	initialValue: storedQuery.sort ?? '+createdAt',
 });
@@ -98,7 +98,7 @@ const {
 		{ label: i18n.ts.normal, value: 'available' },
 		{ label: i18n.ts.administrator, value: 'admin' },
 		{ label: i18n.ts._communityPanel.staff, value: 'moderator' },
-		{ label: i18n.ts.suspend, value: 'suspended' },
+		{ label: i18n.ts._communityPanel.suspended, value: 'suspended' },
 	],
 	initialValue: storedQuery.state ?? 'all',
 });

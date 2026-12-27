@@ -113,8 +113,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<template v-else-if="communityHome && src === 'home'" #empty>
 				<div class="_panel" :class="$style.welcome">
 					<p>{{ i18n.ts._communityLayout.followingQuiet }}</p>
-					<MkA to="/explore"><i class="ti ti-compass" aria-hidden="true"></i> {{ i18n.ts._communityLayout.continueFeed }}</MkA>
-					<MkA to="/explore#users">{{ i18n.ts._communityGrowth.start }}</MkA>
+					<MkA to="/explore"><i class="ti ti-sparkles" aria-hidden="true"></i> {{ i18n.ts._communityLayout.continueFeed }}</MkA>
+					<MkA to="/explore#users" :class="$style.peers"><i class="_peopleSuggestionIcon" aria-hidden="true"></i> {{ i18n.ts._communityLayout.findPeers }}</MkA>
 				</div>
 			</template>
 		</MkStreamingNotesTimeline>
@@ -688,11 +688,16 @@ definePage(() => ({
 	line-height: 1.6;
 
 	a {
-		display: inline-block;
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		min-height: 44px;
+		box-sizing: border-box;
 		padding: 10px 16px;
 		margin: 4px;
 		background: var(--MI_THEME-accentedBg);
 		border-radius: 999px;
+		&.peers { background: transparent; color: var(--MI_THEME-accent); }
 	}
 }
 

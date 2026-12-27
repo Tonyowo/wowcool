@@ -154,7 +154,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkA :to="'/works/' + work.id" :class="$style.tile">
 						<XCover :work="work"/>
 						<strong class="_nowrap" :title="work.title">{{ work.title }}</strong>
-						<small><b v-if="work.count" :title="fmt.voters({ n: work.count })">★ {{ work.average.toFixed(1) }}</b> {{ catalogueName(work.category, work.categoryName, work.parent) }}<template v-if="work.year"> · {{ work.year }}</template></small>
+						<small v-if="!selectedName || work.count || work.year">
+							<b v-if="work.count" :title="fmt.voters({ n: work.count })">★ {{ work.average.toFixed(1) }}</b>
+							{{ [!selectedName && catalogueName(work.category, work.categoryName, work.parent), work.year].filter(Boolean).join(' · ') }}
+						</small>
 						<small v-if="mediaLine(work.mediaInfo)" class="_nowrap" :title="mediaLine(work.mediaInfo)">{{ mediaLine(work.mediaInfo) }}</small>
 						<small v-if="work.episodes" class="_link">{{ fmt.available({ n: work.episodes }) }}</small>
 					</MkA>

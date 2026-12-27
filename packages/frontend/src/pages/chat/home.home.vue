@@ -40,7 +40,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		inbox
 		:query="searchQuery"
 		:filter="searchMode ? 'all' : currentFilter"
-		:emptyActionLabel="currentFilter !== 'all' ? i18n.ts._messageCenter.allChats : $i.policies.chatAvailability === 'available' ? i18n.ts._community.explorePeople : undefined"
+		:emptyActionLabel="currentFilter !== 'all' ? i18n.ts._messageCenter.allChats : $i.policies.chatAvailability === 'available' ? i18n.ts._community.discoverGroups : undefined"
 		@matches="hasConversations = $event"
 		@emptyAction="onEmptyAction"
 		@stats="onHistoryStats"
@@ -98,7 +98,6 @@ import MkButton from '@/components/MkButton.vue';
 import { i18n } from '@/i18n.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { ensureSignin } from '@/i.js';
-import { useRouter } from '@/router.js';
 import MkFoldableSection from '@/components/MkFoldableSection.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import MkChatHistories from '@/components/MkChatHistories.vue';
@@ -107,7 +106,6 @@ import MkResult from '@/components/global/MkResult.vue';
 import { useGlobalEvent } from '@/events.js';
 
 const $i = ensureSignin();
-const router = useRouter();
 
 const props = withDefaults(defineProps<{
 	filter?: ChatConversationFilter;
@@ -119,6 +117,7 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
 	(ev: 'unread', count: number): void;
+	(ev: 'discoverGroups'): void;
 	(ev: 'update:filter', value: ChatConversationFilter): void;
 	(ev: 'update:query', value: string): void;
 }>();
@@ -257,7 +256,7 @@ const conversationCount = ref<number>();
 
 function onEmptyAction() {
 	if (currentFilter.value !== 'all') currentFilter.value = 'all';
-	else if ($i.policies.chatAvailability === 'available') router.push('/explore', { hash: 'users' });
+	else if ($i.policies.chatAvailability === 'available') emit('discoverGroups');
 }
 
 function onHistoryStats(stats: ChatHistoryStats) {
