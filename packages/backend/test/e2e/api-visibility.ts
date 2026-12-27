@@ -63,6 +63,17 @@ describe('API visibility', () => {
 			}, by);
 		};
 
+		// The guest home feed is public, but opening a note or its reactions requires sign-in.
+		const requiresSignIn = (endpoint: 'notes/show' | 'notes/reactions', noteId: string) => failedApiCall({
+			endpoint,
+			parameters: { noteId },
+			user: undefined,
+		}, {
+			status: 401,
+			code: 'CREDENTIAL_REQUIRED',
+			id: '1384574d-a912-4b81-8601-c7b1c4085df1',
+		});
+
 		beforeAll(async () => {
 			//#region prepare
 			// signup
@@ -113,9 +124,8 @@ describe('API visibility', () => {
 			assert.strictEqual(res.body.text, 'x');
 		});
 
-		test('[show] public-postを未認証が見れる', async () => {
-			const res = await show(pub.id);
-			assert.strictEqual(res.body.text, 'x');
+		test('[show] public-postはログインが必要', async () => {
+			await requiresSignIn('notes/show', pub.id);
 		});
 
 		// home
@@ -134,9 +144,8 @@ describe('API visibility', () => {
 			assert.strictEqual(res.body.text, 'x');
 		});
 
-		test('[show] home-postを未認証が見れる', async () => {
-			const res = await show(home.id);
-			assert.strictEqual(res.body.text, 'x');
+		test('[show] home-postはログインが必要', async () => {
+			await requiresSignIn('notes/show', home.id);
 		});
 
 		// followers
@@ -155,9 +164,8 @@ describe('API visibility', () => {
 			assert.strictEqual(res.body.isHidden, true);
 		});
 
-		test('[show] followers-postを未認証が見れない', async () => {
-			const res = await show(fol.id);
-			assert.strictEqual(res.body.isHidden, true);
+		test('[show] followers-postはログインが必要', async () => {
+			await requiresSignIn('notes/show', fol.id);
 		});
 
 		// specified
@@ -181,9 +189,8 @@ describe('API visibility', () => {
 			assert.strictEqual(res.body.isHidden, true);
 		});
 
-		test('[show] specified-postを未認証が見れない', async () => {
-			const res = await show(spe.id);
-			assert.strictEqual(res.body.isHidden, true);
+		test('[show] specified-postはログインが必要', async () => {
+			await requiresSignIn('notes/show', spe.id);
 		});
 		//#endregion
 
@@ -209,9 +216,8 @@ describe('API visibility', () => {
 			assert.strictEqual(res.body.text, 'x');
 		});
 
-		test('[show] public-replyを未認証が見れる', async () => {
-			const res = await show(pubR.id);
-			assert.strictEqual(res.body.text, 'x');
+		test('[show] public-replyはログインが必要', async () => {
+			await requiresSignIn('notes/show', pubR.id);
 		});
 
 		// home
@@ -235,9 +241,8 @@ describe('API visibility', () => {
 			assert.strictEqual(res.body.text, 'x');
 		});
 
-		test('[show] home-replyを未認証が見れる', async () => {
-			const res = await show(homeR.id);
-			assert.strictEqual(res.body.text, 'x');
+		test('[show] home-replyはログインが必要', async () => {
+			await requiresSignIn('notes/show', homeR.id);
 		});
 
 		// followers
@@ -262,9 +267,8 @@ describe('API visibility', () => {
 			assert.strictEqual(res.body.isHidden, true);
 		});
 
-		test('[show] followers-replyを未認証が見れない', async () => {
-			const res = await show(folR.id);
-			assert.strictEqual(res.body.isHidden, true);
+		test('[show] followers-replyはログインが必要', async () => {
+			await requiresSignIn('notes/show', folR.id);
 		});
 
 		// specified
@@ -293,9 +297,8 @@ describe('API visibility', () => {
 			assert.strictEqual(res.body.isHidden, true);
 		});
 
-		test('[show] specified-replyを未認証が見れない', async () => {
-			const res = await show(speR.id);
-			assert.strictEqual(res.body.isHidden, true);
+		test('[show] specified-replyはログインが必要', async () => {
+			await requiresSignIn('notes/show', speR.id);
 		});
 		//#endregion
 
@@ -321,9 +324,8 @@ describe('API visibility', () => {
 			assert.strictEqual(res.body.text, '@target x');
 		});
 
-		test('[show] public-mentionを未認証が見れる', async () => {
-			const res = await show(pubM.id);
-			assert.strictEqual(res.body.text, '@target x');
+		test('[show] public-mentionはログインが必要', async () => {
+			await requiresSignIn('notes/show', pubM.id);
 		});
 
 		// home
@@ -347,9 +349,8 @@ describe('API visibility', () => {
 			assert.strictEqual(res.body.text, '@target x');
 		});
 
-		test('[show] home-mentionを未認証が見れる', async () => {
-			const res = await show(homeM.id);
-			assert.strictEqual(res.body.text, '@target x');
+		test('[show] home-mentionはログインが必要', async () => {
+			await requiresSignIn('notes/show', homeM.id);
 		});
 
 		// followers
@@ -374,9 +375,8 @@ describe('API visibility', () => {
 			assert.strictEqual(res.body.isHidden, true);
 		});
 
-		test('[show] followers-mentionを未認証が見れない', async () => {
-			const res = await show(folM.id);
-			assert.strictEqual(res.body.isHidden, true);
+		test('[show] followers-mentionはログインが必要', async () => {
+			await requiresSignIn('notes/show', folM.id);
 		});
 
 		// specified
@@ -405,9 +405,8 @@ describe('API visibility', () => {
 			assert.strictEqual(res.body.isHidden, true);
 		});
 
-		test('[show] specified-mentionを未認証が見れない', async () => {
-			const res = await show(speM.id);
-			assert.strictEqual(res.body.isHidden, true);
+		test('[show] specified-mentionはログインが必要', async () => {
+			await requiresSignIn('notes/show', speM.id);
 		});
 		//#endregion
 
@@ -439,10 +438,8 @@ describe('API visibility', () => {
 				await api('notes/reactions/create', { noteId: folR.id, reaction: '👍' }, follower);
 			});
 
-			test('[reactions] public-postのリアクションを未認証が見れる', async () => {
-				const res = await reactions(pub.id);
-				assert.strictEqual(res.status, 200);
-				assert.strictEqual(res.body.length, 1);
+			test('[reactions] public-postのリアクションはログインが必要', async () => {
+				await requiresSignIn('notes/reactions', pub.id);
 			});
 
 			test('[reactions] followers-postのリアクションを自分が見れる', async () => {
@@ -461,8 +458,8 @@ describe('API visibility', () => {
 				await cannotSeeReactions(fol.id, other);
 			});
 
-			test('[reactions] followers-postのリアクションを未認証が見れない', async () => {
-				await cannotSeeReactions(fol.id);
+			test('[reactions] followers-postのリアクションはログインが必要', async () => {
+				await requiresSignIn('notes/reactions', fol.id);
 			});
 
 			test('[reactions] specified-postのリアクションを指定ユーザーが見れる', async () => {
@@ -475,8 +472,8 @@ describe('API visibility', () => {
 				await cannotSeeReactions(spe.id, follower);
 			});
 
-			test('[reactions] specified-postのリアクションを未認証が見れない', async () => {
-				await cannotSeeReactions(spe.id);
+			test('[reactions] specified-postのリアクションはログインが必要', async () => {
+				await requiresSignIn('notes/reactions', spe.id);
 			});
 
 			test('[reactions] followers-replyのリアクションを非フォロワー (リプライ先である) が見れない', async () => {
