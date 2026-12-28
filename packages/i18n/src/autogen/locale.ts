@@ -10712,6 +10712,10 @@ export interface Locale extends ILocale {
          */
         "metadataEdit": string;
         /**
+         * ラベルと内容の両方を入力するか、この行を削除してください。
+         */
+        "completeField": string;
+        /**
          * プロフィールに表として追加情報を表示することができます。
          */
         "metadataDescription": string;
@@ -15073,6 +15077,46 @@ export interface Locale extends ILocale {
          */
         "mediaGenreSport": string;
         /**
+         * カジュアル
+         */
+        "mediaGenreCasual": string;
+        /**
+         * インディー
+         */
+        "mediaGenreIndie": string;
+        /**
+         * シミュレーション
+         */
+        "mediaGenreSim": string;
+        /**
+         * ストラテジー
+         */
+        "mediaGenreStrategy": string;
+        /**
+         * パズル
+         */
+        "mediaGenrePuzzle": string;
+        /**
+         * シューティング
+         */
+        "mediaGenreShooter": string;
+        /**
+         * プレイ状況（任意）
+         */
+        "playProgress": string;
+        /**
+         * プレイを記録
+         */
+        "playRecord": string;
+        /**
+         * エピソードと進捗
+         */
+        "episodePicker": string;
+        /**
+         * 字幕のバージョン
+         */
+        "subtitleVersions": string;
+        /**
          * ロールプレイング
          */
         "mediaGenreRolePlaying": string;
@@ -16432,6 +16476,38 @@ export interface Locale extends ILocale {
          * 自分の評価
          */
         "myScore": string;
+        /**
+         * 状態を設定
+         */
+        "setStatus": string;
+        /**
+         * 10点満点・±で0.5点ずつ調整
+         */
+        "ratingStep": string;
+        /**
+         * 参加者数順・★は通算平均
+         */
+        "rankByActivity": string;
+        /**
+         * 加重スコア順・★は平均点
+         */
+        "rankByWeight": string;
+        /**
+         * 別バージョンを検索
+         */
+        "findVersions": string;
+        /**
+         * 更新・字幕通知
+         */
+        "subtitleAlerts": string;
+        /**
+         * 作品ページで通知をオンにすると、更新や新しい字幕がここに表示されます。
+         */
+        "alertsEmpty": string;
+        /**
+         * 字幕の更新は作品ごとにまとめてお知らせします。
+         */
+        "subtitleGrouped": string;
         /**
          * 未評価
          */
@@ -18996,6 +19072,10 @@ export interface Locale extends ILocale {
         "spam": string;
     };
     "_communityRelations": {
+        /**
+         * 申請を取り消す
+         */
+        "withdrawRequest": string;
         /**
          * フォロワーから削除
          */

@@ -29,34 +29,36 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<small v-if="work.aliases && work.aliases !== work.title" :title="work.aliases">{{ work.aliases }}</small>
 					<p v-if="metadata">{{ metadata }}</p>
 					<small v-if="profile.subtitle">{{ profile.subtitle }}</small>
+					<small v-for="fact in profile.highlights" :key="fact.label"><b>{{ fact.label }}</b> · {{ fact.value }}</small>
 				</div>
 			</template>
 			<template #alerts>
-				<XWorkAlerts v-if="$i" :key="work.id + ':' + watchlist?.has(work.tag)" :workId="work.id"/>
+				<XWorkAlerts v-if="$i" :key="work.id + ':' + watchlist?.has(work.tag)" :workId="work.id" :showCalendar="series"/>
 			</template>
 			<template #description>
-				<small v-if="work.nextEpisodeDate">{{ fmt.calendarPlan({ n: work.episodes + 1 }) }} · {{ work.nextEpisodeDate }}</small>
-				<p v-if="work.description" :class="$style.description">
-					{{ shortened && !expanded ? preview + '…' : work.description }}
+				<small v-if="series && work.nextEpisodeDate">{{ fmt.calendarPlan({ n: work.episodes + 1 }) }} · {{ work.nextEpisodeDate }}</small>
+				<p v-if="description" :class="$style.description">
+					{{ shortened && !expanded ? preview + '…' : description }}
 					<button v-if="shortened" class="_button _link" :aria-expanded="expanded" @click="expanded = !expanded">{{ expanded ? kp.collapseDetails : i18n.ts.showMore }}</button>
 				</p>
-				<details v-if="profile.rows.length" :class="$style.team">
+				<details v-if="profile.remaining.length" :class="$style.team">
 					<summary><i class="ti" :class="team.icon" aria-hidden="true"></i> {{ team.name }} <i class="ti ti-chevron-down" aria-hidden="true"></i></summary>
 					<dl :class="$style.credits">
-						<div v-for="row in profile.rows" :key="row.label">
+						<div v-for="row in profile.remaining" :key="row.label">
 							<dt>{{ row.label }}</dt>
 							<dd>{{ row.value }}</dd>
 						</div>
 					</dl>
 				</details>
-				<div v-if="sources.length" :class="$style.sources">
-					<span>{{ kp.source }}</span>
+				<div v-if="game || sources.length" :class="$style.sources">
+					<MkA v-if="game" class="_link" :to="'/works?category=game&amp;q=' + encodeURIComponent(gameVersionSearch(work.title))"><i class="ti ti-list-search" aria-hidden="true"></i> {{ kp.findVersions }}</MkA>
+					<span v-if="sources.length">{{ kp.source }}</span>
 					<a v-for="url in sources" :key="url" :href="url" target="_blank" rel="noopener noreferrer" class="_link">{{ url.startsWith('https://bgm.tv/') ? 'Bangumi' : 'NeoDB' }} <i class="ti ti-external-link" aria-hidden="true"></i></a>
 				</div>
 			</template>
 			<XProgress v-if="$i && (game || reading)" :key="work.id" :workId="work.id" :game="game" :platforms="profile.platforms"/>
 			<XEpisodes v-if="count" :key="work.id" :work="work" :count="count" :today="today"/>
-			<section v-if="plans.length" class="_panel" :class="$style.panel">
+			<section v-if="series && plans.length" class="_panel" :class="$style.panel">
 				<h2><i class="ti ti-clock-play" aria-hidden="true"></i> {{ kp.episodePlans }}</h2>
 				<small>{{ kp.episodeSource }}</small>
 				<div :class="$style.plans">
@@ -74,8 +76,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { catalogueName } from '@/utility/interest-directory.js';
-import { mediaProfile } from './kuping-media.js';
+import { catalogueCategory, catalogueName } from '@/utility/interest-directory.js';
+import { gameVersionSearch, workHighlights } from './kuping-media.js';
 import XProgress from './kuping-progress.vue';
 import XWorkAlerts from '@/pages/kuping-alerts.vue';
 import { useInterval } from '@@/js/use-interval.js';
@@ -100,13 +102,15 @@ const router = useRouter();
 const kp = i18n.ts._kuping;
 const fmt = i18n.tsx._kuping;
 const work = shallowRef<entities.WorksShowResponse>();
-const profile = computed(() => mediaProfile(work.value?.mediaInfo ?? ''));
-const game = computed(() => work.value?.category === 'game');
+const category = computed(() => work.value && catalogueCategory(work.value.category, work.value.parent));
+const series = computed(() => category.value === 'anime' || category.value === 'tv');
+const profile = computed(() => workHighlights(work.value?.mediaInfo ?? '', category.value, work.value?.title));
+const game = computed(() => category.value === 'game');
 const reading = computed(() => ['manga', 'novel', 'book'].includes(work.value?.category ?? ''));
 const team = computed(() => {
 	if (game.value) return { name: kp.mediaGameTeam, icon: 'ti-device-gamepad' };
 	if (reading.value) return { name: kp.mediaBookTeam, icon: 'ti-writing' };
-	if (work.value?.category === 'anime') return { name: kp.mediaAnimeTeam, icon: 'ti-palette' };
+	if (category.value === 'anime') return { name: kp.mediaAnimeTeam, icon: 'ti-palette' };
 	return { name: kp.mediaScreenTeam, icon: 'ti-movie' };
 });
 const expanded = ref(false);
@@ -114,10 +118,14 @@ const allPlans = ref(false);
 const currentDay = () => new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
 const today = ref(currentDay());
 const plans = computed(() => work.value?.schedule?.filter(ep => ep.day >= today.value) ?? []);
-const preview = computed(() => Array.from(work.value?.description ?? '').slice(0, 96).join(''));
-const shortened = computed(() => preview.value.length < (work.value?.description.length ?? 0));
+const description = computed(() => {
+	const text = work.value?.description.trim() ?? '';
+	return text === work.value?.title || /^(?:暂无简介|暂无介绍|待补充|暫無簡介|n\/?a|null|undefined|[-—]+|https?:\/\/\S+)[。.!]?$/iu.test(text) ? '' : text;
+});
+const preview = computed(() => Array.from(description.value).slice(0, 96).join(''));
+const shortened = computed(() => preview.value.length < description.value.length);
 const sources = computed(() => work.value ? [...new Set([...(work.value.sourceUrl ? [work.value.sourceUrl] : []), ...(work.value.linkedSources ?? [])])] : []);
-const count = computed(() => work.value ? episodeCount(work.value) : 0);
+const count = computed(() => work.value && series.value ? episodeCount({ ...work.value, category: category.value ?? work.value.category }) : 0);
 const metadata = computed(() => {
 	const item = work.value;
 	if (!item) return '';
@@ -163,7 +171,7 @@ let active = true;
 async function refreshPlans() {
 	today.value = currentDay();
 	const current = work.value;
-	if (!current || !['anime', 'tv'].includes(current.category)) return;
+	if (!current || !series.value) return;
 	const refresh = new AbortController();
 	request = refresh;
 	const timeout = window.setTimeout(() => refresh.abort(), 15000);

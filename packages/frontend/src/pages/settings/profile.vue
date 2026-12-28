@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <SearchMarker path="/settings/profile" :label="i18n.ts.profile" :keywords="['profile']" icon="ti ti-user-edit">
 	<div class="_gaps_m">
-		<div class="_panel" :class="$style.editor">
+		<div class="_panel" :class="[ui.organized, $style.editor]">
 			<button v-if="$i.bannerUrl" class="_button" :class="$style.banner" :aria-label="labels.cover" :style="{ backgroundImage: $i.bannerUrl ? `url(${ $i.bannerUrl })` : '' }" @click="changeBanner"></button>
 			<div :class="[$style.avatarContainer, { [$style.withBanner]: $i.bannerUrl }]">
 				<button class="_button" :aria-label="i18n.ts._profile.changeAvatar" @click="changeAvatar">
@@ -30,21 +30,24 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<template #caption>{{ i18n.ts._profile.youCanIncludeHashtags }}</template>
 				</MkTextarea>
 			</SearchMarker>
-			<div :class="$style.details">
-				<SearchMarker :keywords="['location', 'locale']">
-					<MkInput v-model="basic.location" :ariaLabel="labels.location" :disabled="saving">
-						<template #label><SearchLabel>{{ i18n.ts._communityProfile.location }}</SearchLabel></template>
-					</MkInput>
-				</SearchMarker>
-				<SearchMarker :keywords="['birthday', 'birthdate', 'age']">
-					<MkInput v-model="basic.birthday" :ariaLabel="i18n.ts.birthday" :disabled="saving" type="date">
-						<template #label><SearchLabel>{{ i18n.ts.birthday }}</SearchLabel></template>
-					</MkInput>
-				</SearchMarker>
-			</div>
+			<details v-reveal-search :class="[ui.details, $style.optional]" :open="initialDetails">
+				<summary><span>{{ labels.location }} · {{ i18n.ts.birthday }} <small>{{ i18n.ts.optional }}</small></span></summary>
+				<div :class="$style.details">
+					<SearchMarker :keywords="['location', 'locale']">
+						<MkInput v-model="basic.location" :ariaLabel="labels.location" :disabled="saving">
+							<template #label><SearchLabel>{{ i18n.ts._communityProfile.location }}</SearchLabel></template>
+						</MkInput>
+					</SearchMarker>
+					<SearchMarker :keywords="['birthday', 'birthdate', 'age']">
+						<MkInput v-model="basic.birthday" :ariaLabel="i18n.ts.birthday" :disabled="saving" type="date">
+							<template #label><SearchLabel>{{ i18n.ts.birthday }}</SearchLabel></template>
+						</MkInput>
+					</SearchMarker>
+				</div>
+			</details>
 			<div :class="$style.editorActions">
 				<MkA to="/settings/avatar-decoration" class="_link"><i class="ti ti-photo-edit" aria-hidden="true"></i> {{ i18n.ts._communityPreferences.decorate }}</MkA>
-				<button class="_button" :class="$style.save" :disabled="saving || !Object.keys(changes).length" @click="saveBasic">{{ labels.save }}</button>
+				<button class="_button" :class="$style.save" :disabled="saving || !Object.keys(changes).length" @click="saveBasic">{{ i18n.ts.save }}</button>
 			</div>
 		</div>
 
@@ -65,10 +68,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<template #label><SearchLabel>{{ i18n.ts._profile.metadataEdit }}</SearchLabel></template>
 								<template #footer>
 									<div class="_buttons">
-										<MkButton primary @click="saveFields"><i class="ti ti-check"></i> {{ i18n.ts.save }}</MkButton>
+										<MkButton primary :disabled="savingFields || incompleteFields" @click="saveFields"><i class="ti ti-check"></i> {{ i18n.ts.save }}</MkButton>
 										<MkButton :disabled="fields.length >= 16" @click="addField"><i class="ti ti-plus"></i> {{ i18n.ts.add }}</MkButton>
-										<MkButton v-if="!fieldEditMode" :disabled="fields.length <= 1" danger @click="fieldEditMode = !fieldEditMode"><i class="ti ti-trash"></i> {{ i18n.ts.delete }}</MkButton>
-										<MkButton v-else @click="fieldEditMode = !fieldEditMode"><i class="ti ti-arrows-sort"></i> {{ i18n.ts.rearrange }}</MkButton>
 									</div>
 								</template>
 
@@ -83,8 +84,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 									>
 										<template #default="{ item, dragStart }">
 											<div v-panel :class="$style.fieldDragItem">
-												<button v-if="!fieldEditMode" class="_button" :class="$style.dragItemHandle" :aria-label="i18n.ts.rearrange + ' ' + item.name" :disabled="fields.length < 2" :draggable="true" @click="moveField($event, item.id)" @dragstart.stop="dragStart"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
-												<button v-if="fieldEditMode" :disabled="fields.length <= 1" class="_button" :class="$style.dragItemRemove" :aria-label="i18n.ts.delete + ' ' + item.name" @click="deleteField(item.id)"><i class="ti ti-trash" aria-hidden="true"></i></button>
+												<button v-if="fields.length > 1" class="_button" :class="$style.dragItemHandle" :aria-label="i18n.ts.rearrange + ' ' + item.name" :draggable="true" @click="moveField($event, item.id)" @dragstart.stop="dragStart"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
 												<div :class="$style.dragItemForm">
 													<FormSplit :minWidth="200">
 														<MkInput v-model="item.name" small :ariaLabel="i18n.ts._profile.metadataLabel" :placeholder="i18n.ts._profile.metadataLabel">
@@ -92,7 +92,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 														<MkInput v-model="item.value" small :ariaLabel="i18n.ts._profile.metadataContent" :placeholder="i18n.ts._profile.metadataContent">
 														</MkInput>
 													</FormSplit>
+													<div v-if="incomplete(item)" role="status" :class="$style.incomplete">{{ i18n.ts._profile.completeField }}</div>
 												</div>
+												<button :disabled="fields.length === 1 && !item.name && !item.value" class="_button" :class="$style.dragItemRemove" :aria-label="i18n.ts.delete + ' ' + item.name" @click="deleteField(item.id)"><i class="ti ti-trash" aria-hidden="true"></i></button>
 											</div>
 										</template>
 									</MkDraggable>
@@ -150,11 +152,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</SearchMarker>
 				</div>
 			</details>
-			<SearchMarker :keywords="['qrcode']">
-				<MkA to="/qr" :class="ui.row">
-					<i class="ti ti-qrcode" aria-hidden="true"></i><span><SearchLabel>{{ i18n.ts.qr }}</SearchLabel></span><i class="ti ti-chevron-right" aria-hidden="true"></i>
-				</MkA>
-			</SearchMarker>
 		</div>
 	</div>
 </SearchMarker>
@@ -219,6 +216,7 @@ const original = reactive<ProfileFields>({
 	birthday: $i.birthday,
 });
 const basic = reactive({ ...original, ...drafts.get($i) });
+const initialDetails = !!(basic.location || basic.birthday);
 const changes = computed(() => {
 	const patch: Partial<ProfileFields> = {};
 	for (const key of Object.keys(original) as (keyof ProfileFields)[]) {
@@ -272,7 +270,6 @@ watch(profileOptions, values => {
 });
 
 const fields = ref($i.fields.map(field => ({ id: genId(), name: field.name, value: field.value })) ?? []);
-const fieldEditMode = ref(false);
 
 function addField() {
 	fields.value.push({
@@ -282,7 +279,7 @@ function addField() {
 	});
 }
 
-while (fields.value.length < 4) {
+if (!fields.value.length) {
 	addField();
 }
 
@@ -306,13 +303,25 @@ function moveField(event: MouseEvent, id: string) {
 
 function deleteField(itemId: string) {
 	fields.value = fields.value.filter(f => f.id !== itemId);
+	if (!fields.value.length) addField();
 }
 
-function saveFields() {
-	if (!checkSession()) return;
-	os.apiWithDialog('i/update', {
-		fields: fields.value.filter(field => field.name !== '' && field.value !== '').map(field => ({ name: field.name, value: field.value })),
-	});
+const savingFields = ref(false);
+
+function incomplete(field: { name: string; value: string }) {
+	return !!field.name.trim() !== !!field.value.trim();
+}
+
+const incompleteFields = computed(() => fields.value.some(incomplete));
+
+async function saveFields() {
+	if (savingFields.value || incompleteFields.value || !checkSession()) return;
+	savingFields.value = true;
+	const result = await os.apiWithDialog('i/update', {
+		fields: fields.value.filter(field => field.name.trim() && field.value.trim()).map(field => ({ name: field.name, value: field.value })),
+	}).catch(() => null);
+	savingFields.value = false;
+	if (result && checkSession()) updateCurrentAccount({ fields: result.fields });
 }
 
 function saveOption(key: OptionKey) {
@@ -534,8 +543,11 @@ definePage(() => ({
 
 <style lang="scss" module>
 .extras {
-	padding: 0 18px 16px;
-	> details:first-child { margin: 0 0 10px; }
+	padding: 0 18px;
+	> details:first-child {
+		margin: 0;
+		&[open] { padding-bottom: 18px; }
+	}
 }
 
 .editor {
@@ -590,6 +602,22 @@ definePage(() => ({
 
 .changeBanner { margin-inline-start: 8px; }
 
+.editor .optional {
+	margin-top: 0;
+	border-block-start: 1px solid var(--MI_THEME-divider);
+
+	summary {
+		cursor: pointer;
+		line-height: 1.5;
+		padding-block: 12px;
+	}
+
+	small {
+		margin-inline-start: 6px;
+		color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+	}
+}
+
 .details {
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -610,7 +638,7 @@ definePage(() => ({
 	background: var(--MI_THEME-accent);
 	color: var(--MI_THEME-fgOnAccent);
 	padding: 0 24px;
-	min-height: 38px;
+	min-height: 44px;
 	border-radius: 99px;
 	align-self: flex-end;
 	font-weight: bold;
@@ -680,6 +708,12 @@ definePage(() => ({
 	}
 }
 
+.incomplete {
+	margin-block-start: 6px;
+	font-size: .9rem;
+	color: var(--MI_THEME-fg);
+}
+
 .metadataRoot {
 	container-type: inline-size;
 }
@@ -710,6 +744,7 @@ definePage(() => ({
 
 .dragItemRemove {
 	@extend .dragItemHandle;
+	margin: 0 0 0 6px;
 
 	color: var(--MI_THEME-error);
 	cursor: pointer;

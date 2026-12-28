@@ -16,13 +16,19 @@ export function useCreatorSuggestions(source: () => readonly string[] | null, st
 	const busy = ref(false);
 	const error = ref(false);
 	const rules = hideList()?.rules;
-	const people = computed(() => items.value.filter(({ user, note, tag }) => {
-		if (!$i || user.id === $i.id || user.isFollowing || user.hasPendingFollowRequestFromYou || user.isBlocking || user.isBlocked || user.isMuted) return false;
-		const filters = rules?.value ?? [];
-		if (filters.some(rule => (rule.kind === 'author' && rule.value === user.id) || (rule.kind === 'topic' && rule.value === tag))) return false;
-		return !note || (!matchHiddenNote(note, $i.id, filters) &&
-			!checkNoteWordMute(note, $i, $i.mutedWords) && !checkNoteWordMute(note, $i, $i.hardMutedWords));
-	}));
+	const people = computed(() => {
+		const seen = new Set<string>();
+		return items.value.filter(({ user, note, tag }) => {
+			if (!$i || user.id === $i.id || user.isFollowing || user.hasPendingFollowRequestFromYou || user.isBlocking || user.isBlocked || user.isMuted) return false;
+			const filters = rules?.value ?? [];
+			if (filters.some(rule => (rule.kind === 'author' && rule.value === user.id) || (rule.kind === 'topic' && rule.value === tag))) return false;
+			if (note && (matchHiddenNote(note, $i.id, filters) ||
+				checkNoteWordMute(note, $i, $i.mutedWords) || checkNoteWordMute(note, $i, $i.hardMutedWords))) return false;
+			if (seen.has(user.id)) return false;
+			seen.add(user.id);
+			return true;
+		});
+	});
 
 	let active = true;
 	let request: AbortController | undefined;

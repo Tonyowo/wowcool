@@ -33,10 +33,10 @@ const summary = { reviews: [], count: 0 };
 const saved = { version: 'v2', status: 'doing', score: 8, review: 'existing', spoiler: true, showcase: true };
 const item = { ...saved, work };
 
-function renderWork() {
+function renderWork(subject = work) {
 	return render({
 		components: { Ratings },
-		data: () => ({ work, visible: true }),
+		data: () => ({ work: subject, visible: true }),
 		template: '<button @click="visible = !visible">toggle page</button><KeepAlive><Ratings v-if="visible" :work="work"/></KeepAlive>',
 	}, { global: { stubs: {
 		MkLoading: true, MkTime: true, MkUserName: true, MkAvatar: true, MkA: true,
@@ -208,4 +208,13 @@ test('ten score bands show the full vote share and retain legacy star buckets', 
 	await view.rerender({ ratings: { count: 10, distribution: ratings.distribution } });
 	expect(view.getAllByRole('progressbar')).toHaveLength(5);
 	expect(view.getByLabelText('5 ★').getAttribute('value')).toBe('6');
+});
+
+test.each([true, false])('film shortcuts retain an existing watching status: %s', async existing => {
+	const film = { ...work, category: 'film' };
+	api.mockImplementation(async path => path === 'works/library' ? { items: existing ? [{ ...item, work: film }] : [] } : summary);
+	const view = renderWork(film);
+	await view.findByText(kp.want);
+	expect(view.queryByText(kp.doing)?.getAttribute('aria-pressed')).toBe(existing ? 'true' : undefined);
+	expect(view.getByText(kp.done)).toBeTruthy();
 });

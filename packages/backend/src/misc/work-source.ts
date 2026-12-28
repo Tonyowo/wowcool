@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { gameEdition } from './work-details.js';
 import { promotionalTitle } from './work-quality.js';
 import type { Provider } from '@/models/WorkSync.js';
 
@@ -24,6 +25,12 @@ function bangumiReference(resources: unknown): string | null {
 
 function clean(value: unknown, length: number) {
 	return typeof value === 'string' ? [...value.replaceAll(String.fromCharCode(0), '').trim()].slice(0, length).join('') : '';
+}
+
+function catalogueDescription(value: unknown, title: string) {
+	const text = clean(value, 1200);
+	if (text === title || /^(?:暂无(?:简介|介绍|资料)|待补充|暫無簡介|n\/?a|null|undefined|[-—]+|https?:\/\/\S+)[。.!]?$/iu.test(text)) return '';
+	return text;
 }
 
 function mediaDetails(row: Record<string, unknown>, category: string, bgm: boolean) {
@@ -133,7 +140,7 @@ function localizedAlias(row: Record<string, unknown>, title: string): string {
 			.filter(s => s.length >= 2 && s.length <= 120 && !/[\r\n<>]|https?:/iu.test(s) && key(s) !== key(title) && numbers(s) === numbers(title)));
 		if (names.size === 1) {
 			const [alias] = names;
-			if (!/(?:第.+[季篇部章]|前篇|后篇|後篇|完结篇|剧场版|重制版|\b(?:season|part|remake|remastered|dlc)\b)/iu.test(title + ' ' + alias)) return alias;
+			if (!gameEdition(title) && !gameEdition(alias) && !/(?:第.+[季篇部章]|前篇|后篇|後篇|完结篇|剧场版|重制版|\b(?:season|part|remake|remastered|dlc)\b)/iu.test(title + ' ' + alias)) return alias;
 		}
 	}
 	return '';
@@ -162,7 +169,11 @@ export function readWork(provider: Provider, input: unknown) {
 	}
 
 	const original = clean(bgm ? row.name : row.title, 120);
-	const title = clean(bgm ? row.name_cn : row.display_title, 120) || original;
+	const displayTitle = clean(bgm ? row.name_cn : row.display_title, 120) || original;
+	// Do not import the base title as an alias for a different game edition.
+	const conflict = category === 'game' && !!original && gameEdition(original) !== gameEdition(displayTitle);
+	if (conflict && gameEdition(original) && gameEdition(displayTitle)) return null;
+	const title = conflict && gameEdition(original) ? original : displayTitle;
 	const stem = [...title.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}_]/gu, '')].slice(0, 48).join('');
 	if (!stem) return null;
 	const suffix = topicSuffix.get(category);
@@ -183,8 +194,8 @@ export function readWork(provider: Provider, input: unknown) {
 	return {
 		sourceUrl, title, tag, category, year, releaseDate: releaseDay(bgm ? row.date : row.release_date), total, cover, mediaInfo: mediaDetails(row, category, bgm),
 		bangumiRef: !bgm && category === 'anime' ? bangumiReference(row.external_resources) : null,
-		aliases: original && original !== title ? original : (category === 'game' || category === 'film') ? localizedAlias(row, title) : '',
-		description: clean(bgm ? row.summary : row.description, 1200),
+		aliases: conflict ? '' : original && original !== title ? original : (category === 'game' || category === 'film') ? localizedAlias(row, title) : '',
+		description: catalogueDescription(bgm ? row.summary : row.description, title),
 	};
 }
 

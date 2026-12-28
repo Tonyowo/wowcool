@@ -46,7 +46,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<template v-else>
 			<small v-if="embedded && !authors.length">{{ i18n.ts._communityGrowth.noPeople }}</small>
 				<small v-else-if="embedded && interests.length && authors.length && !authors.some(item => item.tag)">{{ i18n.ts._communityGrowth.noMatches }}</small>
-			<MkCreatorRow v-for="(item, index) in authors" v-show="index >= offset && index < offset + 3" :key="item.user.id + (item.note?.id ?? '')" :item="item" compact/>
+			<MkCreatorRow v-for="(item, index) in authors" v-show="index >= offset && index < offset + 3" :key="item.user.id + (item.note?.id ?? '')" :item="item" :compact="!embedded"/>
 			<div v-if="embedded" :class="$style.creatorLinks">
 				<button type="button" class="_button" @click="emit('expand')"><i class="ti ti-adjustments-star" aria-hidden="true"></i> {{ i18n.ts._communityGrowth.editInterests }}</button>
 				<MkA to="/works/peers"><i class="ti ti-user-heart" aria-hidden="true"></i> {{ i18n.ts._communityGrowth.reviewPeers }}</MkA>
@@ -107,7 +107,7 @@ const trends = computed(() => topicBoards(activity.value, prefs.value.hidden).ho
 const offset = ref(0);
 
 function nextBatch() {
-	offset.value = offset.value + 3 >= authors.value.length ? 0 : Math.min(offset.value + 3, authors.value.length - 3);
+	offset.value = offset.value + 3 >= authors.value.length ? 0 : offset.value + 3;
 }
 
 watch(() => props.embedded, async (embedded, _, onCleanup) => {
@@ -133,7 +133,7 @@ const interests = computed<string[]>(previous => {
 	return previous?.length === next.length && previous.every((tag, index) => tag === next[index]) ? previous : next;
 });
 const { people: authors, busy: pending, error, recommend } = useCreatorSuggestions(() => loading.value ? null : interests.value);
-watch(authors, list => { if (offset.value + 3 > list.length) offset.value = 0; });
+watch(authors, list => { if (offset.value >= list.length) offset.value = 0; });
 </script>
 
 <style lang="scss" module>

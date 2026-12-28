@@ -5,7 +5,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div :class="[$style.cover, { [$style.album]: work.category === 'music' }]">
-	<img v-if="src && !failed" :src="src" alt="" loading="lazy" referrerpolicy="no-referrer" @error="failed = true"/>
+	<i v-if="src && !failed && !loaded" class="ti ti-photo" aria-hidden="true"></i>
+	<img v-if="src && !failed" :src="src" alt="" loading="lazy" referrerpolicy="no-referrer" @load="loaded = true" @error="failed = true"/>
 	<i v-else class="ti ti-photo-off" aria-hidden="true"></i>
 </div>
 </template>
@@ -16,8 +17,12 @@ import { getProxiedImageUrl } from '@/utility/media-proxy.js';
 
 const props = defineProps<{ work: { cover: string; category?: string } }>();
 const failed = ref(false);
+const loaded = ref(false);
 const src = computed(() => props.work.cover && getProxiedImageUrl(props.work.cover, 'preview'));
-watch(src, () => failed.value = false);
+watch(src, () => {
+	failed.value = false;
+	loaded.value = false;
+});
 </script>
 
 <style lang="scss" module>
@@ -31,6 +36,7 @@ watch(src, () => failed.value = false);
 	background: var(--MI_THEME-accentedBg);
 	color: var(--MI_THEME-accent);
 	font-size: 24px;
+	img, i { grid-area: 1 / 1; }
 	img { display: block; width: 100%; height: 100%; object-fit: cover; }
 }
 </style>

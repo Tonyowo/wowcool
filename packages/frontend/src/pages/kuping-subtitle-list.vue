@@ -6,12 +6,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <section v-if="compact && rows.length" :class="$style.preview" :aria-label="l.title">
 	<div :class="$style.heading">
-		<strong><i class="ti ti-badge-cc" aria-hidden="true"></i> {{ l.title }}</strong>
+		<strong><i class="ti ti-badge-cc" aria-hidden="true"></i> {{ i18n.ts._kuping.subtitleVersions }}</strong>
 		<button v-if="rows.length > 2" type="button" class="_textButton" @click="emit('showAll')">{{ i18n.ts.showMore }} <i class="ti ti-chevron-right" aria-hidden="true"></i></button>
 	</div>
 	<div :class="$style.editions">
 		<MkA v-for="row in rows.slice(0, 2)" :key="row.id" :to="editionPath(row, false)" :class="$style.edition">
-			<strong class="_nowrap"><MkUserName :user="row.user"/></strong>
+			<strong class="_nowrap"><MkUserName :user="row.user" :interactiveBadge="false"/></strong>
 			<span>{{ row.latest ? i18n.tsx._watchlist.episode({ n: row.latest }) : l.batch }}</span>
 			<small>{{ row.language }} · {{ subtitleFormatLabel(row.format) }} · {{ row.source }}</small>
 			<i class="ti ti-chevron-right" aria-hidden="true"></i>

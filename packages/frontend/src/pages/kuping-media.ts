@@ -36,6 +36,13 @@ const genres = new Map([
 	['war', kp.mediaGenreWar],
 	['disaster', kp.mediaGenreDisaster],
 	['sport', kp.mediaGenreSport],
+	['sports', kp.mediaGenreSport],
+	['casual', kp.mediaGenreCasual],
+	['indie', kp.mediaGenreIndie],
+	['simulation', kp.mediaGenreSim],
+	['strategy', kp.mediaGenreStrategy],
+	['puzzle', kp.mediaGenrePuzzle],
+	['shooter', kp.mediaGenreShooter],
 	['role-playing', kp.mediaGenreRolePlaying],
 ]);
 const systems = new Map(Object.entries({
@@ -56,7 +63,19 @@ function display(key: string, value: string) {
 	return value;
 }
 
-export function mediaProfile(text: string) {
+const chineseDigits = '零一二三四五六七八九';
+
+export function titleHasSeason(title: string, season: number) {
+	if (!Number.isInteger(season) || season < 1) return false;
+	const name = title.normalize('NFKC').replaceAll(/\s/g, '');
+	if (name.includes('第' + season + '季') || new RegExp('(?:^|[^a-z])(?:season|s)\\s*0*' + season + '(?![0-9])', 'i').test(title.normalize('NFKC'))) return true;
+	if (season > 99) return false;
+	const tens = Math.floor(season / 10);
+	const cn = (tens > 1 ? chineseDigits[tens] : '') + (tens ? '十' : '') + (season % 10 ? chineseDigits[season % 10] : '');
+	return name.includes('第' + cn + '季');
+}
+
+export function mediaProfile(text: string, title = '') {
 	const fields = new Map<string, string>();
 	const plain: string[] = [];
 	for (const part of text.split(' · ')) {
@@ -66,14 +85,35 @@ export function mediaProfile(text: string) {
 			plain.push(part);
 			continue;
 		}
-		fields.set(key, part.slice(index + 1).split('、').map(value => display(key, value)).join('、'));
+		if (key === '季' && titleHasSeason(title, Number(part.slice(index + 1)))) continue;
+		fields.set(key, [...new Set(part.slice(index + 1).split('、').map(value => display(key, value.trim())).filter(Boolean))].join('、'));
 	}
 	const summary = ['地区', '季', '时长'].map(key => fields.get(key)).filter(Boolean);
 	const rows = [...fields].filter(([key]) => !['地区', '季', '时长', '类型'].includes(key))
 		.map(([key, value]) => ({ label: labels.get(key), value }));
 	const subtitle = [fields.get('类型'), ...plain].filter(Boolean).join(' · ');
 	const platforms = fields.get('平台')?.split('、').filter(Boolean) ?? [];
-	return { summary, subtitle, rows, platforms };
+	return { summary, subtitle, rows, platforms, fields };
+}
+
+// Search assistance only. Titles, records and links always use the exact work ID.
+export function gameVersionSearch(title: string) {
+	const stem = title.replace(/(?:[\s:：·-]+|(?<=[\p{Script=Han}]))(?:重制版|重製版|复刻版|復刻版|豪华版|豪華版|年度版|终极版|終極版|完整版|高清版|完全版|remake|remaster(?:ed)?|(?:deluxe|ultimate|complete|definitive|game of the year) edition|dlc)$/iu, '').trim();
+	return stem.length >= 2 ? stem : title;
+}
+
+export function workHighlights(text: string, category?: string, title?: string) {
+	const profile = mediaProfile(text, title);
+	const keys = category === 'game' ? ['平台', '开发'] : category === 'anime' ? ['制作', '导演'] : ['导演', '主演'];
+	const highlights = keys.flatMap(key => {
+		const value = profile.fields.get(key);
+		if (!value) return [];
+		const parts = value.split('、');
+		const limit = key === '主演' ? 3 : 2;
+		return [{ label: labels.get(key), value: parts.slice(0, limit).join('、') + (parts.length > limit ? '…' : '') }];
+	});
+	const remaining = profile.rows.filter(row => !highlights.some(h => h.label === row.label && h.value === row.value));
+	return { ...profile, highlights, remaining };
 }
 
 export function mediaLine(text: string) {

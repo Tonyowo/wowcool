@@ -8,8 +8,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<MkA v-user-preview="user.id" :class="$style.person" :to="userPage(user)">
 		<MkAvatar :link="false" :user="user" :class="$style.avatar"/>
 		<span :class="$style.identity">
-			<strong class="_nowrap"><MkUserName :user="user"/></strong>
+			<strong class="_nowrap"><MkUserName :user="user" :interactiveBadge="false"/></strong>
 			<small dir="ltr">@{{ user.username }}<template v-if="user.host"><wbr/>@{{ user.host }}</template></small>
+			<small v-if="user.host == null && user.verification?.description" :class="$style.verification">{{ user.verification.description }}</small>
 		</span>
 	</MkA>
 	<slot/>
@@ -50,6 +51,12 @@ defineProps<{ user: entities.UserLite }>();
 	&:hover { text-decoration: none; color: var(--MI_THEME-accent); }
 }
 
+.verification {
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+}
 .avatar { width: 44px; height: 44px; flex-shrink: 0; }
 .identity {
 	display: grid;

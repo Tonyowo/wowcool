@@ -33,6 +33,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<span v-else>{{ selected === 'hot' ? kp.rankWeek : kp.rankAllTime }}</span>
 				<button class="_button" :class="$style.info" :disabled="!result" :aria-expanded="!!result && rules" @click="rules = !rules"><i class="ti ti-info-circle" aria-hidden="true"></i> {{ kp.rankRules }}</button>
 			</div>
+			<small v-if="!rules && result?.items.length" :class="$style.legend">{{ selected === 'hot' ? kp.rankByActivity : kp.rankByWeight }}</small>
 			<div v-if="rules && result" :class="$style.rules">
 				<div v-if="calendar">{{ kp.rankPeriod }}</div>
 				<div>{{ selected === 'hot' ? kp.hotRule : fmt.rankWeight({ min: result.minimum, prior: result.prior }) }}</div>
@@ -55,8 +56,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div :class="$style.value">
 					<b v-if="work.count >= minimumRatings">★ {{ work.average.toFixed(1) }}</b>
 					<small v-else>{{ work.count ? kp.ratingInsufficient : kp.noScore }}</small>
-					<small v-if="work.count >= minimumRatings && work.count < verdictMinimum">{{ kp.ratingFew }}</small>
-					<small v-if="rules && weighted != null">{{ fmt.rankWeighted({ score: weighted.toFixed(2) }) }}</small>
+					<small v-if="work.count >= minimumRatings && work.count < verdictMinimum && (rules || weighted == null)">{{ kp.ratingFew }}</small>
+					<small v-if="weighted != null && (rules || !calendar)">{{ fmt.rankWeighted({ score: weighted.toFixed(2) }) }}</small>
 					<small>{{ selected === 'hot' ? fmt.rankActive({ n: participants }) : fmt.voters({ n: work.count }) }}</small>
 				</div>
 			</MkA>
@@ -241,6 +242,7 @@ definePage(() => ({ title: kp.ranking, icon: 'ti ti-podium' }));
 	padding-inline: 6px;
 	&:enabled:hover, &[aria-expanded=true] { color: var(--MI_THEME-accent); }
 }
+.legend { display: block; font-size: 13px; line-height: 1.6; padding-bottom: 12px; color: var(--home-muted, var(--MI_THEME-fg)); }
 .rules { display: grid; gap: 5px; font-size: 13px; line-height: 1.7; padding: 12px 16px; margin-bottom: 12px; background: var(--MI_THEME-bg); border-radius: 12px; }
 .item {
 	display: grid;

@@ -4,7 +4,7 @@
  */
 
 import { toUnicode } from 'punycode.js';
-import { defineAsyncComponent, ref, watch } from 'vue';
+import { ref, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import { acct } from '@@/js/user.js';
 import { invalidateRelationships } from '@/pages/user/relationship-cache.js';
@@ -22,7 +22,6 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import { $i, iAmAdmin, iAmModerator } from '@/i.js';
 import { canKeepPanelOpen } from '@/utility/admin-access.js';
 import { notesSearchAvailable, canSearchNonLocalNotes } from '@/utility/check-permissions.js';
-import { antennasCache, userListsCache } from '@/cache.js';
 import { mainRouter } from '@/router.js';
 import { genEmbedCode } from '@/utility/get-embed-code.js';
 import { prefer } from '@/preferences.js';
@@ -115,14 +114,17 @@ export function getProtectionMenu(user: ProtectionTarget): MenuItem[] {
 	return [{
 		icon: user.isMuted ? 'ti ti-eye' : 'ti ti-eye-off',
 		text: user.isMuted ? protection.unmute : protection.mute,
+		caption: user.isMuted ? undefined : protection.muteHint,
 		action: toggleMute,
 	}, {
 		icon: user.isRenoteMuted ? 'ti ti-repeat' : 'ti ti-repeat-off',
 		text: user.isRenoteMuted ? protection.unrenote : protection.renotes,
+		caption: user.isRenoteMuted ? undefined : protection.renoteHint,
 		action: toggleRenoteMute,
 	}, {
 		icon: 'ti ti-ban',
 		text: user.isBlocking ? protection.unblock : protection.block,
+		caption: user.isBlocking ? undefined : protection.blockEffect,
 		action: toggleBlock,
 	}];
 }
@@ -302,81 +304,13 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 			text: i18n.ts.editMemo,
 			action: editMemo,
 		});
-		if (canInteract) menuItems.push({
-			type: 'parent',
-			icon: 'ti ti-list',
-			text: i18n.ts.lists,
-			children: async () => {
-				const lists = await userListsCache.fetch();
-				if (!lists.length) return [{ type: 'link' as const, text: i18n.ts.createNew, to: '/my/lists' }];
-				return lists.map((list): MenuItem => {
-					const isListed = ref(list.userIds?.includes(user.id) ?? false);
-					cleanups.push(watch(isListed, () => {
-						if (isListed.value) {
-							os.apiWithDialog('users/lists/push', {
-								listId: list.id,
-								userId: user.id,
-							}).then(() => {
-								list.userIds?.push(user.id);
-							});
-						} else {
-							os.apiWithDialog('users/lists/pull', {
-								listId: list.id,
-								userId: user.id,
-							}).then(() => {
-								if (list.userIds) list.userIds = list.userIds.filter(id => id !== user.id);
-							});
-						}
-					}));
 
-					return {
-						type: 'switch',
-						text: list.name,
-						ref: isListed,
-					};
-				});
-			},
-		});
-		if (canInteract) menuItems.push({
-			type: 'parent',
-			icon: 'ti ti-antenna',
-			text: i18n.ts.antennas,
-			children: async () => {
-				const antennas = await antennasCache.fetch();
-				const canonical = user.host === null ? `@${user.username}` : `@${user.username}@${toUnicode(user.host)}`;
-				const targets = antennas.filter(a => a.src === 'users');
-				if (!targets.length) return [{ type: 'link' as const, text: i18n.ts.manage, to: '/my/antennas' }];
-				return targets.map(antenna => ({
-					active: antenna.users.includes(canonical),
-					text: antenna.name,
-					action: async () => {
-						if (antenna.users.includes(canonical)) return;
-						await os.apiWithDialog('antennas/update', {
-							antennaId: antenna.id,
-							name: antenna.name,
-							keywords: antenna.keywords,
-							excludeKeywords: antenna.excludeKeywords,
-							src: antenna.src,
-							userListId: antenna.userListId,
-							users: [...antenna.users, canonical],
-							caseSensitive: antenna.caseSensitive,
-							withReplies: antenna.withReplies,
-							withFile: antenna.withFile,
-						});
-						antennasCache.delete();
-					},
-				}));
-			},
-		});
-	}
-
-	if ($i && meId !== user.id) {
 		if (user.isFollowing && canInteract) {
 			const withRepliesRef = ref(user.withReplies ?? false);
 
 			menuItems.push({
 				type: 'switch',
-				icon: 'ti ti-messages',
+				icon: 'ti ti-message-reply',
 				text: i18n.ts.showRepliesToOthersInTimeline,
 				ref: withRepliesRef,
 			}, {
@@ -410,13 +344,18 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 		if (!profile && canInteract && canWriteInDirectChat({ user, myChatAvailability: $i.policies.chatAvailability, hasApprovalFromOtherUser: false })) {
 			menuItems.push({
 				type: 'link',
-				icon: 'ti ti-messages',
-				text: i18n.ts._chat.chatWithThisUser,
+				icon: 'ti ti-message-circle',
+				text: i18n.ts._communityRelations.direct,
 				to: `/chat/user/${user.id}`,
 			});
 		}
 
-		menuItems.push({ type: 'divider' }, ...getProtectionMenu(user));
+		menuItems.push({ type: 'divider' }, {
+			type: 'parent',
+			icon: 'ti ti-shield',
+			text: i18n.ts._communityProtection.title,
+			children: getProtectionMenu(user),
+		});
 
 		if (user.isFollowed) {
 			menuItems.push({

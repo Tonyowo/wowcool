@@ -17,7 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</template>
 	<template v-else-if="!wait && !checking">
 		<template v-if="hasPendingFollowRequestFromYou">
-			<span v-if="full" :class="$style.text">{{ i18n.ts.followRequestPending }}</span><i class="ti ti-hourglass-empty"></i>
+			<span v-if="full" :class="$style.text">{{ i18n.ts.followRequestPending }}</span><i class="ti ti-hourglass-empty" aria-hidden="true"></i>
 		</template>
 		<template v-else-if="isFollowing">
 			<span v-if="full" :class="$style.text">{{ isFollowed ? i18n.ts._communityRelations.mutual : relation ? i18n.ts._communityRelations.followed : i18n.ts.youFollowing }}</span><i v-if="!relation" class="ti ti-minus"></i><i v-else-if="isFollowed" class="ti ti-arrows-exchange" aria-hidden="true"></i>
@@ -82,7 +82,7 @@ const retryRelation = ref(false);
 const followLabel = computed(() => isFollowed.value ? i18n.ts._socialHub.back : i18n.ts.follow);
 const suggestionLabel = computed(() => {
 	const action = isFollowing.value ? i18n.ts.unfollow
-		: hasPendingFollowRequestFromYou.value ? i18n.ts.cancel + ' · ' + i18n.ts.followRequestPending
+		: hasPendingFollowRequestFromYou.value ? i18n.ts._communityRelations.withdrawRequest + ' · ' + i18n.ts.followRequestPending
 		: props.user.isLocked ? i18n.ts.followRequest : followLabel.value;
 	return action + ' @' + acct(props.user);
 });
@@ -360,7 +360,7 @@ onBeforeUnmount(() => {
 
 .root.suggested.full.relation {
 	flex-shrink: 0;
-	min-height: 38px;
+	min-height: 44px;
 	height: auto;
 	max-width: 48%;
 	padding: 6px 14px;

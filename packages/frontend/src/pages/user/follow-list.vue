@@ -34,7 +34,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkPagination v-slot="{ items }" :key="listKey" :paginator="list">
 					<div>
 						<XRelationRow v-for="person in items.map(item => type === 'followers' ? item.follower! : item.followee!)" :key="person.id" :user="person">
-							<MkA v-if="current === 'mutual' && canChat(person)" :class="$style.chat" :aria-label="labels.direct + ' @' + formatAccount(person)" :title="labels.direct" :to="'/chat/user/' + person.id"><i class="ti ti-message-circle" aria-hidden="true"></i></MkA>
+							<MkA v-if="mine && person.id !== $i?.id && canChat(person)" :class="$style.chat" :aria-label="labels.direct + ' @' + formatAccount(person)" :title="labels.direct" :to="'/chat/user/' + person.id"><i class="ti ti-message-circle" aria-hidden="true"></i></MkA>
 							<MkFollowButton v-if="person.id !== $i?.id && !person.isBlocked && !person.isBlocking" :user="person" full suggested relation/>
 							<button v-if="mine" class="_button" :class="$style.manage" :aria-label="i18n.ts.more + ' @' + formatAccount(person)" @click="manage($event, person)">
 								<i class="ti ti-dots" aria-hidden="true"></i>
@@ -131,7 +131,6 @@ async function load(account: string) {
 
 function manage(ev: MouseEvent, person: Misskey.entities.UserDetailed) {
 	os.popupMenu([
-		current.value !== 'mutual' && canChat(person) ? { type: 'link', icon: 'ti ti-message-circle', text: labels.direct, to: '/chat/user/' + person.id } : null,
 		person.host && person.canFederate && !person.isBlocked && !person.isBlocking ? {
 			icon: 'ti ti-mail', text: i18n.ts._communityViewing.contact,
 			action: () => { os.post({ specified: person, initialText: '@' + formatAccount(person) + ' ' }); },
@@ -206,7 +205,7 @@ a.scope:hover, .manage:hover { color: var(--MI_THEME-accent); text-decoration: n
 
 .manage {
 	justify-content: center;
-	width: 40px;
+	width: 44px;
 	min-height: 44px;
 	font-size: 18px;
 }
@@ -247,6 +246,8 @@ a.scope:hover, .manage:hover { color: var(--MI_THEME-accent); text-decoration: n
 	align-items: center;
 	justify-content: center;
 	font-size: 18px;
+	border-radius: 50%;
+	&:hover, &:focus-visible { background: var(--MI_THEME-accentedBg); }
 	min-width: 44px;
 	min-height: 44px;
 	color: var(--MI_THEME-accent);

@@ -19,12 +19,12 @@ export function calendarLabel(item: CalendarItem, kind: string, n: number) {
 }
 
 export function alertPath(item: CalendarItem) {
-	return '/works/' + item.id + (item.unread.split('|').some(stamp => stamp.startsWith('subtitle:')) ? '?section=subtitles' : '');
+	return '/works/' + item.id + (item.category !== 'game' && item.unread.split('|').some(stamp => stamp.startsWith('subtitle:')) ? '?section=subtitles' : '');
 }
 
 export function unreadLabels(item: CalendarItem) {
-	return item.unread.split('|').map(stamp => {
+	return [...new Set(item.unread.split('|').filter(Boolean).map(stamp => {
 		const [kind, day, n] = stamp.split(':');
 		return day + ' · ' + calendarLabel(item, kind, Number(n));
-	}).join(' / ');
+	}))].join(' / ');
 }

@@ -7,13 +7,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 <section class="_panel" :class="$style.panel">
 	<header>
 		<h2><i class="ti" :class="game ? 'ti-device-gamepad' : 'ti-book'" aria-hidden="true"></i> {{ game ? kp.mediaPlayLog : kp.mediaReadLog }}</h2>
-		<button v-if="ready && !editing" class="_button" @click="begin"><i class="ti ti-edit" aria-hidden="true"></i> {{ i18n.ts.edit }}</button>
+		<button v-if="ready && !editing" class="_button" @click="begin"><i class="ti ti-edit" aria-hidden="true"></i> {{ game && current.amount === '' && !current.date && !current.chapter ? kp.playRecord : i18n.ts.edit }}</button>
 	</header>
 	<MkError v-if="failed" @retry="load"/>
 	<MkLoading v-else-if="!ready"/>
 	<template v-else>
-		<div v-if="game && choices.length" :class="$style.platforms">
-			<button v-for="item in choices" :key="item" class="_button" :aria-pressed="platform === item" :disabled="busy" @click="selectPlatform(item)">{{ item || kp.mediaPlatform }}</button>
+		<div v-if="game && (choices.length > 1 || (editing && choices.length))" :class="$style.platforms">
+			<span v-if="choices.length === 1">{{ kp.mediaPlatform }} · {{ choices[0] }}</span>
+			<button v-for="item in choices.length > 1 ? choices : []" :key="item" class="_button" :aria-pressed="platform === item" :disabled="busy" @click="selectPlatform(item)">{{ item || kp.mediaPlatform }}</button>
 		</div>
 		<form v-if="editing" @submit.prevent="save">
 			<label>{{ game ? kp.mediaPlayHours : kp.mediaLogVolume }}<input v-model="draft.amount" type="number" inputmode="decimal" min="0" max="99999" :step="game ? 0.1 : 1" :disabled="busy"/></label>
@@ -22,18 +23,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<button v-for="amount in [0.5, 1, 2]" :key="amount" type="button" class="_button" :disabled="busy || Number(draft.amount) + amount > 99999" @click="addHours(amount)">+{{ amount }} h</button>
 				<button type="button" class="_button" :disabled="busy || draft.date === today" @click="draft.date = today">{{ i18n.ts.today }}</button>
 			</div>
-			<label>{{ kp.mediaLogChapter }}<input v-model="draft.chapter" maxlength="80" :disabled="busy"/></label>
+			<label>{{ game ? kp.playProgress : kp.mediaLogChapter }}<input v-model="draft.chapter" maxlength="80" :disabled="busy"/></label>
 			<div class="_buttons">
 				<button class="_button" type="button" :disabled="busy" @click="cancel">{{ i18n.ts.cancel }}</button>
 				<button class="_button" type="submit" :disabled="busy || !dirty">{{ i18n.ts.save }}</button>
 			</div>
 		</form>
-		<div v-else :class="$style.value">
+		<div v-else-if="current.amount !== '' || current.chapter || current.date" :class="$style.value">
 			<strong v-if="current.amount !== ''">{{ game ? fmt.mediaHoursPlayed({ n: current.amount }) : fmt.mediaVolumeRead({ n: current.amount }) }}</strong>
 			<span v-if="current.chapter">{{ current.chapter }}</span>
 			<small v-if="current.date">{{ kp.mediaLogDate }} · {{ current.date }}</small>
 		</div>
-		<small><i class="ti ti-lock" aria-hidden="true"></i> {{ kp.mediaLogHint }}</small>
+		<small v-if="editing || current.amount !== '' || current.chapter || current.date"><i class="ti ti-lock" aria-hidden="true"></i> {{ kp.mediaLogHint }}</small>
 	</template>
 </section>
 </template>

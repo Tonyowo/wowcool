@@ -10,31 +10,31 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkLoading v-else-if="!result"/>
 		<template v-else>
 			<section class="_panel" :class="$style.card">
-				<div :class="$style.nav">
+				<div :class="[feed.tabs, $style.filters]">
+					<button class="_button" :aria-pressed="scheduleVisible" @click="selected = ''">{{ kp.calendarWeek }}</button>
+					<button class="_button" :aria-pressed="selected === 'shelf'" @click="selected = 'shelf'">{{ kp.calendarShelf }} · {{ items.length }}</button>
+					<button class="_button" :aria-pressed="selected === 'alerts'" :title="kp.calendarAlerts" @click="selected = 'alerts'"><i class="ti ti-bell" aria-hidden="true"></i> {{ i18n.ts.notifications }}<span v-if="unread.length"> · {{ unread.length }}</span></button>
+				</div>
+				<div v-if="scheduleVisible" :class="$style.nav">
 					<strong>{{ month }}</strong>
 					<button class="_button" :aria-label="kp.prevWeek" @click="move(-1)"><i class="ti ti-chevron-left" aria-hidden="true"></i></button>
 					<button class="_textButton" :aria-label="kp.calendarToday" @click="goToday">{{ i18n.ts.today }}</button>
 					<button class="_button" :aria-label="kp.nextWeek" @click="move(1)"><i class="ti ti-chevron-right" aria-hidden="true"></i></button>
 				</div>
-				<div :class="$style.week">
+				<div v-if="scheduleVisible" :class="$style.week">
 					<button v-for="day in days" :key="day" class="_button" :aria-pressed="selected === day" :aria-current="day === result.today ? 'date' : undefined" :aria-label="day" @click="selected = selected === day ? '' : day">
 						<small>{{ day === result.today ? i18n.ts.today : weekday.format(new Date(day)) }}</small>
 						<strong>{{ Number(day.slice(-2)) }}</strong>
 						<span :class="{ [$style.dot]: scheduled.has(day) }"></span>
 					</button>
 				</div>
-				<div :class="[feed.tabs, $style.filters]">
-					<button class="_button" :aria-pressed="!selected" @click="selected = ''">{{ kp.calendarWeek }}</button>
-					<button class="_button" :aria-pressed="selected === 'shelf'" @click="selected = 'shelf'">{{ kp.calendarShelf }} · {{ items.length }}</button>
-					<button class="_button" :aria-pressed="selected === 'alerts'" :title="kp.calendarAlerts" @click="selected = 'alerts'"><i class="ti ti-bell" aria-hidden="true"></i> {{ i18n.ts.notifications }}<span v-if="unread.length"> · {{ unread.length }}</span></button>
-				</div>
-				<small v-if="selected === 'alerts'">{{ kp.calendarHint }} {{ subtitleHint }}</small>
+				<small v-if="selected === 'alerts' && items.length">{{ kp.subtitleGrouped }}</small>
 				<button v-if="selected === 'alerts' && unread.length" class="_textButton" :disabled="busy" @click="markAllRead">{{ kp.calendarRead }}</button>
 				<div v-if="preview" :class="$style.quiet">
 					<span>{{ kp.calendarQuiet }}</span>
 					<MkA class="_link" to="/works/library">{{ kp.library }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 				</div>
-				<MkResult v-else-if="!rows.length" type="empty" emptyIcon="ti-calendar-event" :text="!items.length ? kp.calendarEmpty : selected === 'alerts' ? i18n.ts.noNotifications : selected ? kp.calendarDayEmpty : kp.calendarQuiet">
+				<MkResult v-else-if="!rows.length" type="empty" :emptyIcon="selected === 'alerts' ? 'ti-bell' : 'ti-calendar-event'" :text="selected === 'alerts' ? items.length ? i18n.ts.noNotifications : kp.alertsEmpty : !items.length ? kp.calendarEmpty : selected ? kp.calendarDayEmpty : kp.calendarQuiet">
 					<button v-if="items.length && selected !== 'shelf'" class="_textButton" @click="selected = 'shelf'">{{ kp.calendarShelf }}</button>
 					<MkA v-else class="_link" to="/works">{{ kp.explore }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 				</MkResult>
@@ -66,7 +66,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</button>
 				</article>
 			</section>
-			<small :class="$style.hint"><i class="ti ti-info-circle" aria-hidden="true"></i> {{ kp.calendarHelp }}</small>
+			<small v-if="scheduleVisible" :class="$style.hint"><i class="ti ti-info-circle" aria-hidden="true"></i> {{ kp.calendarHelp }}</small>
 		</template>
 	</div>
 </XFrame>
@@ -91,14 +91,12 @@ import XFrame from './kuping-frame.vue';
 import feed from './community-feed.module.scss';
 
 const kp = i18n.ts._kuping;
-const subtitleHint = lang === 'zh-CN' ? '同一作品的字幕更新合并提醒。'
-	: lang === 'zh-TW' ? '同一作品的字幕更新合併提醒。'
-		: lang === 'ja-JP' ? '字幕の更新は作品ごとにまとめてお知らせします。' : 'Subtitle updates are grouped by title.';
 const fmt = i18n.tsx._kuping;
 const { result, items, unread, failed, busy, read, toggle, markAllRead, load } = useWorkCalendar();
 const weekday = new Intl.DateTimeFormat(lang, { weekday: 'short', timeZone: 'UTC' });
 const props = defineProps<{ tab?: string }>();
 const selected = ref('');
+const scheduleVisible = computed(() => selected.value !== 'alerts' && selected.value !== 'shelf');
 watch(() => props.tab, tab => {
 	selected.value = tab === 'alerts' || tab === 'shelf' ? tab : '';
 }, { immediate: true });

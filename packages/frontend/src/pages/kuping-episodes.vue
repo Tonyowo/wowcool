@@ -6,9 +6,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <section class="_panel" :class="$style.card">
 	<div :class="$style.row">
-		<h2><i class="ti ti-playlist" aria-hidden="true"></i> {{ labels.discuss }}</h2>
+		<h2><i class="ti ti-playlist" aria-hidden="true"></i> {{ kp.episodePicker }}</h2>
 		<button v-if="count > 6" type="button" class="_button" :class="$style.more" :aria-expanded="expanded" @click="expanded = !expanded">
-			{{ work.total ? fmt.expandEpisodes({ n: count }) : i18n.ts.all }} <i class="ti" :class="expanded ? 'ti-chevron-up' : 'ti-chevron-down'" aria-hidden="true"></i>
+			{{ expanded ? kp.collapseDetails : work.total ? fmt.expandEpisodes({ n: count }) : i18n.ts.all }} <i class="ti" :class="expanded ? 'ti-chevron-up' : 'ti-chevron-down'" aria-hidden="true"></i>
 		</button>
 	</div>
 	<div v-if="watchFailed" role="alert">{{ kp.progressLoadError }} <button type="button" class="_textButton" @click="refreshProgress">{{ i18n.ts.retry }}</button></div>
@@ -41,7 +41,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<input type="checkbox" :disabled="disabled" :checked="current.protect" @change="saveProgress(work.tag, { ...current, protect: !current.protect })"/>
 			{{ labels.protect }}
 		</label>
-		<button v-else-if="$i" class="_textButton" :disabled="disabled" @click="mark(0)"><i class="ti ti-plus" aria-hidden="true"></i> {{ work.category === 'tv' ? labels.drama : labels.anime }}</button>
+		<button v-else-if="$i" class="_textButton" :disabled="disabled" @click="mark(0)"><i class="ti ti-plus" aria-hidden="true"></i> {{ (work.category === 'tv' || work.parent === 'tv') ? labels.drama : labels.anime }}</button>
 		<MkA :to="topicPath(episodeTag(work.tag, selected))" class="_link">{{ kp.goDiscuss }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 	</div>
 </section>

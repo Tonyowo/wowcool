@@ -22,14 +22,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<div :class="card.actions">
 								<button class="_button" :class="card.action" aria-haspopup="menu" :title="i18n.ts.more" :aria-label="i18n.ts.more" @click="menu"><i class="ti ti-dots" aria-hidden="true"></i></button>
 								<template v-if="$i?.id === user.id">
-									<button v-if="mobile" class="_button" :class="card.action" :aria-label="i18n.ts.share" @click="shareUrl(userPage(user, undefined, true))"><i class="ti ti-share" aria-hidden="true"></i></button>
-									<MkA to="/settings/profile">{{ i18n.ts._community.editProfile }}</MkA>
+									<MkA to="/settings/profile" :class="card.home">{{ i18n.ts._community.editProfile }}</MkA>
 								</template>
 								<template v-else>
 									<button v-if="user.host && user.canFederate && !user.isBlocking && !user.isBlocked" class="_button" :class="[card.action, card.home]" :title="i18n.ts._communityViewing.contact" :aria-label="i18n.ts._communityViewing.contact" @click="os.post({ specified: user, initialText: '@' + user.username + '@' + user.host + ' ' })">
 										<i class="ti ti-mail" aria-hidden="true"></i> {{ i18n.ts._communityRelations.contact }}
 									</button>
-									<MkA v-else-if="canChat" :to="`/chat/user/${user.id}`" :title="i18n.ts._chat.chatWithThisUser" :aria-label="i18n.ts._chat.chatWithThisUser"><i class="ti ti-message-circle" aria-hidden="true"></i></MkA>
+									<MkA v-else-if="canChat" :to="`/chat/user/${user.id}`" :title="i18n.ts._communityRelations.direct" :aria-label="i18n.ts._communityRelations.direct"><i class="ti ti-message-circle" aria-hidden="true"></i></MkA>
 									<MkFollowButton v-if="!user.isBlocking && !user.isBlocked" v-model:user="user" inline full suggested relation class="follow" :class="{ invite: !user.isFollowing && !user.hasPendingFollowRequestFromYou }" @changed="onRelationshipChange"/>
 								</template>
 							</div>
@@ -44,10 +43,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</div>
 						<div v-if="user.host == null && user.verification" :class="$style.verification">
 							<strong>{{ i18n.ts._accountVerification[user.verification.kind] }}</strong>
-							<span>·</span>
-							<span :class="$style.identityText">{{ displayVerification(user.verification.kind, user.verification.description) }}</span>
+							<span v-if="user.verification.description" aria-hidden="true">·</span>
+							<span v-if="user.verification.description" :class="$style.identityText">{{ displayVerification(user.verification.kind, user.verification.description) }}</span>
 						</div>
-						<div v-if="user.followedMessage != null" class="followedMessage">
+						<div v-if="user.followedMessage?.trim()" class="followedMessage">
 							<MkFukidashi class="fukidashi" :tail="narrow ? 'none' : 'left'" negativeMargin>
 								<div class="messageHeader">{{ i18n.ts.messageToFollower }}</div>
 								<div><MkSparkle><Mfm :plain="true" :text="user.followedMessage" :author="user" class="_selectable"/></MkSparkle></div>
@@ -318,6 +317,10 @@ const age = computed(() => {
 
 function menu(ev: PointerEvent) {
 	const { menu, cleanup } = getUserMenu(user.value, router, 'profile');
+	if (mobile.value && $i?.id === user.value.id) {
+		const url = userPage(user.value, undefined, true);
+		menu.unshift({ icon: 'ti ti-share', text: i18n.ts.share, action: () => shareUrl(url) });
+	}
 	os.popupMenu(menu, ev.currentTarget ?? ev.target).finally(cleanup);
 }
 
@@ -573,11 +576,12 @@ onDeactivated(disposeBannerParallaxResizeObserver);
 .verification {
 	display: flex;
 	gap: 0 .35em;
-	padding: 10px 18px 0;
+	padding: 8px var(--inset) 0;
+	@container (max-width: 520px) { padding-inline: 16px; }
 	font-size: .94rem;
 	line-height: 1.6;
 	overflow-wrap: anywhere;
-	strong { color: var(--MI_THEME-accent); flex: none; }
+	strong { font-weight: 600; flex: none; }
 }
 .identityText { white-space: pre-line; min-width: 0; }
 .details {

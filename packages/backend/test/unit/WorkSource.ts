@@ -79,6 +79,13 @@ describe('catalogue source normalization', () => {
 		}
 	});
 
+	test('avoids bare aliases and placeholder descriptions on game editions', () => {
+		const entry = { ...movie, title: 'Star Sea Remastered', display_title: '星海', type: 'Game', description: '暂无简介' };
+		expect(readWork('neodb', entry)).toMatchObject({ title: entry.title, aliases: '', description: '' });
+		expect(readWork('neodb', { ...entry, display_title: '星海 豪华版' })).toBeNull();
+		expect(newsTitle('game', '《星海》豪华版即将发售')).toBeNull();
+	});
+
 	test('uses a unique localized alternate for films and games only', () => {
 		const entry = { ...movie, title: '燕云十六声', display_title: '燕云十六声', type: 'Game',
 			localized_title: [{ lang: 'zh-cn', text: '燕云十六声' }, { lang: 'en', text: 'Where Winds Meet' }] };

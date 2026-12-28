@@ -19,9 +19,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</span>
 		</MkA>
 		<span v-else-if="item.tag" class="_nowrap" :class="$style.detail">{{ reason }}</span>
-		<span v-else class="_nowrap" :class="$style.detail"><MkAcct :user="item.user"/> · {{ i18n.ts._communityGrowth.activeCreator }}</span>
+		<span v-else class="_nowrap" :class="$style.detail"><MkAcct :user="item.user"/> · {{ (item.user.host == null && item.user.verification?.description) || i18n.ts._communityGrowth.activeCreator }}</span>
 	</div>
-	<MkFollowButton :user="item.user" suggested :full="!compact"/>
+	<MkFollowButton :user="item.user" suggested :relation="!compact" :full="!compact"/>
 </div>
 </template>
 

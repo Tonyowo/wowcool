@@ -22,7 +22,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</button>
 				<button v-if="sortable" type="button" class="_button" :class="$style.sort" :title="i18n.ts.filter" :aria-label="i18n.ts.filter" :aria-expanded="sorting" @click="sorting = !sorting">
 					<i class="ti ti-adjustments" aria-hidden="true"></i>
-					<span>{{ i18n.ts.filter }}</span>
 				</button>
 				<span v-else-if="local" :class="$style.sort" aria-hidden="true"></span>
 			</div>
@@ -311,25 +310,11 @@ div.staff {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	gap: 4px;
-	flex: 0 0 76px;
+	flex: 0 0 44px;
 	padding: 0;
 	min-height: 44px;
+	font-size: 18px;
 	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
-	span { font-size: .9rem; }
 	&[aria-expanded=true] { color: var(--MI_THEME-accent); }
-	@media (max-width: 359px) {
-		flex-basis: 60px;
-		i { display: none; }
-	}
-}
-
-@container (width < calc(11rem + 119px)) {
-	.local button { padding-inline: 2px; }
-	.local .sort {
-		flex-basis: 44px;
-		i { display: inline; }
-		span { display: none; }
-	}
 }
 </style>

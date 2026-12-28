@@ -23,8 +23,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<button v-if="tab === 'list'" class="_button" :class="$style.reject" :disabled="pending.has(req.id)" :aria-label="i18n.ts.reject + ' @' + acct(req.follower)" @click="handle(req, 'reject')">
 							{{ i18n.ts.reject }}
 						</button>
-						<button class="_button" :class="$style.action" :aria-label="(tab === 'list' ? labels.approve : i18n.ts.cancel) + ' @' + acct(displayUser(req))" :disabled="pending.has(req.id)" @click="handle(req, tab === 'list' ? 'accept' : 'cancel')">
-							{{ tab === 'list' ? labels.approve : i18n.ts.cancel }}
+						<button class="_button" :class="$style.action" :aria-label="(tab === 'list' ? labels.approve : labels.withdrawRequest) + ' @' + acct(displayUser(req))" :disabled="pending.has(req.id)" @click="handle(req, tab === 'list' ? 'accept' : 'cancel')">
+							{{ tab === 'list' ? labels.approve : labels.withdrawRequest }}
 						</button>
 					</XRelationRow>
 				</div>
@@ -112,7 +112,7 @@ definePage(() => ({ title: i18n.ts.followRequests, icon: 'ti ti-user-plus' }));
 	font-size: .93rem;
 
 	button {
-		min-height: 38px;
+		min-height: 44px;
 		flex: 1;
 		border-radius: 99px;
 		&[aria-pressed=true] { color: var(--MI_THEME-accent); background: var(--MI_THEME-accentedBg); font-weight: 600; }
@@ -130,8 +130,8 @@ definePage(() => ({ title: i18n.ts.followRequests, icon: 'ti ti-user-plus' }));
 
 .action {
 	min-width: 64px;
-	min-height: 38px;
-	max-width: 36%;
+	min-height: 44px;
+	max-width: 42%;
 	padding: 0 14px;
 	border-radius: 99px;
 	background: var(--MI_THEME-accentedBg);

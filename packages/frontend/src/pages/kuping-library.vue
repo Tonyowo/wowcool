@@ -8,12 +8,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div ref="rootEl" :class="feed.feed">
 		<section v-if="$i" class="_panel" :class="$style.card">
 			<div :class="$style.owner">
-				<MkAvatar :user="$i" :class="$style.avatar"/>
 				<div>
-					<strong><MkUserName :user="$i"/></strong>
 					<small><i class="ti ti-lock" aria-hidden="true"></i> {{ kp.privateShelf }}</small>
 				</div>
-				<button v-if="managing || result?.items.length" class="_textButton" :disabled="busy || loading || query.trim() !== search" @click="manage(!managing)">{{ managing ? i18n.ts.cancel : kp.journalBatch }}</button>
+				<button v-if="managing || (result?.items.length ?? 0) > 1 || result?.more" class="_textButton" :disabled="busy || loading || query.trim() !== search" @click="manage(!managing)">{{ managing ? i18n.ts.cancel : kp.journalBatch }}</button>
 			</div>
 			<div v-if="result && !emptyShelf" :class="$style.stats">
 				<button v-for="key in keys" :key="key" :disabled="managing" class="_button" :aria-pressed="filter === key" @click="filter = filter === key ? 'all' : key">
@@ -78,7 +76,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkA class="_link" :to="'/@' + $i.username">{{ i18n.ts._communityProfile.publicPage }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 			</div>
 			<MkLoading v-if="loading && !result?.items.length"/>
-			<div v-else-if="result?.items.length" :class="$style.grid">
+			<div v-else-if="result?.items.length" :class="[$style.grid, { [$style.single]: !managing && result.items.length === 1 }]">
 				<article v-for="item in result.items" :key="item.work.id" :data-scroll-anchor="item.work.id">
 					<label v-if="managing" :class="$style.pick">
 						<input v-model="selected" type="checkbox" :disabled="busy || (selected.length >= 24 && !selected.includes(item.work.id))" :value="item.work.id"/>
@@ -87,17 +85,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</label>
 					<MkA v-else :to="'/works/' + item.work.id">
 						<XCover :work="item.work"/>
-						<strong class="_nowrap" :title="item.work.title">{{ item.work.title }}</strong>
+						<strong :class="$style.workTitle" :title="item.work.title">{{ item.work.title }}</strong>
 					</MkA>
-					<small class="_nowrap"><i v-if="item.showcase && item.review" class="ti ti-user-check" role="img" :title="kp.journalProfile" :aria-label="kp.journalProfile"></i> {{ catalogueName(item.work.category, item.work.categoryName, item.work.parent) }}{{ item.work.year ? ' · ' + item.work.year : '' }} <b v-if="item.score">★ {{ item.score.toFixed(1) }}</b></small>
+					<small class="_nowrap"><i v-if="item.showcase && item.review" class="ti ti-user-check" role="img" :title="kp.journalProfile" :aria-label="kp.journalProfile"></i> {{ catalogueName(item.work.category, item.work.categoryName, item.work.parent) }}{{ item.work.year ? ' · ' + item.work.year : '' }} <b v-if="item.score" :title="kp.myScore"><template v-if="!managing && result.items.length === 1"> · {{ kp.myScore }}&nbsp;</template>★ {{ item.score.toFixed(1) }}</b></small>
 					<small v-if="item.finishedOn && item.status === 'done'">{{ item.finishedOn }}</small>
 					<small v-else-if="item.work.episodes && item.status === 'doing' && watchlist?.has(item.work.tag)">{{ i18n.tsx._kuping.progress({ n: watchlist.get(item.work.tag)!.watched }) }}</small>
-					<MkA v-if="!managing && item.hasSubtitles" :class="$style.editions" :to="'/works/' + item.work.id + '?section=subtitles'" :aria-label="item.work.title + ' · ' + i18n.ts._subtitles.title">
+					<MkA v-if="!managing && item.hasSubtitles && catalogueCategory(item.work.category, item.work.parent) !== 'game'" :class="$style.editions" :to="'/works/' + item.work.id + '?section=subtitles'" :aria-label="item.work.title + ' · ' + i18n.ts._subtitles.title">
 						<i class="ti ti-badge-cc" aria-hidden="true"></i> {{ i18n.ts._subtitles.title }} <i class="ti ti-chevron-right" aria-hidden="true"></i>
 					</MkA>
-					<button v-if="!managing && catalogueCategory(item.work.category, item.work.parent) === 'game'" class="_button" :aria-label="item.work.title + ' · ' + kp.mediaPlayLog" :class="$style.game" :aria-expanded="game?.id === item.work.id" @click="activeGame = item.work.id"><i class="ti ti-device-gamepad" aria-hidden="true"></i> {{ kp.mediaPlayLog }}</button>
+					<button v-if="!managing && catalogueCategory(item.work.category, item.work.parent) === 'game'" class="_button" :aria-label="item.work.title + ' · ' + kp.playRecord" :class="$style.game" :aria-expanded="game?.id === item.work.id" @click="activeGame = item.work.id"><i class="ti ti-device-gamepad" aria-hidden="true"></i> {{ kp.playRecord }}</button>
 					<button v-if="!managing" class="_button" :class="$style.edit" :aria-label="item.work.title + ' · ' + kp.journal" @click="openJournal(item.work.id, load)">
-						<i class="ti ti-notebook" aria-hidden="true"></i> {{ journalLabels(item.work.category, item.work.parent)[item.status] }}
+						<i class="ti ti-notebook" aria-hidden="true"></i> {{ item.status === 'none' ? kp.setStatus : journalLabels(item.work.category, item.work.parent)[item.status] }}
 					</button>
 					<small v-else>{{ journalLabels(item.work.category, item.work.parent)[item.status] }}</small>
 				</article>
@@ -383,8 +381,29 @@ definePage(() => ({ title: kp.library, icon: 'ti ti-books' }));
 .editions { display: flex; align-items: center; gap: 5px; color: var(--MI_THEME-accent); font-size: 13px; min-height: 40px; }
 .game { min-height: 32px; font-size: 12px; color: var(--MI_THEME-accent); text-align: left; }
 .edit { display: block; width: 100%; color: var(--MI_THEME-accent); background: var(--MI_THEME-accentedBg); border-radius: 20px; margin-top: auto; min-height: 38px; font-size: 13px; }
+.grid .workTitle {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	overflow: hidden;
+	overflow-wrap: anywhere;
+}
+.grid.single {
+	display: block;
+	article {
+		display: grid;
+		grid-template-columns: 84px minmax(0, 1fr);
+		grid-template-rows: auto auto;
+		gap: 4px 14px;
+		> a:first-child { display: contents; }
+		> a:first-child > :first-child { grid-row: 1 / 7; width: 100%; }
+		> a:first-child:focus-visible strong { outline: 2px solid var(--MI_THEME-accent); }
+		> small, > button, > .editions { grid-column: 2; }
+		> small { white-space: normal; }
+		.edit { width: fit-content; padding-inline: 16px; min-height: 42px; }
+	}
+}
 .grid article { display: flex; flex-direction: column; min-width: 0; small:last-of-type:not(:has(+ .game)) { margin-bottom: 7px; } }
-.avatar { width: 44px; height: 44px; flex: none; }
 .stats {
 	display: grid;
 	grid-template-columns: repeat(4, minmax(0, 1fr));

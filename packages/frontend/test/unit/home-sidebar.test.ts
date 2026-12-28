@@ -149,7 +149,7 @@ describe('community home sidebar', () => {
 	});
 
 	test('retains follow state across batches, including the last incomplete batch', async () => {
-		getUsers.mockImplementation(async endpoint => endpoint === 'hashtags/discover' ? [{ tag: '春の旅', authors: 4, posts: 6 }] : endpoint === 'i/registry/get-all' ? { 'tag:art': 'art' } : ['alice', 'bob', 'carol', 'dave'].map(username => ({ user: { id: username, username, host: null }, tag: null, note: null })));
+		getUsers.mockImplementation(async endpoint => endpoint === 'hashtags/discover' ? [{ tag: '春の旅', authors: 4, posts: 6 }] : endpoint === 'i/registry/get-all' ? { 'tag:art': 'art' } : ['alice', 'bob', 'carol', 'dave', 'alice'].map(username => ({ user: { id: username, username, host: null }, tag: null, note: null })));
 		getTrends.mockResolvedValue([{ tag: '春の旅', usersCount: 4 }]);
 		const view = render(HomeSidebar, options);
 		await nextTick();
@@ -159,8 +159,8 @@ describe('community home sidebar', () => {
 		await fireEvent.click(next);
 		expect(view.queryByRole('button', { name: 'alice' })).toBeNull();
 		expect(view.getByRole('button', { name: 'dave' })).toBeTruthy();
-		expect(view.getByRole('button', { name: 'bob' })).toBeTruthy();
-		expect(view.getByRole('button', { name: 'carol' })).toBeTruthy();
+		expect(view.queryByRole('button', { name: 'bob' })).toBeNull();
+		expect(view.queryByRole('button', { name: 'carol' })).toBeNull();
 		await fireEvent.click(next);
 		expect(view.getByRole('button', { name: 'alice' }).getAttribute('aria-pressed')).toBe('true');
 		expect(getUsers).toHaveBeenCalledTimes(3);

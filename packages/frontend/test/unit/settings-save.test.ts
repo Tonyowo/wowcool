@@ -250,3 +250,14 @@ test('failed admin saves retain changes and can be retried', async () => {
 	expect(form.savedState.name).toBe('new');
 	expect(form.modified.value).toBe(false);
 });
+
+test('the profile keeps empty optional details collapsed and reveals existing values', () => {
+	const blank = render(Profile, { global: { stubs: controls } });
+	expect(blank.container.querySelector('details')?.open).toBe(false);
+	blank.unmount();
+	Object.assign(account, { location: '杭州' });
+	const filled = render(Profile, { global: { stubs: controls } });
+	expect(filled.container.querySelector('details')?.open).toBe(true);
+	expect(filled.getByDisplayValue('杭州')).toBeTruthy();
+	expect(save).not.toHaveBeenCalled();
+});

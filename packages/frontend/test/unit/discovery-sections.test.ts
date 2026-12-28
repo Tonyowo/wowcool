@@ -140,8 +140,13 @@ test('identical titles with different work IDs do not count as a duplicate categ
 	await catalogue(daily).findByText(i18n.ts._kuping.dailyShelf);
 });
 
-test('a ranked shelf is distinct from the same works in the full list', async () => {
-	await catalogue([], games).findByText(i18n.ts._kuping.hotWeek);
+test('a small catalogue keeps rank positions without repeating covers', async () => {
+	const view = catalogue([], [...games].reverse());
+	await view.findByText(i18n.ts._kuping.hotWeek);
+	expect(view.container.querySelectorAll('a[href="/works/first"]')).toHaveLength(1);
+	expect(view.container.querySelector('a[href="/works/first"]')?.textContent).toContain('3');
+	expect(view.container.querySelector('a[href="/works/third"]')!.compareDocumentPosition(view.container.querySelector('a[href="/works/first"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+	expect(view.container.querySelector('a[href="/works/ranking?category=game&board=hot"]')).not.toBeNull();
 });
 
 test('the all-works landing page keeps the daily shelf', async () => {

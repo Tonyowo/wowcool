@@ -82,3 +82,15 @@ describe('series identity', () => {
 		expect(compatibleEdition(work({ title: '三体', mediaInfo: '地区：CN' }), work({ title: '三体 第一季', mediaInfo: '地区：US' }))).toBe(false);
 	});
 });
+
+test('game variants and separate expansion names cannot supply missing records', () => {
+	const game = (title: string) => work({ title, category: 'game', year: 2026, sourceUrl: 'https://neodb.social/game/example', description: 'test' });
+	for (const suffix of [' Remake', ' Remastered', ' 豪华版', ' DLC', ' 2', ' II', ' 年度版', ' Demo']) {
+		expect(compatibleEdition(game('星海'), game('星海' + suffix), 'refresh')).toBe(false);
+		expect(workDetails(game('星海'), [game('星海' + suffix)]).linkedSources).toEqual([]);
+	}
+	expect(compatibleEdition(game('星海 DLC 海岸'), game('星海 DLC 风暴'))).toBe(false);
+	expect(compatibleEdition(game('星海 2 重制版'), game('Star Sea 2 Remake'))).toBe(true);
+	expect(compatibleEdition(work({ title: '星海 S02E01' }), work({ title: '星海 S03E01' }))).toBe(false);
+	expect(compatibleEdition(work({ title: '星海 S02 Cour 1' }), work({ title: '星海 S02 Cour 2' }))).toBe(false);
+});

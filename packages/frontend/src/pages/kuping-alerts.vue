@@ -11,7 +11,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<i class="ti" :class="items[0].enabled ? 'ti-bell' : 'ti-bell-off'" aria-hidden="true"></i>
 			{{ items[0].enabled ? kp.bellOn : kp.bellOff }}
 		</button>
-		<MkA to="/works/calendar" class="_link">{{ kp.calendarTitle }}</MkA>
+		<MkA v-if="showCalendar" to="/works/calendar" class="_link">{{ kp.calendarTitle }}</MkA>
+		<MkA v-if="items[0]?.enabled && items[0].category !== 'game'" to="/works/calendar?tab=alerts" class="_link">{{ kp.subtitleAlerts }}</MkA>
 	</template>
 	<template v-else>
 		<MkA to="/works/calendar?tab=alerts" class="_link">
@@ -36,7 +37,7 @@ import { useWorkCalendar } from '@/composables/use-work-calendar.js';
 import { alertPath, unreadLabels } from './kuping-calendar-label.js';
 import { i18n } from '@/i18n.js';
 
-const props = defineProps<{ workId?: string }>();
+const props = defineProps<{ workId?: string; showCalendar?: boolean }>();
 const emit = defineEmits<{ count: [number] }>();
 const kp = i18n.ts._kuping;
 const { items, failed, busy, unread, load, read, toggle, markAllRead } = useWorkCalendar(props.workId);

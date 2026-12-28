@@ -35,7 +35,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div v-for="item in recentShelf" :key="item.id">
 				<MkA class="_nowrap" :to="'/works/' + item.id">{{ item.title }}</MkA>
 				<MkWorkInterest :work="item"/>
-				<MkA v-if="item.hasSubtitles" :to="'/works/' + item.id + '?section=subtitles'" :aria-label="item.title + ' · ' + i18n.ts._subtitles.title"><i class="ti ti-badge-cc" aria-hidden="true"></i> {{ i18n.ts._subtitles.title }}</MkA>
+				<MkA v-if="item.hasSubtitles && catalogueCategory(item.category, item.parent) !== 'game'" :to="'/works/' + item.id + '?section=subtitles'" :aria-label="item.title + ' · ' + i18n.ts._subtitles.title"><i class="ti ti-badge-cc" aria-hidden="true"></i> {{ i18n.ts._subtitles.title }}</MkA>
 				<MkA :to="'/works/' + item.id + '?section=discussion'" :aria-label="item.title + ' · ' + kp.discussion"><i class="ti ti-messages" aria-hidden="true"></i> {{ kp.discussion }}</MkA>
 			</div>
 		</section>
@@ -58,7 +58,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</div>
 			<div :class="$style.shelfFoot">
-				<small :class="$style.rule">{{ isHot ? kp.hotRule : $i ? kp.privateShelf : kp.dailyRule }}</small>
+				<details v-if="isHot" :class="$style.rule"><summary>{{ kp.rankRules }}</summary>{{ kp.hotRule }}</details>
+				<small v-else :class="$style.rule">{{ $i ? kp.privateShelf : kp.dailyRule }}</small>
 				<button class="_button _link" @click="jumpToCatalogue">{{ kp.all }} <i class="ti ti-arrow-down" aria-hidden="true"></i></button>
 			</div>
 		</section>
@@ -146,7 +147,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div :class="$style.heading">
 				<h2 v-if="searchTerm" aria-live="polite"><i class="ti ti-list-search" aria-hidden="true"></i> {{ i18n.ts._communitySearch.results }} <small v-if="works.length && !more">{{ works.length }}</small></h2>
 				<h2 v-else><i class="ti ti-layout-grid" aria-hidden="true"></i> {{ featured ? kp.featured : selectedName || kp.all }} <small v-if="category && !featured && counts.has(category)">{{ counts.get(category) }}</small></h2>
-				<MkA v-if="!searchTerm && !spotlight.length" :to="rankingPath" class="_link">{{ kp.ranking }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+				<MkA v-if="tileRanks.size" :to="hotPath" class="_link">{{ kp.hotWeek }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+				<MkA v-else-if="!searchTerm && !spotlight.length" :to="rankingPath" class="_link">{{ kp.ranking }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 			</div>
 			<div v-if="featured && works.length" :class="$style.selections">
 				<MkA v-for="work in works" :key="work.id" :data-scroll-anchor="work.id" :to="'/works/' + work.id">
@@ -160,18 +162,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</MkA>
 			</div>
 			<div v-else-if="works.length" :class="searchTerm ? $style.matches : $style.grid">
-				<div v-for="work in works" :key="work.id" :data-scroll-anchor="work.id" :class="$style.pick">
+				<div v-for="work in catalogueTiles" :key="work.id" :data-scroll-anchor="work.id" :class="$style.pick">
 					<MkA :to="'/works/' + work.id" :class="$style.tile">
 						<XCover :work="work"/>
+						<span v-if="tileRanks.has(work.id)" :class="$style.rank">{{ tileRanks.get(work.id) }}</span>
 						<span :class="$style.tileText">
 							<strong :class="{ _nowrap: !searchTerm }" :title="work.title">{{ work.title }}</strong>
-							<small v-if="searchTerm || !selectedName || work.count || work.year">
+							<small v-if="searchTerm || !selectedName || work.count >= minimumRatings || work.year">
 								<b v-if="work.count >= minimumRatings" :title="fmt.voters({ n: work.count })">★ {{ work.average.toFixed(1) }}</b>
 								{{ [(!selectedName || searchTerm) && catalogueName(work.category, work.categoryName, work.parent), work.year].filter(Boolean).join(' · ') }}
 							</small>
 							<small v-if="mediaLine(work.mediaInfo)" class="_nowrap" :title="mediaLine(work.mediaInfo)">{{ mediaLine(work.mediaInfo) }}</small>
 							<small v-if="searchTerm && work.aliases && work.aliases !== work.title" class="_nowrap" :title="work.aliases">{{ work.aliases }}</small>
-							<small v-if="work.episodes" class="_link">{{ fmt.available({ n: work.episodes }) }}</small>
+							<small v-if="work.episodes && isSeries(work.category, work.parent)" class="_link">{{ fmt.available({ n: work.episodes }) }}</small>
 						</span>
 					</MkA>
 					<MkWorkInterest :work="work"/>
@@ -198,7 +201,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { mediaLine } from './kuping-media.js';
 import XEssays from './kuping-essays.vue';
 import XWorkAlerts from '@/pages/kuping-alerts.vue';
-import { catalogueName, catalogueCategories } from '@/utility/interest-directory.js';
+import { catalogueCategory, catalogueName, catalogueCategories } from '@/utility/interest-directory.js';
 import { computed, inject, nextTick, onActivated, onDeactivated, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import type { entities } from 'misskey-js';
 import { useReadingPosition } from '@/composables/use-reading-position.js';
@@ -239,6 +242,12 @@ function back() {
 }
 
 const counts = shallowRef(new Map<string, number>());
+
+function isSeries(id: string, parent?: string) {
+	const kind = catalogueCategory(id, parent);
+	return kind === 'anime' || kind === 'tv';
+}
+
 const categories = computed(() => catalogueCategories(instance.interestCategories ?? []));
 
 function selectedCategory(id?: string) {
@@ -271,6 +280,22 @@ let request: AbortController | undefined;
 const discovery = shallowRef<entities.WorksDiscoverResponse>();
 const isHot = computed(() => Boolean(discovery.value?.hot.length));
 const highlights = computed(() => discovery.value?.hot.length ? discovery.value.hot : discovery.value?.daily ?? []);
+// Keep the ranked positions on the tiles when the entire chart fits in a small catalogue.
+const tileRanks = computed(() => {
+	const ranks = new Map<string, number>();
+	if (!category.value || !isHot.value || more.value || failed.value || works.value.length > 6) return ranks;
+	const ids = new Set(works.value.map(item => item.id));
+	if (highlights.value.every(item => ids.has(item.id))) {
+		highlights.value.forEach((item, index) => ranks.set(item.id, index + 1));
+	}
+	return ranks;
+});
+const catalogueTiles = computed(() => {
+	const ranks = tileRanks.value;
+	if (!ranks.size) return works.value;
+	const unranked = ranks.size + 1;
+	return [...works.value].sort((a, b) => (ranks.get(a.id) ?? unranked) - (ranks.get(b.id) ?? unranked));
+});
 const season = computed(() => {
 	const rows = discovery.value?.season ?? [];
 	if (!$i || category.value || props.featured || searchTerm.value) return rows;
@@ -279,9 +304,8 @@ const season = computed(() => {
 });
 const shelfIds = computed(() => [...recentShelf.value, ...highlights.value, ...discovery.value?.season ?? [], ...discovery.value?.fresh ?? []].map(work => work.id));
 const spotlight = computed(() => {
+	if (tileRanks.value.size || (category.value && loading.value && !works.value.length)) return [];
 	if (!category.value || isHot.value || !highlights.value.length || failed.value) return highlights.value;
-	// Wait for the first page before deciding if the shelves repeat the entire category.
-	if (loading.value && !works.value.length) return [];
 	const covered = new Set(shelfIds.value);
 	if (!more.value && covered.size === works.value.length && works.value.every(work => covered.has(work.id))) return [];
 	return highlights.value;
@@ -434,6 +458,7 @@ definePage(() => ({ title: kp.name, icon: 'ti ti-star' }));
 }
 .catalogue { scroll-margin-top: calc(var(--MI-stickyTop, 0px) + 12px); }
 .shelfFoot {
+	summary { cursor: pointer; line-height: var(--MI-touchTarget); }
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
@@ -648,7 +673,7 @@ definePage(() => ({ title: kp.name, icon: 'ti ti-star' }));
 	text-decoration: none;
 	strong { color: var(--MI_THEME-accent); }
 }
-.hot .tile { position: relative; }
+.tile { position: relative; }
 .pickTitle { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .heading > a {
 	display: inline-flex;

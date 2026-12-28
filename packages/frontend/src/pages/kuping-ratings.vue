@@ -46,8 +46,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</p>
 	<template v-if="editing || (!libraryLoading && !libraryFailed)">
 		<div :class="$style.actions">
-			<button v-for="(state, i) in states" :key="state" class="_button" :disabled="locked" :aria-pressed="entry.status === state" @click="mark(state)">
-				<i class="ti" :class="entry.status === state ? 'ti-check' : ['ti-playlist-add', 'ti-player-play', 'ti-progress-check'][i]" aria-hidden="true"></i>{{ labels[i] }}
+			<button v-for="state in quickStates" :key="state" class="_button" :disabled="locked" :aria-pressed="entry.status === state" @click="mark(state)">
+				<i class="ti" :class="entry.status === state ? 'ti-check' : statusIcons[state]" aria-hidden="true"></i>{{ labels[states.indexOf(state)] }}
 			</button>
 			<button class="_button" :aria-label="!editing && entry.score ? kp.editScore + ' ' + entry.score.toFixed(1) : undefined" :disabled="locked" :aria-expanded="editing" @click="edit">
 				<i class="ti" :class="editing ? 'ti-chevron-up' : 'ti-star'" aria-hidden="true"></i>{{ editing ? i18n.ts.close : entry.score ? entry.score.toFixed(1) : entry.review ? i18n.ts.edit : kp.rate }}
@@ -56,6 +56,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<form v-if="editing" ref="editor" :class="$style.editor" @submit.prevent="submit">
 			<div :class="$style.line">
 				<strong>{{ entry.score ? kp.editScore : kp.myScore }}</strong>
+				<small v-if="!draft.score && !entry.score">{{ kp.ratingStep }}</small>
 				<button v-if="entry.score && entry.score !== draft.score" type="button" class="_button _link" :disabled="busy" @click="draft.score = entry.score"><i class="ti ti-arrow-back-up" aria-hidden="true"></i> {{ i18n.ts.restore }} {{ entry.score.toFixed(1) }}</button>
 				<button v-if="draft.score" class="_button _link" type="button" :disabled="busy" @click="draft.score = 0">{{ kp.clearScore }}</button>
 			</div>
@@ -93,7 +94,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</details>
 			<div class="_buttons" :class="$style.submit">
 				<MkButton v-if="entry.score || entry.review" rounded danger :disabled="locked" @click="remove">{{ kp.deleteReview }}</MkButton>
-				<MkButton rounded :disabled="busy" @click="closeEditor">{{ i18n.ts.cancel }}</MkButton>
+				<MkButton v-if="dirty || share" rounded :disabled="busy" @click="closeEditor">{{ i18n.ts.cancel }}</MkButton>
 				<MkButton rounded primary type="submit" :disabled="!canSubmit">{{ draft.review.trim() && !entry.review ? kp.publishReview : i18n.ts.save }}</MkButton>
 			</div>
 		</form>
@@ -126,7 +127,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<section v-if="summary" class="_panel" :class="$style.panel">
 			<MkError v-if="failed" @retry="loadReviews(true)"/>
 			<div :class="[$style.line, $style.reviewActions]">
-				<button class="_button" :class="feed.pill" :disabled="locked" @click="writeReview"><i class="ti ti-writing-sign" aria-hidden="true"></i> {{ kp.writeShortReview }}</button>
+				<button v-if="!editing" class="_button" :class="feed.pill" :disabled="locked" @click="writeReview"><i class="ti ti-writing-sign" aria-hidden="true"></i> {{ kp.writeShortReview }}</button>
 				<button v-for="key in visibleSorts" :key="key" class="_button" :class="$style.sort" :aria-pressed="sort === key" :disabled="busy || loading" @click="changeSort(key)">{{ sortLabels[key] }}</button>
 			</div>
 			<div v-if="sort === 'following'" :class="$style.hint">
@@ -241,6 +242,10 @@ function matches(item: entities.WorksRatingsResponse['reviews'][number]) {
 let located = false;
 const empty: entities.WorksRateRequest = { workId, version: null, status: 'none', score: 0, review: '', spoiler: false };
 const entry = shallowRef(empty);
+const statusIcons = { want: 'ti-playlist-add', doing: 'ti-player-play', done: 'ti-progress-check' };
+const quickStates = computed(() => catalogueCategory(props.work.category, props.work.parent) === 'film' && entry.value.status !== 'doing'
+	? states.filter(state => state !== 'doing')
+	: states);
 const hasMemo = ref(false);
 const draft = ref({ ...empty });
 const length = computed(() => Array.from(draft.value.review.trim()).length);
@@ -685,7 +690,8 @@ void load();
 .record { min-height: 40px; font-size: 14px; }
 .actions {
 	display: grid;
-	grid-template-columns: repeat(4, minmax(0, 1fr));
+	grid-auto-flow: column;
+	grid-auto-columns: minmax(0, 1fr);
 	gap: 6px;
 	margin: 14px 0 10px;
 	button {
@@ -716,7 +722,7 @@ void load();
 	gap: 10px;
 	font-size: 14px;
 	> label, .line label { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; cursor: pointer; }
-	.privacy { line-height: 1.55; color: var(--MI_THEME-fgTransparentWeak); }
+	.privacy { line-height: 1.55; color: var(--home-muted, var(--MI_THEME-fg)); }
 	.line { flex-wrap: wrap; }
 	textarea {
 		scroll-margin-block: 80px 150px;

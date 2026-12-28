@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { gameEdition } from './work-details.js';
 import { admissionIssue } from './work-quality.js';
 import { editorialGames, readWork, record } from './work-source.js';
 import type { Provider } from '@/models/WorkSync.js';
@@ -22,7 +23,7 @@ export function newsTitle(desk: string, text: string): NewsTitle | null {
 	const title = match[1].trim();
 	if (!/[\p{L}]/u.test(title) || newsKey(title).length < 2 || /[@#<>]/u.test(title)) return null;
 	if (body.replaceAll(match[0], '').includes('《')) return null;
-	if (desk === 'game') return { title, category: 'game' };
+	if (desk === 'game') return gameEdition(body) ? null : { title, category: 'game' };
 	if (desk === 'anime') return { title, category: 'anime' };
 	if (desk !== 'movie') return null;
 	return { title, category: /电视剧|剧集|美剧|日剧|韩剧/u.test(body.slice(0, 100)) ? 'tv' : 'film' };
@@ -63,6 +64,7 @@ export function uniqueNewsHit(provider: Provider, candidate: NewsTitle, data: un
 }
 
 export function approvedNewsDetail(candidate: NewsTitle, hit: Work, item: Work, data: unknown) {
+	if (candidate.category === 'game' && [hit.title, hit.aliases, item.title, item.aliases].some(name => gameEdition(name))) return false;
 	if (hit.sourceUrl !== item.sourceUrl || hit.category !== item.category || candidate.category !== item.category ||
 		(hit.year && hit.year !== item.year) || (hit.total && hit.total !== item.total) ||
 		!exact(candidate.title, item, data) || ![item.title, item.aliases].some(name => newsKey(name) === newsKey(candidate.title)) ||
