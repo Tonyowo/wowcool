@@ -671,7 +671,6 @@ export class WorkSyncService {
 		const urls = [...new Set([...fresh.slice(0, 4), ...historical, ...supplemental, ...fresh])].slice(0, bgm ? 8 : 10);
 		// Keep a rotating slot for airing series even after the entire calendar is known.
 		const airing = bgm && primary.find(url => visible.has(url));
-		if (airing) urls.push(airing);
 		// A failed calendar/search must not disable independent rankings or stall their rotation.
 		if (discoveryFailed && urls.length) discoveryFailed = false;
 		for (const work of existing) if (work.sourceUrl) urls.push(work.sourceUrl);
@@ -683,6 +682,8 @@ export class WorkSyncService {
 			if (entry.attempts < 3) pending.set(entry.source, { ...entry, attempts: entry.attempts + 1 });
 		};
 		urls.unshift(...[...pending.keys()].slice(0, 2));
+		// A ranking outage and two stale retries must not starve the current calendar.
+		if (airing) urls.unshift(airing);
 		for (const source of new Set(urls)) {
 			const archiveHit = historical.includes(source) ? targets.get(source) : undefined;
 			const prior = retries.get(source);
@@ -788,7 +789,8 @@ export class WorkSyncService {
 				const previous = await works.createQueryBuilder('w').addSelect('w.lockedFields')
 					.where({ sourceUrl: item.sourceUrl }).getOne();
 				// A partial response may omit animation metadata. Never silently move an existing work.
-				if (previous && (previous.category !== item.category || !compatibleEdition({ ...item, total: 0 }, previous))) {
+				// A stable Bangumi subject can move its air date. Recheck cross-source links after writing.
+				if (previous && !compatibleEdition({ ...item, total: 0, year: bgm ? 0 : item.year }, previous)) {
 					report.rejected++;
 					report.skipped++;
 					continue;

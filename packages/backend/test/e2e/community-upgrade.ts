@@ -1120,7 +1120,7 @@ describe('community upgrade', () => {
 		const options = { provider: 'bangumi', enabled: true, hours: 6, keywords: '' } as const;
 		expect((await api('admin/work-sync', {}, alice)).status).toBe(403);
 		const request = { title: '星海', category: 'tv' } as const;
-		expect((await api('works/request-import', request)).body.error.code).toBe('ACCESS_DENIED');
+		expect(await api('works/request-import', request)).toMatchObject({ status: 400, body: { error: { code: 'ACCESS_DENIED' } } });
 		expect((await api('works/request-import', request, alice)).body.status).toBe('unavailable');
 		expect((await api('works/request-import', { ...request, title: 'https://example.org' }, alice)).body.status).toBe('invalid');
 		expect((await api('admin/update-work-sync', options, alice)).status).toBe(403);
