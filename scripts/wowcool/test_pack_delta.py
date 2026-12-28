@@ -56,6 +56,24 @@ class Delta(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.pack({**self.new, 'en/missing.js': r.digest(b'other')})
 
+    def test_versioned_map(self):
+        codes = ['scripts', 'zh-CN', 'zh-TW', 'ja-JP', 'en-US']
+        aliases = {f'/vite/{code}/stub.js': f'/vite/{code}/a.js' for code in codes}
+        aliases['/vite/scripts/a.css'] = '/vite/assets/a.css'
+        files = {target[6:] for target in aliases.values()}
+        boot = {'file': 'scripts/wc-123.js', 'wowcoolImports': aliases}
+        pack_delta.check_import_map(boot, files)
+        for missing in files:
+            with self.assertRaises(RuntimeError):
+                pack_delta.check_import_map(boot, files - {missing})
+        with self.assertRaises(RuntimeError):
+            pack_delta.check_import_map(boot, files | {'scripts/stub.js'})
+        with self.assertRaises(RuntimeError):
+            pack_delta.check_import_map({'file': boot['file']}, files)
+        aliases.pop('/vite/ja-JP/stub.js')
+        with self.assertRaises(RuntimeError):
+            pack_delta.check_import_map(boot, files)
+
     def test_collision(self):
         with self.assertRaises(RuntimeError):
             self.pack({'scripts/a.js': 'other'})

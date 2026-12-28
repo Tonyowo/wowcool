@@ -15,6 +15,15 @@ import retention as r
 
 
 class Retention(unittest.TestCase):
+    def test_map_must_match_before_entry(self):
+        tag = b'<script type="importmap">{"imports":{"a":"b"}}</script>'
+        entry = b'CLIENT_ENTRY = "scripts/wc-test.js"'
+        boot = {'wowcoolImports': {'a': 'b'}}
+        r.verify_page_map(tag + entry, boot)
+        for page in (entry, entry + tag, tag + tag + entry, tag.replace(b'"b"', b'"c"') + entry):
+            with self.assertRaises(RuntimeError):
+                r.verify_page_map(page, boot)
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

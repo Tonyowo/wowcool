@@ -217,9 +217,12 @@ export function getConfig(): UserConfig {
 				'safari18.2',
 			],
 			manifest: 'manifest.json',
+			chunkImportMap: process.env.WOWCOOL_IMPORT_MAP !== '0',
 			rolldownOptions: {
 				experimental: {
 					nativeMagicString: true,
+					// Break the hash cycle between os and its lazy dialogs/pages.
+					chunkImportMap: process.env.WOWCOOL_IMPORT_MAP === '0' ? false : { include: 'os', baseUrl: '/vite/' },
 				},
 				input: {
 					i18n: './src/i18n.ts',

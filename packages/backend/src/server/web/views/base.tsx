@@ -51,6 +51,7 @@ export function Layout(props: PropsWithChildren<CommonProps<{
 					<link rel="manifest" href="/manifest.json" />
 					<link rel="search" type="application/opensearchdescription+xml" title={props.title || 'Misskey'} href={`${props.config.url}/opensearch.xml`} />
 
+					{props.frontendViteFiles?.importMap ? <script type="importmap">{props.frontendViteFiles.importMap}</script> : null}
 					{props.frontendViteFiles == null ? <script type="module" src="/vite/@vite/client"></script> : null}
 
 					{(props.frontendViteFiles?.css ?? []).map((href) => (

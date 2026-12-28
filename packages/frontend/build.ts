@@ -24,6 +24,40 @@ async function viteBuild() {
 	});
 }
 
+// Publish the map and the boot URL together, even on a map-only update.
+// Existing documents keep resolving against their original inline map.
+async function bindImportMap() {
+	const mapPath = path.join(outputDir, 'importmap.json');
+	const manifestPath = path.join(outputDir, 'manifest.json');
+	const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'));
+	const entry = manifest['src/_boot_.ts'];
+	const raw: Record<string, string> = JSON.parse(await fs.readFile(mapPath, 'utf8')).imports;
+	const imports: Record<string, string> = {};
+	for (const key of Object.keys(raw).sort()) {
+		const target = raw[key];
+		const js = key.endsWith('.js');
+		if (!/^\/vite\/scripts\/[\w-]+\.(js|css)$/.test(key) ||
+			!(js ? /^\/vite\/scripts\/[\w-]+\.js$/ : /^\/vite\/assets\/[\w-]+\.css$/).test(target)) {
+			throw new Error('Unexpected import map entry ' + key);
+		}
+		await fs.access(path.join(outputDir, target.slice('/vite/'.length)));
+		imports[key] = target;
+		if (js) {
+			for (const [code] of communityLanguages) {
+				imports[key.replace('/scripts/', '/' + code + '/')] = target.replace('/scripts/', '/' + code + '/');
+			}
+		}
+	}
+	if (!Object.keys(raw).some(key => key.endsWith('.js'))) throw new Error('Missing shared JS mapping');
+	const hash = createHash('sha256').update(entry.file).update(JSON.stringify(imports)).digest('hex').slice(0, 20);
+	const file = 'scripts/wc-' + hash + '.js';
+	await fs.rename(path.join(outputDir, entry.file), path.join(outputDir, file));
+	entry.file = file;
+	entry.wowcoolImports = imports;
+	await fs.writeFile(manifestPath, JSON.stringify(manifest, null, 2));
+	await fs.unlink(mapPath);
+}
+
 async function buildAllLocale() {
 	const logger = createLogger();
 	const inliner = await LocaleInliner.create({
@@ -69,6 +103,7 @@ async function buildAllLocale() {
 async function build() {
 	await fs.rm(outputDir, { recursive: true, force: true });
 	await viteBuild();
+	if (process.env.WOWCOOL_IMPORT_MAP !== '0') await bindImportMap();
 	await buildAllLocale();
 }
 

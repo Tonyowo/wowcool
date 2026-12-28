@@ -4,6 +4,12 @@
 
 服务器使用 UTC，当前部署用户的 crontab 每天 19:17 调用 run-retention.sh（北京时间次日 03:17）。脚本使用低 CPU、磁盘优先级，先回收过期资源，再精简旧版本压缩文件，最后合并副本。过期回收每轮限时 12 分钟，清理满 10000 组才继续下一轮，每晚最多四轮，每轮重新取锁和校验。按星期轮换七份日志，异常退出时记录到系统日志 wowcool-retention。
 
+## Import Map 切换与回滚
+
+首次启用时先部署支持内联映射的后端，使用旧清单确认首页正常，再切换前端。禁止把新清单单独交给旧后端。映射保存在 `manifest.json` 的 `src/_boot_.ts.wowcoolImports`，与入口同时切换。页面只使用自己的映射，勿单独缓存或替换映射表。
+
+发布后检查源站和 CDN 首页中唯一的 `script[type=importmap]` 在启动脚本之前、内容与清单一致，并验证旧标签页能继续按需加载。回滚时先恢复旧清单并让服务重新读取，核对入口后再回退后端。保留前后两版资源及原有清理宽限期。紧急禁用可用 `WOWCOOL_IMPORT_MAP=0 pnpm --filter frontend build` 重新构建，按正常增量流程发布。
+
 ## 前端增量发布
 
 1. 用隔离构建生成完整的 Vite 目录和按路径记录的 SHA-256 清单。逐个解压核对 gzip 与 Brotli 副本，副本在清单中的值为 true。新发布目录中准备 `candidate/new.json`、`candidate/manifest.json`、已核对线上文件的 `candidate/old.json` 和正在使用的 `previous-manifest.json`。所有文件名及内容均来自可信构建。

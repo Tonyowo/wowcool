@@ -33,7 +33,8 @@ export function collectModifications(sourceCode: string, fileName: string, fileL
 	walk(programNode, {
 		enter(this, node) {
 			if (node.type === 'Literal' && typeof node.value === 'string' && node.raw) {
-				if (node.raw.substring(1).startsWith(inliner.scriptsDir)) {
+				// Vite resolves virtual CSS paths through a shared import map.
+				if (node.value.startsWith(inliner.scriptsDir + '/') && !node.value.endsWith('.css')) {
 					// we find `scripts/\w+\.js` literal and replace 'scripts' part with locale code
 					fileLogger.debug(`${lineCol(sourceCode, node)}: found ${inliner.scriptsDir}/ path literal ${node.raw}`);
 					modifications.push({

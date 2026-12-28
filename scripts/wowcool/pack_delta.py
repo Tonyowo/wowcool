@@ -37,6 +37,28 @@ def check_locales(build, new, entry, previous=()):
         r.require(new.get(key, '')[:20] == match[2], f'missing or stale dictionary: {lang}')
 
 
+def check_import_map(boot, files):
+    imports = boot.get('wowcoolImports')
+    if imports is None and not boot['file'].startswith('scripts/wc-'):
+        return  # pre-migration or emergency build
+    r.require(isinstance(imports, dict) and imports, 'missing import map')
+    for alias, target in imports.items():
+        match = re.fullmatch(r'/vite/scripts/([\w-]+)\.js', alias)
+        if match:
+            r.require(re.fullmatch(r'/vite/scripts/[\w-]+\.js', target), 'invalid JS mapping')
+            for code in ('zh-CN', 'zh-TW', 'en-US', 'ja-JP'):
+                r.require(imports.get(alias.replace('/scripts/', f'/{code}/')) ==
+                          target.replace('/scripts/', f'/{code}/'), 'missing localized mapping')
+        elif alias.endswith('.css'):
+            r.require(re.fullmatch(r'/vite/scripts/[\w-]+\.css', alias) and
+                      re.fullmatch(r'/vite/assets/[\w-]+\.css', target), 'invalid CSS mapping')
+        else:
+            shared = re.sub(r'^/vite/(zh-CN|zh-TW|en-US|ja-JP)/', '/vite/scripts/', alias)
+            r.require(shared != alias and shared in imports and alias.endswith('.js'), 'invalid JS alias')
+        r.require(alias[6:] not in files and target[6:] in files, 'invalid import map target')
+    r.require(any(k.startswith('/vite/scripts/') and k.endswith('.js') for k in imports), 'missing JS mapping')
+
+
 def pack(build, candidate, previous, output):
     old = json.loads(r.read(candidate / 'old.json'))
     new, entry, _ = r.inventory(candidate.parent)
@@ -44,7 +66,9 @@ def pack(build, candidate, previous, output):
     after = r.read(candidate / 'manifest.json')
     r.require(r.digest(before) == old['manifest.json'], 'stale base manifest')
     r.require(r.read(build / 'manifest.json') == after, 'wrong build')
-    if 'src/i18n.ts' in json.loads(after):
+    manifest = json.loads(after)
+    check_import_map(manifest['src/_boot_.ts'], new)
+    if 'src/i18n.ts' in manifest:
         check_locales(build, new, entry, old)
     paths = sorted(k for k in new if k != 'manifest.json')
     unchanged = True

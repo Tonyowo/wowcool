@@ -26,6 +26,7 @@ export type MinimumCommonData = {
 
 export type ViteFiles = {
 	entryJs: string | null;
+	importMap?: string;
 	css: string[];
 	modulePreloads: string[];
 };

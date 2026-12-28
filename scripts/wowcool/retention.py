@@ -108,7 +108,17 @@ def online(entry):
     page = subprocess.check_output(['curl', '-fsS', '--max-time', '6', '-H',
                                     'Host: wowcool.moe', 'http://127.0.0.1:3000/'])
     require(f'CLIENT_ENTRY = "{entry}"'.encode() in page, 'unexpected live entry')
+    if entry.startswith('scripts/wc-'):
+        verify_page_map(page, json.loads(read(V / 'manifest.json'))['src/_boot_.ts'])
     return pid
+
+
+def verify_page_map(page, boot):
+    # Never retire old resources while an old HTML renderer is still running.
+    before = page.partition(b'CLIENT_ENTRY = ')[0]
+    maps = re.findall(rb'<script type="importmap">(.+?)</script>', before, re.S)
+    require(len(maps) == 1 and boot.get('wowcoolImports') and
+            json.loads(maps[0]) == {'imports': boot['wowcoolImports']}, 'unexpected live import map')
 
 
 def base(k):

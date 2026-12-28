@@ -51,7 +51,7 @@ export class HtmlTemplateService {
 	// See https://ja.vite.dev/guide/backend-integration
 	@bindThis
 	private collectViteAssetFiles(manifest: Manifest): ViteFiles {
-		const entryFile = Object.values(manifest).find((chunk) => chunk.isEntry);
+		const entryFile = manifest['src/_boot_.ts'] ?? Object.values(manifest).find((chunk) => chunk.isEntry);
 		if (!entryFile) return {
 			entryJs: null,
 			css: [],
@@ -94,6 +94,7 @@ export class HtmlTemplateService {
 
 		return {
 			entryJs: entryFile.file,
+			importMap: 'wowcoolImports' in entryFile ? htmlSafeJsonStringify({ imports: entryFile.wowcoolImports }) : undefined,
 			css: Array.from(cssFiles),
 			modulePreloads: Array.from(modulePreloads),
 		};
