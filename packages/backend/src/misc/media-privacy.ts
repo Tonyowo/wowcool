@@ -4,7 +4,7 @@
  */
 
 import { execFile } from 'node:child_process';
-import { mkdtemp, rm, stat } from 'node:fs/promises';
+import { copyFile, link, mkdtemp, rm, stat } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -42,11 +42,15 @@ export async function withCleanUpload<T>(path: string, consume: (clean: string) 
 					'-map_metadata:s', '-1', '-map_chapters', '-1', output,
 				], options);
 			} else {
+				// ExifTool needs an extension on multipart temporary files. Use a private
+				// alias based only on detected bytes, keeping the original read-only.
+				const input = join(dir, 'source.' + detected.ext);
+				await link(path, input).catch(() => copyFile(path, input));
 				// RAW/TIFF stores pixel layout in IFDs. Erasing every tag could break the image.
 				const strip = raw
 					? ['-GPS:all=', '-XMP:all=', '-IPTC:all=', '-SerialNumber=', '-OwnerName=', '-Artist=']
 					: ['-all=', '--ICC_Profile:all', '-tagsFromFile', '@', '-EXIF:Orientation'];
-				await exec('perl', [tool, '-config', '', ...strip, '-o', output, resolve(path)], options);
+				await exec('perl', [tool, '-config', '', ...strip, '-o', output, input], options);
 			}
 			const tags = await exec('perl', [tool, '-config', '', '-a', '-s', '-GPS:all', '-GPSCoordinates',
 				'-GPSPosition', '-GPSLatitude', '-GPSLongitude', '-LocationInformation', '-LocationISO6709', output], options);

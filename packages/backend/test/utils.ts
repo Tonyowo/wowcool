@@ -129,12 +129,9 @@ export function randomString(chars = 'abcdefghijklmnopqrstuvwxyz0123456789', len
  * @param timeout 待機ミリ秒
  */
 function timeoutPromise<T>(p: Promise<T>, timeout: number): Promise<T> {
-	return Promise.race([
-		p,
-		new Promise((reject) => {
-			setTimeout(() => { reject(new Error('timed out')); }, timeout);
-		}) as never,
-	]);
+	const deadline = Promise.withResolvers<never>();
+	const timer = setTimeout(() => deadline.reject(new Error('timed out')), timeout);
+	return Promise.race([p, deadline.promise]).finally(() => clearTimeout(timer));
 }
 
 export const signup = async (params?: Partial<misskey.Endpoints['signup']['req']>): Promise<NonNullable<misskey.Endpoints['signup']['res']>> => {
@@ -322,6 +319,13 @@ export const uploadFile = async (user?: UserToken, { path, name, blob, folderId,
 			: new URL(path, new URL('resources/', import.meta.url));
 
 	const formData = new FormData();
+	const headers: Record<string, string> = {};
+	if (user?.bearer) {
+		headers.Authorization = `Bearer ${user.token}`;
+	} else if (user) {
+		formData.append('i', user.token);
+	}
+
 	formData.append(
 		'file',
 		blob ?? new Blob([new Uint8Array(await readFile(absPath))]),
@@ -335,13 +339,6 @@ export const uploadFile = async (user?: UserToken, { path, name, blob, folderId,
 	}
 	if (folderId) {
 		formData.append('folderId', folderId);
-	}
-
-	const headers: Record<string, string> = {};
-	if (user?.bearer) {
-		headers.Authorization = `Bearer ${user.token}`;
-	} else if (user) {
-		formData.append('i', user.token);
 	}
 
 	const res = await relativeFetch('api/drive/files/create', {
@@ -453,18 +450,14 @@ export function makeStreamCatcher<T>(
 	cond: (message: Record<string, any>) => boolean,
 	extractor: (message: Record<string, any>) => T,
 	timeout = 60 * 1000): Promise<T> {
-	let ws: WebSocket;
-	const p = new Promise<T>(async (resolve) => {
-		ws = await connectStream(user, channel, (msg) => {
-			if (cond(msg)) {
-				resolve(extractor(msg));
-			}
-		});
-	}).finally(() => {
-		ws.close();
+	const result = Promise.withResolvers<T>();
+	const socket = connectStream(user, channel, msg => {
+		if (cond(msg)) result.resolve(extractor(msg));
 	});
-
-	return timeoutPromise(p, timeout);
+	socket.catch(result.reject);
+	return timeoutPromise(result.promise, timeout).finally(() => {
+		void socket.then(ws => ws.close(), () => {});
+	});
 }
 
 export type SimpleGetResponse = {
@@ -672,35 +665,19 @@ export function castAsError(obj: Record<string, unknown>): { error: ApiError } {
 export async function captureWebhook<T = SystemWebhookPayload>(postAction: () => Promise<void>, port = WEBHOOK_PORT): Promise<T> {
 	const fastify = Fastify();
 
-	let timeoutHandle: NodeJS.Timeout | null = null;
-	const result = await new Promise<string>(async (resolve, reject) => {
-		fastify.all('/', async (req, res) => {
-			if (timeoutHandle) {
-				clearTimeout(timeoutHandle);
-			}
-
-			const body = JSON.stringify(req.body);
-			res.status(200).send('ok');
-			await fastify.close();
-			resolve(body);
-		});
-
-		await fastify.listen({ port });
-
-		timeoutHandle = setTimeout(async () => {
-			await fastify.close();
-			reject(new Error('timeout'));
-		}, 3000);
-
-		try {
-			await postAction();
-		} catch (e) {
-			await fastify.close();
-			reject(e);
-		}
+	const result = Promise.withResolvers<string>();
+	fastify.all('/', async (req, res) => {
+		res.status(200).send('ok');
+		result.resolve(JSON.stringify(req.body));
 	});
 
-	await fastify.close();
-
-	return JSON.parse(result) as T;
+	await fastify.listen({ port });
+	const timer = setTimeout(() => result.reject(new Error('timeout')), 3000);
+	try {
+		const [body] = await Promise.all([result.promise, postAction()]);
+		return JSON.parse(body) as T;
+	} finally {
+		clearTimeout(timer);
+		await fastify.close();
+	}
 }

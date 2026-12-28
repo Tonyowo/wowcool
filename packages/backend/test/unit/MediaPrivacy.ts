@@ -4,7 +4,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -21,6 +21,15 @@ test('local public names hide the original, remote names remain untouched', () =
 	const file = { id: 'abc', name: 'private.jpg', type: 'image/jpeg', userHost: null };
 	expect(publicFileName(file)).toBe('file-abc.jpg');
 	expect(publicFileName({ ...file, userHost: 'example.org' })).toBe(file.name);
+});
+
+test('extensionless multipart JPEG is readable after sanitizing', async () => {
+	const src = join(dir, 'upload');
+	copyFileSync('test/resources/192.jpg', src);
+	await withCleanUpload(src, async clean => {
+		expect(await sharp(clean).metadata()).toMatchObject({ format: 'jpeg', width: 192, height: 192 });
+	});
+	expect(existsSync(src)).toBe(true);
 });
 
 test('strip JPEG GPS and author without losing orientation or changing source', async () => {

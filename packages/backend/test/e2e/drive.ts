@@ -54,7 +54,9 @@ describe('Drive', () => {
 		assert.strictEqual(before.body.capacity, 0);
 		const res = await uploadFile(alice, { path: '192.jpg', name: 'テスト画像', force: true });
 
-		assert.strictEqual(res.body?.name, 'テスト画像.jpg');
+		assert.strictEqual(res.status, 200);
+		assert.ok(res.body);
+		assert.match(res.body.name, /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.jpg$/i);
 		assert.strictEqual(res.body.type, 'image/jpeg');
 		assert.ok(res.body.size > 0);
 		const after = await api('drive', {}, alice);

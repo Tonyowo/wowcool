@@ -66,4 +66,8 @@ engineStrict: true
 saveExact: true
 shellEmulator: true
 patchedDependencies:
+  # Backport removeSubsets from domutils 4.1.2 (GHSA-42h4-gpjh-8xhf), including the CommonJS mail renderer.
+  domutils@3.2.2: patches/domutils@3.2.2.patch
+  # Same fix for embedded selectors, preserving the parentNode adapter.
+  node-html-parser@9.0.7: patches/node-html-parser@9.0.7.patch
   mfm-js@0.28.0: patches/mfm-js@0.28.0.patch

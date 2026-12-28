@@ -266,6 +266,7 @@ import { discussionLabel, pastedNoteId } from '@/utility/discussion-post.js';
 import { topicNames, topicBoards } from '@/utility/community-topics.js';
 import { caretScrollDelta } from '@/pages/chat/mobile-layout.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { fetchUsersByIds } from '@/utility/fetch-users-by-ids.js';
 import { chooseDriveFile } from '@/utility/drive.js';
 import { store } from '@/store.js';
 import MkPostFormTextEditor from '@/components/MkPostFormTextEditor.vue';
@@ -1882,7 +1883,7 @@ function showActions(ev: PointerEvent) {
 }
 
 async function resolveRecipients(ids: string[] = []) {
-	const users = ids.length ? await misskeyApi('users/show', { userIds: ids }) : [];
+	const users = await fetchUsersByIds(ids);
 	if (ids.some(id => !users.some(user => user.id === id))) throw new Error('Missing draft recipient');
 	return users;
 }

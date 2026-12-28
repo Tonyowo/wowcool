@@ -6,15 +6,22 @@
 import { EventEmitter } from 'node:events';
 import { ContextIdFactory } from '@nestjs/core';
 import { Test, type TestingModule } from '@nestjs/testing';
-import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import { WebSocket } from 'ws';
 import { ChatService } from '@/core/ChatService.js';
 import { RoleService } from '@/core/RoleService.js';
 import { DI } from '@/di-symbols.js';
 import type { JsonObject } from '@/misc/json-value.js';
-import type { MiAccessToken, MiRole, MiUser } from '@/models/_.js';
-import Connection, { type ConnectionRequest } from '@/server/api/stream/Connection.js';
+import type { MiAccessToken, MiMeta, MiRole, MiUser } from '@/models/_.js';
+import Connection, { CREDENTIAL_REVALIDATION_DELAY, type ConnectionRequest } from '@/server/api/stream/Connection.js';
+import type { AuthenticateService } from '@/server/api/AuthenticateService.js';
+import type { CacheService } from '@/core/CacheService.js';
+import type { ChannelFollowingService } from '@/core/ChannelFollowingService.js';
+import type { ChannelMutingService } from '@/core/ChannelMutingService.js';
+import type { NotificationService } from '@/core/NotificationService.js';
+import type { ModuleRef } from '@nestjs/core';
+import type { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 
 describe('management stream permissions', () => {
 	const connected = { type: 'connected', body: { id: 'a' } };
@@ -107,5 +114,97 @@ describe('management stream permissions', () => {
 		const params = { otherId: 'friend' };
 		expect(await connect('chatUser', 'member', ['read:account', 'read:chat'], params)).toEqual([connected]);
 		expect(await connect('chatUser', 'member', ['read:account'], params)).toEqual([]);
+	});
+});
+
+describe('Connection credential revalidation', () => {
+	let isCredentialValid: ReturnType<typeof vi.fn>;
+	const connections: Connection[] = [];
+
+	beforeEach(() => {
+		vi.useFakeTimers();
+		isCredentialValid = vi.fn(async () => true);
+	});
+
+	afterEach(() => {
+		for (const connection of connections.splice(0)) connection.dispose();
+		vi.useRealTimers();
+	});
+
+	async function connect(request: ConnectionRequest) {
+		const cache = <T>(value: T) => ({ fetch: vi.fn(async () => value) });
+		const connection = new Connection(
+			mock<ModuleRef>(),
+			mock<NoteEntityService>(),
+			mock<NotificationService>(),
+			{
+				userProfileCache: cache({ mutedInstances: [] }),
+				userFollowingsCache: cache({}),
+				userMutingsCache: cache(new Set()),
+				userBlockedCache: cache(new Set()),
+				renoteMutingsCache: cache(new Set()),
+			} as unknown as CacheService,
+			{ userFollowingChannelsCache: cache(new Set()) } as unknown as ChannelFollowingService,
+			{ mutingChannelsCache: cache(new Set()) } as unknown as ChannelMutingService,
+			{ isCredentialValid } as unknown as AuthenticateService,
+			{ rootUserId: 'root' } as MiMeta,
+			request,
+		);
+		connections.push(connection);
+		const ws = mock<WebSocket>({ readyState: WebSocket.OPEN, bufferedAmount: 0 });
+		await connection.init();
+		await connection.listen(new EventEmitter(), ws);
+		return ws;
+	}
+
+	test('closes the connection when the credential is no longer valid', async () => {
+		isCredentialValid.mockResolvedValue(false);
+		const ws = await connect({ user: mock<MiUser>({ id: 'alice' }), token: null, credential: 'aliceToken' });
+
+		await vi.advanceTimersByTimeAsync(CREDENTIAL_REVALIDATION_DELAY);
+
+		expect(isCredentialValid).toHaveBeenCalledWith('aliceToken', 'alice', null);
+		expect(ws.close).toHaveBeenCalledWith(1008);
+	});
+
+	test('checks the access token used for authentication', async () => {
+		const token = mock<MiAccessToken>({ id: 'aliceApp' });
+		const ws = await connect({ user: mock<MiUser>({ id: 'alice' }), token, credential: 'aliceAppToken' });
+
+		await vi.advanceTimersByTimeAsync(CREDENTIAL_REVALIDATION_DELAY);
+
+		expect(isCredentialValid).toHaveBeenCalledWith('aliceAppToken', 'alice', token);
+		expect(ws.close).not.toHaveBeenCalled();
+	});
+
+	test('does not check before the delay elapses', async () => {
+		await connect({ user: mock<MiUser>({ id: 'alice' }), token: null, credential: 'aliceToken' });
+
+		await vi.advanceTimersByTimeAsync(CREDENTIAL_REVALIDATION_DELAY - 1000);
+
+		expect(isCredentialValid).not.toHaveBeenCalled();
+	});
+
+	test('checks only once', async () => {
+		await connect({ user: mock<MiUser>({ id: 'alice' }), token: null, credential: 'aliceToken' });
+
+		await vi.advanceTimersByTimeAsync(CREDENTIAL_REVALIDATION_DELAY * 3);
+
+		expect(isCredentialValid).toHaveBeenCalledOnce();
+	});
+
+	test('retries when the check fails', async () => {
+		isCredentialValid
+			.mockRejectedValueOnce(new Error('Connection terminated unexpectedly'))
+			.mockResolvedValueOnce(false);
+		const ws = await connect({ user: mock<MiUser>({ id: 'alice' }), token: null, credential: 'aliceToken' });
+
+		await vi.advanceTimersByTimeAsync(CREDENTIAL_REVALIDATION_DELAY);
+		expect(ws.close).not.toHaveBeenCalled();
+
+		// 次回の定期処理で再試行する
+		await vi.advanceTimersByTimeAsync(1000 * 10);
+		expect(isCredentialValid).toHaveBeenCalledTimes(2);
+		expect(ws.close).toHaveBeenCalledWith(1008);
 	});
 });

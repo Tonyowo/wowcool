@@ -169,11 +169,9 @@ export class EmailService {
 		}
 	}
 
+	// Public preflight must never query account records or external validators.
 	@bindThis
-	public async validateEmailForAccount(emailAddress: string): Promise<{
-		available: boolean;
-		reason: null | 'used' | 'format' | 'disposable' | 'mx' | 'smtp' | 'banned' | 'network' | 'blacklist';
-	}> {
+	public checkEmailFormat(emailAddress: string): { available: boolean; reason: null | 'format' | 'banned' } {
 		emailAddress = normalizeAccountEmail(emailAddress);
 		if (!this.utilityService.validateEmailFormat(emailAddress)) {
 			return {
@@ -181,6 +179,31 @@ export class EmailService {
 				reason: 'format',
 			};
 		}
+
+		const emailDomain: string = emailAddress.split('@')[1];
+		const isBanned = this.utilityService.isBlockedHost(this.meta.bannedEmailDomains, emailDomain);
+
+		if (isBanned) {
+			return {
+				available: false,
+				reason: 'banned',
+			};
+		}
+
+		return {
+			available: true,
+			reason: null,
+		};
+	}
+
+	@bindThis
+	public async validateEmailForAccount(emailAddress: string): Promise<{
+		available: boolean;
+		reason: null | 'used' | 'format' | 'disposable' | 'mx' | 'smtp' | 'banned' | 'network' | 'blacklist';
+	}> {
+		emailAddress = normalizeAccountEmail(emailAddress);
+		const format = this.checkEmailFormat(emailAddress);
+		if (!format.available) return format;
 
 		if (await isAccountEmailUsed(this.userProfilesRepository, emailAddress)) {
 			return {
@@ -228,20 +251,7 @@ export class EmailService {
 			};
 		}
 
-		const emailDomain: string = emailAddress.split('@')[1];
-		const isBanned = this.utilityService.isBlockedHost(this.meta.bannedEmailDomains, emailDomain);
-
-		if (isBanned) {
-			return {
-				available: false,
-				reason: 'banned',
-			};
-		}
-
-		return {
-			available: true,
-			reason: null,
-		};
+		return format;
 	}
 
 	private async verifyMail(emailAddress: string, verifymailAuthKey: string): Promise<{

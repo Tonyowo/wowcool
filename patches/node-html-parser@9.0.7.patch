@@ -1,0 +1,258 @@
+diff --git a/dist/index.cjs b/dist/index.cjs
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -1959,12 +1959,27 @@
+-	let idx = nodes.length;
+-	while (--idx >= 0) {
+-		const node = nodes[idx];
+-		if (idx > 0 && nodes.lastIndexOf(node, idx - 1) >= 0) {
+-			nodes.splice(idx, 1);
+-			continue;
+-		}
+-		for (let ancestor = node.parent; ancestor; ancestor = ancestor.parent) if (nodes.includes(ancestor)) {
+-			nodes.splice(idx, 1);
+-			break;
+-		}
+-	}
++	// A single node cannot be inside another member.
++	if (nodes.length < 2)
++		return nodes;
++	// Iterating the set also drops repeats, keeping the first occurrence.
++	const members = new Set(nodes);
++	// Ancestors already walked, and whether they are inside a member.
++	const known = new Map();
++	let kept = 0;
++	for (const node of members) {
++		let ancestor = node.parent;
++		while (ancestor && !members.has(ancestor) && !known.has(ancestor)) {
++			ancestor = ancestor.parent;
++		}
++		const isContained = ancestor !== null &&
++			(members.has(ancestor) || known.get(ancestor) === true);
++		for (let walked = node.parent; walked && walked !== ancestor; walked = walked.parent) {
++			known.set(walked, isContained);
++		}
++		if (!isContained) {
++			// Only write when the slot changes, so an unchanged input is never written to.
++			if (nodes[kept] !== node)
++				nodes[kept] = node;
++			kept++;
++		}
++	}
++	if (kept !== nodes.length)
++		nodes.length = kept;
+@@ -3668,14 +3683,11 @@
+-	let idx = nodes.length;
+-	let node;
+-	let ancestor;
+-	let replace;
+-	while (--idx > -1) {
+-		node = ancestor = nodes[idx];
+-		nodes[idx] = null;
+-		replace = true;
+-		while (ancestor) {
+-			if (nodes.indexOf(ancestor) > -1) {
+-				replace = false;
+-				nodes.splice(idx, 1);
+-				break;
+-			}
++	// A single node cannot be inside another member.
++	if (nodes.length < 2)
++		return nodes;
++	// Iterating the set also drops repeats, keeping the first occurrence.
++	const members = new Set(nodes);
++	// Ancestors already walked, and whether they are inside a member.
++	const known = new Map();
++	let kept = 0;
++	for (const node of members) {
++		let ancestor = getParent(node);
++		while (ancestor && !members.has(ancestor) && !known.has(ancestor)) {
+@@ -3684,2 +3696,14 @@
+-		if (replace) nodes[idx] = node;
+-	}
++		const isContained = ancestor !== null &&
++			(members.has(ancestor) || known.get(ancestor) === true);
++		for (let walked = getParent(node); walked && walked !== ancestor; walked = getParent(walked)) {
++			known.set(walked, isContained);
++		}
++		if (!isContained) {
++			// Only write when the slot changes, so an unchanged input is never written to.
++			if (nodes[kept] !== node)
++				nodes[kept] = node;
++			kept++;
++		}
++	}
++	if (kept !== nodes.length)
++		nodes.length = kept;
+diff --git a/dist/index.mjs b/dist/index.mjs
+--- a/dist/index.mjs
++++ b/dist/index.mjs
+@@ -1955,12 +1955,27 @@
+-	let idx = nodes.length;
+-	while (--idx >= 0) {
+-		const node = nodes[idx];
+-		if (idx > 0 && nodes.lastIndexOf(node, idx - 1) >= 0) {
+-			nodes.splice(idx, 1);
+-			continue;
+-		}
+-		for (let ancestor = node.parent; ancestor; ancestor = ancestor.parent) if (nodes.includes(ancestor)) {
+-			nodes.splice(idx, 1);
+-			break;
+-		}
+-	}
++	// A single node cannot be inside another member.
++	if (nodes.length < 2)
++		return nodes;
++	// Iterating the set also drops repeats, keeping the first occurrence.
++	const members = new Set(nodes);
++	// Ancestors already walked, and whether they are inside a member.
++	const known = new Map();
++	let kept = 0;
++	for (const node of members) {
++		let ancestor = node.parent;
++		while (ancestor && !members.has(ancestor) && !known.has(ancestor)) {
++			ancestor = ancestor.parent;
++		}
++		const isContained = ancestor !== null &&
++			(members.has(ancestor) || known.get(ancestor) === true);
++		for (let walked = node.parent; walked && walked !== ancestor; walked = walked.parent) {
++			known.set(walked, isContained);
++		}
++		if (!isContained) {
++			// Only write when the slot changes, so an unchanged input is never written to.
++			if (nodes[kept] !== node)
++				nodes[kept] = node;
++			kept++;
++		}
++	}
++	if (kept !== nodes.length)
++		nodes.length = kept;
+@@ -3664,14 +3679,11 @@
+-	let idx = nodes.length;
+-	let node;
+-	let ancestor;
+-	let replace;
+-	while (--idx > -1) {
+-		node = ancestor = nodes[idx];
+-		nodes[idx] = null;
+-		replace = true;
+-		while (ancestor) {
+-			if (nodes.indexOf(ancestor) > -1) {
+-				replace = false;
+-				nodes.splice(idx, 1);
+-				break;
+-			}
++	// A single node cannot be inside another member.
++	if (nodes.length < 2)
++		return nodes;
++	// Iterating the set also drops repeats, keeping the first occurrence.
++	const members = new Set(nodes);
++	// Ancestors already walked, and whether they are inside a member.
++	const known = new Map();
++	let kept = 0;
++	for (const node of members) {
++		let ancestor = getParent(node);
++		while (ancestor && !members.has(ancestor) && !known.has(ancestor)) {
+@@ -3680,2 +3692,14 @@
+-		if (replace) nodes[idx] = node;
+-	}
++		const isContained = ancestor !== null &&
++			(members.has(ancestor) || known.get(ancestor) === true);
++		for (let walked = getParent(node); walked && walked !== ancestor; walked = getParent(walked)) {
++			known.set(walked, isContained);
++		}
++		if (!isContained) {
++			// Only write when the slot changes, so an unchanged input is never written to.
++			if (nodes[kept] !== node)
++				nodes[kept] = node;
++			kept++;
++		}
++	}
++	if (kept !== nodes.length)
++		nodes.length = kept;
+diff --git a/dist/index.umd.js b/dist/index.umd.js
+--- a/dist/index.umd.js
++++ b/dist/index.umd.js
+@@ -1962,12 +1962,27 @@
+-		let idx = nodes.length;
+-		while (--idx >= 0) {
+-			const node = nodes[idx];
+-			if (idx > 0 && nodes.lastIndexOf(node, idx - 1) >= 0) {
+-				nodes.splice(idx, 1);
+-				continue;
+-			}
+-			for (let ancestor = node.parent; ancestor; ancestor = ancestor.parent) if (nodes.includes(ancestor)) {
+-				nodes.splice(idx, 1);
+-				break;
+-			}
+-		}
++		// A single node cannot be inside another member.
++		if (nodes.length < 2)
++			return nodes;
++		// Iterating the set also drops repeats, keeping the first occurrence.
++		const members = new Set(nodes);
++		// Ancestors already walked, and whether they are inside a member.
++		const known = new Map();
++		let kept = 0;
++		for (const node of members) {
++			let ancestor = node.parent;
++			while (ancestor && !members.has(ancestor) && !known.has(ancestor)) {
++				ancestor = ancestor.parent;
++			}
++			const isContained = ancestor !== null &&
++				(members.has(ancestor) || known.get(ancestor) === true);
++			for (let walked = node.parent; walked && walked !== ancestor; walked = walked.parent) {
++				known.set(walked, isContained);
++			}
++			if (!isContained) {
++				// Only write when the slot changes, so an unchanged input is never written to.
++				if (nodes[kept] !== node)
++					nodes[kept] = node;
++				kept++;
++			}
++		}
++		if (kept !== nodes.length)
++			nodes.length = kept;
+@@ -3671,14 +3686,11 @@
+-		let idx = nodes.length;
+-		let node;
+-		let ancestor;
+-		let replace;
+-		while (--idx > -1) {
+-			node = ancestor = nodes[idx];
+-			nodes[idx] = null;
+-			replace = true;
+-			while (ancestor) {
+-				if (nodes.indexOf(ancestor) > -1) {
+-					replace = false;
+-					nodes.splice(idx, 1);
+-					break;
+-				}
++		// A single node cannot be inside another member.
++		if (nodes.length < 2)
++			return nodes;
++		// Iterating the set also drops repeats, keeping the first occurrence.
++		const members = new Set(nodes);
++		// Ancestors already walked, and whether they are inside a member.
++		const known = new Map();
++		let kept = 0;
++		for (const node of members) {
++			let ancestor = getParent(node);
++			while (ancestor && !members.has(ancestor) && !known.has(ancestor)) {
+@@ -3687,2 +3699,14 @@
+-			if (replace) nodes[idx] = node;
+-		}
++			const isContained = ancestor !== null &&
++				(members.has(ancestor) || known.get(ancestor) === true);
++			for (let walked = getParent(node); walked && walked !== ancestor; walked = getParent(walked)) {
++				known.set(walked, isContained);
++			}
++			if (!isContained) {
++				// Only write when the slot changes, so an unchanged input is never written to.
++				if (nodes[kept] !== node)
++					nodes[kept] = node;
++				kept++;
++			}
++		}
++		if (kept !== nodes.length)
++			nodes.length = kept;

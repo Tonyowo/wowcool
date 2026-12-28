@@ -42,7 +42,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private emailService: EmailService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			return await this.emailService.validateEmailForAccount(ps.emailAddress);
+			return this.emailService.checkEmailFormat(ps.emailAddress);
 		});
 	}
 }

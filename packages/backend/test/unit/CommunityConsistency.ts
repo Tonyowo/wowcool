@@ -8,6 +8,7 @@ import { Test } from '@nestjs/testing';
 import bcrypt from 'bcryptjs';
 import { Response } from 'node-fetch';
 import type { TestingModule } from '@nestjs/testing';
+import EmailPreflight from '@/server/api/endpoints/email-address/available.js';
 import { RateLimiterService } from '@/server/api/RateLimiterService.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import { meta as reportMeta } from '@/server/api/endpoints/users/report-abuse.js';
@@ -268,6 +269,11 @@ describe('community consistency with PostgreSQL transactions', () => {
 	test('legacy mixed-case email resolves and blocks duplicate registration', async () => {
 		const user = await createUser(' Alice@Example.COM ');
 		expect((await findVerifiedLocalEmailProfile(profiles, 'alice@example.com'))?.userId).toBe(user.id);
+		const endpoint = new EmailPreflight(email);
+		for (const emailAddress of ['alice@example.com', 'new@example.com']) {
+			await expect(endpoint.exec({ emailAddress }, null, null)).resolves.toEqual({ available: true, reason: null });
+		}
+		await expect(endpoint.exec({ emailAddress: 'invalid' }, null, null)).resolves.toEqual({ available: false, reason: 'format' });
 		expect(await email.validateEmailForAccount(' ALICE@example.com ')).toEqual({ available: false, reason: 'used' });
 	});
 

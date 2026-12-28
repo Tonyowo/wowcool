@@ -217,7 +217,9 @@ overrides:
   '@tabler/icons-webfont>sharp': '-'
 
 patchedDependencies:
+  domutils@3.2.2: bcca317d6388b3f80a121c23d77dacbc13be42c74647b5376b598da7e06ed1b7
   mfm-js@0.28.0: 1f7fb6da382d07e70b1ed0e520cb2bfe47ef06fe79d2906ce56317d4c7436d09
+  node-html-parser@9.0.7: 13ec1f3f224b582b4815925cb37cd9b66a5b3ad19e25d1b51b2e6de8c6e73984
 
 importers:
 
@@ -552,7 +554,7 @@ importers:
         version: 3.3.2
       node-html-parser:
         specifier: 9.0.7
-        version: 9.0.7
+        version: 9.0.7(patch_hash=13ec1f3f224b582b4815925cb37cd9b66a5b3ad19e25d1b51b2e6de8c6e73984)
       nodemailer:
         specifier: 10.6.1
         version: 10.6.1
@@ -5143,8 +5145,8 @@ packages:
   dom-serializer@2.0.0:
     resolution: {integrity: sha512-wIkAryiqt/nV5EQKqQpo3SToSOV9J0DnbJqwK7Wv/Trc92zIAYZ4FlMu+JPFW1DfGFt81ZTCGgDEabffXeLyJg==}
 
-  dom-serializer@3.1.1:
-    resolution: {integrity: sha512-4MEa38/QexBob6gFNwu+EGdWvhJ1OKuNwdYY3Y3NyeWDQfnGeDYQUDfIRzWu5B5gsv03so2Uxd28YC6zrsx3Lw==}
+  dom-serializer@3.2.0:
+    resolution: {integrity: sha512-qSwy2wBIDAEcElArdIvo2TIarfWJuyKrtmNFPQ43l3ADeEdvXxTcmjFKb+Xw+1ryolATMQLCsecVnypTnFeHKg==}
     engines: {node: '>=20.19.0'}
 
   domelementtype@2.3.0:
@@ -5165,8 +5167,8 @@ packages:
   domutils@3.2.2:
     resolution: {integrity: sha512-6kZKyUajlDuqlHKVX1w7gyslj9MPIXzIFiz/rGu35uC1wMi+kMhQwGhl4lt9unC9Vb9INnY9Z3/ZA3+FhASLaw==}
 
-  domutils@4.0.2:
-    resolution: {integrity: sha512-qI4JLRKnSzqFqr7hAlS5xQDusBCjKSEG4t4+7aNrIQMHBcsC2TGEhuyABJdYkgSewL57PNLYEiibY2iPKhKpaA==}
+  domutils@4.1.2:
+    resolution: {integrity: sha512-oSgrKh9KaGyxAsJSThQksmgAExC1H+pns6jiR63KYshmOIO96L5mt77RwcjsVT9SyRH/AyjLOVqORK49HQ+XAg==}
     engines: {node: '>=20.19.0'}
 
   dotenv@17.4.2:
@@ -12278,14 +12280,14 @@ snapshots:
       css-what: 6.2.2
       domelementtype: 2.3.0
       domhandler: 5.0.3
-      domutils: 3.2.2
+      domutils: 3.2.2(patch_hash=bcca317d6388b3f80a121c23d77dacbc13be42c74647b5376b598da7e06ed1b7)
 
   cheerio@1.2.0:
     dependencies:
       cheerio-select: 2.1.0
       dom-serializer: 2.0.0
       domhandler: 5.0.3
-      domutils: 3.2.2
+      domutils: 3.2.2(patch_hash=bcca317d6388b3f80a121c23d77dacbc13be42c74647b5376b598da7e06ed1b7)
       encoding-sniffer: 0.2.1
       htmlparser2: 10.1.0
       parse5: 7.3.0
@@ -12391,7 +12393,7 @@ snapshots:
       boolbase: 1.0.0
       css-what: 6.2.2
       domhandler: 5.0.3
-      domutils: 3.2.2
+      domutils: 3.2.2(patch_hash=bcca317d6388b3f80a121c23d77dacbc13be42c74647b5376b598da7e06ed1b7)
       nth-check: 2.1.1
 
   css-what@6.2.2: {}
@@ -12576,11 +12578,11 @@ snapshots:
       domhandler: 5.0.3
       entities: 4.5.0
 
-  dom-serializer@3.1.1:
+  dom-serializer@3.2.0:
     dependencies:
       domelementtype: 3.0.0
       domhandler: 6.0.1
-      entities: 8.1.0
+      entities: 9.0.0
 
   domelementtype@2.3.0: {}
 
@@ -12594,15 +12596,15 @@ snapshots:
     dependencies:
       domelementtype: 3.0.0
 
-  domutils@3.2.2:
+  domutils@3.2.2(patch_hash=bcca317d6388b3f80a121c23d77dacbc13be42c74647b5376b598da7e06ed1b7):
     dependencies:
       dom-serializer: 2.0.0
       domelementtype: 2.3.0
       domhandler: 5.0.3
 
-  domutils@4.0.2:
+  domutils@4.1.2:
     dependencies:
-      dom-serializer: 3.1.1
+      dom-serializer: 3.2.0
       domelementtype: 3.0.0
       domhandler: 6.0.1
 
@@ -13548,21 +13550,21 @@ snapshots:
     dependencies:
       domelementtype: 2.3.0
       domhandler: 5.0.3
-      domutils: 3.2.2
+      domutils: 3.2.2(patch_hash=bcca317d6388b3f80a121c23d77dacbc13be42c74647b5376b598da7e06ed1b7)
       entities: 7.0.1
 
   htmlparser2@12.0.0:
     dependencies:
       domelementtype: 3.0.0
       domhandler: 6.0.1
-      domutils: 4.0.2
+      domutils: 4.1.2
       entities: 8.1.0
 
   htmlparser2@9.1.0:
     dependencies:
       domelementtype: 2.3.0
       domhandler: 5.0.3
-      domutils: 3.2.2
+      domutils: 3.2.2(patch_hash=bcca317d6388b3f80a121c23d77dacbc13be42c74647b5376b598da7e06ed1b7)
       entities: 4.5.0
 
   http-cache-semantics@4.3.0: {}
@@ -14712,7 +14714,7 @@ snapshots:
       undici: 8.12.3
       which: 7.0.0
 
-  node-html-parser@9.0.7:
+  node-html-parser@9.0.7(patch_hash=13ec1f3f224b582b4815925cb37cd9b66a5b3ad19e25d1b51b2e6de8c6e73984):
     dependencies:
       css-select: 5.2.2
       entities: 8.1.0

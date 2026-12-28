@@ -2219,7 +2219,7 @@ export type paths = {
     '/drive/files/create': {
         /**
          * drive/files/create
-         * @description Upload a new drive file.
+         * @description Upload a new drive file. Send a Bearer token in the Authorization header or place the `i` field before the `file` part.
          *
          *     **Credential required**: *Yes* / **Permission**: *write:drive*
          */
@@ -41008,6 +41008,15 @@ export interface operations {
             };
             /** @description I'm Ai */
             418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
