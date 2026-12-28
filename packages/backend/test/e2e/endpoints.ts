@@ -649,6 +649,11 @@ describe('Endpoints', () => {
 	});
 
 	describe('drive/files/create', () => {
+		function checkPrivateName(name: string, extension: string) {
+			assert.match(name, /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.[a-z0-9]+$/i);
+			assert.strictEqual(name.split('.')[1], extension);
+		}
+
 		const assignRole = async (userId: string, policies: Record<string, unknown>) => {
 			const createdRole = await role(alice, {}, policies);
 
@@ -678,23 +683,23 @@ describe('Endpoints', () => {
 
 			assert.strictEqual(res.status, 200);
 			assert.strictEqual(typeof res.body === 'object' && !Array.isArray(res.body), true);
-			assert.strictEqual(res.body!.name, '192.jpg');
+			checkPrivateName(res.body!.name, 'jpg');
 		});
 
-		test('ファイルに名前を付けられる', async () => {
+		test('指定された名前も公開しない', async () => {
 			const res = await uploadFile(alice, { name: 'Belmond.jpg' });
 
 			assert.strictEqual(res.status, 200);
 			assert.strictEqual(typeof res.body === 'object' && !Array.isArray(res.body), true);
-			assert.strictEqual(res.body!.name, 'Belmond.jpg');
+			checkPrivateName(res.body!.name, 'jpg');
 		});
 
-		test('ファイルに名前を付けられるが、拡張子は正しいものになる', async () => {
+		test('元の名前を隠し、実際の形式の拡張子を使う', async () => {
 			const res = await uploadFile(alice, { name: 'Belmond.png' });
 
 			assert.strictEqual(res.status, 200);
 			assert.strictEqual(typeof res.body === 'object' && !Array.isArray(res.body), true);
-			assert.strictEqual(res.body!.name, 'Belmond.png.jpg');
+			checkPrivateName(res.body!.name, 'jpg');
 		});
 
 		test('ファイル無しで怒られる', async () => {
@@ -709,7 +714,7 @@ describe('Endpoints', () => {
 
 			assert.strictEqual(res.status, 200);
 			assert.strictEqual(typeof res.body === 'object' && !Array.isArray(res.body), true);
-			assert.strictEqual(res.body!.name, 'image.svg');
+			checkPrivateName(res.body!.name, 'svg');
 			assert.strictEqual(res.body!.type, 'image/svg+xml');
 		});
 
@@ -733,7 +738,7 @@ describe('Endpoints', () => {
 				const res = await uploadFile(alice, { path });
 
 				assert.strictEqual(res.status, 200);
-				assert.strictEqual(res.body!.name, path);
+				checkPrivateName(res.body!.name, type);
 				assert.strictEqual(res.body!.type, mediaType);
 
 				const webpublicType = await getWebpublicType(alice, res.body!.id);
@@ -744,7 +749,7 @@ describe('Endpoints', () => {
 				const path = `without-alpha.${type}`;
 				const res = await uploadFile(alice, { path });
 				assert.strictEqual(res.status, 200);
-				assert.strictEqual(res.body!.name, path);
+				checkPrivateName(res.body!.name, type);
 				assert.strictEqual(res.body!.type, mediaType);
 
 				const webpublicType = await getWebpublicType(alice, res.body!.id);

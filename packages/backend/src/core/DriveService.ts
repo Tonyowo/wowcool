@@ -468,6 +468,12 @@ export class DriveService {
 	@bindThis
 	public async addFile(args: AddFileArgs): Promise<MiDriveFile> {
 		if (args.mediaOnly && args.user?.host === null && !args.isLink) {
+			// Metadata removal can shrink an upload. Enforce the incoming size before
+			// running converters and keep the separate check on the stored file.
+			const { maxFileSizeMb } = await this.roleService.getUserPolicies(args.user.id);
+			if ((await fs.promises.stat(args.path)).size > maxFileSizeMb * 1024 * 1024 && !await this.roleService.isAdministrator(args.user)) {
+				throw new IdentifiableError('f9e4e5f3-4df4-40b5-b400-f236945f7073', 'Max file size exceeded.');
+			}
 			return withCleanUpload(args.path, path => this.addPreparedFile({ ...args, path }));
 		}
 		return this.addPreparedFile(args);
