@@ -345,7 +345,7 @@ import type { Keymap } from '@/utility/hotkey.js';
 // コンポーネント外部の依存関係
 import { orderComments, otherComments, replyLocation } from '@/utility/community-content.js';
 import { topicName, topicPath } from '@/utility/community-topics.js';
-import { discussionTopic, editorialTitle, editorialSearchTerm, exactEditorialWork } from '@/utility/work-path.js';
+import { discussionTopic, editorialTitle, editorialSearchFallback, editorialSearchTerm, exactEditorialWork } from '@/utility/work-path.js';
 import XNewsTopic from './MkNoteDetailed.topic.vue';
 import MkCommentThread from '@/components/MkCommentThread.vue';
 import MkNoteSub from '@/components/MkNoteSub.vue';
@@ -444,20 +444,18 @@ const relatedTopic = computed(() => {
 	return tag ? topicName(tag) : null;
 });
 const searchTerm = computed(() => publicNews.value && appearNote.text
-	? editorialSearchTerm(articleTitle.value?.query ?? relatedTopic.value, appearNote.text) : null);
+	? editorialSearchTerm(articleTitle.value?.query ?? relatedTopic.value, appearNote.text) ?? editorialSearchFallback(appearNote.text, appearNote.tags ?? []) : null);
 const candidate = computed(() => {
 	if (!publicNews.value || prefer.r.dataSaver.value.disableUrlPreview || !props.standalone || !appearNote.text || appearNote.text.includes(window.location.origin + '/works/')) return null;
 	// A hint derived from a tag can only enable search. Never turn it into a work card.
 	if (articleTitle.value && previews.value.length < 3) return { ...articleTitle.value, limit: 2 };
-	return searchTerm.value ? { query: searchTerm.value, limit: 1 } : null;
+	return null;
 });
 const relatedWork = ref<Misskey.entities.WorksSearchResponse[number]>();
-// An empty result for the exact title and medium is not a useful shortcut.
+// Keep search available for manual lookup and missing-title requests.
 const searchingWork = ref(false);
-const noMatch = ref(false);
 watch(candidate, async (query, _, cleanup) => {
 	relatedWork.value = undefined;
-	noMatch.value = false;
 	searchingWork.value = !!query;
 	if (!query) return;
 	const controller = new AbortController();
@@ -472,8 +470,7 @@ watch(candidate, async (query, _, cleanup) => {
 	try {
 		const rows = await misskeyApi('works/search', query, undefined, controller.signal);
 		if (controller.signal.aborted) return;
-		noMatch.value = rows.length === 0;
-		if ('category' in query && articleTitle.value) relatedWork.value = exactEditorialWork(articleTitle.value, rows, appearNote.text ?? '');
+		relatedWork.value = exactEditorialWork(query, rows, appearNote.text ?? '');
 	} catch {
 		// Preserve the article and its search link when the catalogue is unavailable.
 	} finally {
@@ -481,7 +478,11 @@ watch(candidate, async (query, _, cleanup) => {
 		window.clearTimeout(timer);
 	}
 }, { immediate: true });
-const workSearch = computed(() => searchingWork.value || relatedWork.value || noMatch.value || !searchTerm.value ? null : '/works?q=' + encodeURIComponent(searchTerm.value));
+const workSearch = computed(() => {
+	if (searchingWork.value || relatedWork.value || !searchTerm.value) return null;
+	const category = articleTitle.value?.category;
+	return '/works?q=' + encodeURIComponent(searchTerm.value) + (category ? '&category=' + category : '');
+});
 const appearNoteIsEdited = computed(() => appearNote.updatedAt != null);
 const selectedEmoji = computed(() => !liked.value ? $appearNote.myReaction : null);
 const reactionLabel = computed(() => selectedEmoji.value

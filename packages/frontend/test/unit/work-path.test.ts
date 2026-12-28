@@ -4,7 +4,7 @@
  */
 
 import { expect, test } from 'vitest';
-import { discussionTopic, editorialTitle, editorialSearchTerm, exactEditorialWork, notePreviewCards, workPath } from '@/utility/work-path.js';
+import { discussionTopic, editorialTitle, editorialSearchFallback, editorialSearchTerm, exactEditorialWork, notePreviewCards, workPath } from '@/utility/work-path.js';
 
 test('only local work links with valid routes become cards', () => {
 	const origin = 'https://example.test';
@@ -134,4 +134,15 @@ test('do not infer series, seasons, episodes, adaptations, multi-title or split-
 	for (const suffix of ['最终季', ' 第 2 季', '第二季度', '第三集', '（后篇）', '完結編', '第2部', ' Part 2', 'Part2', '第2クール', 'S2', ' 预告 #进击的巨人第二季', ' 预告 #进击的巨人S2', ' Ⅱ', '剧场版', '动画化', '联动', '和《另一部》']) {
 		expect(editorialTitle('anime', '《进击的巨人》' + suffix)).toBeNull();
 	}
+});
+
+test('untagged news offers search without guessing the parent or crossing editions', () => {
+	const hint = (text: string, tags: string[] = []) => editorialSearchFallback(text, tags, 'https://example.test');
+	expect(hint('《银河》第二季公开新图')).toBe('银河第二季');
+	expect(hint('《银河》「决战篇」第一章即将上映')).toBe('银河 决战篇第一章');
+	expect(hint('《银河》S3', ['银河第二季'])).toBeNull();
+	expect(hint('《银河》后篇', ['银河前篇'])).toBeNull();
+	expect(hint('《银河》与《旅人》')).toBeNull();
+	expect(hint('《银河》', ['银河_ep2'])).toBeNull();
+	expect(hint('《银河》 https://example.test/works/already')).toBeNull();
 });

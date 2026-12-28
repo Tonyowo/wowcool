@@ -173,11 +173,11 @@ test('summary stars open an editable score, preserving the review until explicit
 	await waitFor(() => expect(four.hasAttribute('disabled')).toBe(false));
 	await fireEvent.click(four);
 	await waitFor(() => expect((view.getByRole('radio', { name: '8' }) as HTMLInputElement).checked).toBe(true));
-	expect(four.querySelector('path[fill="currentColor"]')).toBeTruthy();
+	expect(view.queryByRole('button', { name: kp.myScore + ' 8 / 10' })).toBeNull();
 	await fireEvent.click(view.getByRole('radio', { name: '7' }));
-	expect(four.querySelector('path[fill="currentColor"]')?.getAttribute('clip-path')).toBe('inset(0 50% 0 0)');
+	expect((view.getByRole('radio', { name: '7' }) as HTMLInputElement).checked).toBe(true);
 	await fireEvent.update(view.getByRole('textbox'), 'notes');
-	await fireEvent.click(view.getByRole('button', { name: kp.myScore + ' 6 / 10' }));
+	await fireEvent.click(view.getByRole('radio', { name: '6' }));
 	expect((view.getByRole('textbox') as HTMLTextAreaElement).value).toBe('notes');
 	expect((view.getByRole('radio', { name: '6' }) as HTMLInputElement).checked).toBe(true);
 	expect(api.mock.calls.filter(([path]) => path === 'works/rate')).toHaveLength(0);

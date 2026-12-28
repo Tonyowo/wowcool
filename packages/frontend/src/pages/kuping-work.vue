@@ -22,7 +22,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<p>{{ kp.missing }}</p>
 			<MkA class="_link" to="/works">{{ kp.explore }}</MkA>
 		</section>
-		<XRatings v-else :key="work.id + review + reply" :work="work" :review="review" :reply="reply">
+		<XRatings v-else :key="work.id + review + reply + initialSection" :initialSection="initialSection" :work="work" :review="review" :reply="reply">
 			<template #intro>
 				<div :class="$style.intro">
 					<h1>{{ work.title }}</h1>
@@ -95,7 +95,7 @@ import { url } from '@@/js/config.js';
 import { shareUrl } from '@/utility/share-url.js';
 import feed from './community-feed.module.scss';
 
-const props = defineProps<{ workId: string; review?: string; reply?: string }>();
+const props = defineProps<{ workId: string; initialSection?: string; review?: string; reply?: string }>();
 const router = useRouter();
 const kp = i18n.ts._kuping;
 const fmt = i18n.tsx._kuping;
@@ -157,7 +157,7 @@ async function load() {
 }
 
 watch(() => props.workId, load, { immediate: true });
-useReadingPosition(useTemplateRef('rootEl'), () => props.review || props.reply ? undefined : props.workId);
+useReadingPosition(useTemplateRef('rootEl'), () => props.review || props.reply || props.initialSection ? undefined : props.workId);
 let active = true;
 
 async function refreshPlans() {

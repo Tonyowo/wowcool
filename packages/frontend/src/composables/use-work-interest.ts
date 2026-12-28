@@ -14,6 +14,7 @@ type Counts = Pick<entities.WorksLibraryResponse, 'want' | 'doing' | 'done' | 'r
 // Only remember status for the current signed-in session, never private journal text.
 export const workStatuses = shallowReactive(new Map<string, Status>());
 export const savingWorks = shallowReactive(new Set<string>());
+export const recentShelf = shallowRef<{ id: string; title: string; category: string; parent?: string; hasSubtitles: boolean }[]>([]);
 export const libraryCounts = shallowRef<Counts>();
 let pending: Promise<void> | undefined;
 let expires = 0;
@@ -22,6 +23,7 @@ let revision = 0;
 export function rememberWorkStatus(id: string, status: Status) {
 	revision++;
 	expires = 0;
+	if (status !== 'want' && status !== 'doing' && recentShelf.value.some(item => item.id === id)) recentShelf.value = recentShelf.value.filter(item => item.id !== id);
 	if (status === 'none') workStatuses.delete(id);
 	else workStatuses.set(id, status);
 }
@@ -65,6 +67,8 @@ export function loadRecentInterests(): Promise<void> {
 		if (start !== revision) return;
 		const { want, doing, done, rated } = page;
 		libraryCounts.value = { want, doing, done, rated };
+		recentShelf.value = page.items.filter(item => item.status === 'want' || item.status === 'doing')
+			.slice(0, 3).map(({ work, hasSubtitles }) => ({ id: work.id, title: work.title, category: work.category, parent: work.parent, hasSubtitles }));
 		if (!page.more) workStatuses.clear();
 		for (const item of page.items) {
 			if (item.status !== 'none') workStatuses.set(item.work.id, item.status);
@@ -100,21 +104,25 @@ async function readEntry(workId: string) {
 	return entry;
 }
 
-export async function addToInterests(workId: string) {
+export async function addToInterests(workId: string, status: 'want' | 'doing' | 'done' = 'want', expected?: Status) {
 	if (savingWorks.has(workId)) return;
 	savingWorks.add(workId);
 	try {
 		const current = await readEntry(workId);
-		if (current && current.status !== 'none') {
+		if (expected && current?.status !== expected) {
+			rememberWorkStatus(workId, current?.status ?? 'none');
+			return 'changed';
+		}
+		if (current && (current.status === status || (!expected && current.status !== 'none'))) {
 			rememberWorkStatus(workId, current.status);
 			return 'existing';
 		}
 		try {
 			if (current) {
 				// Change only the status of an existing score, review or journal.
-				await misskeyApi('works/update-library', { items: [{ workId, version: current.version, status: 'want' }] }, undefined, AbortSignal.timeout(15000));
+				await misskeyApi('works/update-library', { items: [{ workId, version: current.version, status }] }, undefined, AbortSignal.timeout(15000));
 			} else {
-				const saved = await misskeyApi('works/rate', { workId, version: null, status: 'want', score: 0, review: '', spoiler: false }, undefined, AbortSignal.timeout(15000));
+				const saved = await misskeyApi('works/rate', { workId, version: null, status, score: 0, review: '', spoiler: false }, undefined, AbortSignal.timeout(15000));
 				if (!saved.version) throw new Error('Missing work version');
 			}
 		} catch (error) {
@@ -124,8 +132,15 @@ export async function addToInterests(workId: string) {
 			rememberWorkStatus(workId, actual.status);
 			return 'existing';
 		}
-		rememberWorkStatus(workId, 'want');
-		if (libraryCounts.value) libraryCounts.value = { ...libraryCounts.value, want: libraryCounts.value.want + 1 };
+		rememberWorkStatus(workId, status);
+		if (libraryCounts.value) {
+			const counts = { ...libraryCounts.value };
+			const old = current?.status;
+			if (old === 'want' || old === 'doing' || old === 'done') counts[old] = Math.max(0, counts[old] - 1);
+			counts[status]++;
+			libraryCounts.value = counts;
+		}
+		if (viewers) void loadRecentInterests();
 		return 'added';
 	} finally {
 		savingWorks.delete(workId);

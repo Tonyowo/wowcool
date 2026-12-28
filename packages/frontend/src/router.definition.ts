@@ -325,7 +325,7 @@ export const ROUTE_DEF = [{
 	component: page(() => import('@/pages/kuping-character.vue')),
 }, {
 	path: '/works/:workId',
-	query: { review: 'review', reply: 'reply' },
+	query: { review: 'review', reply: 'reply', section: 'initialSection' },
 	component: page(() => import('@/pages/kuping-work.vue')),
 }, {
 	path: '/explore',

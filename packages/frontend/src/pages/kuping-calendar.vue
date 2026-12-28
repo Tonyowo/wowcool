@@ -28,7 +28,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<button class="_button" :aria-pressed="selected === 'shelf'" @click="selected = 'shelf'">{{ kp.calendarShelf }} · {{ items.length }}</button>
 					<button class="_button" :aria-pressed="selected === 'alerts'" :title="kp.calendarAlerts" @click="selected = 'alerts'"><i class="ti ti-bell" aria-hidden="true"></i> {{ i18n.ts.notifications }}<span v-if="unread.length"> · {{ unread.length }}</span></button>
 				</div>
-				<small v-if="selected === 'alerts'">{{ kp.calendarHint }}</small>
+				<small v-if="selected === 'alerts'">{{ kp.calendarHint }} {{ subtitleHint }}</small>
 				<button v-if="selected === 'alerts' && unread.length" class="_textButton" :disabled="busy" @click="markAllRead">{{ kp.calendarRead }}</button>
 				<div v-if="preview" :class="$style.quiet">
 					<span>{{ kp.calendarQuiet }}</span>
@@ -50,9 +50,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<span>{{ group.rows.length }}</span>
 				</div>
 				<article v-for="{ item, label, key, planned } in group.rows" :key="key" :data-scroll-anchor="key" :class="$style.row">
-					<MkA :to="'/works/' + item.id" :aria-label="item.title" @click="selected === 'alerts' && read(item)"><XCover :work="item"/></MkA>
+					<MkA :to="selected === 'alerts' ? alertPath(item) : '/works/' + item.id" :aria-label="item.title" @click="selected === 'alerts' && read(item)"><XCover :work="item"/></MkA>
 					<div>
-						<MkA :to="'/works/' + item.id" @click="selected === 'alerts' && read(item)"><strong>{{ item.title }}</strong></MkA>
+						<MkA :to="selected === 'alerts' ? alertPath(item) : '/works/' + item.id" @click="selected === 'alerts' && read(item)"><strong>{{ item.title }}</strong></MkA>
 						<small>{{ label }}</small>
 						<small>{{ catalogueName(item.category, item.categoryName) }}<template v-if="item.tracking && item.episodes"> · {{ fmt.progress({ n: item.watched }) }} / {{ item.episodes }}</template></small>
 						<div :class="$style.actions">
@@ -85,12 +85,15 @@ import { calendarWeek, calendarEvents } from '@/utility/work-calendar.js';
 import type { CalendarItem } from '@/utility/work-calendar.js';
 import { episodeTag } from '@/utility/watchlist.js';
 import { topicPath } from '@/utility/community-topics.js';
-import { calendarLabel, unreadLabels } from './kuping-calendar-label.js';
+import { alertPath, calendarLabel, unreadLabels } from './kuping-calendar-label.js';
 import XCover from './kuping-cover.vue';
 import XFrame from './kuping-frame.vue';
 import feed from './community-feed.module.scss';
 
 const kp = i18n.ts._kuping;
+const subtitleHint = lang === 'zh-CN' ? '同一作品的字幕更新合并提醒。'
+	: lang === 'zh-TW' ? '同一作品的字幕更新合併提醒。'
+		: lang === 'ja-JP' ? '字幕の更新は作品ごとにまとめてお知らせします。' : 'Subtitle updates are grouped by title.';
 const fmt = i18n.tsx._kuping;
 const { result, items, unread, failed, busy, read, toggle, markAllRead, load } = useWorkCalendar();
 const weekday = new Intl.DateTimeFormat(lang, { weekday: 'short', timeZone: 'UTC' });

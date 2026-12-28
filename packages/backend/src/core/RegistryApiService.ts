@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { mergeCalendarRead } from '@/misc/public-work-subtitle.js';
 import { Inject, Injectable } from '@nestjs/common';
 import { DI } from '@/di-symbols.js';
 import { MiRegistryItem, type RegistryItemsRepository } from '@/models/_.js';
@@ -62,6 +63,23 @@ export class RegistryApiService {
 	public async set(userId: MiUser['id'], domain: string | null, scope: string[], key: string, value: any, expectedBackupVersion?: string | null) {
 		if (isBackup(domain, scope)) {
 			if (domain === '' || !await this.changeBackup(userId, scope, key, expectedBackupVersion, { value })) return false;
+		} else if (domain == null && scope.join('/') === 'client/community/work_calendar' &&
+			((key.startsWith('seen:') && typeof value === 'string') || (key === '*' && value && typeof value === 'object' && !Array.isArray(value)))) {
+			// Serialize first writes too. Different tabs may acknowledge different releases.
+			value = await this.registryItemsRepository.manager.transaction(async manager => {
+				await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`calendar:${userId}:${key}`]);
+				const repo = manager.getRepository(MiRegistryItem);
+				const item = await repo.createQueryBuilder('item').where('item.domain IS NULL')
+					.andWhere('item.userId = :userId AND item.key = :key AND item.scope = :scope', { userId, key, scope })
+					.orderBy('item.updatedAt', 'DESC').addOrderBy('item.id', 'DESC').getOne();
+				const merged = key === '*' ? Object.fromEntries(Object.entries(value).map(([id, receipt]) => [
+					id, typeof receipt === 'string' ? mergeCalendarRead(item?.value?.[id], receipt) : receipt,
+				])) : mergeCalendarRead(item?.value, value);
+				const updatedAt = new Date();
+				if (item) await repo.update(item.id, { value: merged, updatedAt });
+				else await repo.insert({ id: this.idService.gen(), userId, scope, key, value: merged, updatedAt, domain: null });
+				return merged;
+			});
 		} else {
 			await this.setItem(userId, domain, scope, key, value);
 		}

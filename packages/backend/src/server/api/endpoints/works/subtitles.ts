@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { publicWorkSubtitle } from '@/misc/public-work-subtitle.js';
 import { Inject, Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { DI } from '@/di-symbols.js';
@@ -61,9 +62,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				query.andWhere('s.userId = :viewer');
 				if (ps.state) query.andWhere('s.state = :state', { state: ps.state });
 			} else {
-				query.andWhere("s.state = 'public' AND u.verification->>'kind' IS NOT NULL AND u.verification->>'canPublishSubtitles' = 'true'")
-					.andWhere('NOT EXISTS (SELECT 1 FROM muting WHERE "muterId" = :viewer AND "muteeId" = s."userId")')
-					.andWhere('NOT EXISTS (SELECT 1 FROM blocking WHERE ("blockerId" = :viewer AND "blockeeId" = s."userId") OR ("blockeeId" = :viewer AND "blockerId" = s."userId"))');
+				query.andWhere(publicWorkSubtitle(':viewer'));
 			}
 			if (ps.workId) query.andWhere('s.workId = :workId', { workId: ps.workId });
 			if (ps.id) query.andWhere('s.id = :id', { id: ps.id });

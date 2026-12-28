@@ -5,15 +5,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <button v-if="$i && catalogueCategory(work.category, work.parent)" type="button" class="_button" :class="[$style.action, { [$style.saved]: status }]"
-	data-note-click-ignore :disabled="savingWorks.has(work.id)" :aria-busy="savingWorks.has(work.id)"
-	:aria-label="work.title + ' · ' + label + (status ? ' · ' + kp.detailTitle : '')" :title="status ? kp.detailTitle : kp.privateShelf"
+	data-note-click-ignore :aria-haspopup="status ? 'menu' : undefined" :disabled="savingWorks.has(work.id)" :aria-busy="savingWorks.has(work.id)"
+	:aria-label="work.title + ' · ' + label + (status ? ' · ' + i18n.ts.edit : '')" :title="status ? i18n.ts.edit : kp.privateShelf"
 	@click.stop.prevent="add" @keydown.stop>
-	<i class="ti" :class="status ? 'ti-check' : 'ti-plus'" aria-hidden="true"></i>
+	<i v-if="!status" class="ti ti-plus" aria-hidden="true"></i>
 	<span>{{ label }}</span>
+	<i v-if="status" class="ti ti-chevron-down" aria-hidden="true"></i>
 </button>
 </template>
 
 <script setup lang="ts">
+import * as os from '@/os.js';
 import { computed } from 'vue';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
@@ -31,14 +33,26 @@ const label = computed(() => journalLabels(props.work.category, props.work.paren
 
 useRecentInterests(() => !!$i && !!catalogueCategory(props.work.category, props.work.parent), () => props.work.id);
 
-async function add() {
-	const id = props.work.id;
-	if (status.value) {
-		router.push('/works/:workId', { params: { workId: id } });
-		return;
-	}
+function add(event: MouseEvent) {
+	const { id, category, parent, title } = props.work;
+	const previous = status.value;
+	if (!previous) return save(id, 'want');
+	const labels = journalLabels(category, parent);
+	const options = ['want', 'doing', 'done'] as const;
+	os.popupMenu([...options.map((state, index) => ({
+		text: labels[state],
+		icon: previous === state ? 'ti ti-check' : ['ti ti-playlist-add', 'ti ti-player-play', 'ti ti-progress-check'][index],
+		active: previous === state,
+		action: () => { if (state !== previous) void save(id, state, previous); },
+	})), null, {
+		text: kp.detailTitle, icon: 'ti ti-info-circle', action: () => router.push('/works/:workId', { params: { workId: id } }),
+	}], event.currentTarget, { menuTitle: title });
+}
+
+async function save(id: string, next: 'want' | 'doing' | 'done', previous?: NonNullable<typeof status.value>) {
 	try {
-		const result = await addToInterests(id);
+		const result = await addToInterests(id, next, previous);
+		if (result === 'changed') return toast(i18n.ts.tryAgain);
 		if (!result) return;
 		toast(result === 'added' ? i18n.ts.saved : label.value, { label: kp.library, run: () => router.push('/works/library') }, 'work-status');
 	} catch {

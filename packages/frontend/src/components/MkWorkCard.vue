@@ -17,7 +17,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</template>
 		<small v-else>{{ kp.name }} · {{ failed ? i18n.ts.notFound : i18n.ts.loading }}</small>
 	</MkA>
-	<MkWorkInterest v-if="work" :work="work"/>
+	<div v-if="work" :class="$style.actions">
+		<MkWorkInterest :work="work"/>
+		<MkA v-if="!path.includes('?')" :to="'/works/' + work.id + '?section=discussion'" :aria-label="work.title + ' · ' + kp.discussion" @click.stop>
+			<i class="ti ti-messages" aria-hidden="true"></i> {{ kp.discussion }}
+		</MkA>
+	</div>
 </div>
 </template>
 
@@ -63,7 +68,13 @@ onMounted(async () => {
 	border-radius: 12px;
 	line-height: 1.45;
 	&:has(.link:hover) { border-color: var(--MI_THEME-accent); }
-	> button { flex: none; max-width: 34%; }
+	.actions {
+		flex: none;
+		max-width: 34%;
+		display: grid;
+		justify-items: center;
+		a { display: flex; align-items: center; gap: 4px; min-height: 40px; color: var(--MI_THEME-accent); font-size: 13px; }
+	}
 }
 .link {
 	display: flex;

@@ -78,7 +78,7 @@ export function editionTitle(title: string, tail: string) {
 		tail = tail.slice(prefix.length + qualifier.length).replace(/^[）)]/u, '');
 	}
 	const chapter = /^[ \t]*「([^「」\n]{1,40}[篇編])」/u.exec(tail);
-	return chapter ? result + ' ' + chapter[1] : result;
+	return chapter ? editionTitle(result + ' ' + chapter[1], tail.slice(chapter[0].length)) : result;
 }
 
 // A tag is only a search hint. Preserve season and part labels in searches.
@@ -177,4 +177,18 @@ export function exactEditorialWork<T extends { title: string; category: string; 
 		return false;
 	});
 	return supported ? work : undefined;
+}
+
+// A single lead title without a matching hashtag may still be searched.
+// Never use this fallback to attach a card or infer a subscription.
+export function editorialSearchFallback(text: string, tags: readonly string[], origin = window.location.origin) {
+	if (text.includes(origin + '/works/') || tags.some(tag => /_ep\d+$/iu.test(tag))) return null;
+	const body = articleBody(text);
+	const titles = [...body.matchAll(/《([^《》\n]{2,80})》/gu)];
+	if (titles.length !== 1 || titles[0].index > 42 || reference.test(body.slice(0, titles[0].index))) return null;
+	const title = titles[0][1].trim();
+	const full = editionTitle(title, body.slice(titles[0].index + titles[0][0].length));
+	if (tags.some(tag => conflictingEdition(tag, body) || (editionTag(topicKey(tag), topicKey(title)) && full === title))) return null;
+	if (editions(body).some(label => !editions(full).includes(label))) return null;
+	return editorialSearchTerm(title, text, origin);
 }

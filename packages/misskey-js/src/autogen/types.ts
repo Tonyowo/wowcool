@@ -44820,6 +44820,7 @@ export interface operations {
                             /** @enum {string} */
                             status: 'none' | 'want' | 'doing' | 'done' | 'paused' | 'dropped';
                             score: number;
+                            hasSubtitles: boolean;
                             showcase: boolean;
                             review: string;
                             spoiler: boolean;

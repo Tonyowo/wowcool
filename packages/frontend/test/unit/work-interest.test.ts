@@ -5,7 +5,7 @@
 
 import { beforeEach, expect, test, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/vue';
-import { addToInterests, useRecentInterests, libraryCounts, loadRecentInterests, rememberWorkStatus, savingWorks, workStatuses } from '@/composables/use-work-interest.js';
+import { recentShelf, addToInterests, useRecentInterests, libraryCounts, loadRecentInterests, rememberWorkStatus, savingWorks, workStatuses } from '@/composables/use-work-interest.js';
 
 const api = vi.hoisted(() => vi.fn());
 vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: api }));
@@ -141,4 +141,29 @@ test('a delayed older library entry cannot overwrite a local change', async () =
 	} finally {
 		view.unmount();
 	}
+});
+
+test('recent shortcuts retain only active editions and never store private journal data', async () => {
+	api.mockResolvedValueOnce({ ...empty, items: [row, {
+		work: { id: 'season3', title: '第三季' }, status: 'doing', hasSubtitles: true, memo: 'private',
+	}] });
+	await loadRecentInterests();
+	expect(recentShelf.value).toEqual([{ id: 'season3', title: '第三季', hasSubtitles: true }]);
+	rememberWorkStatus('season3', 'done');
+	expect(recentShelf.value).toEqual([]);
+});
+
+test('switching a marked work updates only the status and preserves its review', async () => {
+	api.mockResolvedValueOnce({ items: [{ ...row, review: 'keep' }] }).mockResolvedValueOnce(undefined);
+	expect(await addToInterests('season2', 'doing', 'done')).toBe('added');
+	expect(api.mock.calls[1].slice(0, 2)).toEqual(['works/update-library', { items: [{ workId: 'season2', status: 'doing', version: 'v1' }] }]);
+	expect(workStatuses.get('season2')).toBe('doing');
+});
+
+test('a stale menu never replaces a newer status or recreates a deleted entry', async () => {
+	for (const items of [[row], []]) {
+		api.mockResolvedValueOnce({ items });
+		expect(await addToInterests('season2', 'doing', 'want')).toBe('changed');
+	}
+	expect(api.mock.calls.map(call => call[0])).toEqual(['works/library', 'works/library']);
 });

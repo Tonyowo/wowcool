@@ -16,15 +16,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<small>{{ i18n.tsx._kuping.voters({ n: score.count }) }} <i v-if="inlineScore" class="ti" :class="expanded ? 'ti-chevron-up' : 'ti-chevron-right'" aria-hidden="true"></i></small>
 				</component>
 				<div v-else :class="$style.unrated">
-					<div v-if="$i && !entry.score" :class="$style.quickScore" role="group" :aria-label="kp.myScore">
+					<div v-if="$i && !entry.score && !editing" :class="$style.quickScore" role="group" :aria-label="kp.myScore">
 						<button
 							v-for="star in 5" :key="star" type="button" class="_button"
 							:aria-label="kp.myScore + ' ' + star * 2 + ' / 10'" :title="star * 2 + ' / 10'"
-							:class="{ [$style.filled]: editing && draft.score >= star * 2 - 1 }" :disabled="locked" @click="pickScore(star * 2)"
+							:disabled="locked" @click="pickScore(star * 2)"
 						>
 							<svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round">
 								<path :d="starPath" fill="none"/>
-								<path v-if="editing && draft.score >= star * 2 - 1" :d="starPath" fill="currentColor" :clip-path="draft.score === star * 2 - 1 ? 'inset(0 50% 0 0)' : undefined"/>
 							</svg>
 						</button>
 					</div>
@@ -52,8 +51,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button v-for="(state, i) in states" :key="state" class="_button" :disabled="locked" :aria-pressed="entry.status === state" @click="mark(state)">
 				<i class="ti" :class="entry.status === state ? 'ti-check' : ['ti-playlist-add', 'ti-player-play', 'ti-progress-check'][i]" aria-hidden="true"></i>{{ labels[i] }}
 			</button>
-			<button class="_button" :aria-label="entry.score ? kp.editScore + ' ' + entry.score.toFixed(1) : undefined" :disabled="locked" :aria-expanded="editing" @click="edit">
-				<i class="ti ti-star" aria-hidden="true"></i>{{ entry.score ? entry.score.toFixed(1) : entry.review ? i18n.ts.edit : kp.rate }}
+			<button class="_button" :aria-label="!editing && entry.score ? kp.editScore + ' ' + entry.score.toFixed(1) : undefined" :disabled="locked" :aria-expanded="editing" @click="edit">
+				<i class="ti" :class="editing ? 'ti-chevron-up' : 'ti-star'" aria-hidden="true"></i>{{ editing ? i18n.ts.close : entry.score ? entry.score.toFixed(1) : entry.review ? i18n.ts.edit : kp.rate }}
 			</button>
 		</div>
 		<form v-if="editing" ref="editor" :class="$style.editor" @submit.prevent="submit">
@@ -79,17 +78,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<strong aria-live="polite">{{ draft.score ? draft.score.toFixed(1) : '—' }}</strong>
 				<button type="button" class="_button" :disabled="busy || draft.score >= 10" :aria-label="kp.myScore + ' +1'" @click="draft.score++"><i class="ti ti-plus" aria-hidden="true"></i></button>
 			</div>
-			<textarea ref="reviewInput" v-model="draft.review" :disabled="busy" :aria-label="kp.reviewHint" :placeholder="kp.reviewHint" rows="4"></textarea>
+			<textarea ref="reviewInput" v-model="draft.review" :disabled="busy" :aria-label="kp.reviewHint" :placeholder="kp.reviewHint" rows="2"></textarea>
 			<div :class="$style.line">
 				<label v-if="draft.review.trim()"><input v-model="draft.spoiler" type="checkbox" :disabled="busy"/> {{ kp.spoiler }}</label>
 				<button class="_button _link" type="button" :disabled="busy || !summary || failed" @click="writeEssay"><i class="ti ti-file-description" aria-hidden="true"></i> {{ kp.writeEssay }}</button>
-				<small :class="[$style.counter, { [$style.over]: length > 500 }]">{{ length }} / 500</small>
+				<small v-if="draft.review" :class="[$style.counter, { [$style.over]: length > 500 }]">{{ length }} / 500</small>
 			</div>
-			<small>{{ kp.publicHint }}</small>
+			<small :class="$style.privacy">{{ kp.publicHint }}</small>
 			<label v-if="draft.review.trim()"><input v-model="draft.showcase" type="checkbox" :disabled="busy"/> {{ kp.showcase }}</label>
-			<label><input v-model="share" type="checkbox" :disabled="busy"/> {{ kp.shareNote }}</label>
+			<label v-if="share || draft.score || draft.review.trim()"><input v-model="share" type="checkbox" :disabled="busy"/> {{ kp.shareNote }}</label>
 			<small v-if="share">{{ kp.shareHint }}</small>
-			<details :class="$style.history" @toggle="toggleHistory">
+			<details v-if="entry.version" :class="$style.history" @toggle="toggleHistory">
 				<summary>{{ kp.scoreHistory }}</summary>
 				<small>{{ kp.historyHint }}</small>
 				<MkLoading v-if="historyLoading"/>
@@ -118,7 +117,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</button>
 		<slot name="alerts"/>
 	</div>
-	<div v-if="$i && !focus" v-show="section !== 'subtitles' && !editing">
+	<div v-if="$i && !focus && section === 'reviews'" v-show="!editing">
 		<XSubtitles :key="work.id" :workId="work.id" compact @showAll="selectSection('subtitles', true)"/>
 	</div>
 	<slot name="description"/>
@@ -169,7 +168,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, inject, nextTick, onActivated, onDeactivated, onUnmounted, ref, shallowRef, watchEffect } from 'vue';
+import { computed, inject, nextTick, onMounted, onActivated, onDeactivated, onUnmounted, ref, shallowRef, watchEffect } from 'vue';
 import type { entities } from 'misskey-js';
 import { journalLabels } from '@/utility/work-journal.js';
 import { url } from '@@/js/config.js';
@@ -217,7 +216,7 @@ async function selectSection(key: keyof typeof sections, focusTab = false) {
 
 const sort = ref<typeof sorts[number]>('latest');
 const starPath = 'M12 2 15.1 8.5 22 9.5 17 14.5 18.2 21.5 12 18.2 5.8 21.5 7 14.5 2 9.5 8.9 8.5Z';
-const props = defineProps<{ work: entities.WorksShowResponse; review?: string; reply?: string }>();
+const props = defineProps<{ work: entities.WorksShowResponse; initialSection?: string; review?: string; reply?: string }>();
 const sortLabels = { latest: kp.recentReviews, hot: kp.popularReviews, following: kp.friendsTab };
 const states = ['want', 'doing', 'done'] as const;
 const labels = computed(() => {
@@ -595,6 +594,12 @@ async function report(user: entities.UserLite, owner: string, replyId?: string) 
 	}, { closed: () => dispose() });
 }
 
+if (!focus && (props.initialSection === 'discussion' || (props.initialSection === 'subtitles' && $i))) {
+	section.value = props.initialSection;
+	onMounted(() => {
+		thread.value?.scrollIntoView({ block: 'start' });
+	});
+}
 void load();
 </script>
 
@@ -639,7 +644,6 @@ void load();
 		min-height: 42px;
 		color: var(--MI_THEME-fgTransparentWeak);
 		&:focus-visible { outline: 2px solid var(--MI_THEME-accent); border-radius: 6px; }
-		&.filled { color: var(--MI_THEME-warn); }
 		@media (hover: hover) {
 			&:enabled:hover, &:enabled:has(~ button:hover) { color: var(--MI_THEME-warn); }
 		}
@@ -699,7 +703,7 @@ void load();
 	gap: 10px;
 	font-size: 14px;
 	> label, .line label { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; cursor: pointer; }
-	> small { line-height: 1.6; }
+	.privacy { line-height: 1.55; color: var(--MI_THEME-fgTransparentWeak); }
 	.line { flex-wrap: wrap; }
 	textarea {
 		scroll-margin-block: 80px 150px;
@@ -709,7 +713,7 @@ void load();
 		padding: 12px;
 		border: 1px solid var(--MI_THEME-divider);
 		border-radius: 12px;
-		min-height: 116px;
+		min-height: 80px; field-sizing: content; max-height: 42vh;
 		&:focus { outline: 2px solid var(--MI_THEME-accent); }
 		background: var(--MI_THEME-bg);
 		color: inherit;

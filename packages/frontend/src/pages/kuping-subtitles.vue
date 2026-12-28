@@ -17,7 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div v-else-if="!subtitleId && !$i?.canPublishSubtitles" class="_panel" :class="$style.panel">{{ l.denied }}</div>
 		<XList v-else-if="manage" :key="initialState" :drafts="initialState === 'draft'"/>
 		<template v-else-if="work">
-			<MkA class="_panel" :class="[$style.panel, $style.row]" :to="'/works/' + work.id">
+			<MkA class="_panel" :class="[$style.panel, $style.row]" :to="'/works/' + work.id + (subtitleId ? '?section=subtitles' : '')">
 				<XCover :work="work" :class="$style.cover"/>
 				<div class="_gaps_s">
 					<strong>{{ work.title }}</strong>

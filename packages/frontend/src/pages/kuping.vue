@@ -30,6 +30,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button v-for="row in categories" :key="row.id" class="_button" :title="counts.has(row.id) ? row.name + ' · ' + counts.get(row.id) : row.name" :aria-pressed="category === row.id" @click="category = row.id">{{ row.name }}</button>
 		</div>
 		<XWorkAlerts v-if="$i && !featured && !category && !searchTerm"/>
+		<section v-if="$i && !featured && !category && !searchTerm && recentShelf.length" class="_panel" :class="$style.resume" :aria-label="kp.library">
+			<MkA to="/works/library" :class="$style.shelfLink"><i class="ti ti-books" aria-hidden="true"></i> {{ kp.journalRecent }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+			<div v-for="item in recentShelf" :key="item.id">
+				<MkA class="_nowrap" :to="'/works/' + item.id">{{ item.title }}</MkA>
+				<MkWorkInterest :work="item"/>
+				<MkA v-if="item.hasSubtitles" :to="'/works/' + item.id + '?section=subtitles'" :aria-label="item.title + ' · ' + i18n.ts._subtitles.title"><i class="ti ti-badge-cc" aria-hidden="true"></i> {{ i18n.ts._subtitles.title }}</MkA>
+				<MkA :to="'/works/' + item.id + '?section=discussion'" :aria-label="item.title + ' · ' + kp.discussion"><i class="ti ti-messages" aria-hidden="true"></i> {{ kp.discussion }}</MkA>
+			</div>
+		</section>
 		<section v-if="spotlight.length" class="_panel" :class="$style.section">
 			<div :class="$style.heading">
 				<h2><i class="ti" :class="isHot ? 'ti-flame' : 'ti-calendar-heart'" aria-hidden="true"></i> {{ isHot ? kp.hotWeek : kp.dailyShelf }}</h2>
@@ -199,6 +208,7 @@ import { instance } from '@/instance.js';
 import { definePage } from '@/page.js';
 import { i18n } from '@/i18n.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { recentShelf, useRecentInterests } from '@/composables/use-work-interest.js';
 import MkWorkInterest from '@/components/MkWorkInterest.vue';
 import MkButton from '@/components/MkButton.vue';
 import { $i } from '@/i.js';
@@ -215,6 +225,7 @@ const searchHint = lang === 'zh-CN' ? '可加上季度、分篇或年份，如�
 		: lang === 'ja-JP' ? 'シーズン、パート、公開年を追加できます（例：進撃の巨人 S3）'
 			: 'Try a season, part or year, e.g. Attack on Titan S3';
 const kp = i18n.ts._kuping;
+useRecentInterests(() => !!$i);
 const hub = i18n.ts._communityWorks;
 const fmt = i18n.tsx._kuping;
 const router = useRouter();
@@ -259,7 +270,7 @@ let request: AbortController | undefined;
 const discovery = shallowRef<entities.WorksDiscoverResponse>();
 const isHot = computed(() => Boolean(discovery.value?.hot.length));
 const highlights = computed(() => discovery.value?.hot.length ? discovery.value.hot : discovery.value?.daily ?? []);
-const shelfIds = computed(() => [...highlights.value, ...discovery.value?.season ?? [], ...discovery.value?.fresh ?? []].map(work => work.id));
+const shelfIds = computed(() => [...recentShelf.value, ...highlights.value, ...discovery.value?.season ?? [], ...discovery.value?.fresh ?? []].map(work => work.id));
 const spotlight = computed(() => {
 	if (!category.value || isHot.value || !highlights.value.length || failed.value) return highlights.value;
 	// Wait for the first page before deciding if the shelves repeat the entire category.
@@ -399,6 +410,15 @@ definePage(() => ({ title: kp.name, icon: 'ti ti-star' }));
 </script>
 
 <style lang="scss" module>
+.resume {
+	padding: 6px 16px;
+	> div, a { display: flex; align-items: center; gap: 5px; }
+	> div { gap: 12px; @media (max-width: 480px) { gap: 6px; button { font-size: 12px; flex: none; } } }
+	a { min-height: 42px; font-size: 13px; color: var(--MI_THEME-accent); flex: none; }
+	.shelfLink { font-weight: bold; color: var(--MI_THEME-fg); font-size: 14px; }
+	.shelfLink i:last-child { margin-left: auto; }
+	> div > a:first-child { display: block; flex: 1; min-width: 0; line-height: 42px; color: var(--MI_THEME-fg); font-size: 14px; }
+}
 .subtitleManager.subtitleManager { left: 0; right: auto; }
 .links, .reviews {
 	display: grid;

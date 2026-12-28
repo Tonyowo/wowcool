@@ -82,7 +82,12 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			}
 			const entries = (old && old.state !== 'draft' ? old.entries : []).filter(e => e.episode !== episode);
 			if (entries.length >= 500 || (ps.state === 'public' && entries.some(e => !e.url))) throw new ApiError(meta.errors.invalid);
-			entries.unshift({ episode, version: ps.version?.trim() || 'v1', url, note: ps.note?.trim() ?? '', date: updatedAt.toISOString() });
+			const version = ps.version?.trim() || 'v1';
+			const note = ps.note?.trim() ?? '';
+			if (old?.state === 'public' && old.entries.some(e => e.episode === episode && e.version === version && e.url === url && e.note === note)) {
+				return { id: old.id };
+			}
+			entries.unshift({ episode, version, url, note, date: updatedAt.toISOString() });
 			const id = old?.id ?? randomUUID();
 			const data = { ...key, state: ps.state, revision, updatedAt, entries };
 			if (old) await repo.update(id, data);

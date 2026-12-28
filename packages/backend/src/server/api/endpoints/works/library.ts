@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { publicWorkSubtitle } from '@/misc/public-work-subtitle.js';
 import { editionQuery } from '@/misc/work-query.js';
 import { catalogueCategory } from '@/misc/work-catalogue.js';
 import { Inject, Injectable } from '@nestjs/common';
@@ -37,6 +38,7 @@ export const meta = {
 					type: 'object', optional: false, nullable: false,
 					properties: {
 						work: communityWorkSchema, status: { ...text, enum: interestStates }, score: number,
+						hasSubtitles: { type: 'boolean', optional: false, nullable: false },
 						showcase: { type: 'boolean', optional: false, nullable: false },
 						review: text, spoiler: { type: 'boolean', optional: false, nullable: false },
 						startedOn: text, finishedOn: text, memo: text, version: text, updatedAt: { ...text, format: 'date-time' },
@@ -101,9 +103,13 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const works = await db.manager.findBy(MiCommunityWork, {
 				id: In(page.map(row => row.primary_id)), visible: true, matchState: In(['single', 'separate']),
 			});
+			const available = new Set((page.length ? await db.query<{ workId: string }[]>(`
+				SELECT DISTINCT s."workId" FROM work_subtitle s JOIN "user" u ON u.id = s."userId"
+				WHERE s."workId" = ANY($2::uuid[]) AND u.host IS NULL AND NOT u."isDeleted" AND NOT u."isSuspended"
+					AND ${publicWorkSubtitle('$1')}`, [me.id, page.map(row => row.primary_id)]) : []).map(row => row.workId));
 			const items = page.flatMap(({ primary_id, status, score, review, spoiler, showcase, startedOn, finishedOn, memo, version, updatedAt }) => {
 				const work = works.find(item => item.id === primary_id);
-				return work ? [{ work, status, score, review, spoiler, showcase, startedOn, finishedOn, memo, version, updatedAt: updatedAt.toISOString() }] : [];
+				return work ? [{ work, hasSubtitles: available.has(work.id), status, score, review, spoiler, showcase, startedOn, finishedOn, memo, version, updatedAt: updatedAt.toISOString() }] : [];
 			});
 			return { ...counts, items, more: rows.length > 24 };
 		});

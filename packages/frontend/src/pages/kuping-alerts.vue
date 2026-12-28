@@ -19,7 +19,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<i class="ti ti-chevron-right" aria-hidden="true"></i>
 		</MkA>
 		<div v-for="item in unread.slice(0, 3)" :key="item.id">
-			<MkA :to="'/works/' + item.id" @click="read(item)">
+			<MkA :to="alertPath(item)" @click="read(item)">
 				<XCover :work="item" :class="$style.cover"/>
 				<span><strong>{{ item.title }}</strong><small>{{ unreadLabels(item) }}</small></span>
 			</MkA>
@@ -33,7 +33,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import XCover from './kuping-cover.vue';
 import { watch } from 'vue';
 import { useWorkCalendar } from '@/composables/use-work-calendar.js';
-import { unreadLabels } from './kuping-calendar-label.js';
+import { alertPath, unreadLabels } from './kuping-calendar-label.js';
 import { i18n } from '@/i18n.js';
 
 const props = defineProps<{ workId?: string }>();

@@ -89,9 +89,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<XCover :work="item.work"/>
 						<strong class="_nowrap" :title="item.work.title">{{ item.work.title }}</strong>
 					</MkA>
-					<small class="_nowrap"><i v-if="item.showcase && item.review" class="ti ti-user-check" role="img" :title="kp.journalProfile" :aria-label="kp.journalProfile"></i> {{ catalogueName(item.work.category, item.work.categoryName, item.work.parent) }} <b v-if="item.score">★ {{ item.score.toFixed(1) }}</b></small>
+					<small class="_nowrap"><i v-if="item.showcase && item.review" class="ti ti-user-check" role="img" :title="kp.journalProfile" :aria-label="kp.journalProfile"></i> {{ catalogueName(item.work.category, item.work.categoryName, item.work.parent) }}{{ item.work.year ? ' · ' + item.work.year : '' }} <b v-if="item.score">★ {{ item.score.toFixed(1) }}</b></small>
 					<small v-if="item.finishedOn && item.status === 'done'">{{ item.finishedOn }}</small>
 					<small v-else-if="item.work.episodes && item.status === 'doing' && watchlist?.has(item.work.tag)">{{ i18n.tsx._kuping.progress({ n: watchlist.get(item.work.tag)!.watched }) }}</small>
+					<MkA v-if="!managing && item.hasSubtitles" :class="$style.editions" :to="'/works/' + item.work.id + '?section=subtitles'" :aria-label="item.work.title + ' · ' + i18n.ts._subtitles.title">
+						<i class="ti ti-badge-cc" aria-hidden="true"></i> {{ i18n.ts._subtitles.title }} <i class="ti ti-chevron-right" aria-hidden="true"></i>
+					</MkA>
 					<button v-if="!managing && catalogueCategory(item.work.category, item.work.parent) === 'game'" class="_button" :aria-label="item.work.title + ' · ' + kp.mediaPlayLog" :class="$style.game" :aria-expanded="game?.id === item.work.id" @click="activeGame = item.work.id"><i class="ti ti-device-gamepad" aria-hidden="true"></i> {{ kp.mediaPlayLog }}</button>
 					<button v-if="!managing" class="_button" :class="$style.edit" :aria-label="item.work.title + ' · ' + kp.journal" @click="openJournal(item.work.id, load)">
 						<i class="ti ti-notebook" aria-hidden="true"></i> {{ journalLabels(item.work.category, item.work.parent)[item.status] }}
@@ -377,6 +380,7 @@ definePage(() => ({ title: kp.library, icon: 'ti ti-books' }));
 	input { position: absolute; z-index: 1; right: 4px; top: 4px; width: 22px; height: 22px; accent-color: var(--MI_THEME-accent); }
 	&:has(:checked) > div { outline: 3px solid var(--MI_THEME-accent); }
 }
+.editions { display: flex; align-items: center; gap: 5px; color: var(--MI_THEME-accent); font-size: 13px; min-height: 40px; }
 .game { min-height: 32px; font-size: 12px; color: var(--MI_THEME-accent); text-align: left; }
 .edit { display: block; width: 100%; color: var(--MI_THEME-accent); background: var(--MI_THEME-accentedBg); border-radius: 20px; margin-top: auto; min-height: 38px; font-size: 13px; }
 .grid article { display: flex; flex-direction: column; min-width: 0; small:last-of-type:not(:has(+ .game)) { margin-bottom: 7px; } }
