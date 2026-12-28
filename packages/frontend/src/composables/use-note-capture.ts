@@ -89,6 +89,7 @@ const POLLING_INTERVAL =
 
 // documentが非表示の間はポーリングを停止する
 createVisibilityAwareInterval(() => {
+	if (!$i || window.navigator.onLine === false) return;
 	const ids = [...pollingQueue.entries()]
 		.filter(([k, v]) => Date.now() - v.lastAddedAt < 1000 * 60 * 5) // 追加されてから一定時間経過したものは省く
 		.map(([k, v]) => k)
@@ -107,6 +108,8 @@ createVisibilityAwareInterval(() => {
 				reactionEmojis: item.reactionEmojis,
 			});
 		}
+	}, () => {
+		// Keep the last confirmed reactions and let the next interval refresh them.
 	});
 }, POLLING_INTERVAL);
 
@@ -329,7 +332,7 @@ export function useNoteCapture(props: {
 				note,
 				$note,
 			});
-		} else {
+		} else if ($i) {
 			pollingSubscribe({
 				note,
 				$note,
