@@ -15,9 +15,11 @@ export function useComposerOffline() {
 	const events = ['online', 'offline', 'pageshow'];
 	onMounted(() => {
 		for (const event of events) window.addEventListener(event, sync);
+		window.document.addEventListener('visibilitychange', sync);
 		sync();
 	});
 	onBeforeUnmount(() => {
+		window.document.removeEventListener('visibilitychange', sync);
 		for (const event of events) window.removeEventListener(event, sync);
 	});
 	return offline;

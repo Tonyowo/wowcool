@@ -174,12 +174,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkPollEditor v-if="poll" v-model="poll" :readonly="isEditing" @destroyed="poll = null"/>
 		<MkInfo v-if="limitedRecipient || replyTargetNote?.canFederate">{{ effectiveLocalOnly ? i18n.ts._community.localOnly : i18n.ts._communityViewing.limited }}</MkInfo>
 		<MkInfo v-if="hasReplyVisibleContentInText">{{ !canAddReplyVisible ? i18n.ts._reviewUi.editLimit : instance.federation === 'none' ? i18n.ts._reviewUi.replyHint : i18n.ts.replyVisibleLocalOnly }}</MkInfo>
-		<MkInfo v-if="publishUnknown" warn :class="$style.unknown">
-			{{ i18n.ts._community.publishUnknown }}
+		<MkInfo v-if="publishUnknown" role="alert" warn :class="$style.unknown">
+			{{ uncertainMessage }}
 			<div :class="$style.checkPost">
 				<button v-if="scheduledAt != null" type="button" class="_textButton" @click="showDraftsDialog(true)">{{ i18n.ts._drafts.listScheduledNotes }}</button>
+				<a v-else-if="replyTargetNote" class="_link" target="_blank" rel="noopener" :href="`/notes/${replyTargetNote.id}`">{{ i18n.ts._communityLayout.openPost }} <i class="ti ti-external-link" aria-hidden="true"></i></a>
 				<a v-else class="_link" target="_blank" rel="noopener" :href="`/@${(postAccount ?? $i).username}`">{{ i18n.ts._community.myPage }} <i class="ti ti-external-link" aria-hidden="true"></i></a>
-				<button class="_textButton" @click="confirmPublishChecked">{{ i18n.ts.retry }}</button>
+				<button class="_textButton" @click="confirmPublishChecked">{{ labels.unlockSend }}</button>
 			</div>
 		</MkInfo>
 	</div>
@@ -525,6 +526,7 @@ const submitIcon = computed((): string => {
 });
 
 const labels = i18n.ts._communityContent;
+const uncertainMessage = computed(() => replyTargetNote.value && scheduledAt.value == null ? labels.replyUnknown : i18n.ts._community.publishUnknown);
 const postAccount = ref<Misskey.entities.UserDetailed | null>(null);
 // A local draft belongs to the signed-in user, even when composing as another account.
 // Never silently publish it as the signed-in user or reselect a different account.
@@ -751,7 +753,7 @@ function revealCaret() {
 	caretFrame = window.requestAnimationFrame(() => {
 		const body = editorBody.value;
 		const active = window.document.activeElement;
-		if (!body || !active || !body.contains(active) || window.visualViewport?.scale !== 1) return;
+		if (!body || !active || !body.contains(active) || Math.abs((window.visualViewport?.scale ?? 1) - 1) > 0.01) return;
 		const selection = window.getSelection();
 		const caret = selection?.rangeCount && selection.isCollapsed && active.contains(selection.anchorNode)
 			? selection.getRangeAt(0).getBoundingClientRect()
@@ -1718,9 +1720,11 @@ async function post(ev?: PointerEvent) {
 			posting.value = false;
 			publishUnknown.value = typeof err?.code !== 'string' || err.code === 'INTERNAL_ERROR' || sendController.signal.aborted;
 			finishPublication(false);
+			// The persistent inline warning also survives reloading the draft.
+			if (publishUnknown.value) return;
 			os.alert({
-				type: publishUnknown.value ? 'warning' : 'error',
-				text: err?.code === 'TEMPORARILY_RESTRICTED' ? i18n.ts._discipline.restricted : err?.code === 'NOTE_VERSION_CONFLICT' ? i18n.ts._community.versionConflict : publishUnknown.value ? i18n.ts._community.publishUnknown : err.message ?? i18n.ts.somethingHappened,
+				type: 'error',
+				text: err?.code === 'TEMPORARILY_RESTRICTED' ? i18n.ts._discipline.restricted : err?.code === 'NOTE_VERSION_CONFLICT' ? i18n.ts._community.versionConflict : err.message ?? i18n.ts.somethingHappened,
 			});
 		};
 
@@ -1746,7 +1750,7 @@ async function post(ev?: PointerEvent) {
 }
 
 async function confirmPublishChecked() {
-	const confirmation = await os.confirm({ type: 'question', text: i18n.ts._community.publishUnknown });
+	const confirmation = await os.confirm({ type: 'question', text: uncertainMessage.value });
 	if (!confirmation.canceled) {
 		publishUnknown.value = false;
 		saveDraft();
@@ -2116,7 +2120,10 @@ watch(() => !props.mock && (submitting.value || posting.value || draftStatus.val
 watch(publishUnknown, unknown => { if (unknown) revealEnd(); });
 
 onMounted(() => {
-	if (props.dialogMode) window.visualViewport?.addEventListener('resize', revealCaret);
+	if (props.dialogMode) {
+		window.visualViewport?.addEventListener('resize', revealCaret);
+		window.visualViewport?.addEventListener('scroll', revealCaret);
+	}
 	if (textEditorEl.value) textAutocomplete = new Autocomplete(textEditorEl.value.getAutocompleteTarget(), text);
 	if (hashtagsInputEl.value) hashtagAutocomplete = new Autocomplete(hashtagsInputEl.value, hashtags);
 
@@ -2203,6 +2210,7 @@ async function initializeDraft() {
 
 onBeforeUnmount(() => {
 	window.visualViewport?.removeEventListener('resize', revealCaret);
+	window.visualViewport?.removeEventListener('scroll', revealCaret);
 	window.cancelAnimationFrame(caretFrame);
 	uploader.abortAll();
 	if (textAutocomplete) {

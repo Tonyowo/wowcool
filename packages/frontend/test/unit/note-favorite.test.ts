@@ -53,8 +53,9 @@ describe('private favorites', () => {
 		mocks.api.mockResolvedValueOnce({ isFavorited: false }).mockRejectedValueOnce(new Error('offline'));
 		await card.saveNote();
 		expect(card.saving.value).toBe(false);
-		expect(card.saved.value).toBeUndefined();
-		expect(mocks.alert).toHaveBeenCalled();
+		expect(card.saved.value).toBe(false);
+		expect(mocks.toast).toHaveBeenCalledTimes(1);
+		expect(mocks.alert).not.toHaveBeenCalled();
 		expect(mocks.emit).not.toHaveBeenCalled();
 	});
 });
@@ -163,4 +164,32 @@ test('an interrupted recheck keeps the last confirmed bookmark until reconnectio
 	expect(card.saved.value).toBe(false);
 	expect(mocks.emit).toHaveBeenCalledWith('favoriteChanged', 'retain', false);
 	view.unmount();
+});
+
+test('offline removal keeps the bookmark without an API call', async () => {
+	const card = useNoteFavorite('offline-removal', true);
+	vi.stubGlobal('navigator', { onLine: false });
+	await card.saveNote();
+	expect(mocks.api).not.toHaveBeenCalled();
+	expect(card.saved.value).toBe(true);
+	expect(card.saving.value).toBe(false);
+	expect(mocks.toast).toHaveBeenCalledTimes(1);
+});
+
+test('a timed out removal and interrupted verification keep the confirmed bookmark', async () => {
+	const card = useNoteFavorite('timeout', true);
+	mocks.api.mockRejectedValueOnce(new DOMException('timeout', 'AbortError')).mockRejectedValueOnce(new TypeError('offline'));
+	await Promise.all([card.saveNote(), card.saveNote()]);
+	expect(mocks.api.mock.calls.map(call => call[0])).toEqual(['notes/favorites/delete', 'notes/state']);
+	expect(card.saved.value).toBe(true);
+	expect(card.saving.value).toBe(false);
+	expect(mocks.emit).not.toHaveBeenCalled();
+});
+
+test('an incomplete initial response never triggers a guessed write', async () => {
+	mocks.api.mockResolvedValueOnce({});
+	await changeFavorite('incomplete');
+	expect(mocks.api).toHaveBeenCalledTimes(1);
+	expect(useNoteFavorite('incomplete').saved.value).toBeUndefined();
+	expect(mocks.emit).not.toHaveBeenCalled();
 });

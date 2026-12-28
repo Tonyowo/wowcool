@@ -292,10 +292,15 @@ test('a recommendation opened below the midpoint takes precedence over a delayed
 		}
 		el.scrollTop = 140;
 		el.dispatchEvent(new Event('scroll'));
-		vi.advanceTimersByTime(160);
+		window.dispatchEvent(new Event('pagehide'));
 		expect(window.history.state.communityPosition.id).toBe('center');
+		vi.advanceTimersByTime(160);
+		el.children[0].getBoundingClientRect = () => new DOMRect(0, 340, 390, 170);
+		window.dispatchEvent(new Event('pagehide'));
+		expect(window.history.state.communityPosition.top).toBe(340);
 		el.children[1].firstElementChild!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
 		vi.advanceTimersByTime(700);
+		window.dispatchEvent(new Event('pagehide'));
 		expect(window.history.state.communityPosition.id).toBe('opened');
 		expect(window.history.state.communityPosition.top).toBe(490);
 		expect(recommendationReturnOrder()).toEqual(['center', 'opened', 'last']);

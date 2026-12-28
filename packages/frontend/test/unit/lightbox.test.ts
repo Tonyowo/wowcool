@@ -10,6 +10,7 @@ import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';
 import { preferState } from '../setup.unit.js';
 import MkLightbox from '@/components/MkLightbox.vue';
+import { visibleModals } from '@/utility/feedback.js';
 import { hotkeyDirective } from '@/directives/hotkey.js';
 import MkLightboxItem from '@/components/MkLightbox.item.vue';
 import type { Content } from '@/components/MkLightbox.item.vue';
@@ -120,6 +121,23 @@ describe('Lightbox image loading', () => {
 		expect(original.style.visibility).toBe('');
 	});
 
+	test('a failed preview and original leave retry outside the swipe and zoom surface', async () => {
+		const view = setup({ thumbnailUrl: '/thumbnail.png' });
+		const [thumbnail, original] = view.main.querySelectorAll('img');
+		await fireEvent.error(thumbnail);
+		await fireEvent.error(original);
+		expect(thumbnail.isConnected).toBe(false);
+		const retry = view.getByText('Retry');
+		expect(view.main.contains(retry)).toBe(false);
+		await pointer(retry, 'pointerdown', 40, 50);
+		expect(view.main.setPointerCapture).not.toHaveBeenCalled();
+		await fireEvent.click(retry);
+		const replacement = view.main.querySelector('img')!;
+		expect(replacement).not.toBe(original);
+		await fireEvent.load(replacement);
+		expect(view.queryByText('Retry')).toBeNull();
+	});
+
 	test('decoding errors keep the thumbnail and allow retrying the original', async () => {
 		vi.spyOn(HTMLImageElement.prototype, 'decode').mockRejectedValueOnce(new Error('bad image')).mockResolvedValue();
 		const view = setup({ thumbnailUrl: '/thumbnail.png' });
@@ -160,11 +178,13 @@ test('keeps one set of controls outside the sliding track and updates the origin
 	const contents: Content[] = ['first', 'second'].map(id => ({
 		id, type: 'image', url: 'https://example.com/' + id + '.png', width: 500, height: 300,
 	}));
+	const previousModals = visibleModals.value;
 	const view = render(MkLightbox, {
 		props: { contents },
 		global: { directives: { hotkey: hotkeyDirective }, stubs: { MkLoading: true } },
 	});
 	await nextTick();
+	expect(visibleModals.value).toBe(previousModals + 1);
 	const dialog = view.getByRole('dialog');
 	const track = dialog.querySelector('img')!.closest('[aria-hidden="false"]')!.parentElement!;
 	const checkControls = (index: number) => {
@@ -196,6 +216,8 @@ test('keeps one set of controls outside the sliding track and updates the origin
 	checkControls(0);
 	await fireEvent.keyDown(dialog, { key: 'Escape' });
 	expect(window.history.back).toHaveBeenCalledTimes(1);
+	view.unmount();
+	expect(visibleModals.value).toBe(previousModals);
 	window.history.replaceState(null, '', initialUrl);
 });
 

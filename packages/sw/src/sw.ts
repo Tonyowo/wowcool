@@ -72,8 +72,12 @@ async function offlineContentHTML(serverError: boolean) {
 	</div>
 	<h1>${escapeText(title)}</h1>
 	<p>${escapeText(hint)}</p>
-	<button onclick="location.reload()">${escapeText(retry)}</button>
+	<button type="button" onclick="location.reload()">${escapeText(retry)}</button>
 </main>
+${serverError ? '' : `<script>
+	// Only retry a failed GET once per offline page, never a write.
+	window.addEventListener('online', () => location.reload(), { once: true });
+</script>`}
 </body>
 </html>`;
 }
@@ -121,14 +125,10 @@ globalThis.addEventListener('activate', ev => {
 globalThis.addEventListener('fetch', ev => {
 	if (ev.request.method !== 'GET') return;
 
-	let isHTMLRequest = false;
-	if (ev.request.headers.get('sec-fetch-dest') === 'document') {
-		isHTMLRequest = true;
-	} else if (ev.request.headers.get('accept')?.includes('/html')) {
-		isHTMLRequest = true;
-	} else if (ev.request.url.endsWith('/')) {
-		isHTMLRequest = true;
-	}
+	// WebKit may omit Fetch Metadata and Accept on standalone navigations.
+	const isHTMLRequest = ev.request.mode === 'navigate' || ev.request.destination === 'document' ||
+		ev.request.headers.get('sec-fetch-dest') === 'document' ||
+		ev.request.headers.get('accept')?.includes('/html') || ev.request.url.endsWith('/');
 
 	if (!isHTMLRequest) return;
 	ev.respondWith(respondToNavigation(ev.request));

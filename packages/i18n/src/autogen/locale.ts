@@ -21541,6 +21541,18 @@ export interface Locale extends ILocale {
          */
         "resumeAction": ParameterizedString<"action">;
         /**
+         * お気に入りを変更できませんでした。接続を確認して、もう一度お試しください。
+         */
+        "favoriteFailed": string;
+        /**
+         * 送信結果を確認できません。再送する前に元の投稿をご確認ください。
+         */
+        "replyUnknown": string;
+        /**
+         * 確認して送信制限を解除
+         */
+        "unlockSend": string;
+        /**
          * お気に入りの状態を確認
          */
         "favoriteUnknown": string;

@@ -24,6 +24,10 @@ let timer: number | undefined;
 let poll: number | undefined;
 let stopResume: (() => void) | undefined;
 
+function isOffline(): boolean {
+	return navigator.onLine === false;
+}
+
 function forgetFavorite(id: string) {
 	known.delete(id);
 	checkedAt.delete(id);
@@ -64,7 +68,7 @@ function queue(id: string, refresh = false) {
 	// Ignore quick re-entries, but always revalidate on focus and periodic refresh.
 	const last = checkedAt.get(id);
 	if (!refresh && (reads.has(id) || (last != null && known.has(id) && performance.now() - last < 15000))) return;
-	if (pending.has(id) || window.document.hidden || navigator.onLine === false) return;
+	if (pending.has(id) || window.document.hidden || isOffline()) return;
 	queued.add(id);
 	if (timer != null) return;
 	timer = window.setTimeout(() => {
@@ -125,6 +129,10 @@ export const vObserveFavorite: ObjectDirective<HTMLElement, string> = {
 
 export async function changeFavorite(noteId: string, requested?: boolean, addToClip?: () => void) {
 	if (pending.has(noteId)) return;
+	if (isOffline()) {
+		os.toast(i18n.ts._communityRecovery.offline, undefined, 'favorite:' + noteId);
+		return;
+	}
 	pending.add(noteId);
 	reads.delete(noteId);
 	queued.delete(noteId);
@@ -132,6 +140,7 @@ export async function changeFavorite(noteId: string, requested?: boolean, addToC
 		let save = requested;
 		if (save == null) {
 			const current = known.get(noteId) ?? (await misskeyApi('notes/state', { noteId })).isFavorited;
+			if (typeof current !== 'boolean') throw new Error('Invalid favorite state');
 			rememberFavorite(noteId, current);
 			save = !current;
 		}
@@ -139,13 +148,17 @@ export async function changeFavorite(noteId: string, requested?: boolean, addToC
 			await misskeyApi(save ? 'notes/favorites/create' : 'notes/favorites/delete', { noteId });
 		} catch (err) {
 			// Another device may have completed the same operation.
-			if (err && typeof err === 'object' && 'code' in err) {
+			if (err && typeof err === 'object' && 'code' in err && typeof err.code === 'string' && err.code !== 'INTERNAL_ERROR') {
 				if (err.code !== (save ? 'ALREADY_FAVORITED' : 'NOT_FAVORITED')) throw err;
 			} else {
 				// An interrupted response is ambiguous. Read back once, never replay the write.
-				if (navigator.onLine === false) throw err;
+				if (isOffline()) throw err;
 				const state = await misskeyApi('notes/state', { noteId }, undefined, AbortSignal.timeout(10000));
-				if (state?.isFavorited !== save) throw err;
+				if (typeof state?.isFavorited !== 'boolean') throw err;
+				if (state.isFavorited !== save) {
+					rememberFavorite(noteId, state.isFavorited);
+					throw err;
+				}
 			}
 		}
 		rememberFavorite(noteId, save);
@@ -156,9 +169,10 @@ export async function changeFavorite(noteId: string, requested?: boolean, addToC
 				? (addToClip ? { label: i18n.ts._communityContent.addCollection, run: addToClip } : undefined)
 				: { label: i18n.ts._communitySafety.undo, run: () => changeFavorite(noteId, true, addToClip) },
 			'favorite:' + noteId);
-	} catch (err) {
-		forgetFavorite(noteId);
-		os.alert({ type: 'error', text: err instanceof Error ? err.message : i18n.ts.somethingHappened });
+	} catch {
+		// Keep the last confirmed value until a fresh read succeeds.
+		checkedAt.delete(noteId);
+		os.toast(i18n.ts._communityContent.favoriteFailed, undefined, 'favorite:' + noteId);
 	} finally {
 		pending.delete(noteId);
 	}

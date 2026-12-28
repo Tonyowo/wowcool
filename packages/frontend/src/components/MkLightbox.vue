@@ -66,6 +66,7 @@ import type { Keymap } from '@/utility/hotkey.js';
 import * as os from '@/os.js';
 import { prefer } from '@/preferences.js';
 import { isTouchUsing } from '@/utility/touch.js';
+import { visibleModals } from '@/utility/feedback.js';
 import { focusTrap } from '@/utility/focus-trap.js';
 import { i18n } from '@/i18n.js';
 
@@ -227,13 +228,14 @@ function onPopState() {
 let releaseFocusTrap: (() => void) | null = null;
 
 onMounted(() => {
+	visibleModals.value++;
 	watch([showing], ([showing]) => {
 		if (showing === true) {
 			if (rootEl.value != null) {
 				const { release } = focusTrap(rootEl.value, { zIndex });
 
 				releaseFocusTrap = release;
-				rootEl.value.focus();
+				rootEl.value.focus({ preventScroll: true });
 			}
 		} else {
 			releaseFocusTrap?.();
@@ -268,6 +270,7 @@ const keymap = {
 } as const satisfies Keymap;
 
 onBeforeUnmount(() => {
+	visibleModals.value--;
 	releaseFocusTrap?.();
 	items.clear();
 	window.removeEventListener('resize', onResize);

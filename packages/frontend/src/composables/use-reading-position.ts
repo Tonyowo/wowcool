@@ -141,11 +141,15 @@ export function useReadingPosition(
 
 		function capture(target?: EventTarget | null) {
 			window.clearTimeout(timer);
+			timer = undefined;
 			if (restoring || !current()) return;
 			const bounds = container.getBoundingClientRect();
 			const card = recommendation && target instanceof Element ? target.closest<HTMLElement>('[data-scroll-anchor]') : null;
 			const selected = card && content.contains(card) ? card : null;
-			if (selected) window.clearTimeout(settledCapture);
+			if (selected) {
+				window.clearTimeout(settledCapture);
+				settledCapture = undefined;
+			}
 			const list = container.scrollTop > 0 || selected ? entries() : [];
 			const visible = selected ?? (list.length ? visibleScrollAnchor(content, bounds) : null);
 			const index = visible ? list.indexOf(visible) : list.findLastIndex(el => el.offsetHeight && el.getBoundingClientRect().top <= bounds.top + bounds.height / 2);
@@ -181,7 +185,10 @@ export function useReadingPosition(
 			timer = window.setTimeout(capture, 150);
 			// Offscreen card swaps can change the reading offset after scrolling stops.
 			window.clearTimeout(settledCapture);
-			settledCapture = window.setTimeout(capture, 650);
+			settledCapture = window.setTimeout(() => {
+				settledCapture = undefined;
+				capture();
+			}, 650);
 		};
 		const events = new AbortController();
 		const options = { signal: events.signal, passive: true };
@@ -206,7 +213,15 @@ export function useReadingPosition(
 			if (event.target instanceof Node && container.contains(event.target)) stop();
 			capture(event.target);
 		}, { ...options, capture: true });
-		window.addEventListener('pagehide', () => capture(), options);
+		// Mobile Safari can suspend a standalone window before pagehide or the
+		// delayed scroll sample. Preserve an explicit card selection when idle.
+		const flushScroll = () => {
+			if (timer != null || settledCapture != null) capture();
+		};
+		window.document.addEventListener('visibilitychange', () => {
+			if (window.document.hidden) flushScroll();
+		}, options);
+		window.addEventListener('pagehide', flushScroll, options);
 		const timeout = restoring ? window.setTimeout(stop, remaining > 8 ? 20000 : 6000) : undefined;
 		if (restoring) {
 			if (timeline || recommendation) {

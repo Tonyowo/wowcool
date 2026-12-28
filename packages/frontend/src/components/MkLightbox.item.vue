@@ -76,6 +76,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						:alt="content.file?.comment ?? ''"
 						draggable="false"
 						@load="thumbnailContentLoaded = true"
+						@error="thumbnailFailed = true"
 					>
 
 					<template v-if="activated">
@@ -84,7 +85,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							:key="loadAttempt"
 							ref="imageEl"
 							:class="[$style.content, { [$style.pixelatedZoom]: pixelatedZoom }]"
-							:style="{ visibility: thumbnailUrl != null ? 'hidden' : undefined }"
+							:style="{ visibility: thumbnailUrl != null || loadError ? 'hidden' : undefined }"
 							:src="content.url"
 							:alt="content.file?.comment ?? undefined"
 							draggable="false"
@@ -136,16 +137,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 							@error="onMediaError"
 						/>
 					</template>
-
-					<div v-if="activated && loadError" :class="[$style.loading, $style.loadError]" @click.stop>
-						<MkError @retry="retryLoad"/>
-					</div>
-					<div v-else-if="activated && (!originalContentLoaded || (isMediaControlledByMisskey && isMediaPlaying && (!isMediaReady || !isMediaActuallyPlaying)))" :class="$style.loading">
-						<MkLoading/>
-					</div>
 				</template>
 			</div>
 		</div>
+	</div>
+
+	<!-- Keep feedback outside the zoom transform and swipe pointer capture. -->
+	<div v-if="activated && !hide && loadError" :class="[$style.loading, $style.loadError]">
+		<MkError @retry="retryLoad"/>
+	</div>
+	<div v-else-if="activated && !hide && (!originalContentLoaded || (isMediaControlledByMisskey && isMediaPlaying && (!isMediaReady || !isMediaActuallyPlaying)))" :class="$style.loading">
+		<MkLoading/>
 	</div>
 
 	<!-- Preserve playback settings and pending playback listeners while a video is off screen. -->
@@ -332,14 +334,20 @@ function onMediaError() {
 }
 
 function retryLoad() {
+	// The retry button disappears. Keep keyboard navigation inside this viewer.
+	rootEl.value?.closest<HTMLElement>('[role="dialog"]')?.focus({ preventScroll: true });
 	loadError.value = false;
 	originalContentLoaded.value = false;
 	loadAttempt.value++;
+	if (!photo && props.current) {
+		nextTick(() => playWhenAvailable());
+	}
 }
 
 const thumbnailContentLoaded = ref(false);
+const thumbnailFailed = ref(false);
 const thumbnailUrl = computed(() => {
-	if (originalContentLoaded.value && (props.content.type === 'image' || thumbnailContentLoaded.value)) return null;
+	if (thumbnailFailed.value || (originalContentLoaded.value && (props.content.type === 'image' || thumbnailContentLoaded.value))) return null;
 	return props.content.thumbnailUrl;
 });
 
@@ -1069,7 +1077,7 @@ function animateFromSourceToNeutral() {
 	});
 }
 
-watch([thumbnailContentLoaded, originalContentLoaded], () => {
+watch([thumbnailContentLoaded, originalContentLoaded, loadError], () => {
 	animateFromSourceToNeutral();
 }, { once: true });
 
@@ -1227,6 +1235,7 @@ function onActive() {
 
 function onDeactive() {
 	stopPendingPlay?.();
+	stopInertia();
 	if (isZooming.value) {
 		isZooming.value = false;
 		resetToNeutral(animationEnabled);
@@ -1387,7 +1396,14 @@ defineExpose({
 }
 
 .loadError {
-	pointer-events: auto;
+	> :global([role="alert"]) {
+		pointer-events: auto;
+		background: var(--MI_THEME-panel);
+		border-radius: var(--MI-radius);
+		padding: 20px 24px;
+		max-width: calc(100% - 32px);
+		box-sizing: border-box;
+	}
 }
 
 .transformer {

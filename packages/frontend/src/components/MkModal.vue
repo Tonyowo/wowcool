@@ -353,8 +353,21 @@ onMounted(() => {
 			});
 		}
 		if (modalType === 'popup' && anchorElement) {
+			let frame = 0;
+			const followAnchor = (event: Event) => {
+				if (frame || !(event.target instanceof Node) || !event.target.contains(anchorElement)) return;
+				frame = window.requestAnimationFrame(() => {
+					frame = 0;
+					if (anchorElement.isConnected) align();
+				});
+			};
 			window.addEventListener('resize', align);
-			onCleanup(() => window.removeEventListener('resize', align));
+			window.document.addEventListener('scroll', followAnchor, true);
+			onCleanup(() => {
+				window.removeEventListener('resize', align);
+				window.document.removeEventListener('scroll', followAnchor, true);
+				window.cancelAnimationFrame(frame);
+			});
 		}
 		transformOrigin.value = 'center';
 		if (content.value) {
