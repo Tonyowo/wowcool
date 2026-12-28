@@ -157,11 +157,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					:reactionEmojis="$appearNote.reactionEmojis"
 					:myReaction="$appearNote.myReaction"
 					:noteId="appearNote.id"
-				>
-					<template v-if="standalone" #add>
-						<button class="_button" :class="$style.addReaction" :aria-label="i18n.ts.reaction" @click="react()"><i class="ti ti-mood-plus" aria-hidden="true"></i></button>
-					</template>
-				</MkReactionsViewer>
+				/>
 
 				<div :class="$style.footer">
 					<span v-if="archived" :class="$style.archive">{{ i18n.ts._communityViewing.archive }} · {{ i18n.ts._communityViewing.readOnly }}</span>
@@ -183,8 +179,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 						v-if="!archived"
 						ref="likeButton" class="_button" :class="[$style.footerButton, { [$style.liked]: liked, [$style.reacted]: selectedEmoji }]"
 						:aria-label="reactionLabel" :title="reactionLabel" :aria-pressed="!!$appearNote.myReaction" :disabled="likePending" :aria-busy="likePending"
+						:aria-keyshortcuts="appearNote.reactionAcceptance === 'likeOnly' ? undefined : 'Alt+ArrowDown'"
 						@pointerdown="startHold" @pointermove="moveHold" @pointerup="cancelHold" @pointercancel="cancelHold" @pointerleave="cancelHold"
-						@touchend="endTouch" @contextmenu.stop.prevent @click="clickLike($event)"
+						@keydown.alt.down.stop.prevent="reactionMenu()" @contextmenu.stop.prevent="reactionMenu($event)"
+						@touchend="endTouch" @click="clickLike($event)"
 					>
 						<template v-if="selectedEmoji">
 							<MkReactionIcon :class="$style.currentEmoji" :reaction="selectedEmoji"/>
@@ -193,7 +191,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<template v-else>
 							<i aria-hidden="true" class="ti" :class="liked ? 'ti-heart-filled' : 'ti-heart'"></i>
 							<span :class="$style.actionLabel">{{ i18n.ts._community.like }}</span>
-							<span v-if="likeCount > 0 && !standalone" :class="$style.footerButtonCount">{{ likeCount > 999 ? '999+' : number(likeCount) }}</span>
+							<span v-if="likeCount > 0" :class="$style.footerButtonCount">{{ likeCount > 999 ? '999+' : number(likeCount) }}</span>
 						</template>
 					</button>
 					<button
@@ -411,7 +409,7 @@ const {
 	reply,
 	react,
 	reactViaMfmEmoji,
-	liked, likePending, likeCount, extraReactions, startHold, moveHold, cancelHold, endTouch, clickLike, clickBookmark, bookmarkMenu,
+	liked, likePending, likeCount, extraReactions, startHold, moveHold, cancelHold, endTouch, clickLike, clickBookmark, bookmarkMenu, reactionMenu,
 	onContextmenu,
 	showMenu,
 	clip,
@@ -1252,7 +1250,7 @@ const keymap = {
 	@container (min-width: 541px) {
 		.chips { margin-top: 13px; }
 	}
-	.chips.standard > button:not(.addReaction) {
+	.chips.standard > button {
 		height: 30px;
 		border-radius: 7px;
 		padding-inline: 7px;

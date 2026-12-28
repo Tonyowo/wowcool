@@ -69,7 +69,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				WHERE e."createdAt" >= CURRENT_TIMESTAMP - INTERVAL '7 days' AND NOT e.baseline AND e.score > 0
 			), bursts AS (
 				SELECT target, bucket, score, COUNT(DISTINCT "userId")::int AS voters FROM recent
-				WHERE score IN (1, 10) GROUP BY target, bucket, score HAVING COUNT(DISTINCT "userId") >= 5
+				WHERE score IN (0.5, 1, 10) GROUP BY target, bucket, score HAVING COUNT(DISTINCT "userId") >= 5
 			), batches AS (
 				SELECT "userId", bucket, COUNT(DISTINCT target)::int AS works FROM recent
 				GROUP BY "userId", bucket HAVING COUNT(DISTINCT target) >= 10

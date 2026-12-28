@@ -172,26 +172,27 @@ describe('comment actions', () => {
 		expect(actions.reply).toHaveBeenLastCalledWith(undefined, reply);
 	});
 
-	test('keeps comment actions in post order with an accessible reply bubble', async () => {
+	test('keeps reply, like and more in the comment toolbar', async () => {
 		const view = render(MkNote, { ...options, props: { note: comment(), compact: true } });
 		const reply = view.getByRole('button', { name: i18n.ts.reply });
 		expect(view.container.querySelector('a .ti-arrow-back-up')).toBeNull();
 		expect(reply.querySelector('.ti-message-circle')).not.toBeNull();
 		expect(Array.from(view.container.querySelectorAll('footer button'), button => button.getAttribute('aria-label'))).toEqual([
-			i18n.ts.reply, i18n.ts._community.reposts, i18n.ts._community.like, i18n.ts.more,
+			i18n.ts.reply, i18n.ts._community.like, i18n.ts.more,
 		]);
 		expect(view.queryByTestId('parent-preview')).toBeNull();
 		expect(states.get('comment').options.forceCapture).toBe(true);
 
 		await fireEvent.click(reply);
-		await fireEvent.click(view.getByRole('button', { name: i18n.ts._community.reposts }));
+		expect(view.queryByRole('button', { name: i18n.ts._community.reposts })).toBeNull();
 		expect(view.queryByRole('button', { name: i18n.ts._community.react })).toBeNull();
 		const like = view.getByRole('button', { name: i18n.ts._community.like });
 		await fireEvent.pointerDown(like);
 		await fireEvent.pointerUp(like);
 		await fireEvent.click(like);
 		await fireEvent.click(view.getByRole('button', { name: i18n.ts.more }));
-		for (const action of Object.values(actions)) expect(action).toHaveBeenCalledOnce();
+		expect(actions.renote).not.toHaveBeenCalled();
+		for (const action of [actions.reply, actions.startHold, actions.cancelHold, actions.clickLike, actions.showMenu]) expect(action).toHaveBeenCalledOnce();
 		expect(push).not.toHaveBeenCalled();
 
 		states.get('comment').isDeleted.value = true;

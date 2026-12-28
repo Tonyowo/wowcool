@@ -16445,6 +16445,46 @@ export interface Locale extends ILocale {
          */
         "histogram": string;
         /**
+         * 評価の仕組み
+         */
+        "ratingRules": string;
+        /**
+         * 点数
+         */
+        "ratingBand": string;
+        /**
+         * 人数
+         */
+        "ratingVotes": string;
+        /**
+         * 割合
+         */
+        "ratingShare": string;
+        /**
+         * 評価数が少なめ
+         */
+        "ratingFew": string;
+        /**
+         * 評価数が不足しています
+         */
+        "ratingInsufficient": string;
+        /**
+         * 1人につき最新の有効な評価を1件だけ集計し、平均点を小数第1位に丸めます。点数のないレビューと取り消した評価は含みません。
+         */
+        "ratingMethod": string;
+        /**
+         * 3人から平均点、10人から評判を表示します。各区分には表示点と0.5点下の評価を含みます（例：8.5と9は9点）。
+         */
+        "ratingBands": string;
+        /**
+         * 高評価・月間・年間ランキングでは加重平均を順位にのみ使用し、表示は実際の平均点です。
+         */
+        "ratingRank": string;
+        /**
+         * おすすめしない|かなり悪い|いまひとつ|普通|まずまず|おすすめ|特におすすめ|傑作|神作
+         */
+        "ratingLabels": string;
+        /**
          * 評価を取り消す
          */
         "clearScore": string;

@@ -55,7 +55,7 @@ export class MiWorkRating {
 	@Column('varchar', { length: 1000, default: '' })
 	public memo: string;
 
-	@Column('smallint')
+	@Column('double precision')
 	public score: number;
 
 	@Column('varchar', { length: 500 })

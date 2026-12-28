@@ -9,6 +9,7 @@ import { DataSource } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { MiWorkSubtitle } from '@/models/WorkSubtitle.js';
+import { catalogueCategory } from '@/misc/work-catalogue.js';
 import { workIdParam } from '@/misc/work-ratings.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 
@@ -57,6 +58,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				.innerJoin('s.user', 'u')
 				.where('u.host IS NULL AND NOT u."isDeleted" AND NOT u."isSuspended"')
 				.andWhere('w.visible AND w."matchState" IN (\'single\', \'separate\')')
+				.andWhere(`${catalogueCategory('w')} IS DISTINCT FROM 'game'`)
 				.setParameter('viewer', me.id);
 			if (ps.mine) {
 				query.andWhere('s.userId = :viewer');

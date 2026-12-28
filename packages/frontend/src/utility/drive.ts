@@ -54,6 +54,7 @@ export class UploadAbortedError extends Error {
 
 export function uploadFile(file: File | Blob, options: {
 	postMedia?: boolean;
+	inlineUpload?: boolean;
 	name?: string;
 	folderId?: string | null;
 	isSensitive?: boolean;
@@ -89,12 +90,13 @@ export function uploadFile(file: File | Blob, options: {
 		xhr.responseType = 'json';
 		xhr.timeout = 15 * 60 * 1000;
 		xhr.onerror = xhr.ontimeout = () => {
-			os.alert({ type: 'error', title: i18n.ts.failedToUpload, text: i18n.ts.tryAgain });
+			if (!options.inlineUpload) os.alert({ type: 'error', title: i18n.ts.failedToUpload, text: i18n.ts.tryAgain });
 			reject();
 		};
 		xhr.onload = () => {
 			const res = xhr.response;
 			if (xhr.status !== 200 || typeof res?.id !== 'string') {
+				if (options.inlineUpload && xhr.status >= 500) return reject();
 				if (xhr.status === 413) {
 					os.alert({
 						type: 'error',

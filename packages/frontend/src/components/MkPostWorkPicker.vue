@@ -32,10 +32,11 @@ import MkModalWindow from '@/components/MkModalWindow.vue';
 import MkInput from '@/components/MkInput.vue';
 import XCover from '@/pages/kuping-cover.vue';
 import { i18n } from '@/i18n.js';
+import { catalogueCategory } from '@/utility/interest-directory.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 
 type Work = entities.WorksSearchResponse[number];
-defineProps<{ title?: string }>();
+const props = defineProps<{ title?: string; forSubtitles?: boolean }>();
 const emit = defineEmits<{
 	(ev: 'closed'): void;
 	(ev: 'selected', work: Work): void;
@@ -63,8 +64,10 @@ watch([query, retry], ([input], _, cleanup) => {
 	failed.value = false;
 	const timer = window.setTimeout(async () => {
 		try {
-			const results = await misskeyApi('works/search', { query: input.trim(), limit: 12 }, undefined, signal);
-			if (!signal.aborted) rows.value = results;
+			const results = await misskeyApi('works/search', { query: input.trim(), limit: props.forSubtitles ? 36 : 12 }, undefined, signal);
+			if (!signal.aborted) rows.value = props.forSubtitles
+				? results.filter(work => catalogueCategory(work.category, work.parent) !== 'game').slice(0, 12)
+				: results;
 		} catch {
 			if (!signal.aborted) failed.value = true;
 		} finally {

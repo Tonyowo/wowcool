@@ -5,58 +5,54 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div :class="$style.chart" role="group" :aria-label="kp.histogram">
-	<div :class="$style.mean">
-		<strong>{{ ratings.average.toFixed(1) }}</strong>
-		<span aria-hidden="true" :class="$style.stars"><span :style="{ width: ratings.average * 10 + '%' }">★★★★★</span>★★★★★</span>
-		<small>{{ i18n.tsx._kuping.voters({ n: ratings.count }) }}</small>
+	<div :class="[$style.row, $style.legend]">
+		<span>{{ kp.ratingBand }}</span><span></span><span>{{ kp.ratingVotes }}</span><span>{{ kp.ratingShare }}</span>
 	</div>
-	<div>
-		<div v-for="n in [5, 4, 3, 2, 1]" :key="n" :class="$style.row">
-			<span>{{ n }} ★</span>
-			<progress :value="ratings.distribution[n - 1]" :max="ratings.count" :aria-label="n + ' ★'" :title="i18n.tsx._kuping.voters({ n: ratings.distribution[n - 1] })"></progress>
-			<span>{{ Math.round(100 * ratings.distribution[n - 1] / ratings.count) }}%</span>
-		</div>
+	<div v-for="row in rows" :key="row.label" :class="$style.row">
+		<span>{{ row.label }}</span>
+		<progress :value="row.votes" :max="ratings.count" :aria-label="row.label" :title="i18n.tsx._kuping.voters({ n: row.votes })"></progress>
+		<span>{{ row.votes }}</span>
+		<span>{{ row.percent }}%</span>
 	</div>
 </div>
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue';
 import type { entities } from 'misskey-js';
 import { i18n } from '@/i18n.js';
 
-defineProps<{ ratings: Pick<entities.WorksRatingsResponse, 'count' | 'average' | 'distribution'> }>();
+const props = defineProps<{ ratings: Pick<entities.WorksRatingsResponse, 'count' | 'distribution' | 'distribution10'> }>();
 const kp = i18n.ts._kuping;
+const rows = computed(() => {
+	const { distribution10, distribution, count } = props.ratings;
+	// During a rolling deployment an older server only knows five star buckets.
+	return (distribution10 ?? distribution).map((votes, i) => ({
+		label: distribution10 ? (i + 0.5) + '–' + (i + 1) : (i + 1) + ' ★',
+		votes,
+		percent: count ? Math.round(votes * 1000 / count) / 10 : 0,
+	})).reverse();
+});
 </script>
 
 <style module lang="scss">
 .chart {
-	display: grid;
-	grid-template-columns: 34% minmax(0, 1fr);
-	align-items: center;
-	gap: 12px;
-	padding-block: 6px;
+	padding-block: 8px;
 	font-variant-numeric: tabular-nums;
 }
-.mean {
-	display: grid;
-	justify-items: center;
-	gap: 4px;
-	strong { font-size: 29px; }
-	small { text-align: center; font-size: 12px; }
-}
-.stars {
-	position: relative;
-	white-space: nowrap;
-	color: var(--MI_THEME-divider);
-	span { position: absolute; overflow: hidden; color: var(--MI_THEME-warn); }
+.legend {
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+	margin-bottom: 3px;
 }
 .row {
 	display: grid;
-	grid-template-columns: 28px 1fr 38px;
+	grid-template-columns: 4em minmax(20px, 1fr) 3em 4em;
 	align-items: center;
-	min-height: 20px;
+	gap: 8px;
+	min-height: 23px;
 	font-size: 12px;
-	span:last-child { text-align: end; }
+	span:nth-last-child(-n+2) { text-align: end; min-width: 2em; }
+	span:last-child { color: var(--MI_THEME-muted, var(--MI_THEME-fg)); }
 	progress {
 		width: 100%;
 		height: 6px;
@@ -66,8 +62,8 @@ const kp = i18n.ts._kuping;
 		border-radius: 6px;
 		overflow: hidden;
 		&::-webkit-progress-bar { background: transparent; }
-		&::-webkit-progress-value { background: var(--MI_THEME-warn); }
-		&::-moz-progress-bar { background: var(--MI_THEME-warn); }
+		&::-webkit-progress-value { background: var(--MI_THEME-warn); border-radius: 6px; }
+		&::-moz-progress-bar { background: var(--MI_THEME-warn); border-radius: 6px; }
 	}
 }
 </style>

@@ -34,6 +34,9 @@
 			outline: 2px solid var(--MI_THEME-accent);
 			.menuButton, .remove { visibility: hidden; }
 		}
+		[data-transfer-locked] {
+			.menuButton, .remove { visibility: hidden; }
+		}
 		.menuButton {
 			top: 4px;
 			left: 4px;

@@ -9,7 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<i class="ti ti-search" aria-hidden="true"></i>
 		<input v-model="query" type="search" maxlength="120" :aria-label="kp.search" :placeholder="kp.search"/>
 	</form>
-	<section v-if="score?.count && path === '/works/:workId' && router.currentRef.value.props.get('workId') === score.id" class="_panel" :class="$style.panel">
+	<section v-if="score && score.count >= minimumRatings && path === '/works/:workId' && router.currentRef.value.props.get('workId') === score.id" class="_panel" :class="$style.panel">
 		<div :class="$style.heading"><i class="ti ti-chart-bar" aria-hidden="true"></i><strong>{{ kp.histogram }}</strong></div>
 		<XDistribution :ratings="score"/>
 	</section>
@@ -44,7 +44,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<b>{{ index + 1 }}</b>
 			<XCover :work="work"/>
 			<div><strong class="_nowrap">{{ work.title }}</strong><small>{{ previewBoard === 'hot' ? i18n.tsx._kuping.rankActive({ n: participants }) : i18n.tsx._kuping.voters({ n: work.count }) }}</small></div>
-			<b v-if="work.count">★ {{ work.average.toFixed(1) }}</b>
+			<b v-if="work.count >= minimumRatings">★ {{ work.average.toFixed(1) }}</b>
 		</MkA>
 	</section>
 	<section class="_panel" :class="$style.panel">
@@ -61,6 +61,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import type { entities } from 'misskey-js';
 import { inject, computed, ref, shallowRef, watch } from 'vue';
 import { $i } from '@/i.js';
+import { minimumRatings } from '@/utility/work-rating-display.js';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
 import { useRouter } from '@/router.js';

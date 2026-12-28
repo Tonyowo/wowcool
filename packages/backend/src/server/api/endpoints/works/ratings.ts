@@ -28,6 +28,7 @@ export const meta = {
 		type: 'object', optional: false, nullable: false,
 		properties: {
 			followingReviews: number, followingVotes: number, followingAverage: number,
+			distribution10: { type: 'array', optional: false, nullable: false, items: number },
 			count: number, average: number, distribution: { type: 'array', optional: false, nullable: false, items: number },
 			reviews: {
 				type: 'array', optional: false, nullable: false,
@@ -69,6 +70,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				SELECT score, COUNT(*)::int AS votes,
 					COUNT(*) FILTER (WHERE review <> '' AND ${followed} ${reviewAccess})::int AS friends
 				FROM latest r GROUP BY score`, [ids, viewer, settings.ugcVisibilityForVisitor]);
+			// Keep the original five buckets for cached clients.
+			const distribution10 = Array<number>(10).fill(0);
 			const distribution = [0, 0, 0, 0, 0];
 			let count = 0;
 			let sum = 0;
@@ -80,6 +83,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				if (!group.score) continue;
 				followingVotes += group.friends;
 				followingSum += group.score * group.friends;
+				distribution10[Math.ceil(group.score) - 1] += group.votes;
 				distribution[Math.ceil(group.score / 2) - 1] += group.votes;
 				count += group.votes;
 				sum += group.score * group.votes;
@@ -108,7 +112,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				const user = byId.get(userId);
 				return user ? [{ user, reviewId, likes, replies, liked, score, review, spoiler, updatedAt: reviewedAt.toISOString() }] : [];
 			});
-			return { followingReviews, followingVotes, followingAverage, count, average: count ? Math.round(sum * 10 / count) / 10 : 0, distribution, reviews, more };
+			return { followingReviews, followingVotes, followingAverage, count, average: count ? Math.round(sum * 10 / count) / 10 : 0, distribution, distribution10, reviews, more };
 		});
 	}
 }

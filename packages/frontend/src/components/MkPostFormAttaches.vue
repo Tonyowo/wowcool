@@ -7,6 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div v-show="props.modelValue.length !== 0" ref="rootEl" :class="[$style.root, { [$style.composer]: composer }]">
 	<MkDraggable
 		:manualDragStart="composer || locked"
+		:disableTransitions="composer && locked"
 		:modelValue="props.modelValue"
 		:class="$style.files"
 		direction="horizontal"
@@ -15,6 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<template #default="{ item, index }">
 			<div
 				:data-grid-sort-id="item.id"
+				:data-transfer-locked="locked || undefined"
 				:data-grid-moving="touchDraggingItemId ? (touchDraggingItemId === item.id ? 'held' : 'shift') : undefined"
 				:class="[
 					$style.file,
@@ -55,6 +57,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</button>
 				<template v-if="composer">
 					<i v-if="item.type.startsWith('video/') && !item.isSensitive" class="ti ti-player-play" :class="$style.play" aria-hidden="true"></i>
+					<i v-if="completedIds?.has(item.id)" class="ti ti-check" :class="$style.uploaded" aria-hidden="true"></i>
 					<span :class="$style.position">{{ previewIndex(index) + 1 }}</span>
 					<button type="button" class="_button" :class="$style.remove" :disabled="locked" :aria-label="i18n.ts.remove + ' ' + item.name" @mousedown.stop @touchstart.stop @pointerdown.stop @click.stop="detachMedia(item.id)"><i class="ti ti-x" aria-hidden="true"></i></button>
 				</template>
@@ -105,6 +108,7 @@ const props = withDefaults(defineProps<{
 	composer?: boolean;
 	locked?: boolean;
 	showAddButton?: boolean;
+	completedIds?: ReadonlySet<string>;
 	maxFiles?: number;
 }>(), {
 	maxFiles: 18,
@@ -467,4 +471,26 @@ function showFileMenu(file: Misskey.entities.DriveFile, ev: MouseEvent | Pointer
 }
 
 @include tiles.composer-tiles(files);
+
+.uploaded {
+	position: absolute;
+	inset: 0;
+	margin: auto;
+	display: grid;
+	place-items: center;
+	width: 38px;
+	height: 38px;
+	z-index: 5;
+	border-radius: 50%;
+	background: var(--MI_THEME-primaryButton);
+	color: var(--MI_THEME-primaryButtonFg);
+	pointer-events: none;
+	font-size: 21px;
+	animation: confirmUpload 650ms ease-out both;
+}
+@keyframes confirmUpload {
+	0% { transform: scale(.8); }
+	65% { opacity: 1; transform: scale(1); }
+	100% { opacity: 0; transform: scale(.93); }
+}
 </style>

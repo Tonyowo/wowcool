@@ -13,3 +13,7 @@ export const inCatalogue = (id: string) => catalogueIds.some(category => categor
 export function catalogueCategory(alias: 'w' | 'work') {
 	return `(CASE WHEN ${alias}.category IN ${catalogueSql} THEN ${alias}.category WHEN ${alias}.parent IN ${catalogueSql} THEN ${alias}.parent END)`;
 }
+
+export function supportsSubtitles(work: { category: string; parent: string }) {
+	return (inCatalogue(work.category) ? work.category : work.parent) !== 'game';
+}

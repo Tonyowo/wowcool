@@ -4,6 +4,7 @@
  */
 
 import { test, expect } from 'vitest';
+import { supportsSubtitles } from '@/misc/work-catalogue.js';
 import { mergeCalendarRead, subtitleSeen } from '@/misc/public-work-subtitle.js';
 
 test('old devices and withdrawn releases cannot resurrect a read subtitle', () => {
@@ -16,4 +17,12 @@ test('old devices and withdrawn releases cannot resurrect a read subtitle', () =
 	expect(subtitleSeen(previous, 1798437816450)).toBe(false);
 	expect(subtitleSeen('episode:2026-12-28:4', 0)).toBe(false);
 	expect(subtitleSeen(null, 0)).toBe(false);
+});
+
+test('games and their subcategories skip subtitles without affecting adaptations', () => {
+	expect(supportsSubtitles({ category: 'game', parent: '' })).toBe(false);
+	expect(supportsSubtitles({ category: 'mobile', parent: 'game' })).toBe(false);
+	for (const category of ['anime', 'film', 'tv']) {
+		expect(supportsSubtitles({ category, parent: 'game' })).toBe(true);
+	}
 });

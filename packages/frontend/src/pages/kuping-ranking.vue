@@ -36,6 +36,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div v-if="rules && result" :class="$style.rules">
 				<div v-if="calendar">{{ kp.rankPeriod }}</div>
 				<div>{{ selected === 'hot' ? kp.hotRule : fmt.rankWeight({ min: result.minimum, prior: result.prior }) }}</div>
+				<div v-if="!calendar">{{ kp.ratingMethod }}</div>
 				<div>{{ kp.rankLimit }}</div>
 				<div>{{ kp.auditPublic }}</div>
 			</div>
@@ -52,8 +53,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<span v-if="mediaLine(work.mediaInfo) || work.aliases || work.description" class="_nowrap">{{ mediaLine(work.mediaInfo) || work.aliases || work.description }}</span>
 				</div>
 				<div :class="$style.value">
-					<b v-if="work.count">★ {{ work.average.toFixed(1) }}</b>
-					<small v-else>{{ kp.noScore }}</small>
+					<b v-if="work.count >= minimumRatings">★ {{ work.average.toFixed(1) }}</b>
+					<small v-else>{{ work.count ? kp.ratingInsufficient : kp.noScore }}</small>
+					<small v-if="work.count >= minimumRatings && work.count < verdictMinimum">{{ kp.ratingFew }}</small>
 					<small v-if="rules && weighted != null">{{ fmt.rankWeighted({ score: weighted.toFixed(2) }) }}</small>
 					<small>{{ selected === 'hot' ? fmt.rankActive({ n: participants }) : fmt.voters({ n: work.count }) }}</small>
 				</div>
@@ -86,6 +88,7 @@ import type { entities } from 'misskey-js';
 import { url } from '@@/js/config.js';
 import { shareUrl } from '@/utility/share-url.js';
 import { $i } from '@/i.js';
+import { minimumRatings, verdictMinimum } from '@/utility/work-rating-display.js';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
 import { definePage } from '@/page.js';
@@ -238,7 +241,7 @@ definePage(() => ({ title: kp.ranking, icon: 'ti ti-podium' }));
 	padding-inline: 6px;
 	&:enabled:hover, &[aria-expanded=true] { color: var(--MI_THEME-accent); }
 }
-.rules { font-size: 14px; line-height: 1.75; padding: 4px 0 14px; }
+.rules { display: grid; gap: 5px; font-size: 13px; line-height: 1.7; padding: 12px 16px; margin-bottom: 12px; background: var(--MI_THEME-bg); border-radius: 12px; }
 .item {
 	display: grid;
 	grid-template-columns: 30px 66px minmax(0, 1fr) auto;

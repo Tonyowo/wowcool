@@ -170,9 +170,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<template v-if="!visitorPreview" #more>
 					<MkA :to="`/notes/${appearNote.id}/reactions`" :class="[$style.reactionOmitted]">{{ i18n.ts.more }}</MkA>
 				</template>
-				<template v-if="styledCard && !visitorPreview" #add>
-					<button type="button" class="_button" :class="$style.addReaction" :aria-label="i18n.ts.reaction" @click.stop="react()"><i class="ti ti-mood-plus" aria-hidden="true"></i></button>
-				</template>
 			</MkReactionsViewer>
 			<slot name="replyPreview"/>
 			<MkA v-if="discussionLink" :class="$style.newReplies" :to="discussionLink" @click.stop>
@@ -192,7 +189,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<p v-if="!compact && !discussion && appearNote.repliesCount > 0" :class="$style.footerButtonCount">{{ appearNote.repliesCount > 999 ? '999+' : number(appearNote.repliesCount) }}</p>
 				</button>
 				<button
-					v-if="!archived && canRenote"
+					v-if="!compact && !archived && canRenote"
 					ref="renoteButton"
 					:class="$style.footerButton"
 					class="_button"
@@ -205,8 +202,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 					v-if="!archived"
 					ref="likeButton" class="_button" :class="[$style.footerButton, { [$style.liked]: liked, [$style.reacted]: selectedEmoji }]"
 					:aria-label="reactionLabel" :title="reactionLabel" :aria-pressed="!!$appearNote.myReaction" :disabled="likePending" :aria-busy="likePending"
+					:aria-keyshortcuts="appearNote.reactionAcceptance === 'likeOnly' ? undefined : 'Alt+ArrowDown'"
 					@pointerdown="startHold" @pointermove="moveHold" @pointerup="cancelHold" @pointercancel="cancelHold" @pointerleave="cancelHold"
-					@touchend="endTouch" @contextmenu.stop.prevent @click="clickLike($event, onMockReaction)"
+					@keydown.alt.down.stop.prevent="reactionMenu()" @contextmenu.stop.prevent="reactionMenu($event)"
+					@touchend="endTouch" @click="clickLike($event, onMockReaction)"
 				>
 					<template v-if="selectedEmoji">
 						<MkReactionIcon :class="$style.currentEmoji" :reaction="selectedEmoji"/>
@@ -414,7 +413,7 @@ const {
 	reply,
 	react,
 	reactViaMfmEmoji,
-	liked, likePending, likeCount, extraReactions, startHold, moveHold, cancelHold, endTouch, clickLike, clickBookmark, bookmarkMenu,
+	liked, likePending, likeCount, extraReactions, startHold, moveHold, cancelHold, endTouch, clickLike, clickBookmark, bookmarkMenu, reactionMenu,
 	onContextmenu,
 	showMenu,
 	clip,
@@ -1300,7 +1299,7 @@ const keymap = {
 		margin-top: 12px;
 		gap: 6px;
 
-		&.standard > button:not(.addReaction) {
+		&.standard > button {
 			height: 32px;
 			background: var(--chip-background, var(--MI_THEME-buttonBg));
 			border-radius: 8px;
@@ -1440,7 +1439,7 @@ const keymap = {
 	.footer {
 		// Keep the first action inside the comment column's horizontal clip.
 		margin: 0 0 -8px;
-		max-width: 220px;
+		max-width: 168px;
 		font-size: .94em;
 	}
 
@@ -1538,7 +1537,7 @@ const keymap = {
 		margin-top: 13px;
 	}
 
-	.reactions.standard > button:not(.addReaction) {
+	.reactions.standard > button {
 		height: var(--chip-height);
 		border-radius: 7px;
 		padding-inline: 9px;
@@ -1597,7 +1596,7 @@ const keymap = {
 			gap: 5px;
 		}
 
-		.reactions.standard > button:not(.addReaction) {
+		.reactions.standard > button {
 			padding-inline: 6px;
 		}
 
@@ -1652,7 +1651,7 @@ const keymap = {
 
 .replyLabel {
 	display: none;
-	@container (min-width: 218px) {
+	@container (min-width: 164px) {
 		display: inline;
 		font-size: .86rem;
 		white-space: nowrap;

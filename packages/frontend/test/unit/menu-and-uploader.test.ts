@@ -197,6 +197,12 @@ describe('menu and uploader regressions', () => {
 		queue!.items.value = [file];
 		queue!.removeItem({ ...file, id: 'removed' });
 		assert.deepEqual(queue!.items.value.map(item => item.id), ['kept']);
+		const cancel = vi.fn();
+		const processing = queue!.items.value[0];
+		processing.abortPreprocess = cancel;
+		queue!.removeItem(processing);
+		assert.equal(cancel.mock.calls.length, 1);
+		assert.isEmpty(queue!.items.value);
 	});
 
 	function renderQueuedImage() {
@@ -214,7 +220,6 @@ describe('menu and uploader regressions', () => {
 			objectUrl: 'blob:test',
 			uploadFailed: false,
 			aborted: false,
-			compressionLevel: 0,
 			file: new File(['hello'], 'hello.jpg', { type: 'image/jpeg' }),
 			watermarkPreset: null,
 			watermarkLayers: null,
@@ -243,6 +248,17 @@ describe('menu and uploader regressions', () => {
 
 		return { item, view };
 	}
+
+	test('composer shows per-file progress and retries a failed tile without removing it', async () => {
+		const { item, view } = renderQueuedImage();
+		await view.rerender({ composer: true, items: [{ ...item, uploading: true, progress: { value: 7, max: 10 } }] });
+		assert.equal(view.getByRole('progressbar').getAttribute('aria-valuenow'), '70');
+		await view.rerender({ items: [{ ...item, uploadFailed: true }] });
+		assert.isNull(view.queryByRole('progressbar'));
+		await fireEvent.click(view.getByRole('button', { name: i18n.ts._communityViewing.uploadRetry + ' 1' }));
+		assert.equal(view.emitted('retry')?.length, 1);
+		assert.isUndefined(view.emitted('remove'));
+	});
 
 	test('uploader items render queued image previews', async () => {
 		const { item, view } = renderQueuedImage();
@@ -282,6 +298,38 @@ describe('menu and uploader regressions', () => {
 			assert.deepEqual(view.emitted('update:items'), [[[other, item]]]);
 		} finally {
 			rect.mockRestore();
+			if (original) Object.defineProperty(document, 'elementsFromPoint', original);
+			else Reflect.deleteProperty(document, 'elementsFromPoint');
+		}
+	});
+
+	test('composer scrolls while held at an edge and drops using the original slots plus scroll distance', async () => {
+		const { item, view } = renderQueuedImage();
+		const other = { ...item, id: 'item-2', name: 'other.jpg' };
+		await view.rerender({ items: [item, other], composer: true });
+		const [first, last] = view.container.querySelectorAll<HTMLElement>('[data-grid-sort-id]');
+		const box = view.container;
+		box.style.overflowY = 'auto';
+		Object.defineProperties(box, { scrollHeight: { value: 200 }, clientHeight: { value: 100 } });
+		box.scrollTop = 100;
+		vi.spyOn(box, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 100));
+		vi.spyOn(first, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, -100, 90, 90));
+		vi.spyOn(last, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 90, 90));
+		const original = Object.getOwnPropertyDescriptor(document, 'elementsFromPoint');
+		Object.defineProperty(document, 'elementsFromPoint', { configurable: true, value: () => [last] });
+		vi.useFakeTimers();
+		try {
+			const edge = { clientX: 45, clientY: 2, buttons: 1 };
+			await fireEvent.mouseDown(last, { button: 0, clientX: 45, clientY: 50 });
+			await fireEvent.mouseMove(last, edge);
+			vi.advanceTimersByTime(700);
+			await fireEvent.scroll(box);
+			assert.isBelow(box.scrollTop, 1);
+			assert.isUndefined(view.emitted('update:items'));
+			await fireEvent.mouseUp(last, edge);
+			assert.deepEqual(view.emitted('update:items'), [[[other, item]]]);
+		} finally {
+			vi.useRealTimers();
 			if (original) Object.defineProperty(document, 'elementsFromPoint', original);
 			else Reflect.deleteProperty(document, 'elementsFromPoint');
 		}

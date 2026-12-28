@@ -87,7 +87,6 @@ export type UploaderItem = {
 	uploaded: Misskey.entities.DriveFile | null;
 	uploadFailed: boolean;
 	aborted: boolean;
-	compressionLevel: 0 | 1 | 2 | 3;
 	compressedSize?: number | null;
 	preprocessedFile?: Blob | null;
 	file: File;
@@ -111,6 +110,7 @@ export function getTransferName({ name: displayName, uploadName, suffix, file }:
 
 export function useUploader(options: {
 	postMedia?: boolean;
+	inlineUpload?: boolean;
 	folderId?: string | null;
 	multiple?: boolean;
 	features?: UploaderFeatures;
@@ -155,7 +155,6 @@ export function useUploader(options: {
 			aborted: false,
 			uploaded: null,
 			uploadFailed: false,
-			compressionLevel: IMAGE_EDITING_SUPPORTED_TYPES.includes(file.type) ? prefer.s.defaultImageCompressionLevel : VIDEO_COMPRESSION_SUPPORTED_TYPES.includes(file.type) ? prefer.s.defaultVideoCompressionLevel : 0,
 			watermarkPreset,
 			watermarkLayers: watermarkPreset?.layers ?? null,
 			imageFrameParams: null,
@@ -194,6 +193,7 @@ export function useUploader(options: {
 	function removeItem(item: UploaderItem) {
 		const index = items.value.indexOf(item);
 		if (index === -1) return;
+		item.abortPreprocess?.();
 		revokeItemObjectUrls(item);
 		items.value.splice(index, 1);
 	}
@@ -465,73 +465,21 @@ export function useUploader(options: {
 			});
 		}
 
-		if (
-			(IMAGE_EDITING_SUPPORTED_TYPES.includes(item.file.type) || VIDEO_COMPRESSION_SUPPORTED_TYPES.includes(item.file.type)) &&
-			!item.preprocessing &&
-			!item.uploading &&
-			!item.uploaded
-		) {
-			function changeCompressionLevel(level: 0 | 1 | 2 | 3) {
-				item.compressionLevel = level;
-				preprocess(item).then(() => {
-					triggerRef(items);
-				});
-			}
-
-			menu.push({
-				icon: 'ti ti-leaf',
-				text: computed(() => {
-					let text = i18n.ts.compress;
-
-					if (item.compressionLevel === 0 || item.compressionLevel == null) {
-						text += `: ${i18n.ts.none}`;
-					} else if (item.compressionLevel === 1) {
-						text += `: ${i18n.ts.low}`;
-					} else if (item.compressionLevel === 2) {
-						text += `: ${i18n.ts.medium}`;
-					} else if (item.compressionLevel === 3) {
-						text += `: ${i18n.ts.high}`;
-					}
-
-					return text;
-				}),
-				type: 'parent',
-				children: [{
-					type: 'radioOption',
-					text: i18n.ts.none,
-					active: computed(() => item.compressionLevel === 0 || item.compressionLevel == null),
-					action: () => changeCompressionLevel(0),
-				}, {
-					type: 'divider',
-				}, {
-					type: 'radioOption',
-					text: `${i18n.ts.low} (${i18n.ts._compression._quality.high}; ${i18n.ts._compression._size.large})`,
-					active: computed(() => item.compressionLevel === 1),
-					action: () => changeCompressionLevel(1),
-				}, {
-					type: 'radioOption',
-					text: `${i18n.ts.medium} (${i18n.ts._compression._quality.medium}; ${i18n.ts._compression._size.medium})`,
-					active: computed(() => item.compressionLevel === 2),
-					action: () => changeCompressionLevel(2),
-				}, {
-					type: 'radioOption',
-					text: `${i18n.ts.high} (${i18n.ts._compression._quality.low}; ${i18n.ts._compression._size.small})`,
-					active: computed(() => item.compressionLevel === 3),
-					action: () => changeCompressionLevel(3),
-				}],
-			});
-		}
-
 		if (!item.preprocessing && !item.uploading && !item.uploaded) {
 			menu.push({
 				type: 'divider',
-			}, {
-				icon: 'ti ti-upload',
-				text: i18n.ts.upload,
-				action: () => {
-					uploadOne(item);
-				},
-			}, {
+			});
+			// Composer attachments must upload in grid order.
+			if (!options.inlineUpload) {
+				menu.push({
+					icon: 'ti ti-upload',
+					text: i18n.ts.upload,
+					action: () => {
+						uploadOne(item);
+					},
+				});
+			}
+			menu.push({
 				icon: 'ti ti-x',
 				text: i18n.ts.remove,
 				danger: true,
@@ -539,17 +487,13 @@ export function useUploader(options: {
 					removeItem(item);
 				},
 			});
-		} else if (item.preprocessing && item.abortPreprocess != null) {
-			menu.push({
-				type: 'divider',
-			}, {
-				icon: 'ti ti-player-stop',
-				text: i18n.ts.abort,
+		} else if (item.preprocessing && VIDEO_COMPRESSION_SUPPORTED_TYPES.includes(item.file.type)) {
+			menu.push({ type: 'divider' }, {
+				icon: 'ti ti-x',
+				text: i18n.ts.remove,
 				danger: true,
 				action: () => {
-					if (item.abortPreprocess != null) {
-						item.abortPreprocess();
-					}
+					if (item.preprocessing) removeItem(item);
 				},
 			});
 		} else if (item.uploading) {
@@ -576,6 +520,7 @@ export function useUploader(options: {
 
 		const { filePromise, abort } = uploadFile(item.preprocessedFile ?? item.file, {
 			postMedia: options.postMedia,
+			inlineUpload: options.inlineUpload,
 			name: getTransferName(item),
 			folderId: options.folderId === undefined ? ($i.isAdmin ? prefer.s.uploadFolder : null) : options.folderId,
 			isSensitive: isSensitiveForced() || (item.isSensitive ?? false),
@@ -592,9 +537,10 @@ export function useUploader(options: {
 
 		item.abort = () => {
 			item.abort = null;
+			item.aborted = true;
 			abort();
 			item.uploading = false;
-			item.uploadFailed = true;
+			item.uploadFailed = !options.inlineUpload;
 		};
 
 		await filePromise.then((file) => {
@@ -602,7 +548,7 @@ export function useUploader(options: {
 			item.abort = null;
 			events.emit('itemUploaded', { item });
 		}).catch(err => {
-			item.uploadFailed = true;
+			item.uploadFailed = !options.inlineUpload || !(err instanceof UploadAbortedError);
 			item.progress = null;
 			if (!(err instanceof UploadAbortedError)) {
 				throw err;
@@ -735,8 +681,8 @@ export function useUploader(options: {
 		item.compressedSize = null;
 		item.suffix = '';
 
-		const compressionSettings = imageCompression(item.compressionLevel, imageBitmap.width, imageBitmap.height);
-		const needsCompress = item.compressionLevel !== 0 && compressionSettings && IMAGE_EDITING_SUPPORTED_TYPES.includes(preprocessedFile.type) && !(await isAnimated(preprocessedFile));
+		const compressionSettings = imageCompression(imageBitmap.width, imageBitmap.height);
+		const needsCompress = compressionSettings && IMAGE_EDITING_SUPPORTED_TYPES.includes(preprocessedFile.type) && !(await isAnimated(preprocessedFile));
 
 		if (needsCompress) {
 			const config = {
@@ -770,11 +716,12 @@ export function useUploader(options: {
 	async function preprocessForVideo(item: UploaderItem): Promise<void> {
 		let preprocessedFile: Blob | File = item.file;
 
-		const needsCompress = item.compressionLevel !== 0 && VIDEO_COMPRESSION_SUPPORTED_TYPES.includes(preprocessedFile.type);
+		const needsCompress = VIDEO_COMPRESSION_SUPPORTED_TYPES.includes(preprocessedFile.type);
 
 		if (needsCompress) {
 			const mediabunny = await import('mediabunny');
 
+			if (!items.value.includes(item)) return;
 			const source = new mediabunny.BlobSource(preprocessedFile);
 
 			const input = new mediabunny.Input({
@@ -789,13 +736,13 @@ export function useUploader(options: {
 
 			const track = await input.getPrimaryVideoTrack();
 			if (!track) return;
-			const dimensions = videoDimensions(item.compressionLevel, await track.getDisplayWidth(), await track.getDisplayHeight());
+			const dimensions = videoDimensions(await track.getDisplayWidth(), await track.getDisplayHeight());
 			const currentConversion = await mediabunny.Conversion.init({
 				input,
 				output,
 				video: {
 					...dimensions,
-					bitrate: item.compressionLevel === 1 ? mediabunny.QUALITY_VERY_HIGH : item.compressionLevel === 2 ? mediabunny.QUALITY_MEDIUM : mediabunny.QUALITY_VERY_LOW,
+					bitrate: mediabunny.QUALITY_MEDIUM,
 				},
 				audio: {
 					// Explicitly keep audio (don't discard) and copy it if possible
@@ -804,11 +751,12 @@ export function useUploader(options: {
 				},
 			});
 
+			if (!items.value.includes(item)) return;
 			currentConversion.onProgress = newProgress => item.preprocessProgress = newProgress;
 
 			item.abortPreprocess = () => {
 				item.abortPreprocess = null;
-				currentConversion.cancel();
+				void currentConversion.cancel().catch(err => console.warn('Video conversion cancellation failed', err));
 				item.preprocessing = false;
 				item.preprocessProgress = null;
 			};
@@ -819,6 +767,7 @@ export function useUploader(options: {
 				item.abortPreprocess = null;
 			}
 
+			if (!items.value.includes(item)) return;
 			if (!output.target.buffer?.byteLength || output.target.buffer.byteLength >= item.file.size) {
 				item.preprocessedFile = markRaw(item.file);
 				item.compressedSize = null;

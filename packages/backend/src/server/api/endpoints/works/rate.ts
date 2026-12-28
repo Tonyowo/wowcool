@@ -41,7 +41,7 @@ export const paramDef = {
 		workId: workIdParam,
 		version: { ...workIdParam, nullable: true },
 		status: { type: 'string', enum: interestStates },
-		score: { type: 'integer', minimum: 0, maximum: 10 },
+		score: { type: 'number', minimum: 0, maximum: 10, multipleOf: 0.5 },
 		review: { type: 'string', maxLength: 500, pattern: '^[^\\u0000]*$' },
 		spoiler: { type: 'boolean' },
 		showcase: { type: 'boolean' },

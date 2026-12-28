@@ -10,7 +10,7 @@ import { audienceLabel } from './audience-label.js';
 import { getHideMenu, hideTemporarily } from '@/utility/hide-actions.js';
 import { changeFavorite } from '@/composables/use-note-favorite.js';
 import { claimAchievement } from './achievements.js';
-import type { Ref, ShallowRef } from 'vue';
+import type { Ref } from 'vue';
 import type { MenuItem } from '@/types/menu.js';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
@@ -543,9 +543,11 @@ function smallerVisibility(a: Visibility, b: Visibility): Visibility {
 	return 'public';
 }
 
+const pendingReposts = new Set<string>();
+
 export function getRenoteMenu(props: {
 	note: Misskey.entities.Note;
-	renoteButton: ShallowRef<HTMLElement | null | undefined>;
+	renoteButton: Ref<HTMLElement | null> | undefined;
 	mock?: boolean;
 }) {
 	const appearNote = getAppearNote(props.note) ?? props.note;
@@ -563,7 +565,8 @@ export function getRenoteMenu(props: {
 			text: visibility === 'public' ? directRepost : `${directRepost} · ${audienceLabel(selected.privateAudience ?? visibility)}`,
 			icon: 'ti ti-repeat',
 			action: () => {
-				const el = props.renoteButton.value;
+				if (pendingReposts.has(appearNote.id)) return;
+				const el = props.renoteButton?.value;
 				if (el && prefer.s.animation) {
 					const rect = el.getBoundingClientRect();
 					const x = rect.left + (el.offsetWidth / 2);
@@ -576,6 +579,7 @@ export function getRenoteMenu(props: {
 				const localOnly = prefer.s.rememberNoteVisibility ? store.s.localOnly : prefer.s.defaultNoteLocalOnly;
 
 				if (!props.mock) {
+					pendingReposts.add(appearNote.id);
 					misskeyApi('notes/create', {
 						localOnly: !!selected.privateAudience || localOnly,
 						privateAudience: selected.privateAudience,
@@ -584,7 +588,9 @@ export function getRenoteMenu(props: {
 					}).then((res) => {
 						os.toast(i18n.ts.renoted);
 						globalEvents.emit('notePosted', res.createdNote);
-					});
+					}, () => {
+						void os.alert({ type: 'error', text: window.navigator.onLine ? i18n.ts.somethingHappened : i18n.ts._communityRecovery.offline });
+					}).finally(() => pendingReposts.delete(appearNote.id));
 				}
 			},
 		}, ...(props.mock ? [] : [{

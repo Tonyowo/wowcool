@@ -117,7 +117,7 @@ async function hide(row: entities.WorksSubtitlesResponse[number]) {
 
 function start() {
 	if (props.workId) return router.push('/works/subtitles/new/:workId', { params: { workId: props.workId } });
-	const { dispose } = os.popup(defineAsyncComponent(() => import('@/components/MkPostWorkPicker.vue')), { title: l.choose }, {
+	const { dispose } = os.popup(defineAsyncComponent(() => import('@/components/MkPostWorkPicker.vue')), { title: l.choose, forSubtitles: true }, {
 		selected: work => router.push('/works/subtitles/new/:workId', { params: { workId: work.id } }),
 		closed: () => dispose(),
 	});

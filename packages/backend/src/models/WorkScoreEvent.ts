@@ -32,7 +32,7 @@ export class MiWorkScoreEvent {
 	@Column('timestamptz')
 	public createdAt: Date;
 
-	@Column('smallint')
+	@Column('double precision')
 	public score: number;
 
 	@Column('boolean')

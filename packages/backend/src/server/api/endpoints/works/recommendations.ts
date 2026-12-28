@@ -102,7 +102,7 @@ const recommendations = latestVotes('member') + `,
 	), pool AS (
 		SELECT * FROM available WHERE sample <= 32
 	), votes AS (${candidateVotes}), scores AS (
-		SELECT primary_id, COUNT(*)::int AS count, ROUND(AVG(score), 1)::float8 AS average
+		SELECT primary_id, COUNT(*)::int AS count, ROUND(AVG(score::numeric), 1)::float8 AS average
 		FROM votes WHERE score > 0 GROUP BY primary_id
 	), candidates AS (
 		SELECT p.*, COALESCE(sc.count, 0) AS count, COALESCE(sc.average, 0) AS average,

@@ -7,6 +7,8 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/vue';
 import type { entities } from 'misskey-js';
 import { i18n } from '@/i18n.js';
+import { ratingCaption } from '@/utility/work-rating-display.js';
+import Distribution from '@/pages/kuping-distribution.vue';
 import Ratings from '@/pages/kuping-ratings.vue';
 
 const { api, confirm, toast, remember } = vi.hoisted(() => ({
@@ -136,14 +138,15 @@ test('updating interest mid-edit persists only the original review and advances 
 
 test('score alone uses save and first write passes an explicit null version', async () => {
 	api.mockResolvedValueOnce({ items: [] }).mockResolvedValueOnce(summary)
-		.mockResolvedValueOnce({ version: 'v1', reviewId: null }).mockResolvedValueOnce({ ...summary, count: 1, average: 7 });
+		.mockResolvedValueOnce({ version: 'v1', reviewId: null }).mockResolvedValueOnce({ ...summary, count: 1, average: 8.5 });
 	const view = renderWork();
 	await fireEvent.click(await view.findByText(kp.rate));
-	await fireEvent.click(view.getByRole('radio', { name: '7' }));
+	await fireEvent.click(view.container.querySelector('[data-score="8"]')!);
+	await fireEvent.click(view.getByRole('button', { name: kp.myScore + ' +0.5' }));
 	await fireEvent.click(view.getByText(i18n.ts.save));
 	await waitFor(() => expect(view.queryByRole('textbox')).toBeNull());
 	expect(api).toHaveBeenCalledWith('works/rate', expect.objectContaining({
-		workId: work.id, status: 'none', version: null, score: 7, review: '',
+		workId: work.id, status: 'none', version: null, score: 8.5, review: '',
 	}), undefined, expect.anything());
 	expect(remember).toHaveBeenLastCalledWith(work.id, 'none');
 });
@@ -169,16 +172,40 @@ test.each([{ code: 'RATING_CHANGED' }, new DOMException('timeout', 'TimeoutError
 test('summary stars open an editable score, preserving the review until explicit submission', async () => {
 	api.mockImplementation(async path => path === 'works/library' ? { items: [] } : summary);
 	const view = renderWork();
-	const four = await view.findByRole('button', { name: kp.myScore + ' 8 / 10' });
-	await waitFor(() => expect(four.hasAttribute('disabled')).toBe(false));
-	await fireEvent.click(four);
-	await waitFor(() => expect((view.getByRole('radio', { name: '8' }) as HTMLInputElement).checked).toBe(true));
-	expect(view.queryByRole('button', { name: kp.myScore + ' 8 / 10' })).toBeNull();
-	await fireEvent.click(view.getByRole('radio', { name: '7' }));
-	expect((view.getByRole('radio', { name: '7' }) as HTMLInputElement).checked).toBe(true);
+	const quick = await view.findByRole('slider');
+	await waitFor(() => expect(quick.getAttribute('aria-disabled')).toBe('false'));
+	await fireEvent.keyDown(quick, { key: 'ArrowLeft' });
+	expect(view.queryByRole('textbox')).toBeNull();
+	await fireEvent.click(view.container.querySelector('[data-score="8"]')!);
+	await waitFor(() => expect(view.getByRole('slider').getAttribute('aria-valuenow')).toBe('8'));
+	const picker = view.getByRole('slider');
+	expect(picker.querySelectorAll('svg')).toHaveLength(5);
+	await fireEvent.keyDown(picker, { key: 'ArrowLeft' });
+	expect(picker.getAttribute('aria-valuenow')).toBe('7.5');
 	await fireEvent.update(view.getByRole('textbox'), 'notes');
-	await fireEvent.click(view.getByRole('radio', { name: '6' }));
+	await fireEvent.keyDown(picker, { key: 'Home' });
+	expect(picker.getAttribute('aria-valuenow')).toBe('0.5');
+	await fireEvent.keyDown(picker, { key: 'End' });
+	expect(picker.getAttribute('aria-valuenow')).toBe('10');
 	expect((view.getByRole('textbox') as HTMLTextAreaElement).value).toBe('notes');
-	expect((view.getByRole('radio', { name: '6' }) as HTMLInputElement).checked).toBe(true);
 	expect(api.mock.calls.filter(([path]) => path === 'works/rate')).toHaveLength(0);
+});
+
+test('rating captions distinguish empty, insufficient, small and established samples', () => {
+	expect(ratingCaption(0, 0, kp)).toBe(kp.noScore);
+	for (const n of [1, 2]) expect(ratingCaption(n, 10, kp)).toBe(kp.ratingInsufficient);
+	for (const n of [3, 9]) expect(ratingCaption(n, 10, kp)).toBe(kp.ratingFew);
+	expect(ratingCaption(10, 8.5, kp)).toBe(kp.ratingLabels.split('|')[6]);
+	expect(ratingCaption(10, 9.5, kp)).toBe(kp.ratingLabels.split('|')[8]);
+});
+
+test('ten score bands show the full vote share and retain legacy star buckets', async () => {
+	const ratings = { count: 10, distribution: [0, 0, 0, 4, 6], distribution10: [0, 0, 0, 0, 0, 0, 1, 3, 4, 2] };
+	const view = render(Distribution, { props: { ratings } });
+	expect(view.getAllByRole('progressbar')).toHaveLength(10);
+	expect(view.getByLabelText('8.5–9').getAttribute('value')).toBe('4');
+	expect(view.getByText('40%')).toBeTruthy();
+	await view.rerender({ ratings: { count: 10, distribution: ratings.distribution } });
+	expect(view.getAllByRole('progressbar')).toHaveLength(5);
+	expect(view.getByLabelText('5 ★').getAttribute('value')).toBe('6');
 });

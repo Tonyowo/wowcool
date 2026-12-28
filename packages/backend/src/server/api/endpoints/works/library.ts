@@ -5,7 +5,7 @@
 
 import { publicWorkSubtitle } from '@/misc/public-work-subtitle.js';
 import { editionQuery } from '@/misc/work-query.js';
-import { catalogueCategory } from '@/misc/work-catalogue.js';
+import { catalogueCategory, supportsSubtitles } from '@/misc/work-catalogue.js';
 import { Inject, Injectable } from '@nestjs/common';
 import { DataSource, In } from 'typeorm';
 import { DI } from '@/di-symbols.js';
@@ -109,7 +109,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					AND ${publicWorkSubtitle('$1')}`, [me.id, page.map(row => row.primary_id)]) : []).map(row => row.workId));
 			const items = page.flatMap(({ primary_id, status, score, review, spoiler, showcase, startedOn, finishedOn, memo, version, updatedAt }) => {
 				const work = works.find(item => item.id === primary_id);
-				return work ? [{ work, hasSubtitles: available.has(work.id), status, score, review, spoiler, showcase, startedOn, finishedOn, memo, version, updatedAt: updatedAt.toISOString() }] : [];
+				return work ? [{ work, hasSubtitles: supportsSubtitles(work) && available.has(work.id), status, score, review, spoiler, showcase, startedOn, finishedOn, memo, version, updatedAt: updatedAt.toISOString() }] : [];
 			});
 			return { ...counts, items, more: rows.length > 24 };
 		});

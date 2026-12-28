@@ -87,7 +87,7 @@ export const pickedVotes = resolvedVotes('r."userId" IN (SELECT "userId" FROM ma
 export async function scoreWorks(manager: EntityManager, works: MiCommunityWork[]) {
 	if (!works.length) return [];
 	const rows = await manager.query<{ id: string; count: number; average: number }[]>(latestVotes('page') + `
-		SELECT primary_id AS id, COUNT(*)::int AS count, ROUND(AVG(score), 1)::float8 AS average
+		SELECT primary_id AS id, COUNT(*)::int AS count, ROUND(AVG(score::numeric), 1)::float8 AS average
 		FROM latest WHERE score > 0 GROUP BY primary_id`, [works.map(work => work.id)]);
 	const scores = new Map(rows.map(row => [row.id, row]));
 	return works.map(work => ({ ...work, average: scores.get(work.id)?.average ?? 0, count: scores.get(work.id)?.count ?? 0 }));

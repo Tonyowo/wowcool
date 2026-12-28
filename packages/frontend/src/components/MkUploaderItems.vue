@@ -7,6 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <div ref="rootEl" :class="[$style.root, { [$style.composer]: composer }]">
 	<MkDraggable
 		:manualDragStart="composer || locked"
+		:disableTransitions="composer && locked"
 		:modelValue="props.items"
 		:class="$style.items"
 		:direction="composer ? 'horizontal' : 'vertical'"
@@ -16,6 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div
 				v-panel
 				:data-grid-sort-id="item.id"
+				:data-transfer-locked="locked || undefined"
 				:data-grid-moving="touchDraggingItemId ? (touchDraggingItemId === item.id ? 'held' : 'shift') : undefined"
 				:class="[
 					$style.item,
@@ -40,7 +42,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div :class="$style.itemThumbnail" :style="item.thumbnail && !item.isSensitive ? { backgroundImage: `url(${item.thumbnail})` } : undefined">
 					<template v-if="composer && !item.isSensitive && item.file.type.startsWith('video/')">
 						<video :src="item.objectUrl + '#t=0.1'" preload="metadata" muted playsinline aria-hidden="true"></video>
-						<i class="ti ti-player-play" :class="$style.play" aria-hidden="true"></i>
+						<i v-if="!item.uploading && !item.uploadFailed" class="ti ti-player-play" :class="$style.play" aria-hidden="true"></i>
 					</template>
 					<div v-else-if="!item.thumbnail" :class="$style.itemFallback">
 						<i class="ti ti-file"></i>
@@ -58,7 +60,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<small v-else class="_nowrap">{{ item.caption || item.file.type }}</small>
 				</div>
 				<button
-					v-if="isPreviewable(item.file.type)"
+					v-if="isPreviewable(item.file.type) && !(composer && item.uploadFailed)"
 					type="button" class="_button" :class="$style.preview"
 					:aria-label="i18n.ts.preview + ' · ' + item.name"
 					@click="onActivate(item)"
@@ -78,8 +80,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<i class="ti ti-settings"></i>
 				</button>
 				<template v-if="composer">
+					<span v-if="item.uploading" :class="$style.transferRing" role="progressbar" :aria-label="i18n.ts.uploading + ' ' + (index + 1 + (offset ?? 0))" :aria-valuenow="percent(item)">
+						<svg viewBox="0 0 48 48" aria-hidden="true" :class="{ [$style.spinning]: percent(item) == null }">
+							<circle cx="24" cy="24" r="21" pathLength="100" :stroke-dasharray="(percent(item) ?? 25) + ' 100'"/>
+						</svg>
+						<span v-if="percent(item) != null">{{ percent(item) }}%</span>
+					</span>
+					<button v-else-if="item.uploadFailed" type="button" class="_button" :class="$style.retry" :disabled="locked || retryDisabled" :aria-label="i18n.ts._communityViewing.uploadRetry + ' ' + (index + 1 + (offset ?? 0))" @mousedown.stop @touchstart.stop @pointerdown.stop @click.stop="emit('retry')">
+						<i class="ti ti-refresh" aria-hidden="true"></i>
+					</button>
 					<span :class="$style.position">{{ previewIndex(index) + 1 + (offset ?? 0) }}</span>
-					<button type="button" class="_button" :class="$style.remove" :disabled="locked || item.preprocessing || item.uploading" :aria-label="i18n.ts.remove + ' ' + item.name" @mousedown.stop @touchstart.stop @pointerdown.stop @click.stop="emit('remove', item)"><i class="ti ti-x" aria-hidden="true"></i></button>
+					<button type="button" class="_button" :class="$style.remove" :disabled="locked || (item.preprocessing && !item.file.type.startsWith('video/')) || item.uploading" :aria-label="i18n.ts.remove + ' ' + item.name" @mousedown.stop @touchstart.stop @pointerdown.stop @click.stop="emit('remove', item)"><i class="ti ti-x" aria-hidden="true"></i></button>
 				</template>
 			</div>
 		</template>
@@ -115,6 +126,7 @@ const props = withDefaults(defineProps<{
 	offset?: number;
 	composer?: boolean;
 	locked?: boolean;
+	retryDisabled?: boolean;
 	showAddButton?: boolean;
 }>(), {
 	showAddButton: false,
@@ -122,6 +134,7 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
 	(ev: 'remove', item: UploaderItem): void;
+	(ev: 'retry'): void;
 	(ev: 'update:items', items: UploaderItem[]): void;
 	(ev: 'showMenu', item: UploaderItem, event: MouseEvent | PointerEvent | KeyboardEvent): void;
 	(ev: 'showMenuViaContextmenu', item: UploaderItem, event: PointerEvent): void;
@@ -144,6 +157,11 @@ const {
 	getItems: () => props.items,
 	onReorder: items => emit('update:items', items),
 });
+
+function percent(item: UploaderItem): number | undefined {
+	const progress = item.progress;
+	return progress?.max ? Math.min(99, Math.floor(100 * progress.value / progress.max)) : undefined;
+}
 
 function onContextmenu(item: UploaderItem, ev: PointerEvent) {
 	if (ev.target && isLink(ev.target as HTMLElement)) return;
@@ -414,4 +432,44 @@ async function onActivate(item: UploaderItem) {
 }
 
 @include tiles.composer-tiles(items);
+
+.composer .item::before { display: none; }
+
+.transferRing, .retry {
+	position: absolute;
+	inset: 0;
+	margin: auto;
+	width: min(48px, 65%);
+	aspect-ratio: 1;
+	height: min(48px, 65%);
+	display: grid;
+	place-items: center;
+	z-index: 5;
+	border-radius: 50%;
+	background: rgb(15 32 52 / 78%);
+	color: white;
+	font-size: 12px;
+	font-weight: bold;
+	font-variant-numeric: tabular-nums;
+}
+.transferRing {
+	pointer-events: none;
+	svg {
+		position: absolute;
+		inset: 0;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 3;
+		stroke-linecap: round;
+		transform: rotate(-90deg);
+	}
+}
+.spinning { animation: rotateRing 900ms linear infinite; }
+@keyframes rotateRing {
+	to { transform: rotate(270deg); }
+}
+.retry {
+	font-size: 21px;
+	box-shadow: 0 0 0 2px var(--MI_THEME-error);
+}
 </style>

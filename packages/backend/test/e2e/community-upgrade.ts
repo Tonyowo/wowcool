@@ -2053,6 +2053,16 @@ describe('community upgrade', () => {
 		const remove = { ...entry, score: 0, review: '', status: 'none', version: update.body.version } as const;
 		expect((await api('works/rate', remove, alice)).body.version).toBeNull();
 		expect((await api('works/library', {}, alice)).body.items).toHaveLength(0);
+		const halfVote = { ...entry, status: 'none', review: '', spoiler: false } as const;
+		expect((await api('works/rate', { ...halfVote, score: 0.25 }, alice)).status).toBe(400);
+		const low = await api('works/rate', { ...halfVote, score: 0.5 }, alice);
+		expect(low.status).toBe(200);
+		const high = await api('works/rate', { ...halfVote, score: 8.5, version: low.body.version }, alice);
+		expect(high.status).toBe(200);
+		expect((await api('works/ratings', { workId }, observer)).body).toMatchObject({ count: 2, average: 7.3, distribution: [0, 0, 1, 0, 1], distribution10: [0, 0, 0, 0, 0, 1, 0, 0, 1, 0] });
+		expect((await api('works/show', { workId }, observer)).body.average).toBe(7.3);
+		expect((await api('works/rate', { ...halfVote, score: 0, version: high.body.version }, alice)).status).toBe(200);
+		expect((await api('works/ratings', { workId }, observer)).body).toMatchObject({ count: 1, average: 6 });
 		await save(true);
 		expect((await api('works/discover', {}, observer)).body).toEqual({ hot: [], reviews: [], daily: [], season: [], fresh: [], categories: [] });
 		expect((await api('works/score-history', { workId }, alice)).status).toBe(400);

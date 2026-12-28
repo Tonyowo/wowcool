@@ -11,7 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div>
 				<small>{{ kp.name }} · {{ work.categoryName }} {{ work.year || '' }}</small>
 				<strong>{{ work.title }}</strong>
-				<b v-if="work.count">★ {{ work.average.toFixed(1) }}</b>
+				<b v-if="work.count >= minimumRatings">★ {{ work.average.toFixed(1) }}</b>
 				<small>{{ work.count ? i18n.tsx._kuping.voters({ n: work.count }) : kp.noScore }}</small>
 			</div>
 		</template>
@@ -32,6 +32,7 @@ import type { entities } from 'misskey-js';
 import MkWorkInterest from '@/components/MkWorkInterest.vue';
 import XCover from '@/pages/kuping-cover.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { minimumRatings } from '@/utility/work-rating-display.js';
 import { i18n } from '@/i18n.js';
 
 const props = defineProps<{ path: string; match?: entities.WorksSearchResponse[number] }>();

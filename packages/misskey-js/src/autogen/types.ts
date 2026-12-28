@@ -45542,6 +45542,7 @@ export interface operations {
                         followingReviews: number;
                         followingVotes: number;
                         followingAverage: number;
+                        distribution10: number[];
                         count: number;
                         average: number;
                         distribution: number[];

@@ -16,15 +16,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 	@drop.stop="onDrop"
 >
 	<header :class="$style.header">
-		<button v-if="showUploads" class="_button" :class="$style.closeButton" :aria-label="i18n.ts.goBack" @click="uploadsCollapsed = true"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
-		<button v-else-if="!fixed && dialogMode" v-tooltip="i18n.ts.close" :aria-label="i18n.ts.close" :class="[$style.headerRightItem, $style.closeButton]" class="_button" @click="cancel"><i class="ti ti-x"></i></button>
+		<button v-if="!fixed && dialogMode" v-tooltip="i18n.ts.close" :disabled="submitting" :aria-label="i18n.ts.close" :class="[$style.headerRightItem, $style.closeButton]" class="_button" @click="cancel"><i class="ti ti-x"></i></button>
 		<strong v-if="dialogMode" :class="$style.heading">{{ dialogTitle }}</strong>
 		<div v-if="!dialogMode" :class="$style.headerLeft">
 			<button ref="accountMenuEl" v-click-anime v-tooltip="i18n.ts.account" :aria-label="i18n.ts.account" class="_button" :disabled="submitting || restoringDraft" @click="openAccountMenu">
 				<img :class="$style.avatar" :src="(postAccount ?? $i).avatarUrl" style="border-radius: 100%;"/>
 			</button>
 		</div>
-		<div v-show="!showUploads" :class="$style.headerRight">
+		<div :class="$style.headerRight">
 			<button v-if="!dialogMode" ref="otherSettingsButton" v-tooltip="i18n.ts.other" aria-haspopup="menu" :aria-label="i18n.ts.other" class="_button" :class="$style.headerRightItem" :disabled="submitting || restoringDraft" @click="showOtherSettings"><i class="ti ti-dots"></i></button>
 			<button ref="submitButtonEl" v-click-anime class="_button" :class="$style.submit" :disabled="offline || !canPost" :aria-label="submitText" :aria-busy="submitting" aria-keyshortcuts="Control+Enter Meta+Enter" data-testid="post-form-submit" @click="post">
 				<div :class="$style.submitInner">
@@ -37,29 +36,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button v-if="!fixed && !dialogMode" v-tooltip="i18n.ts.close" :aria-label="i18n.ts.close" :class="[$style.headerRightItem, $style.closeButton]" class="_button" @click="cancel"><i class="ti ti-x"></i></button>
 		</div>
 	</header>
-	<section v-if="showUploads" data-uploads :class="$style.uploadList" :aria-label="i18n.ts.upload">
-		<div v-for="file in files" :key="file.id">
-			<MkDriveFileThumbnail v-if="!file.isSensitive" :file="file" fit="cover" :class="$style.uploadThumb"/>
-			<i v-else class="ti ti-eye-off" aria-hidden="true"></i>
-			<span class="_nowrap">{{ file.name }}<small>{{ i18n.ts.done }}</small></span>
-			<i class="ti ti-check" aria-hidden="true"></i>
-		</div>
-		<div v-for="item in uploader.items.value" :key="item.id">
-			<img v-if="item.thumbnail && !item.isSensitive" :src="item.thumbnail" alt="" :class="$style.uploadThumb"/>
-			<i v-else class="ti ti-file" aria-hidden="true"></i>
-			<span class="_nowrap">
-				{{ getUploadName(item) }}
-				<small v-if="item.uploadFailed">{{ i18n.ts.failedToUpload }}</small>
-				<small v-else-if="item.uploading">{{ i18n.ts.uploading }}</small>
-				<small v-else>{{ i18n.ts._communityViewing.queuedUpload }}</small>
-				<progress v-if="item.uploading" :value="item.progress?.value" :max="item.progress?.max || 1" :aria-label="item.name"></progress>
-			</span>
-			<button v-if="item.uploading" class="_button" :aria-label="i18n.ts.abort" @click="item.abort?.()"><i class="ti ti-x" aria-hidden="true"></i></button>
-			<button v-else-if="item.uploadFailed" class="_button" :disabled="submitting || !uploader.readyForUpload.value" @click="retryUpload">{{ i18n.ts._communityViewing.uploadRetry }}</button>
-		</div>
-		<button class="_button" :class="$style.backToEditor" @click="uploadsCollapsed = true">{{ i18n.ts._communityViewing.backToEditor }}</button>
-	</section>
-	<div v-show="!showUploads" ref="editorBody" :inert="submitting" :class="$style.editorBody" @focusin="emojiOpen = false; revealCaret()">
+	<div ref="editorBody" :inert="submitting" :class="$style.editorBody" @focusin="emojiOpen = false; revealCaret()">
 		<div :class="$style.authorRow">
 			<div v-if="dialogMode" :class="$style.identity">
 				<div :class="$style.headerLeft">
@@ -141,11 +118,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<button v-for="tag in suggestions" :key="tag" class="_button" @pointerdown="preserveTextSelection" @click="addTopic(tag)">#{{ discussionLabel(tag) }}</button>
 			</div>
 		</div>
-		<div v-if="attachmentCount" :class="[$style.attachments, { [$style.twoColumns]: attachmentCount === 2 || attachmentCount === 4 }]">
+		<div v-if="attachmentCount" :data-transferring="submitting || undefined" :class="[$style.attachments, { [$style.twoColumns]: attachmentCount === 2 || attachmentCount === 4 }]">
 			<XPostFormAttaches
 				v-model="files"
 				:composer="dialogMode"
 				:locked="submitting"
+				:completedIds="uploadedIds"
 				:maxFiles="MAX_NOTE_FILES"
 				:showAddButton="uploader.items.value.length === 0 && attachmentCount < MAX_NOTE_FILES"
 				@add="chooseFileFromPc"
@@ -163,7 +141,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 					:locked="submitting"
 					:offset="files.length"
 					:showAddButton="attachmentCount < MAX_NOTE_FILES"
+					:retryDisabled="offline || !uploader.readyForUpload.value"
 					@update:items="updateQueuedFiles"
+					@retry="retryUpload"
 					@remove="uploader.removeItem"
 					@selectMore="chooseFileFromPc"
 					@showMenu="(item, ev) => showPerUploadItemMenu(item, ev)"
@@ -184,7 +164,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 		</MkInfo>
 	</div>
-	<footer v-show="!showUploads" ref="footerEl" :class="$style.footer">
+	<footer ref="footerEl" :class="$style.footer">
 		<div v-if="dialogMode || textLength" :class="$style.editorMeta">
 			<button v-if="showDraftBox" type="button" class="_button" :class="$style.draftLink" :disabled="submitting || restoringDraft || savingCloudDraft" @pointerdown="preserveTextSelection" @click="openDraftBox">
 				<i class="ti ti-file-pencil" aria-hidden="true"></i>{{ i18n.ts._communityViewing.draftBox }}
@@ -216,15 +196,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button v-if="postFormActions.length > 0" class="_button" @click="showActions"><i class="ti ti-plug" aria-hidden="true"></i> {{ i18n.ts.plugins }}</button>
 		</div>
 		<ComposerEmojiPicker v-if="emojiOpen && !emojiDisabled" embedded :class="$style.emojiPanel" :pinnedEmojis="pinnedEmojis" @chosen="chooseEmoji" @esc="dismissEmoji"/>
-		<div v-if="draftStatus === 'failed' || offline || uploader.items.value.length || (!dialogMode && draftSaved)" :class="$style.feedback">
-			<span role="status">
-				<button v-if="dialogMode && uploader.uploading.value" class="_button" @click="uploadsCollapsed = false">{{ i18n.ts.uploading }} {{ uploadProgress }}% <i class="ti ti-chevron-right" aria-hidden="true"></i></button>
-				<button v-else-if="draftStatus === 'failed'" class="_button" :disabled="submitting" @click="saveDraft">{{ labels.failed }} · {{ i18n.ts.retry }}</button>
+		<div v-if="draftStatus === 'failed' || offline || uploader.items.value.length || (dialogMode && batchComplete) || (!dialogMode && draftSaved)" :class="$style.feedback">
+			<div v-if="dialogMode && (activeUpload || failedPosition)" :class="$style.transfer" data-transfer>
+				<span v-if="activeUpload" role="status">{{ i18n.ts.uploading }} {{ files.length }}/{{ attachmentCount }} · {{ uploadProgress }}%</span>
+				<span v-else role="alert">{{ i18n.ts.failedToUpload }} · {{ files.length + failedPosition }}/{{ attachmentCount }}</span>
+				<button v-if="activeUpload" type="button" class="_button" :aria-label="i18n.ts.cancel + ' · ' + i18n.ts.upload" @click="activeUpload.abort?.()">{{ i18n.ts.cancel }}</button>
+				<button v-else type="button" class="_button" :disabled="offline || submitting || !uploader.readyForUpload.value" @click="retryUpload">{{ i18n.ts._communityViewing.uploadRetry }}</button>
+				<div v-if="activeUpload" aria-hidden="true" :style="{ transform: 'scaleX(' + uploadProgress / 100 + ')' }"></div>
+			</div>
+			<span v-else role="status">
+				<button v-if="draftStatus === 'failed'" class="_button" :disabled="submitting" @click="saveDraft">{{ labels.failed }} · {{ i18n.ts.retry }}</button>
 				<template v-else-if="offline"><i class="ti ti-wifi-off" aria-hidden="true"></i> {{ i18n.ts._communityRecovery.offline }}<template v-if="draftStatus === 'saved' && hasDraftContent"> · {{ labels.saved }}</template></template>
 				<template v-else-if="uploader.uploading.value">{{ i18n.ts.uploading }} {{ uploadProgress }}%</template>
-				<button v-else-if="uploadDetails" class="_button" @click="uploadsCollapsed = false">{{ i18n.ts.failedToUpload }} · {{ i18n.ts._communityViewing.uploadRetry }}</button>
 				<template v-else-if="uploader.items.value.some(item => item.preprocessing)">{{ i18n.ts.processing }}<MkEllipsis/></template>
 				<button v-else-if="uploader.items.value.length" class="_button" :class="$style.uploadAction" :disabled="mock || submitting || restoringDraft || restoreFailed || !uploader.readyForUpload.value" @click="retryUpload"><i class="ti ti-cloud-upload" aria-hidden="true"></i> {{ instant ? i18n.tsx.uploadNFiles({ n: uploader.items.value.length }) : i18n.tsx._communityContent.uploadPending({ count: uploader.items.value.length }) }}</button>
+				<template v-else-if="dialogMode && batchComplete"><i class="ti ti-check" aria-hidden="true"></i> {{ i18n.ts.done }} {{ files.length }}/{{ attachmentCount }}</template>
 				<template v-else-if="!dialogMode && draftSaved"><i class="ti ti-device-floppy" aria-hidden="true"></i> {{ labels.saved }}</template>
 			</span>
 		</div>
@@ -297,8 +283,7 @@ import { getPluginHandlers } from '@/plugin.js';
 import { DI } from '@/di.js';
 import { globalEvents } from '@/events.js';
 import { checkDragDataType, getDragData } from '@/drag-and-drop.js';
-import MkDriveFileThumbnail from '@/components/MkDriveFileThumbnail.vue';
-import { getUploadName, useUploader } from '@/composables/use-uploader.js';
+import { useUploader } from '@/composables/use-uploader.js';
 import { startTour } from '@/utility/tour.js';
 import { closeTip } from '@/tips.js';
 
@@ -423,6 +408,7 @@ watch(cwInputEl, (el, oldEl) => {
 
 const uploader = useUploader({
 	postMedia: true,
+	inlineUpload: props.dialogMode,
 	multiple: true,
 });
 
@@ -430,7 +416,9 @@ onUnmounted(() => {
 	uploader.dispose();
 });
 
+const uploadedIds = ref(new Set<string>());
 uploader.events.on('itemUploaded', ctx => {
+	uploadedIds.value.add(ctx.item.uploaded!.id);
 	files.value.push(ctx.item.uploaded!);
 	uploader.removeItem(ctx.item);
 });
@@ -513,7 +501,6 @@ const submitText = computed((): string => {
 });
 
 const dialogTitle = computed(() => {
-	if (showUploads.value) return i18n.ts._communityViewing.uploadStatus;
 	if (props.workEssay) return i18n.ts._kuping.writeEssay;
 	if (isEditing.value) return submitText.value;
 	if (replyTargetNote.value) return isComment.value ? i18n.ts._community.comment : i18n.ts.reply;
@@ -535,10 +522,10 @@ const draftStatus = ref<'saved' | 'failed' | null>(null);
 const draftText = computed(() => withEssayFooter(authoredText.value, props.workEssay?.footer));
 const composedText = computed(() => appendTopics(draftText.value, withHashtags.value ? hashtags.value : ''));
 const draftSaved = computed(() => draftStatus.value === 'saved' && !!(composedText.value.trim() || files.value.length || poll.value || cw.value || quoteId.value));
-const uploadDetails = computed(() => props.dialogMode && uploader.items.value.some(item => item.uploading || item.uploadFailed));
-const uploadsCollapsed = ref(false);
-const showUploads = computed(() => uploadDetails.value && !uploadsCollapsed.value);
-const emojiDisabled = computed(() => showUploads.value || submitting.value || restoringDraft.value || restoreFailed.value);
+const batchComplete = computed(() => files.value.some(file => uploadedIds.value.has(file.id)));
+const activeUpload = computed(() => uploader.items.value.find(item => item.uploading));
+const failedPosition = computed(() => uploader.items.value.findIndex(item => item.uploadFailed) + 1);
+const emojiDisabled = computed(() => submitting.value || restoringDraft.value || restoreFailed.value);
 watch(emojiOpen, open => {
 	if (open) showingOptions.value = false;
 });
@@ -548,11 +535,10 @@ watch(showingOptions, open => {
 watch(emojiDisabled, disabled => {
 	if (disabled) emojiOpen.value = false;
 });
-const uploadCount = ref(0);
 const uploadProgress = computed(() => {
-	const pending = uploader.items.value;
-	const fraction = pending.reduce((n, item) => n + (item.progress?.max ? item.progress.value / item.progress.max : 0), 0);
-	return Math.max(0, Math.min(100, Math.floor(100 * (uploadCount.value - pending.length + fraction) / Math.max(1, uploadCount.value))));
+	const progress = activeUpload.value?.progress;
+	const fraction = progress?.max ? progress.value / progress.max : 0;
+	return Math.min(99, Math.floor(100 * (files.value.length + fraction) / Math.max(1, attachmentCount.value)));
 });
 
 const textCountId = useId();
@@ -591,7 +577,7 @@ const canPost = computed((): boolean => {
 				? cw.value != null && cw.value.trim() !== '' && cwTextLength.value <= maxCwTextLength
 				: true
 		) &&
-		(files.value.length <= MAX_NOTE_FILES) &&
+		(attachmentCount.value <= MAX_NOTE_FILES) &&
 		(!poll.value || poll.value.choices.length >= 2);
 });
 
@@ -1462,12 +1448,10 @@ function isAnnoying(text: string): boolean {
 }
 
 async function uploadFiles() {
-	uploadsCollapsed.value = false;
-	uploadCount.value = uploader.items.value.length;
 	try {
 		await uploader.upload();
 	} catch (err) {
-		// The uploader displays the error. Keep failed files in the queue and stop before publishing.
+		// Keep the failed tile and the remaining queue in place for retry.
 		if (!uploader.items.value.some(item => item.uploadFailed)) throw err;
 		return;
 	}
@@ -2982,38 +2966,27 @@ defineExpose({
 	}
 }
 
-.backToEditor {
-	background: var(--MI_THEME-primaryButton, var(--MI_THEME-accent));
-	color: var(--MI_THEME-primaryButtonFg, var(--MI_THEME-fgOnAccent));
-	display: block;
+.transfer {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
 	width: 100%;
-	min-height: 46px;
-	margin-block: 28px;
-	border-radius: 24px;
-}
-.uploadList {
-	padding-block-start: 16px;
-	overflow: auto;
-	padding-inline: var(--compose-pad);
-	margin-bottom: 12px;
+	font-variant-numeric: tabular-nums;
 	> div {
-		display: flex;
-		gap: 12px;
-		align-items: center;
-		padding-block: 12px;
-		border-bottom: 1px solid var(--MI_THEME-divider);
+		position: absolute;
+		inset: auto 0 0;
+		height: 3px;
+		border-radius: 3px;
+		background: var(--MI_THEME-accent);
+		transform-origin: left;
+		transition: transform 150ms linear;
 	}
-	span { flex: 1; min-width: 0; }
-	small { display: block; color: var(--MI_THEME-muted, var(--MI_THEME-fg)); margin-top: 6px; }
-	progress { width: 100%; height: 6px; accent-color: var(--MI_THEME-accent); }
-	> div > button { min-height: var(--MI-touchTarget); padding: 10px 14px; border-radius: 24px; color: var(--MI_THEME-accent); background: var(--MI_THEME-accentedBg); }
 }
-.uploadThumb {
-	width: 60px;
-	height: 60px;
-	object-fit: cover;
-	border-radius: 10px;
-	overflow: clip;
+
+.attachments[data-transferring] {
+	overflow-anchor: none;
 }
 
 .essay {

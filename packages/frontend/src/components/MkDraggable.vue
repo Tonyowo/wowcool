@@ -6,6 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <TransitionGroup
 	tag="div"
+	:css="!disableTransitions"
 	:enterActiveClass="$style.transition_items_enterActive"
 	:leaveActiveClass="$style.transition_items_leaveActive"
 	:enterFromClass="$style.transition_items_enterFrom"
@@ -73,6 +74,7 @@ const props = withDefaults(defineProps<{
 	direction: 'horizontal' | 'vertical';
 	group?: string | null;
 	manualDragStart?: boolean;
+	disableTransitions?: boolean;
 	withGaps?: boolean;
 	canNest?: boolean;
 }>(), {

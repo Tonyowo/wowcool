@@ -19,20 +19,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkA v-if="$i.isAdmin" to="/my/drive" :class="ui.row"><i class="ti ti-cloud" aria-hidden="true"></i><span>{{ i18n.ts.drive }}</span><i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 		<MkA to="/settings/drive/cleaner" :class="ui.row"><i class="ti ti-folder" aria-hidden="true"></i><span>{{ labels.mediaFiles }}</span><i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 	</SearchMarker>
-	<h2 :class="ui.sectionTitle"><i class="ti ti-photo" aria-hidden="true"></i>{{ labels.compression }}</h2>
-	<SearchMarker :keywords="['default', 'image', 'compression']">
-		<label :class="ui.choice">
-			<SearchLabel>{{ i18n.ts.image }}</SearchLabel>
-			<select v-model="defaultImageCompressionLevel"><option v-for="(level, index) in levels" :key="index" :value="index">{{ level }}</option></select>
-		</label>
-	</SearchMarker>
-	<SearchMarker :keywords="['default', 'video', 'compression']">
-		<label :class="ui.choice">
-			<SearchLabel>{{ i18n.ts.video }}</SearchLabel>
-			<select v-model="defaultVideoCompressionLevel"><option v-for="(level, index) in levels" :key="index" :value="index">{{ level }}</option></select>
-		</label>
-	</SearchMarker>
-	<div class="_caption">{{ labels.compressionHint }}</div>
 	<h2 :class="ui.sectionTitle"><i class="ti ti-upload" aria-hidden="true"></i>{{ labels.uploadPrefs }}</h2>
 	<SearchMarker :keywords="['keep', 'original', 'filename']">
 		<label :class="ui.toggle"><SearchLabel>{{ i18n.ts.keepOriginalFilename }}</SearchLabel><input v-model="keepOriginalFilename" type="checkbox" role="switch"/></label>
@@ -128,8 +114,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<details :class="ui.details">
 		<summary>{{ i18n.ts.syncBetweenDevices }}</summary>
 		<MkPreferenceContainer k="keepOriginalFilename">{{ i18n.ts.keepOriginalFilename }}</MkPreferenceContainer>
-		<MkPreferenceContainer k="defaultImageCompressionLevel">{{ i18n.ts.image }} · {{ labels.compression }}</MkPreferenceContainer>
-		<MkPreferenceContainer k="defaultVideoCompressionLevel">{{ i18n.ts.video }} · {{ labels.compression }}</MkPreferenceContainer>
 	</details>
 </SearchMarker>
 </template>
@@ -167,14 +151,11 @@ const capacity = ref<number | null>(null);
 const uploadFolder = ref<Misskey.entities.DriveFolder | null>(null);
 const vRevealSearch = useRevealSearch();
 const labels = i18n.ts._communityPreferences;
-const levels = [i18n.ts.none, i18n.ts.low, i18n.ts.medium, i18n.ts.high];
 const flags = reactive({ alwaysMarkNsfw: $i.alwaysMarkNsfw, autoSensitive: $i.autoSensitive });
 const saving = ref(false);
 
 const keepOriginalFilename = prefer.model('keepOriginalFilename');
 const defaultWatermarkPresetId = prefer.model('defaultWatermarkPresetId');
-const defaultImageCompressionLevel = prefer.model('defaultImageCompressionLevel');
-const defaultVideoCompressionLevel = prefer.model('defaultVideoCompressionLevel');
 
 const watermarkPresetsSyncEnabled = ref(prefer.isSyncEnabled('watermarkPresets'));
 

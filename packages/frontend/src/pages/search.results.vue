@@ -64,7 +64,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<span class="_nowrap">
 						<strong class="_nowrap" :title="work.title">{{ work.title }}</strong>
 						<small>{{ [catalogueName(work.category, work.categoryName, work.parent), work.year || ''].filter(Boolean).join(' · ') }}</small>
-						<small v-if="work.count"><b>★</b> {{ work.average.toFixed(1) }}</small>
+						<small v-if="work.count >= minimumRatings"><b>★</b> {{ work.average.toFixed(1) }}</small>
 					</span>
 				</MkA>
 				<MkA v-if="work.tag && (!mixed || !tags.items.includes(work.tag))" :to="topicPath(work.tag)" :class="$style.discuss">{{ i18n.ts._kuping.discussion }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
@@ -97,6 +97,7 @@ import { topicNames, topicQuery, topicPath } from '@/utility/community-topics.js
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { $i } from '@/i.js';
 import { instance } from '@/instance.js';
+import { minimumRatings } from '@/utility/work-rating-display.js';
 import { i18n } from '@/i18n.js';
 
 // The parent keys each search by term and tab so delayed responses stay in their original page.

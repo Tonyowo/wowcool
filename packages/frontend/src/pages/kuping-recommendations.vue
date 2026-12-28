@@ -41,7 +41,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<XCover :work="item" :class="$style.cover"/>
 					<div>
 						<strong :title="item.title">{{ item.title }}</strong>
-						<small><b v-if="item.count">★ {{ item.average.toFixed(1) }}</b> {{ catalogueName(item.category, item.categoryName) }}</small>
+						<small><b v-if="item.count >= minimumRatings">★ {{ item.average.toFixed(1) }}</b> {{ catalogueName(item.category, item.categoryName) }}</small>
 						<small :class="$style.reason" :title="reason(item)">{{ reason(item) }}</small>
 					</div>
 				</MkA>
@@ -58,6 +58,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { catalogueName } from '@/utility/interest-directory.js';
 import { computed, watch, onActivated, onDeactivated, onMounted, ref, shallowRef } from 'vue';
 import type { entities } from 'misskey-js';
+import { minimumRatings } from '@/utility/work-rating-display.js';
 import { i18n } from '@/i18n.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import * as os from '@/os.js';

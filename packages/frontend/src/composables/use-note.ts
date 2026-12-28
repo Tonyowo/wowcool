@@ -294,13 +294,10 @@ export function useNote(
 		const isLoggedIn = await pleaseLogin({ noteId: appearNote.id, action: 'renote', openOnRemote: pleaseLoginContext });
 		if (!isLoggedIn) return;
 		showMovedDialog();
-		if (els.renoteButton == null) return;
-		const { menu } = getRenoteMenu({
-			note: rawNote,
-			renoteButton: els.renoteButton,
-			mock: props.mock,
-		});
-		os.popupMenu(menu, els.renoteButton.value, { width: 232 });
+		const anchor = props.compact ? els.menuButton : els.renoteButton;
+		if (anchor == null) return;
+		const { menu } = getRenoteMenu({ note: rawNote, renoteButton: anchor });
+		os.popupMenu(menu, anchor.value, { width: 232 });
 		subscribeManuallyToNoteCapture();
 	}
 
@@ -401,6 +398,13 @@ export function useNote(
 		held = false;
 	}
 
+	function reactionMenu(ev?: MouseEvent) {
+		if (props.mock || likePending.value || appearNote.reactionAcceptance === 'likeOnly') return;
+		if (ev && (held || ('pointerType' in ev && ev.pointerType === 'touch'))) return;
+		cancelHold();
+		void react();
+	}
+
 	function bookmarkMenu(ev: MouseEvent) {
 		if (held || ('pointerType' in ev && ev.pointerType === 'touch')) return;
 		cancelHold();
@@ -423,8 +427,18 @@ export function useNote(
 		await applyReaction(reaction);
 	}
 
-	function addReactionActions(menu: MenuItem[]) {
+	function addInteractionActions(menu: MenuItem[]) {
 		if (archived.value) return;
+		if (props.compact && canRenote) {
+			const item = { icon: 'ti ti-repeat', text: i18n.ts._community.reposts };
+			menu.unshift($i && !$i.movedTo ? {
+				...item, type: 'parent',
+				children: () => {
+					subscribeManuallyToNoteCapture();
+					return getRenoteMenu({ note: rawNote, renoteButton: els.menuButton }).menu;
+				},
+			} : { ...item, action: renote });
+		}
 		if (appearNote.reactionAcceptance === 'likeOnly') return;
 		if ($appearNote.myReaction && !liked.value) {
 			menu.unshift({ icon: 'ti ti-heart', text: i18n.ts._community.like, action: () => toggleLike() });
@@ -453,7 +467,7 @@ export function useNote(
 				currentAntenna: currentAntenna?.value ?? undefined,
 			});
 			if (feedback) menu.unshift(...feedback(rawNote));
-			addReactionActions(menu);
+			addInteractionActions(menu);
 			os.contextMenu(menu, ev).then(focus);
 		}
 	}
@@ -468,7 +482,7 @@ export function useNote(
 			currentClip: currentClip?.value,
 			currentAntenna: currentAntenna?.value ?? undefined,
 		});
-		if (appearNote.userId !== $i?.id || props.compact) addReactionActions(menu);
+		addInteractionActions(menu);
 		if (feedback) menu.unshift(...feedback(rawNote));
 		menuOpen.value = true;
 		os.popupMenu(menu, els.menuButton.value, { menuTitle: i18n.ts.more }).finally(() => {
@@ -556,7 +570,7 @@ export function useNote(
 		collapsed,
 		renoteCollapsed,
 
-		liked, likePending, likeCount, extraReactions, toggleLike, startHold, moveHold, cancelHold, endTouch, clickLike, clickBookmark, bookmarkMenu,
+		liked, likePending, likeCount, extraReactions, toggleLike, startHold, moveHold, cancelHold, endTouch, clickLike, clickBookmark, bookmarkMenu, reactionMenu,
 		// 導出値
 		isMyRenote,
 		displayText,

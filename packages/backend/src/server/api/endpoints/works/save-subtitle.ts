@@ -12,6 +12,7 @@ import { ApiError } from '@/server/api/error.js';
 import { MiUser } from '@/models/User.js';
 import { MiCommunityWork } from '@/models/CommunityWork.js';
 import { MiWorkSubtitle } from '@/models/WorkSubtitle.js';
+import { supportsSubtitles } from '@/misc/work-catalogue.js';
 import { workIdParam } from '@/misc/work-ratings.js';
 import { RoleService } from '@/core/RoleService.js';
 
@@ -68,7 +69,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const episode = ps.episode;
 			const url = ps.url?.trim() ?? '';
 			const link = URL.parse(url);
-			if (!work || !language || !format || !source || episode == null || (work.total > 0 && episode > work.total) ||
+			if (!work || !supportsSubtitles(work) || !language || !format || !source || episode == null || (work.total > 0 && episode > work.total) ||
 				ps.state === 'hidden' || (ps.state === 'draft' && old && old.state !== 'draft') ||
 				(ps.state === 'public' && (!ps.confirmed || !url)) ||
 				(url && (!link || link.protocol !== 'https:' || link.username || link.password || !link.hostname.includes('.')))) {

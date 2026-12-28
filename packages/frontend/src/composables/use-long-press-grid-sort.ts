@@ -36,12 +36,64 @@ export function useLongPressGridSort<T extends SortableItem>(options: {
 	let previousBodyUserSelect: string | null = null;
 	let slots: DOMRect[] = [];
 	let tiles: HTMLElement[] = [];
+	let scrollBox: HTMLElement | null = null;
+	let initialScroll = 0;
+	let pointerX = 0;
+	let pointerY = 0;
+	let frame: number | null = null;
+	let lastFrame = 0;
+
+	function findScrollBox() {
+		for (let el = options.rootEl.value?.parentElement; el; el = el.parentElement) {
+			if (el.scrollHeight > el.clientHeight && /^(auto|scroll)$/.test(window.getComputedStyle(el).overflowY)) return el;
+		}
+		return null;
+	}
+
+	function scrollDelta() {
+		return scrollBox ? scrollBox.scrollTop - initialScroll : 0;
+	}
+
+	function updatePreview() {
+		touchDragOffsetX.value = pointerX - startX;
+		touchDragOffsetY.value = pointerY - startY + scrollDelta();
+		touchDropTargetItemId.value = findDropTargetItemId(pointerX, pointerY);
+	}
+
+	function scrollAtEdge(time: number) {
+		frame = null;
+		const box = scrollBox;
+		if (!box || !touchDraggingItemId.value || !slots.length) return;
+		const rect = box.getBoundingClientRect();
+		const top = Math.max(0, rect.top);
+		const bottom = Math.min(window.innerHeight, rect.bottom);
+		const edge = Math.min(72, (bottom - top) / 5);
+		const distance = Math.min(pointerY - top, bottom - pointerY);
+		if (pointerX < rect.left || pointerX > rect.right || distance < 0 || distance >= edge) return;
+
+		// Stop at the first/last row, keeping a valid drop slot under the pointer.
+		const up = pointerY - top < edge;
+		const remaining = up ? top - slots[0].top + scrollDelta() : slots[slots.length - 1].bottom - scrollDelta() - bottom;
+		if (remaining < 1) return;
+		const elapsed = Math.min(32, Math.max(1, time - lastFrame));
+		lastFrame = time;
+		const step = elapsed * (0.1 + 0.85 * (1 - distance / edge) ** 2);
+		const before = box.scrollTop;
+		box.scrollTop += (up ? -1 : 1) * Math.min(remaining, Math.max(1, step));
+		if (box.scrollTop === before) return;
+		updatePreview();
+		frame = window.requestAnimationFrame(scrollAtEdge);
+	}
 
 	function clearGesture() {
 		finishTouchDrag(false);
 	}
 
 	function onScroll(ev: Event) {
+		if (scrollBox && ev.target === scrollBox) {
+			updatePreview();
+			return;
+		}
 		if (ev.target === window || (ev.target instanceof Node && ev.target.contains(options.rootEl.value))) clearGesture();
 	}
 
@@ -94,6 +146,9 @@ export function useLongPressGridSort<T extends SortableItem>(options: {
 	}
 
 	function resetTouchState() {
+		if (frame != null) window.cancelAnimationFrame(frame);
+		frame = null;
+		scrollBox = null;
 		clearPressTimer();
 		removeWindowListeners();
 		activeTouchId = null;
@@ -114,6 +169,10 @@ export function useLongPressGridSort<T extends SortableItem>(options: {
 		tiles = Array.from(options.rootEl.value?.querySelectorAll<HTMLElement>('[data-grid-sort-id]') ?? []);
 		// Use fixed slots for hit testing: the displaced thumbnails must not move the targets.
 		slots = tiles.map(tile => tile.getBoundingClientRect());
+		scrollBox = options.composer?.() ? findScrollBox() : null;
+		initialScroll = scrollBox?.scrollTop ?? 0;
+		pointerX = startX;
+		pointerY = startY;
 		pendingItemId = null;
 		touchDraggingItemId.value = itemId;
 		touchDropTargetItemId.value = null;
@@ -163,6 +222,8 @@ export function useLongPressGridSort<T extends SortableItem>(options: {
 			if (!options.composer?.() && targetId) return targetId;
 		}
 
+		// Slot coordinates stay in the original grid, hit testing above uses viewport coordinates.
+		clientY += scrollDelta();
 		let nearestId: string | null = null;
 		let nearestDistance = Number.POSITIVE_INFINITY;
 
@@ -226,9 +287,13 @@ export function useLongPressGridSort<T extends SortableItem>(options: {
 	}
 
 	function move(x: number, y: number) {
-		touchDragOffsetX.value = x - startX;
-		touchDragOffsetY.value = y - startY;
-		touchDropTargetItemId.value = findDropTargetItemId(x, y);
+		pointerX = x;
+		pointerY = y;
+		updatePreview();
+		if (scrollBox && frame == null) {
+			lastFrame = window.performance.now();
+			frame = window.requestAnimationFrame(scrollAtEdge);
+		}
 	}
 
 	function onItemMouseDown(item: T, ev: MouseEvent) {

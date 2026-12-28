@@ -45,7 +45,7 @@ export const paramDef = {
 } as const;
 
 const highScores = `, votes AS (
-	SELECT primary_id, COUNT(*)::int AS participants, SUM(score) AS total
+	SELECT primary_id, COUNT(*)::int AS participants, SUM(score::numeric) AS total
 	FROM latest WHERE score > 0 GROUP BY primary_id
 ), weighted AS (
 	SELECT *, (total + ${prior} * SUM(total) OVER () / SUM(participants) OVER ()) / (participants + ${prior}) AS weight

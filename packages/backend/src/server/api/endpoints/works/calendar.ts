@@ -95,7 +95,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const rows = await db.query<Row[]>(calendar, [me.id, ps.workId ?? null]);
 			const schedules = await workSchedules(db, rows);
 			// One receipt per followed work. Never notify for older releases on opt-in.
-			const followed = rows.filter(row => row.enabled);
+			const followed = rows.filter(row => row.enabled && row.category !== 'game');
 			const updates = followed.length ? await db.query<{ workId: string; latest: Date }[]>(`
 				SELECT s."workId", MAX(s."updatedAt") AS latest
 				FROM work_subtitle s JOIN "user" u ON u.id = s."userId"

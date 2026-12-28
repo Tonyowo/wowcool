@@ -11,5 +11,5 @@ import type { entities } from 'misskey-js';
 export const changedWorkScore = shallowRef<{ id: string; average: number; count: number }>();
 
 // Only share public aggregates with the surrounding desktop layout.
-type SidebarScore = Pick<entities.WorksRatingsResponse, 'average' | 'count' | 'distribution'> & { id: string };
+type SidebarScore = Pick<entities.WorksRatingsResponse, 'average' | 'count' | 'distribution' | 'distribution10'> & { id: string };
 export const sidebarScoreKey: InjectionKey<ShallowRef<SidebarScore | undefined>> = Symbol('sidebarScore');

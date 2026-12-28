@@ -115,6 +115,7 @@ import { i18n } from '@/i18n.js';
 import { $i } from '@/i.js';
 import { definePage } from '@/page.js';
 import { mainRouter, useRouter } from '@/router.js';
+import { catalogueCategory } from '@/utility/interest-directory.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import * as os from '@/os.js';
 import MkSwitch from '@/components/MkSwitch.vue';
@@ -247,6 +248,14 @@ async function load(keepEpisode?: number) {
 		if (props.workId) {
 			const result = await misskeyApi('works/show', { workId: props.workId }, undefined, current.signal);
 			if (current.signal.aborted) return;
+			if (catalogueCategory(result.category, result.parent) === 'game') {
+				if (!active) {
+					refreshOnReturn = true;
+					return;
+				}
+				router.replace('/works/:workId', { params: { workId: result.id } });
+				return;
+			}
 			work.value = result;
 			select(1);
 		} else {

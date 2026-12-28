@@ -50,7 +50,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<XCover :work="work"/>
 						<span v-if="isHot" :class="$style.rank">{{ index + 1 }}</span>
 						<strong :class="$style.pickTitle" :title="work.title">{{ work.title }}</strong>
-						<small><b v-if="work.count" :title="fmt.voters({ n: work.count })">★ {{ work.average.toFixed(1) }}</b> {{ catalogueName(work.category, work.categoryName, work.parent) }}<span v-if="work.year"> · {{ work.year }}</span></small>
+						<small><b v-if="work.count >= minimumRatings" :title="fmt.voters({ n: work.count })">★ {{ work.average.toFixed(1) }}</b> {{ catalogueName(work.category, work.categoryName, work.parent) }}<span v-if="work.year"> · {{ work.year }}</span></small>
 						<small v-if="spotlight.length < 3 && work.count">{{ fmt.voters({ n: work.count }) }}</small>
 						<p v-if="spotlight.length < 3 && (mediaLine(work.mediaInfo) || work.description)">{{ mediaLine(work.mediaInfo) || work.description }}</p>
 					</MkA>
@@ -153,7 +153,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<XCover :work="work"/>
 					<div>
 						<strong>{{ work.title }}</strong>
-						<small><b v-if="work.count">★ {{ work.average.toFixed(1) }}</b> {{ [catalogueName(work.category, work.categoryName, work.parent), work.year || '', mediaLine(work.mediaInfo), work.aliases].filter(Boolean).join(' · ') }}</small>
+						<small><b v-if="work.count >= minimumRatings">★ {{ work.average.toFixed(1) }}</b> {{ [catalogueName(work.category, work.categoryName, work.parent), work.year || '', mediaLine(work.mediaInfo), work.aliases].filter(Boolean).join(' · ') }}</small>
 						<p v-if="work.description">{{ work.description }}</p>
 						<span class="_link">{{ hub.work }} <i class="ti ti-chevron-right" aria-hidden="true"></i></span>
 					</div>
@@ -166,7 +166,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<span :class="$style.tileText">
 							<strong :class="{ _nowrap: !searchTerm }" :title="work.title">{{ work.title }}</strong>
 							<small v-if="searchTerm || !selectedName || work.count || work.year">
-								<b v-if="work.count" :title="fmt.voters({ n: work.count })">★ {{ work.average.toFixed(1) }}</b>
+								<b v-if="work.count >= minimumRatings" :title="fmt.voters({ n: work.count })">★ {{ work.average.toFixed(1) }}</b>
 								{{ [(!selectedName || searchTerm) && catalogueName(work.category, work.categoryName, work.parent), work.year].filter(Boolean).join(' · ') }}
 							</small>
 							<small v-if="mediaLine(work.mediaInfo)" class="_nowrap" :title="mediaLine(work.mediaInfo)">{{ mediaLine(work.mediaInfo) }}</small>
@@ -206,6 +206,7 @@ import { changedWorkScore } from '@/composables/work-score.js';
 import { mainRouter, useRouter } from '@/router.js';
 import { instance } from '@/instance.js';
 import { definePage } from '@/page.js';
+import { minimumRatings } from '@/utility/work-rating-display.js';
 import { i18n } from '@/i18n.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { recentShelf, useRecentInterests } from '@/composables/use-work-interest.js';
