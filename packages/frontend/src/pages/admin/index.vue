@@ -48,7 +48,6 @@ import { i18n } from '@/i18n.js';
 import MkSuperMenu from '@/components/MkSuperMenu.vue';
 import { $i, iAmAdmin } from '@/i.js';
 import { instance } from '@/instance.js';
-import { lookup } from '@/utility/lookup.js';
 import * as os from '@/os.js';
 import { useGlobalEvent } from '@/events.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -135,7 +134,7 @@ const allSections = computed<SuperMenuDef[]>(() => [{
 	title: i18n.ts._communityPanel.governance,
 	items: [{
 		icon: 'ti ti-exclamation-circle',
-		text: i18n.ts.abuseReports,
+		text: i18n.ts._communityModeration.queue,
 		to: '/admin/abuses',
 		badge: thereIsUnresolvedAbuseReport.value ? i18n.ts._communityModeration.pending : undefined,
 		active: ['abuses', 'abuse-report-notification-recipient'].includes(currentPage.value?.route.name ?? ''),
@@ -146,7 +145,7 @@ const allSections = computed<SuperMenuDef[]>(() => [{
 		active: currentPage.value?.route.name === 'appeals',
 	}, {
 		icon: 'ti ti-message-cog',
-		text: i18n.ts._roomModeration.title,
+		text: i18n.ts._communityPanel.groupAdmin,
 		to: '/admin/chat-rooms',
 		active: currentPage.value?.route.name === 'chat-rooms',
 	}, {
@@ -161,7 +160,7 @@ const allSections = computed<SuperMenuDef[]>(() => [{
 		active: currentPage.value?.route.name === 'modlog',
 	}],
 }, {
-	title: i18n.ts._communityPanel.teamAdmin,
+	title: iAmAdmin ? i18n.ts._communityPanel.teamAdmin : i18n.ts.users,
 	items: [{
 		icon: 'ti ti-user-cog',
 		text: i18n.ts._communityPanel.peopleAdmin,
@@ -187,7 +186,7 @@ const allSections = computed<SuperMenuDef[]>(() => [{
 	title: i18n.ts._community.topic + ' · ' + i18n.ts._kuping.name,
 	items: [{
 		icon: 'ti ti-category',
-		text: i18n.ts._interestDirectory.title,
+		text: i18n.ts._communityPanel.categoriesSync,
 		to: '/admin/interests',
 		active: currentPage.value?.route.name === 'interests',
 	}, {
@@ -355,12 +354,6 @@ function adminLookup(ev: PointerEvent) {
 		icon: 'ti ti-file-search',
 		action: () => {
 			lookupFile();
-		},
-	}, {
-		text: i18n.ts._communityPanel.lookup,
-		icon: 'ti ti-world-search',
-		action: () => {
-			lookup();
 		},
 	}], ev.currentTarget ?? ev.target);
 }

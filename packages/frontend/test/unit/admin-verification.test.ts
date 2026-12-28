@@ -155,5 +155,5 @@ test('the main list retains local search and limits identity choices to three ty
 	await fireEvent.click(page.getByText(i18n.ts.search));
 	expect(api.mock.calls[1][1]).toMatchObject({ state: 'all', origin: 'local', username: 'art' });
 	await fireEvent.click(await page.findByText(labels.edit));
-	expect(page.getByRole('group').querySelectorAll('button')).toHaveLength(3);
+	expect(page.getByRole('group', { name: labels.title }).querySelectorAll('button')).toHaveLength(3);
 });

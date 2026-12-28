@@ -21,11 +21,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<b>{{ item.count ?? '—' }}</b>
 					<span>{{ item.title }}</span>
 				</button>
-				<MkA v-if="canManageRooms" to="/my/messages?tab=groups&focus=approvals">
-					<i class="ti ti-users-group" aria-hidden="true"></i>
-					<b>{{ requests ?? '—' }}</b>
-					<span>{{ labels.approveJoin }}</span>
-				</MkA>
 			</div>
 			<div v-if="failed" class="_buttons" role="alert">
 				{{ labels.summaryError }}
@@ -87,7 +82,7 @@ import MkSelect from '@/components/MkSelect.vue';
 import MkPagination from '@/components/MkPagination.vue';
 import XAbuseReport from '@/components/MkAbuseReport.vue';
 import { i18n } from '@/i18n.js';
-import { $i, iAmAdmin, iAmModerator } from '@/i.js';
+import { iAmAdmin, iAmModerator } from '@/i.js';
 import { definePage } from '@/page.js';
 import { useMkSelect } from '@/composables/use-mkselect.js';
 import MkButton from '@/components/MkButton.vue';
@@ -98,9 +93,7 @@ import { globalEvents } from '@/events.js';
 
 const labels = i18n.ts._communityModeration;
 const summary = ref<entities.AdminAbuseReportSummaryResponse | null>(null);
-const requests = ref<number | null>(null);
 const failed = ref(false);
-const canManageRooms = computed(() => $i?.policies.chatAvailability === 'available');
 const tasks = computed(() => [
 	{ key: 'unresolved', title: labels.pending, count: summary.value?.unresolved, icon: 'ti ti-inbox' },
 	{ key: 'reviewable', title: labels.reviewable, count: summary.value?.reviewable, icon: 'ti ti-checks' },
@@ -147,14 +140,16 @@ let active = false;
 async function refresh() {
 	if (!iAmModerator) return;
 	const current = ++generation;
-	const [reports, groups] = await Promise.allSettled([
-		misskeyApi('admin/abuse-report/summary', {}),
-		canManageRooms.value ? misskeyApi('chat/summary', {}) : null,
-	]);
-	if (current !== generation) return;
-	failed.value = reports.status === 'rejected' || groups.status === 'rejected';
-	summary.value = reports.status === 'fulfilled' ? reports.value : null;
-	requests.value = groups.status === 'fulfilled' ? groups.value?.pendingRequests ?? null : null;
+	try {
+		const result = await misskeyApi('admin/abuse-report/summary', {});
+		if (current !== generation) return;
+		summary.value = result;
+		failed.value = false;
+	} catch {
+		if (current !== generation) return;
+		failed.value = true;
+		summary.value = null;
+	}
 	if (summary.value) globalEvents.emit('abuseReportCount', summary.value.unresolved);
 }
 
@@ -253,7 +248,9 @@ definePage(() => ({
 }
 
 .tasks {
-	button, a {
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+
+	button {
 		display: flex;
 		align-items: center;
 		justify-content: center;

@@ -12,10 +12,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkA class="_link" to="/admin/verification">{{ labels.list }}</MkA>
 		</header>
 		<section v-else class="_panel _gaps_s" :class="$style.panel">
-			<div :class="$style.kinds">
-				<div v-for="type in kinds" :key="type"><MkVerification :kind="type" aria-hidden="true"/> {{ labels[type] }}</div>
-			</div>
 			<small>{{ labels.help }}</small>
+			<details :class="$style.guide">
+				<summary><i class="ti ti-badge-cc" aria-hidden="true"></i> {{ i18n.ts._communityPanel.subtitleGrant }}</summary>
+				<small>{{ i18n.ts._subtitles.help }}</small>
+			</details>
 			<form :class="$style.search" @submit.prevent="search">
 				<MkInput v-model="query" :ariaLabel="labels.search" type="search" :disabled="locked" :maxLength="64"><template #label>{{ labels.search }}</template></MkInput>
 				<MkButton rounded primary type="submit" :disabled="locked">{{ i18n.ts.search }}</MkButton>
@@ -46,7 +47,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div v-if="user.verification && editing !== user.id" :class="$style.badge">
 					<span><MkVerification :kind="user.verification.kind"/> {{ labels[user.verification.kind] }} ·</span>
 					<span :class="$style.identities">{{ displayVerification(user.verification.kind, user.verification.description) }}</span>
-					<span v-if="user.canPublishSubtitles">· {{ i18n.ts._subtitles.permission }}</span>
+					<span v-if="user.canPublishSubtitles" :class="$style.granted"><i class="ti ti-badge-cc" aria-hidden="true"></i> {{ i18n.ts._subtitles.permission }}</span>
 				</div>
 				<form v-if="editing === user.id" class="_gaps_s" :class="$style.form" @submit.prevent="save(user)">
 					<small v-if="userId != null">{{ labels.help }}</small>
@@ -251,6 +252,17 @@ definePage(() => ({ title: labels.title, icon: 'ti ti-rosette-discount-check' })
 		&[aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--MI_THEME-accent); }
 	}
 }
+.guide summary {
+	cursor: pointer;
+	color: var(--MI_THEME-accent);
+	padding-block: 10px;
+}
+
+.granted {
+	color: var(--MI_THEME-accent);
+	font-weight: 600;
+}
+
 .heading { flex-wrap: wrap; }
 .heading > a { display: inline-flex; align-items: center; min-height: 40px; gap: 4px; }
 .buttons { flex-wrap: wrap; }

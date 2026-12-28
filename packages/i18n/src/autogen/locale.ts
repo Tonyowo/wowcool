@@ -17513,6 +17513,18 @@ export interface Locale extends ILocale {
     };
     "_communityPanel": {
         /**
+         * カテゴリーと作品同期
+         */
+        "categoriesSync": string;
+        /**
+         * 字幕の公開権限
+         */
+        "subtitleGrant": string;
+        /**
+         * グループチャットと趣味グループ
+         */
+        "groupAdmin": string;
+        /**
          * ユーザー名または @ユーザー名@ドメイン
          */
         "usernameHint": string;
@@ -18406,6 +18418,42 @@ export interface Locale extends ILocale {
          * センシティブなメディアの自動判定
          */
         "autoMark": string;
+        /**
+         * 表示と通知
+         */
+        "displayAndAlerts": string;
+        /**
+         * メディアとデータ
+         */
+        "mediaAndData": string;
+        /**
+         * ヘルプとアカウント切替
+         */
+        "support": string;
+        /**
+         * 画像と動画のファイル名はアップロード時に自動でランダム化されます。
+         */
+        "mediaPrivacy": string;
+        /**
+         * 新規アカウントだけに承認が必要な場合も適用されます。
+         */
+        "approvalHint": string;
+        /**
+         * 同じ投稿へのリアクションとリポストを種類別にまとめる
+         */
+        "groupActivity": string;
+        /**
+         * データとバックアップ
+         */
+        "backupData": string;
+        /**
+         * 通知の位置と並び順
+         */
+        "popupLayout": string;
+        /**
+         * プッシュ通知と通知管理
+         */
+        "moreNotifications": string;
         /**
          * アカウントとデータ
          */

@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<SearchMarker :class="ui.organized" path="/settings/other" :label="i18n.ts._communityPreferences.dataTools" :keywords="['other']" icon="ti ti-folder-cog">
+<SearchMarker :class="ui.organized" path="/settings/other" :label="i18n.ts._communityPreferences.backupData" :keywords="['other']" icon="ti ti-folder-cog">
 	<h2 :class="ui.sectionTitle"><i class="ti ti-file-database" aria-hidden="true"></i>{{ labels.accountDataGroup }}</h2>
 	<MkA v-for="item in links" :key="item.to" :class="ui.row" :to="item.to">
 		<i class="ti" :class="item.icon" aria-hidden="true"></i><span>{{ item.title }}</span><i class="ti ti-chevron-right" aria-hidden="true"></i>
@@ -134,7 +134,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</SearchMarker>
 				</div>
 
-				<FormLink to="/settings/connect"><template #icon><i class="ti ti-link"></i></template>{{ i18n.ts._settings.serviceConnection }}</FormLink>
 				<FormLink v-if="devMode" to="/registry"><template #icon><i class="ti ti-adjustments"></i></template>{{ i18n.ts.registry }}</FormLink>
 
 				<MkButton v-if="devMode" @click="resetAllTips"><i class="ti ti-bulb"></i> {{ i18n.ts.redisplayAllTips }}</MkButton>
@@ -232,14 +231,15 @@ const headerActions = computed(() => []);
 const headerTabs = computed(() => []);
 
 definePage(() => ({
-	title: labels.dataTools,
+	title: labels.backupData,
 	icon: 'ti ti-folder-cog',
 }));
 const links = [
-	{ title: labels.dataArchive, to: '/settings/account-data', icon: 'ti-package' },
 	{ title: labels.backupSettings, to: '/settings/profiles', icon: 'ti-settings-cog' },
+	{ title: labels.dataArchive, to: '/settings/account-data', icon: 'ti-package' },
 ];
 const toolLinks = [
+	{ title: i18n.ts._settings.serviceConnection, to: '/settings/connect', icon: 'ti-link' },
 	{ title: i18n.ts.plugins, to: '/settings/plugin', icon: 'ti-plug' },
 	{ title: i18n.ts.customCss, to: '/settings/custom-css', icon: 'ti-code' },
 ];

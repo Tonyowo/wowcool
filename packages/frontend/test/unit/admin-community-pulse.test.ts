@@ -270,8 +270,8 @@ test('dashboard separates all local signups from member-only counts and falls ba
 	load.mockResolvedValueOnce([previous, current, snapshot]).mockResolvedValueOnce([previous, current, { ...snapshot, growth: { daily: [] } }]);
 	api.mockResolvedValue({ originalUsersCount: 123, originalNotesCount: 0 });
 	const page = render(Stats, { global });
-	expect(await page.findByRole('slider')).toBeTruthy();
-	expect(page.getByText('109')).toBeTruthy();
+	expect(await page.findByText('109')).toBeTruthy();
+	expect(page.queryByRole('slider')).toBeNull();
 	expect(page.getAllByRole('link', { name: labels.title })).toHaveLength(1);
 	await fireEvent.click(page.getByRole('button', { name: i18n.ts.reload }));
 	expect(page.queryByRole('slider')).toBeNull();

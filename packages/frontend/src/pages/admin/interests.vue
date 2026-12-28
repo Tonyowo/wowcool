@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <PageWithHeader>
 	<div class="_spacer _gaps" :class="$style.page">
-		<SearchMarker path="/admin/interests" :label="i18n.ts._interestDirectory.title" :keywords="['interest', 'topics']" icon="ti ti-category">
+		<SearchMarker path="/admin/interests" :label="i18n.ts._communityPanel.categoriesSync" :keywords="['interest', 'topics']" icon="ti ti-category">
 			<div class="_gaps">
 				<div v-show="!draft" class="_gaps">
 					<XWorkSync :categories="savedRows"/>
@@ -330,7 +330,7 @@ async function save() {
 	}
 }
 
-definePage(() => ({ title: labels.title, icon: 'ti ti-category' }));
+definePage(() => ({ title: i18n.ts._communityPanel.categoriesSync, icon: 'ti ti-category' }));
 </script>
 
 <style lang="scss" module>

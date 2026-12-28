@@ -31,24 +31,24 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button type="submit" class="_buttonPrimary" :class="ui.save" :disabled="saving">{{ i18n.ts._communityAccount.save }}</button>
 		</div>
 	</form>
+	<SearchMarker :keywords="['group', i18n.ts.useGroupedNotifications]">
+		<MkPreferenceContainer k="useGroupedNotifications">
+			<MkSwitch v-model="useGroupedNotifications">
+				<template #label><SearchLabel>{{ i18n.ts._communityPreferences.groupActivity }}</SearchLabel></template>
+			</MkSwitch>
+		</MkPreferenceContainer>
+	</SearchMarker>
+
 	<MkA v-if="!edited.length" to="/settings/sounds" :class="ui.row">
 		<i class="ti ti-music" aria-hidden="true"></i><span>{{ i18n.ts.sounds }}</span><i class="ti ti-chevron-right" aria-hidden="true"></i>
 	</MkA>
 	<div v-else :class="ui.row" aria-disabled="true">
 		<i class="ti ti-music" aria-hidden="true"></i><span>{{ i18n.ts.sounds }}</span><i class="ti ti-chevron-right" aria-hidden="true"></i>
 	</div>
-	<SearchMarker v-slot="section" :label="i18n.ts._communityPreferences.alertDisplay">
+	<SearchMarker v-slot="section" :label="i18n.ts._communityPreferences.popupLayout">
 		<details :class="ui.details" :open="section.isParentOfTarget">
-			<summary>{{ labels.alertDisplay }}</summary>
+			<summary>{{ labels.popupLayout }}</summary>
 			<div class="_gaps_m">
-				<SearchMarker :keywords="['group']">
-					<MkPreferenceContainer k="useGroupedNotifications">
-						<MkSwitch v-model="useGroupedNotifications">
-							<template #label><SearchLabel>{{ i18n.ts.useGroupedNotifications }}</SearchLabel></template>
-						</MkSwitch>
-					</MkPreferenceContainer>
-				</SearchMarker>
-
 				<SearchMarker :keywords="['position']">
 					<MkPreferenceContainer k="notificationPosition">
 						<MkRadios
@@ -83,9 +83,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 		</details>
 	</SearchMarker>
-	<SearchMarker v-slot="section" :label="i18n.ts.advancedSettings">
+	<SearchMarker v-slot="section" :label="i18n.ts._communityPreferences.moreNotifications">
 		<details :class="ui.details" :open="section.isParentOfTarget">
-			<summary>{{ i18n.ts.advancedSettings }}</summary>
+			<summary>{{ i18n.ts._communityPreferences.moreNotifications }}</summary>
 			<div class="_gaps_m">
 				<FormSection>
 					<SearchMarker

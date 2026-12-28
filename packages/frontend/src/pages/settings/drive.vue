@@ -20,10 +20,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkA to="/settings/drive/cleaner" :class="ui.row"><i class="ti ti-folder" aria-hidden="true"></i><span>{{ labels.mediaFiles }}</span><i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 	</SearchMarker>
 	<h2 :class="ui.sectionTitle"><i class="ti ti-upload" aria-hidden="true"></i>{{ labels.uploadPrefs }}</h2>
-	<SearchMarker :keywords="['keep', 'original', 'filename']">
-		<label :class="ui.toggle"><SearchLabel>{{ i18n.ts.keepOriginalFilename }}</SearchLabel><input v-model="keepOriginalFilename" type="checkbox" role="switch"/></label>
-		<div class="_caption">{{ i18n.ts._communityPreferences.fileNames }}</div>
-	</SearchMarker>
+	<p :class="ui.hint">{{ labels.mediaPrivacy }}</p>
 	<SearchMarker :keywords="['always', 'mark', 'nsfw', 'sensitive']">
 		<label :class="ui.toggle"><SearchLabel>{{ i18n.ts.alwaysMarkSensitive }}</SearchLabel><input :checked="$i.policies.alwaysMarkNsfw || flags.alwaysMarkNsfw" :disabled="saving || $i.policies.alwaysMarkNsfw" type="checkbox" role="switch" @change="saveProfile('alwaysMarkNsfw', $event)"/></label>
 		<div v-if="$i.policies.alwaysMarkNsfw" class="_caption">{{ labels.forcedMark }}</div>
@@ -111,10 +108,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 		</details>
 	</SearchMarker>
-	<details :class="ui.details">
-		<summary>{{ i18n.ts.syncBetweenDevices }}</summary>
-		<MkPreferenceContainer k="keepOriginalFilename">{{ i18n.ts.keepOriginalFilename }}</MkPreferenceContainer>
-	</details>
 </SearchMarker>
 </template>
 
@@ -154,7 +147,6 @@ const labels = i18n.ts._communityPreferences;
 const flags = reactive({ alwaysMarkNsfw: $i.alwaysMarkNsfw, autoSensitive: $i.autoSensitive });
 const saving = ref(false);
 
-const keepOriginalFilename = prefer.model('keepOriginalFilename');
 const defaultWatermarkPresetId = prefer.model('defaultWatermarkPresetId');
 
 const watermarkPresetsSyncEnabled = ref(prefer.isSyncEnabled('watermarkPresets'));

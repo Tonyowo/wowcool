@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <PageWithHeader>
 	<div v-if="iAmModerator" class="_spacer _gaps" :class="$style.page" style="--MI_SPACER-w: 900px;">
 		<form :class="$style.row" @submit.prevent="search">
-			<input v-model="query" type="search" maxlength="100" :placeholder="t.search" :aria-label="t.search">
+			<input v-model="query" type="search" maxlength="100" :disabled="busy" :placeholder="t.search" :aria-label="t.search">
 			<button class="_button" :disabled="busy" type="submit"><i class="ti ti-search"></i> {{ i18n.ts.search }}</button>
 		</form>
 		<div :class="$style.row">
@@ -15,7 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkA class="_link" to="/admin/abuses">{{ i18n.ts.abuseReports }}</MkA>
 		</div>
 		<MkLoading v-if="busy && !rows.length"/>
-		<button v-if="failed" class="_button" :disabled="busy" @click="loadRooms(false)">{{ i18n.ts.error }} · {{ i18n.ts.retry }}</button>
+		<button v-if="failed" class="_button" :disabled="busy" @click="loadRooms(rows.length > 0)">{{ i18n.ts.error }} · {{ i18n.ts.retry }}</button>
 		<MkInfo v-else-if="!busy && !rows.length">{{ i18n.ts.nothing }}</MkInfo>
 		<section v-for="row in rows" :key="row.room.id" class="_panel _gaps_s" :class="$style.card">
 			<h3><i class="ti ti-users-group"></i> {{ row.room.name }}</h3>
@@ -35,7 +35,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 			<div :class="$style.row">
 				<button class="_button" :disabled="busy" :aria-expanded="active === row.room.id" @click="toggle(row)">{{ active === row.room.id ? i18n.ts.close : t.review }}</button>
-				<button class="_button" :disabled="busy" @click="act(row, row.room.isPaused ? 'resume' : 'pause')">{{ row.room.isPaused ? t.resume : t.pause }}</button>
+				<button class="_button" :class="$style.secondary" :disabled="busy" @click="act(row, row.room.isPaused ? 'resume' : 'pause')">{{ row.room.isPaused ? t.resume : t.pause }}</button>
 				<button v-if="row.room.isPaused" class="_button" :class="$style.danger" :disabled="busy" @click="dissolve(row)">{{ t.dissolve }}</button>
 			</div>
 			<template v-if="active === row.room.id">
@@ -169,7 +169,7 @@ async function dissolve(row: Row) {
 }
 
 if (iAmModerator) search();
-definePage(() => ({ title: t.title, icon: 'ti ti-message-cog' }));
+definePage(() => ({ title: i18n.ts._communityPanel.groupAdmin, icon: 'ti ti-message-cog' }));
 </script>
 
 <style lang="scss" module>
@@ -190,6 +190,7 @@ definePage(() => ({ title: t.title, icon: 'ti ti-message-cog' }));
 
 		&:hover { background: var(--MI_THEME-buttonHoverBg); }
 		&:disabled { opacity: .55; }
+		&.secondary { background: transparent; color: var(--MI_THEME-fg); margin-inline-start: auto; }
 		&.danger { color: var(--MI_THEME-error); background: transparent; }
 	}
 

@@ -45,12 +45,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 	<div :class="$style.row">
 		<small :class="$style.selection">{{ description }}</small>
-		<MkA v-if="compact" class="_link" to="/admin/community-pulse">{{ labels.title }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
-		<button v-else type="button" class="_textButton" :aria-expanded="expanded" @click="expanded = !expanded">
+		<button type="button" class="_textButton" :aria-expanded="expanded" @click="expanded = !expanded">
 			{{ labels.dailyTable }} <i :class="expanded ? 'ti ti-chevron-up' : 'ti ti-chevron-down'" aria-hidden="true"></i>
 		</button>
 	</div>
-	<table v-if="expanded && !compact" :class="$style.table">
+	<table v-if="expanded" :class="$style.table">
 		<thead><tr><th scope="col">{{ labels.dateLabel }}</th><th scope="col">{{ labels.localSignups }}</th><th scope="col">{{ labels.distinct }}</th></tr></thead>
 		<tbody>
 			<tr v-for="day in reversed" :key="day.day">
@@ -58,35 +57,33 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</tr>
 		</tbody>
 	</table>
-	<template v-if="!compact">
-		<div :class="[$style.row, $style.divide]">
-			<h3><i class="ti ti-activity" aria-hidden="true"></i> {{ labels.activity }}</h3>
-			<small>{{ labels.coverage }} {{ summary.coverageDays }} / {{ span }}</small>
+	<div :class="[$style.row, $style.divide]">
+		<h3><i class="ti ti-activity" aria-hidden="true"></i> {{ labels.activity }}</h3>
+		<small>{{ labels.coverage }} {{ summary.coverageDays }} / {{ span }}</small>
+	</div>
+	<dl :class="$style.figures">
+		<div><dt>{{ labels.distinct }}</dt><dd>{{ fmt(summary.visitors) }}</dd></div>
+		<div><dt>{{ labels.readers }}</dt><dd>{{ fmt(summary.readers) }}</dd></div>
+		<div><dt>{{ labels.repeats }}</dt><dd>{{ fmt(summary.repeatVisitors) }}</dd></div>
+	</dl>
+	<div :class="[$style.row, $style.divide]">
+		<h3><i class="ti ti-calendar-repeat" aria-hidden="true"></i> {{ labels.newcomers }}</h3>
+	</div>
+	<dl :class="[$style.figures, $style.rates]">
+		<div v-for="r in retention" :key="r.label">
+			<dt>{{ r.label }}</dt>
+			<dd>{{ r.data.value }}</dd>
+			<small>{{ r.data.fraction }}</small>
+			<small v-if="r.missing">{{ labels.missing }} {{ r.missing }}</small>
 		</div>
-		<dl :class="$style.figures">
-			<div><dt>{{ labels.distinct }}</dt><dd>{{ fmt(summary.visitors) }}</dd></div>
-			<div><dt>{{ labels.readers }}</dt><dd>{{ fmt(summary.readers) }}</dd></div>
-			<div><dt>{{ labels.repeats }}</dt><dd>{{ fmt(summary.repeatVisitors) }}</dd></div>
-		</dl>
-		<div :class="[$style.row, $style.divide]">
-			<h3><i class="ti ti-calendar-repeat" aria-hidden="true"></i> {{ labels.newcomers }}</h3>
-		</div>
-		<dl :class="[$style.figures, $style.rates]">
-			<div v-for="r in retention" :key="r.label">
-				<dt>{{ r.label }}</dt>
-				<dd>{{ r.data.value }}</dd>
-				<small>{{ r.data.fraction }}</small>
-				<small v-if="r.missing">{{ labels.missing }} {{ r.missing }}</small>
-			</div>
-		</dl>
-		<small>{{ labels.returnHint }}</small>
-		<small>{{ labels.observed }}</small>
-		<details :class="$style.rules">
-			<summary>{{ labels.rules }}</summary>
-			<p>{{ labels.scope }}</p>
-			<p>{{ labels.visitsHint }}</p>
-		</details>
-	</template>
+	</dl>
+	<small>{{ labels.returnHint }}</small>
+	<small>{{ labels.observed }}</small>
+	<details :class="$style.rules">
+		<summary>{{ labels.rules }}</summary>
+		<p>{{ labels.scope }}</p>
+		<p>{{ labels.visitsHint }}</p>
+	</details>
 </section>
 </template>
 
@@ -96,7 +93,7 @@ import { i18n } from '@/i18n.js';
 import { metric } from '@/utility/community-comparison.js';
 import type { Period } from '@/utility/community-comparison.js';
 
-const props = defineProps<{ growth: NonNullable<Period['growth']>; compact?: boolean }>();
+const props = defineProps<{ growth: NonNullable<Period['growth']> }>();
 const labels = i18n.ts._communityPulse;
 const modes = [{ key: 'signups', label: labels.newDaily }, { key: 'visitors', label: labels.activeDaily }] as const;
 const spans = [7, 30] as const;

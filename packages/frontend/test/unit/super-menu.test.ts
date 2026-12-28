@@ -72,3 +72,35 @@ test('clearing search preserves expanded groups and follows a changed destinatio
 	await fireEvent.click(page.getByRole('button', { name: i18n.ts.clear }));
 	expect(page.getByRole('button', { name: 'System' }).getAttribute('aria-expanded')).toBe('true');
 });
+
+test('Chinese settings shortcuts lead to available destinations only', async () => {
+	const def = [{ title: 'Settings', items: [
+		{ to: '/settings/accounts', text: 'Accounts', active: false },
+		{ to: '/settings/notifications', text: 'Notifications', active: false },
+	] }];
+	const page = render(MkSuperMenu, { global, props: { def, searchIndex: [] } });
+	const input = page.getByRole('searchbox');
+	for (const [query, label] of [['多账号', 'Accounts'], ['消息合并', 'Notifications']]) {
+		await fireEvent.input(input, { target: { value: query } });
+		expect(page.getByText(label)).toBeTruthy();
+	}
+	await fireEvent.input(input, { target: { value: '管理员' } });
+	expect(page.queryByText('Accounts')).toBeNull();
+	expect(page.queryByText('Notifications')).toBeNull();
+});
+
+test('admin task search respects the available destinations', async () => {
+	const items = [
+		{ to: '/admin/chat-rooms', text: 'Rooms', active: false },
+		{ to: '/admin/verification', text: 'Verification', active: false },
+		{ to: '/admin/interests', text: 'Categories', active: false },
+	];
+	const page = render(MkSuperMenu, { global, props: { def: [{ title: 'Admin', items }], searchIndex: [] } });
+	const input = page.getByRole('searchbox');
+	for (const [query, label] of [['兴趣群', 'Rooms'], ['历史补录', 'Categories'], ['字幕管理', 'Verification']]) {
+		await fireEvent.input(input, { target: { value: query } });
+		expect(page.getByText(label)).toBeTruthy();
+	}
+	await page.rerender({ def: [{ title: 'Staff', items: items.slice(0, 1) }], searchIndex: [] });
+	expect(page.queryByText('Verification')).toBeNull();
+});

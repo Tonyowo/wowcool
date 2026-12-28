@@ -4645,6 +4645,10 @@ _discipline:
   reviewHint: "別の担当者が審査します。異議を認めると該当する制限が直ちに解除されます。"
 
 _communityPanel:
+  categoriesSync: "カテゴリーと作品同期"
+
+  subtitleGrant: "字幕の公開権限"
+  groupAdmin: "グループチャットと趣味グループ"
   usernameHint: "ユーザー名または @ユーザー名@ドメイン"
   memberSource: "アカウントの所属先"
   newestUsers: "登録の新しい順"
@@ -4874,6 +4878,15 @@ _communityPreferences:
   compression: "画像と動画の圧縮"
   compressionHint: "圧縮率を上げるとサイズは小さくなりますが、画質は低下します。"
   autoMark: "センシティブなメディアの自動判定"
+  displayAndAlerts: "表示と通知"
+  mediaAndData: "メディアとデータ"
+  support: "ヘルプとアカウント切替"
+  mediaPrivacy: "画像と動画のファイル名はアップロード時に自動でランダム化されます。"
+  approvalHint: "新規アカウントだけに承認が必要な場合も適用されます。"
+  groupActivity: "同じ投稿へのリアクションとリポストを種類別にまとめる"
+  backupData: "データとバックアップ"
+  popupLayout: "通知の位置と並び順"
+  moreNotifications: "プッシュ通知と通知管理"
   accountDataGroup: "アカウントとデータ"
   deviceTools: "端末の管理"
   noticeSounds: "通知とサウンド"

@@ -120,7 +120,16 @@ const menuSection = computed(() => {
 });
 
 const parentPath = computed(() => {
+	const path = currentPage.value?.route.path;
+	if (path === '/plugin/install') return '/settings/plugin';
+	if (path?.startsWith('/webhook/')) return '/settings/connect';
+	if (path === '/custom-css') return '/settings/other';
 	switch (currentPage.value?.route.name) {
+		case 'avatarDecoration': return '/settings/profile';
+		case 'deck':
+		case 'statusbar': return '/settings/navbar';
+		case 'connect':
+		case 'plugin': return '/settings/other';
 		case 'sounds': return '/settings/notifications';
 		case 'profiles':
 		case 'account-data': return '/settings/other';
@@ -154,11 +163,6 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 		to: '/settings/profile',
 		active: ['profile', 'avatarDecoration'].includes(currentPage.value?.route.name ?? ''),
 	}, {
-		icon: 'ti ti-user-share',
-		text: i18n.ts._communityAccount.accounts,
-		to: '/settings/accounts',
-		active: currentPage.value?.route.name === 'accounts',
-	}, {
 		icon: 'ti ti-shield-check',
 		text: i18n.ts._communityAccount.security,
 		to: '/settings/security',
@@ -173,15 +177,15 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 		text: i18n.ts._communityProtection.title,
 		to: '/settings/mute-block',
 		active: currentPage.value?.route.name === 'mute-block',
-	}, {
+	}],
+}, {
+	title: prefs.displayAndAlerts,
+	items: [{
 		icon: 'ti ti-bell',
 		text: prefs.noticeSounds,
 		to: '/settings/notifications',
 		active: ['notifications', 'sounds'].includes(currentPage.value?.route.name ?? ''),
-	}],
-}, {
-	title: prefs.lookAndRead,
-	items: [{
+	}, {
 		icon: 'ti ti-palette',
 		text: prefs.appearance,
 		to: '/settings/theme',
@@ -198,7 +202,7 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 		active: ['navbar', 'deck', 'statusbar'].includes(currentPage.value?.route.name ?? ''),
 	}],
 }, {
-	title: prefs.assets,
+	title: prefs.mediaAndData,
 	items: [{
 		icon: 'ti ti-photo-cog',
 		text: i18n.ts._mediaManager.media,
@@ -209,15 +213,15 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 		text: prefs.emoji,
 		to: '/settings/emoji-palette',
 		active: currentPage.value?.route.name === 'emoji-palette',
-	}],
-}, {
-	title: prefs.equipment,
-	items: [{
+	}, {
 		icon: 'ti ti-folder-cog',
-		text: prefs.dataTools,
+		text: prefs.backupData,
 		to: '/settings/other',
 		active: ['other', 'plugin', 'connect', 'account-data', 'profiles'].includes(menuSection.value),
-	}, ...($i && (!instance.disableRegistration || $i.policies.canInvite) ? [{
+	}],
+}, {
+	title: prefs.support,
+	items: [...($i && (!instance.disableRegistration || $i.policies.canInvite) ? [{
 		icon: 'ti ti-mail-forward',
 		text: i18n.ts._toolbox.inviteFriends,
 		to: '/invite',
@@ -229,6 +233,11 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 		icon: 'ti ti-help-circle',
 		text: i18n.ts._communityGuide.help,
 		to: '/contact',
+	}, {
+		icon: 'ti ti-user-share',
+		text: i18n.ts._communityAccount.accounts,
+		to: '/settings/accounts',
+		active: currentPage.value?.route.name === 'accounts',
 	}, {
 		type: 'button',
 		icon: 'ti ti-power',

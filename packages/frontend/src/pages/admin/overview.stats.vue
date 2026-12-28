@@ -28,7 +28,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 	</dl>
 	<button v-if="!loadingTotals && !totals" type="button" class="_textButton" @click="loadTotals">{{ i18n.ts._viewFeedback.failed }} · {{ i18n.ts.retry }}</button>
-	<XGrowth v-if="!failed && week?.growth?.daily.length === 31" :growth="week.growth" compact/>
 	<div :class="$style.period">
 		<strong>{{ labels.live }}</strong>
 		<small v-if="week">{{ week.start }} – {{ week.end }}</small>
@@ -45,7 +44,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<footer>
 			<small v-if="cards.some(item => item.data.value === '—')">{{ labels.privacy }}</small>
-			<MkA v-if="week.growth?.daily.length !== 31" class="_link" to="/admin/community-pulse">{{ labels.title }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+			<MkA class="_link" to="/admin/community-pulse">{{ labels.title }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 		</footer>
 	</template>
 </section>
@@ -53,7 +52,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { computed, onMounted, ref, shallowRef } from 'vue';
-import XGrowth from './community-growth.vue';
 import { loadPulse } from './load-pulse.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { metric } from '@/utility/community-comparison.js';

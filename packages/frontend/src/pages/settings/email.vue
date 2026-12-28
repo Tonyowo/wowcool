@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <SearchMarker path="/settings/email" :label="i18n.ts.email" :keywords="['email']" icon="ti ti-mail">
 	<AccountPanel :title="i18n.ts.email" securityChild>
 		<MkInfo v-if="!instance.enableEmail">{{ i18n.ts.emailNotSupported }}</MkInfo>
-		<form @submit.prevent="save">
+		<form v-else @submit.prevent="save">
 			<fieldset :disabled="!instance.enableEmail || busy" :class="$style.fields">
 				<SearchMarker :keywords="['email', 'address', i18n.ts.emailAddress]">
 					<label :class="ui.field">
@@ -19,7 +19,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<button type="submit" :disabled="!changed" :class="ui.save" class="_buttonPrimary">{{ labels.save }}</button>
 			</fieldset>
 		</form>
-		<SearchMarker :label="i18n.ts.emailNotification" :keywords="['notification', 'email', 'login']">
+		<SearchMarker v-if="instance.enableEmail" :label="i18n.ts.emailNotification" :keywords="['notification', 'email', 'login']">
 			<section :class="$style.policy">
 				<h3><i class="ti ti-mail-cog" aria-hidden="true"></i>{{ labels.securityMail }}</h3>
 				<p v-if="instance.enableEmail">{{ $i.email && $i.emailVerified ? labels.securityMailHint : labels.verifyForAlerts }}</p>

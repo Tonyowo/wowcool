@@ -5,36 +5,38 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <SearchMarker :class="ui.organized" path="/settings/navbar" :label="i18n.ts._simpleSettings.layout" icon="ti ti-layout-sidebar" :keywords="['navbar', 'menu', 'sidebar']">
-	<details v-reveal-search :class="ui.details" :open="desktop">
-		<summary><span :class="ui.sectionTitle"><i class="ti ti-device-desktop" aria-hidden="true"></i>{{ labels.desktopLayout }}</span></summary>
-		<label :class="ui.choice">{{ labels.desktop }}
-			<select v-model="menuDisplay">
-				<option value="sideFull">{{ labels.full }}</option>
-				<option value="sideIcon">{{ labels.icons }}</option>
-			</select>
-		</label>
-		<label v-if="communityDesktopNavigation" :class="[ui.choice, $style.sidebar]">{{ labels.sidebar }}
-			<select v-model="communitySidebar">
-				<option :value="true">{{ labels.sidebarFeed }}</option>
-				<option :value="false">{{ i18n.ts.widgets }}</option>
-			</select>
-		</label>
-	</details>
-	<details v-reveal-search :class="ui.details" :open="!desktop">
-		<summary><span :class="ui.sectionTitle"><i class="ti ti-device-mobile" aria-hidden="true"></i>{{ labels.gestures }}</span></summary>
-		<SearchMarker :keywords="['swipe', 'horizontal', 'tab']">
-			<label :class="ui.toggle"><SearchLabel>{{ i18n.ts.enableHorizontalSwipe }}</SearchLabel><input v-model="enableHorizontalSwipe" type="checkbox" role="switch"/></label>
-		</SearchMarker>
-		<SearchMarker :keywords="['swipe', 'pull', 'refresh']">
-			<label :class="ui.toggle"><SearchLabel>{{ i18n.ts._settings.enablePullToRefresh }}</SearchLabel><input v-model="enablePullToRefresh" type="checkbox" role="switch"/></label>
-		</SearchMarker>
-		<label v-if="showClassicMobile || prefer.r.devMode.value" :class="ui.choice">{{ labels.mobile }}
-			<select v-model="communityMobileNavigation">
-				<option :value="true">{{ labels.five }}</option>
-				<option :value="false">{{ labels.classic }}</option>
-			</select>
-		</label>
-	</details>
+	<template v-for="layout in desktop ? ['desktop', 'mobile'] : ['mobile', 'desktop']" :key="layout">
+		<details v-if="layout === 'mobile'" v-reveal-search :class="ui.details" :open="!desktop">
+			<summary><span :class="ui.sectionTitle"><i class="ti ti-device-mobile" aria-hidden="true"></i>{{ labels.gestures }}</span></summary>
+			<SearchMarker :keywords="['swipe', 'horizontal', 'tab']">
+				<label :class="ui.toggle"><SearchLabel>{{ i18n.ts.enableHorizontalSwipe }}</SearchLabel><input v-model="enableHorizontalSwipe" type="checkbox" role="switch"/></label>
+			</SearchMarker>
+			<SearchMarker :keywords="['swipe', 'pull', 'refresh']">
+				<label :class="ui.toggle"><SearchLabel>{{ i18n.ts._settings.enablePullToRefresh }}</SearchLabel><input v-model="enablePullToRefresh" type="checkbox" role="switch"/></label>
+			</SearchMarker>
+			<label v-if="showClassicMobile || prefer.r.devMode.value" :class="ui.choice">{{ labels.mobile }}
+				<select v-model="communityMobileNavigation">
+					<option :value="true">{{ labels.five }}</option>
+					<option :value="false">{{ labels.classic }}</option>
+				</select>
+			</label>
+		</details>
+		<details v-else v-reveal-search :class="ui.details" :open="desktop">
+			<summary><span :class="ui.sectionTitle"><i class="ti ti-device-desktop" aria-hidden="true"></i>{{ labels.desktopLayout }}</span></summary>
+			<label :class="ui.choice">{{ labels.desktop }}
+				<select v-model="menuDisplay">
+					<option value="sideFull">{{ labels.full }}</option>
+					<option value="sideIcon">{{ labels.icons }}</option>
+				</select>
+			</label>
+			<label v-if="communityDesktopNavigation" :class="[ui.choice, $style.sidebar]">{{ labels.sidebar }}
+				<select v-model="communitySidebar">
+					<option :value="true">{{ labels.sidebarFeed }}</option>
+					<option :value="false">{{ i18n.ts.widgets }}</option>
+				</select>
+			</label>
+		</details>
+	</template>
 	<p :class="ui.hint">{{ labels.deviceSave }}</p>
 	<details v-if="prefer.r.devMode.value || !communityDesktopNavigation || !communitySidebar" :class="ui.details">
 		<summary>{{ i18n.ts.advancedSettings }}</summary>
@@ -101,7 +103,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import ui from './account.module.scss';
 import { useRevealSearch } from './reveal-search.js';
-import { computed, inject, ref, unref, watch } from 'vue';
+import { computed, inject, onUnmounted, ref, unref, watch } from 'vue';
 import { suggestReload } from '@/utility/reload-suggest.js';
 import MkButton from '@/components/MkButton.vue';
 import FormSlot from '@/components/form/slot.vue';
@@ -118,7 +120,15 @@ import { prefer } from '@/preferences.js';
 import { getInitialPrefValue } from '@/preferences/manager.js';
 import { genId } from '@/utility/id.js';
 
-const desktop = window.matchMedia('(min-width: 900px)').matches;
+const desktopQuery = window.matchMedia('(min-width: 900px)');
+const desktop = ref(desktopQuery.matches);
+
+function updateLayout() {
+	desktop.value = desktopQuery.matches;
+}
+
+desktopQuery.addEventListener('change', updateLayout);
+onUnmounted(() => desktopQuery.removeEventListener('change', updateLayout));
 const openWidgets = inject<(() => void) | null>('openCommunityWidgets', null);
 const vRevealSearch = useRevealSearch();
 const labels = i18n.ts._communityPreferences;

@@ -33,9 +33,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</MkInput>
 				<small :class="$style.scope">{{ iAmAdmin ? i18n.ts._communityPanel.adminAccess : i18n.ts._communityPanel.staffAccess }}</small>
 			</div>
-			<div v-if="filters.length" :class="$style.current">
-				<small>{{ filters.join(' · ') }}</small>
-				<button type="button" class="_textButton" @click="resetQuery">{{ i18n.ts.reset }}</button>
+			<div v-if="!expanded || filters.length" :class="$style.current">
+				<small>{{ [activeOrigin === 'local' ? i18n.ts.local : '', ...filters].filter(Boolean).join(' · ') }}</small>
+				<button v-if="filters.length" type="button" class="_textButton" @click="resetQuery">{{ i18n.ts.reset }}</button>
 			</div>
 
 			<MkPagination v-slot="{items}" :paginator="paginator">

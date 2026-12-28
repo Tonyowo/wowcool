@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader :tabs="headerTabs">
+<PageWithHeader>
 	<div class="_spacer" style="--MI_SPACER-w: 700px; --MI_SPACER-min: 16px; --MI_SPACER-max: 32px;">
 		<SearchMarker path="/admin/settings" :label="i18n.ts._communityPanel.siteBasics" :keywords="['general', 'settings']" icon="ti ti-world-cog">
 			<div class="_gaps_m">
@@ -356,13 +356,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</div>
 					</MkFolder>
 				</SearchMarker>
-
-				<details :class="$style.setup">
-					<summary>{{ i18n.ts.advancedSettings }}</summary>
-					<MkButton @click="openSetupWizard">
-						<i class="ti ti-settings" aria-hidden="true"></i> {{ i18n.ts._communityPanel.wizard }}
-					</MkButton>
-				</details>
 			</div>
 		</SearchMarker>
 	</div>
@@ -370,7 +363,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, ref } from 'vue';
+import { ref } from 'vue';
 import MkSwitch from '@/components/MkSwitch.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkTextarea from '@/components/MkTextarea.vue';
@@ -481,22 +474,6 @@ const proxyAccountForm = useForm({
 	fetchInstance(true);
 });
 
-async function openSetupWizard() {
-	const { canceled } = await os.confirm({
-		type: 'warning',
-		title: i18n.ts._serverSettings.restartServerSetupWizardConfirm_title,
-		text: i18n.ts._serverSettings.restartServerSetupWizardConfirm_text,
-	});
-	if (canceled) return;
-
-	const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkServerSetupWizardDialog.vue').then(x => x.default), {
-	}, {
-		closed: () => dispose(),
-	});
-}
-
-const headerTabs = computed(() => []);
-
 definePage(() => ({
 	title: i18n.ts._communityPanel.siteBasics,
 	icon: 'ti ti-world-cog',
@@ -546,10 +523,5 @@ definePage(() => ({
 .dragItemForm {
 	flex-grow: 1;
 	min-width: 0;
-}
-
-.setup > summary {
-	cursor: pointer;
-	padding-block: 14px;
 }
 </style>

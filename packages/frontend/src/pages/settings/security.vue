@@ -41,11 +41,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<small :class="$style.state">{{ $i.emailVerified ? i18n.ts.emailVerified : $i.email ? safety.verify : safety.off }}</small>
 			<i class="ti ti-chevron-right" aria-hidden="true"></i>
 		</MkA>
-		<SearchMarker :keywords="['apps', i18n.ts.installedApps]">
-			<MkA to="/settings/apps" :class="ui.row">
-				<i class="ti ti-plug" aria-hidden="true"></i><span><SearchLabel>{{ i18n.ts._communityAccount.apps }}</SearchLabel></span><i class="ti ti-chevron-right" aria-hidden="true"></i>
-			</MkA>
-		</SearchMarker>
 		<SearchMarker :keywords="['signin', 'login', 'history', 'log', i18n.ts.signinHistory]">
 			<div :class="$style.log">
 				<header :class="$style.history">
@@ -68,6 +63,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</template>
 				</MkPagination>
 			</div>
+		</SearchMarker>
+		<SearchMarker :keywords="['apps', i18n.ts.installedApps]">
+			<MkA to="/settings/apps" :class="ui.row">
+				<i class="ti ti-plug" aria-hidden="true"></i><span><SearchLabel>{{ i18n.ts._communityAccount.apps }}</SearchLabel></span><i class="ti ti-chevron-right" aria-hidden="true"></i>
+			</MkA>
 		</SearchMarker>
 		<SearchMarker :keywords="['regenerate', 'refresh', 'reset', 'token', i18n.ts.regenerateLoginToken, i18n.ts.logout]">
 			<details :class="ui.details">
