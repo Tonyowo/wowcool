@@ -24,6 +24,7 @@ drain() {
     done
 }
 if drain &&
+   timeout 30m nice -n 19 ionice -c 3 python3 -B retention.py --trim-copies --apply &&
    timeout 12m nice -n 19 ionice -c 3 python3 -B compact.py --apply --limit 6; then
     date -u
     echo OK

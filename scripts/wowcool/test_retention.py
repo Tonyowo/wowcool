@@ -63,6 +63,34 @@ class Retention(unittest.TestCase):
     def collect(self, days=35, apply=True, live=lambda _: 123):
         return r.run(self.p, self.v, live, self.anchor, apply, self.now + days * r.DAY)
 
+    def trim(self, days=1, apply=True):
+        return r.run(self.p, self.v, lambda _: 123, self.anchor, apply, self.now + days * r.DAY, trim=True)
+
+    def test_optional_compression(self):
+        side = self.v / (self.old + '.gz')
+        with patch.object(r, "COMPRESSED_GRACE", 2 * r.DAY + 1):
+            self.assertEqual(self.trim(-1), 0)
+        self.assertEqual(self.trim(-1, False), 1)
+        self.assertTrue(side.exists())
+        self.assertEqual(self.trim(), 1)
+        self.assertFalse(side.exists())
+        self.assertEqual(self.trim(), 0)
+        self.assertEqual((self.v / self.old).read_bytes(), self.old.encode())
+        for name in (self.shared, 'scripts/v1.js', 'scripts/v2.js', 'scripts/v3.js'):
+            self.assertTrue((self.v / (name + '.gz')).exists())
+        self.assertEqual(self.collect(), 1)
+
+    def test_skip_pinned_busy_changed(self):
+        pin = self.p / '0/.keep'
+        pin.touch()
+        self.assertEqual(self.trim(), 0)
+        self.assertEqual(self.collect(), 0)
+        pin.unlink()
+        with patch.object(r, 'open_files', return_value={str(self.v / (self.old + '.gz'))}):
+            self.assertEqual(self.trim(), 0)
+        (self.v / self.old).write_bytes(b'bad')
+        self.assertEqual(self.trim(), 0)
+
     def test_boundary_shared_and_idempotent(self):
         self.assertEqual(self.collect(days=3.99), 0)
         self.assertEqual(self.collect(days=4, apply=False), 1)
@@ -209,7 +237,7 @@ class Retention(unittest.TestCase):
         self.assertFalse((self.p / '2/part0').exists())
         self.assertEqual((self.p / '2/source.tar.gz').read_bytes(), b'abcdef')
 
-    def test_transport_only_after_expiry_and_complete_comparison(self):
+    def test_transport_only_after_complete_comparison(self):
         for d in self.releases[:2]:
             (d / 'candidate/old.json').write_text('{}')
             (d / 'runtime.tgz').write_bytes(b'backend')
@@ -224,7 +252,7 @@ class Retention(unittest.TestCase):
         with (other / 'package.tar').open('ab') as f:
             f.write(b'unknown')
         self.assertFalse(r.redundant_upload(other))
-        self.assertEqual(self.collect(days=3), 0)
+        self.assertEqual(self.collect(days=3, apply=False), 1)
         (d / 'runtime.tgz').write_bytes(b'changed')
         self.assertFalse(r.redundant_upload(d))
         self.assertEqual(self.collect(), 1)
@@ -236,6 +264,43 @@ class Retention(unittest.TestCase):
         self.assertFalse((d / 'package.tar').exists())
         self.assertTrue((self.releases[1] / 'package.tar').exists())
         self.assertTrue(all((d / k).is_file() for k in r.UPLOAD_FILES))
+
+    def test_mac_transport_extra_must_match(self):
+        d = self.releases[0]
+        (d / 'candidate/old.json').write_text('{}')
+        (d / '._CHECKSUMS').write_bytes(b'metadata')
+        names = r.UPLOAD_FILES - {'runtime.tgz'}
+        (d / 'CHECKSUMS').write_text(''.join(
+            f'{r.digest((d / k).read_bytes())}  {k}\n' for k in sorted(names)))
+        with tarfile.open(d / 'package.tar', 'w') as tar:
+            for k in names | {'CHECKSUMS', '._CHECKSUMS'}:
+                tar.add(d / k, k)
+        self.assertTrue(r.redundant_upload(d))
+        (d / '._CHECKSUMS').write_bytes(b'other')
+        self.assertFalse(r.redundant_upload(d))
+
+    def test_wrapped_control_transport(self):
+        for d in self.releases:
+            (d / 'candidate/old.json').write_text('{}')
+            (d / 'runtime.tgz').write_bytes(b'runtime')
+            (d / 'common').write_bytes(b'control')
+            for index, files in [('CHECKSUMS', r.UPLOAD_FILES), ('CONTROL', ['common'])]:
+                (d / index).write_text(''.join(
+                    f'{r.digest((d / k).read_bytes())}  {k}\n' for k in files))
+            with tarfile.open(d / 'upload.tar', 'w') as tar:
+                tar.add(d / 'candidate', './candidate', recursive=False)
+                for k in r.UPLOAD_FILES | {'common', 'CHECKSUMS', 'CONTROL'}:
+                    tar.add(d / k, './' + k)
+        d = self.releases[0]
+        (d / '.keep').touch()
+        self.assertEqual(self.collect(days=1), 0)
+        (d / '.keep').unlink()
+        (d / 'common').write_bytes(b'changed')
+        self.assertEqual(self.collect(days=1), 0)
+        (d / 'common').write_bytes(b'control')
+        self.assertEqual(self.collect(days=1), 1)
+        self.assertTrue((self.v / self.old).exists())
+        self.assertTrue(all((d / 'upload.tar').exists() for d in self.releases[1:]))
 
     def test_parts_require_equal_archive(self):
         for d in self.releases[1:3]:

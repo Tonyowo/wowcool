@@ -100,43 +100,72 @@ export class LocaleInliner {
 		}
 	}
 
-	// Compression must run after localization: the same chunk name can have
-	// different contents in each language. Only cache the last variant per file.
-	private readonly compressed = new Map<string, { hash: string; br: Buffer; gz: Buffer }>();
+	// Paths are valid only for this clean build. Never mutate a linked output.
+	private readonly variants = new Map<string, string>();
 
-	private async precompress(file: string, data: Buffer) {
-		if (data.length < 4096) return;
-		const key = path.basename(file);
-		const hash = createHash('sha256').update(data).digest('hex');
-		let encoded = this.compressed.get(key);
-		if (encoded?.hash !== hash) {
-			encoded = {
-				hash,
-				br: brotliCompressSync(data, { params: { [constants.BROTLI_PARAM_QUALITY]: 4 } }),
-				gz: gzipSync(data),
-			};
-			this.compressed.set(key, encoded);
+	private async saveVariant(file: string, key: string, encode: () => Buffer) {
+		const source = this.variants.get(key);
+		if (source) {
+			try {
+				await fs.link(source, file);
+				return;
+			} catch (error) {
+				if (!['EXDEV', 'EPERM', 'EMLINK', 'ENOTSUP', 'ENOSYS'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error;
+			}
 		}
-		await Promise.all([fs.writeFile(file + '.br', encoded.br), fs.writeFile(file + '.gz', encoded.gz)]);
+		await fs.writeFile(file, encode(), { flag: 'wx' });
+		this.variants.set(key, file);
 	}
 
-	async saveAllLocales(locales: Record<string, Locale>) {
+	private async precompress(file: string, data: Buffer, hash: string, brotli: boolean) {
+		if (data.length < 4096) return;
+		await this.saveVariant(file + '.gz', hash + '.gz', () => gzipSync(data));
+		if (brotli) {
+			await this.saveVariant(file + '.br', hash + '.br', () => brotliCompressSync(data, {
+				params: { [constants.BROTLI_PARAM_QUALITY]: 4 },
+			}));
+		}
+	}
+
+	// Run only on the main client after emitting its inlined variants. The
+	// compatibility entry initializes the dictionary before the shared graph.
+	async saveSharedRuntime() {
+		const chunks = this.chunks.filter(chunk => chunk.modifications?.some(m => m.type === 'locale-json'));
+		if (chunks.length !== 1) throw new Error('Expected one shared locale initializer');
+		const chunk = chunks[0];
+		const code = new MagicString(chunk.sourceCode!);
+		for (const change of chunk.modifications!) {
+			if (change.type === 'locale-json') code.update(change.begin, change.end, 'globalThis.__wowcoolLocale');
+		}
+		const runtime = path.join(this.outputDir, this.scriptsDir, chunk.fileName);
+		await fs.writeFile(runtime, code.toString());
+		for (const { fileName } of this.chunks) {
+			const file = path.join(this.outputDir, this.scriptsDir, fileName);
+			const data = await fs.readFile(file);
+			await this.precompress(file, data, createHash('sha256').update(data).digest('hex'), false);
+		}
+		this.variants.clear();
+	}
+
+	async saveAllLocales(locales: Record<string, Locale>, brotliLocales?: ReadonlySet<string>) {
+		this.variants.clear();
 		const assets = path.join(this.outputDir, 'assets');
 		for (const name of await fs.readdir(assets)) {
 			if (!name.endsWith('.css')) continue;
 			const file = path.join(assets, name);
-			await this.precompress(file, await fs.readFile(file));
+			const data = await fs.readFile(file);
+			await this.precompress(file, data, createHash('sha256').update(data).digest('hex'), true);
 		}
 		const localeNames = Object.keys(locales);
 		for (const localeName of localeNames) {
 			this.logger.info(`Creating bundle for ${localeName}`);
-			await this.saveLocale(localeName, locales[localeName]);
+			await this.saveLocale(localeName, locales[localeName], brotliLocales?.has(localeName) ?? true);
 		}
-		this.compressed.clear();
+		this.variants.clear();
 		this.logger.info('Done');
 	}
 
-	async saveLocale(localeName: string, localeJson: Locale) {
+	async saveLocale(localeName: string, localeJson: Locale, brotli = true) {
 		// create directory
 		await fs.mkdir(path.join(this.outputDir, localeName), { recursive: true });
 		const localeLogger = localeName === 'ja-JP' ? this.logger : blankLogger; // we want to log for single locale only
@@ -150,7 +179,11 @@ export class LocaleInliner {
 
 			const file = path.join(this.outputDir, localeName, chunk.fileName);
 			const data = Buffer.from(magicString.toString());
-			await Promise.all([fs.writeFile(file, data), this.precompress(file, data)]);
+			const hash = createHash('sha256').update(data).digest('hex');
+			await Promise.all([
+				this.saveVariant(file, hash, () => data),
+				this.precompress(file, data, hash, brotli),
+			]);
 		}
 	}
 

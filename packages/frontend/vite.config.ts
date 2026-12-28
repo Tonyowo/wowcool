@@ -1,4 +1,5 @@
 import { communityPages } from './lib/community-documents.js';
+import { communityLanguages } from './src/utility/community-languages.js';
 import path from 'path';
 import pluginVue from '@vitejs/plugin-vue';
 import pluginGlsl from 'vite-plugin-glsl';
@@ -117,7 +118,9 @@ export function toBase62(n: number): string {
 }
 
 export function getConfig(): UserConfig {
-	const localesHash = toBase62(hash(JSON.stringify(locales)));
+	// Include the runtime layout in the immutable URL namespace. CSS and
+	// other static assets have no translation dependencies.
+	const localesHash = toBase62(hash(JSON.stringify(['shared-v1', communityLanguages, locales])));
 
 	return {
 		base: '/vite/',
@@ -238,7 +241,7 @@ export function getConfig(): UserConfig {
 					},
 					entryFileNames: `scripts/${localesHash}-[hash:8].js`,
 					chunkFileNames: `scripts/${localesHash}-[hash:8].js`,
-					assetFileNames: `assets/${localesHash}-[hash:8][extname]`,
+					assetFileNames: `assets/wc-[hash:12][extname]`,
 					paths(id) {
 						for (const p of externalPackages) {
 							if (p.match.test(id)) {

@@ -21,6 +21,8 @@ def warnings(row, history):
     alerts = []
     if row['free'] < 6200:
         alerts.append('low-space')
+    elif row['free'] < 7500:
+        alerts.append('deployment-headroom')
     if row['inode_pct'] < 15:
         alerts.append('low-inodes')
     for key in ('guard', 'backup', 'cleanup', 'limited'):

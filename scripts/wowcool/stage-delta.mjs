@@ -31,8 +31,21 @@ assert.equal(hash(read(path.join(candidate, 'manifest.json'))), next['manifest.j
 // candidates already occupy disk. Only new compressed siblings need data blocks.
 const disk = fs.statfsSync(live);
 const reserve = 6200 * 1024 * 1024;
+// Bound memory while reusing the exact encodings measured in preflight.
+const encoded = new Map();
+let cacheBudget = 32 * 1024 * 1024;
 const planned = new Set();
 let extra = 0;
+const metadataReserve = 48 * 1024 * 1024;
+const free = () => {
+	const st = fs.statfsSync(live);
+	return st.bavail * st.bsize;
+};
+function encode(data, ext) {
+	return ext === '.gz' ? zlib.gzipSync(data) : zlib.brotliCompressSync(data, {
+		params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 },
+	});
+}
 let links = 0;
 const sidecars = new Map();
 let added = 0;
@@ -70,8 +83,14 @@ function stage(write) {
 						links++;
 					} else {
 						if (!Object.hasOwn(old, name)) planned.add(key);
-						// Conservative upper bound, including one filesystem block of overhead.
-						extra += (Math.ceil(data.length * 1.1 / disk.bsize) + 2) * disk.bsize;
+						// Charge each distinct output once, rounded up to filesystem blocks.
+						const packed = encoded.get(key) ?? encode(data, ext);
+						const bytes = packed.length;
+						if (!encoded.has(key) && bytes <= cacheBudget) {
+							encoded.set(key, packed);
+							cacheBudget -= bytes;
+						}
+						extra += Math.ceil(bytes / disk.bsize) * disk.bsize + 1024;
 					}
 					continue;
 				}
@@ -80,9 +99,8 @@ function stage(write) {
 					fs.linkSync(sidecars.get(key), side);
 					shared++;
 				} else {
-					const packed = ext === '.gz' ? zlib.gzipSync(data) : zlib.brotliCompressSync(data, {
-						params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 },
-					});
+					const packed = encoded.get(key) ?? encode(data, ext);
+					assert(free() >= reserve + packed.length + disk.bsize, 'insufficient deployment headroom');
 					const temp = path.join(candidate, randomUUID());
 					fs.writeFileSync(temp, packed, { flag: 'wx', mode: 0o600 });
 					try {
@@ -104,10 +122,11 @@ function stage(write) {
 stage(false);
 console.log({ sidecarBudgetBytes: extra, reusableSidecars: links, availableBytes: disk.bavail * disk.bsize });
 if (apply && (extra || added || links)) {
-	assert(disk.bavail * disk.bsize >= reserve + extra, 'insufficient deployment headroom');
+	assert(free() >= reserve + extra + metadataReserve, 'insufficient deployment headroom');
 	assert.equal(hash(read(manifest)), old['manifest.json']);
 	added = 0;
 	stage(true);
+	assert(free() >= reserve + 32 * 1024 * 1024, 'insufficient deployment headroom');
 }
 assert.equal(hash(read(manifest)), old['manifest.json']);
 console.log({ apply, added, shared });

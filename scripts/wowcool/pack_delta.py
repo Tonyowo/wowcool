@@ -14,13 +14,38 @@ import tempfile
 import retention as r
 
 
+def check_locales(build, new, entry, previous=()):
+    # A release with the main client must include every loader target. The
+    # shared runtime only needs one dictionary per legacy language.
+    scripts = {Path(k).name for k in new if k.startswith('scripts/') and k.endswith('.js')}
+    primary = {'zh-CN', 'zh-TW', 'ja-JP', 'en-US'}
+    for lang in primary:
+        r.require(all(f'{lang}/{script}' in new for script in scripts), f'incomplete client: {lang}')
+    languages = {p.name for p in build.iterdir()}
+    languages.update(k.split('/')[0] for k in previous)
+    for lang in sorted(languages):
+        if not re.fullmatch('[a-z]{2,3}-[A-Z]{2,3}', lang):
+            continue
+        if lang in primary:
+            continue
+        target = lang + '/' + Path(entry).name
+        r.require(target in new, f'missing language entry: {lang}')
+        stub = r.read(build / target).decode()
+        match = re.fullmatch(r"import '\./(dictionary-([a-f0-9]{20})\.js)';\nimport '\.\./" + re.escape(entry) + r"';\n", stub)
+        r.require(match is not None, f'invalid language entry: {lang}')
+        key = lang + '/' + match[1]
+        r.require(new.get(key, '')[:20] == match[2], f'missing or stale dictionary: {lang}')
+
+
 def pack(build, candidate, previous, output):
     old = json.loads(r.read(candidate / 'old.json'))
-    new, _, _ = r.inventory(candidate.parent)
+    new, entry, _ = r.inventory(candidate.parent)
     before = r.read(previous)
     after = r.read(candidate / 'manifest.json')
     r.require(r.digest(before) == old['manifest.json'], 'stale base manifest')
     r.require(r.read(build / 'manifest.json') == after, 'wrong build')
+    if 'src/i18n.ts' in json.loads(after):
+        check_locales(build, new, entry, old)
     paths = sorted(k for k in new if k != 'manifest.json')
     unchanged = True
     members = []
@@ -38,7 +63,11 @@ def pack(build, candidate, previous, output):
                 members.append(name)
             else:
                 r.require(r.base(name) not in old, 'missing compression for reused URL')
-    if unchanged and json.loads(before) == json.loads(after) and old.keys() == new.keys():
+    # Never switch manifests just to remove a precompressed representation.
+    # A no-op keeps the running release's full inventory as the next base.
+    omitted = old.keys() - new.keys()
+    if unchanged and json.loads(before) == json.loads(after) and all(
+            old[k] is True and r.base(k) != k and r.base(k) in new for k in omitted):
         print('no frontend change')
         return None
     r.require(old['manifest.json'] != new['manifest.json'], 'unchanged manifest, different inventory')

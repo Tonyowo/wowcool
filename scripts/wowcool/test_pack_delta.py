@@ -49,7 +49,30 @@ class Delta(unittest.TestCase):
         self.assertIsNone(self.pack(self.new))
         self.assertFalse(self.out.exists())
 
+    def test_drop_only_optional_sidecar_is_noop(self):
+        self.prev.write_bytes((self.c / 'manifest.json').read_bytes())
+        self.assertIsNone(self.pack({**self.new, 'en/a.js.br': True}))
+        self.assertFalse(self.out.exists())
+        with self.assertRaises(RuntimeError):
+            self.pack({**self.new, 'en/missing.js': r.digest(b'other')})
+
     def test_collision(self):
         with self.assertRaises(RuntimeError):
             self.pack({'scripts/a.js': 'other'})
         self.assertFalse(self.out.exists())
+
+    def test_shared_language_inventory(self):
+        locales = {'zh-CN', 'zh-TW', 'ja-JP', 'en-US'}
+        files = {f'{code}/a.js': r.digest(b'entry') for code in locales | {'scripts', 'de-DE'}}
+        data = b'example'
+        key = 'dictionary-' + r.digest(data)[:20] + '.js'
+        (self.build / 'de-DE').mkdir()
+        stub = self.build / 'de-DE/a.js'
+        stub.write_text(f"import './{key}';\nimport '../scripts/a.js';\n")
+        with self.assertRaisesRegex(RuntimeError, 'missing or stale'):
+            pack_delta.check_locales(self.build, files, 'scripts/a.js')
+        files['de-DE/' + key] = r.digest(data)
+        pack_delta.check_locales(self.build, files, 'scripts/a.js')
+        del files['zh-TW/a.js']
+        with self.assertRaisesRegex(RuntimeError, 'incomplete client'):
+            pack_delta.check_locales(self.build, files, 'scripts/a.js')

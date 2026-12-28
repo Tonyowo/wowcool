@@ -20,6 +20,7 @@ ANCHOR = '73b50769a408aa3ca6981c74f5dba933791896418eaccd2818e708557c61974c'
 P = Path.home() / 'wowcool-prep/rc2'
 V = Path.home() / 'wowcool-releases/home-local-20261219T204318Z/built/_frontend_vite_'
 BATCH = 10000
+COMPRESSED_GRACE = 2 * DAY
 BASE_INVENTORY = 'c804ece12df1e238cddd85c7dcf2687d3544d22a83771a7d746541d5baffa188'
 # Fixed snapshot of the previous release root, never collect or compact these.
 LEGACY = frozenset('''
@@ -169,26 +170,49 @@ def parts_match(directory, stamps):
     return False
 
 
-def redundant_upload(directory):
-    """Only the transport envelope is disposable. Never extract archive paths."""
-    path = directory / 'package.tar'
-    if not all((directory / k).exists() for k in UPLOAD_FILES | {'CHECKSUMS'}):
+TRANSPORT = ('package.tar', 'upload.tar')
+CONTROL_FILES = {'common', 'switch.sh', 'exchange.py', 'policies', 'RELEASE_SHA',
+                 'files', 'newpolicies', 'backup-id', 'stage-measured.mjs'}
+
+
+def redundant_upload(directory, filename='package.tar'):
+    """Verify the full envelope, including deployment controls, without extraction."""
+    if filename not in TRANSPORT:
         return False
+    path = directory / filename
     expected = {}
-    for line in read(directory / 'CHECKSUMS').decode().splitlines():
-        sha, sep, name = line.partition('  ')
-        if not sep or name not in UPLOAD_FILES or name in expected or not re.fullmatch('[0-9a-f]{64}', sha):
+    for index in ('CHECKSUMS', 'CONTROL'):
+        if not (directory / index).exists():
+            if index == 'CONTROL':
+                continue
             return False
-        expected[name] = sha
-    if expected.keys() != UPLOAD_FILES:
+        data = read(directory / index)
+        for line in data.decode().splitlines():
+            sha, sep, name = line.partition('  ')
+            if (not sep or name not in UPLOAD_FILES | CONTROL_FILES or name in expected
+                    or not re.fullmatch('[0-9a-f]{64}', sha)):
+                return False
+            expected[name] = sha
+        expected[index] = digest(data)
+    if not (UPLOAD_FILES - {'runtime.tgz'}).issubset(expected) or not all((directory / k).exists() for k in expected):
         return False
-    expected['CHECKSUMS'] = digest(read(directory / 'CHECKSUMS'))
+    # Some older Mac uploads include a separately extracted AppleDouble file.
+    extras = {str(Path(k).with_name('._' + Path(k).name)) for k in expected}
     check(path)
     with tarfile.open(path, 'r:') as archive:
         for member in archive:
-            if member.name not in expected or not member.isfile() or member.issparse():
+            name = member.name.removeprefix('./')
+            if member.isdir() and name in ('.', 'candidate') and not member.size:
+                continue
+            if name in extras:
+                extra = directory / name
+                if not extra.exists() or member.size > 65536:
+                    return False
+                expected[name] = digest(read(extra))
+                extras.remove(name)
+            if name not in expected or not member.isfile() or member.issparse():
                 return False
-            local = directory / member.name
+            local = directory / name
             if check(local).st_size != member.size:
                 return False
             sha = hashlib.sha256()
@@ -197,7 +221,7 @@ def redundant_upload(directory):
                     if copy.read(len(chunk)) != chunk:
                         return False
                     sha.update(chunk)
-            if sha.hexdigest() != expected.pop(member.name):
+            if sha.hexdigest() != expected.pop(name):
                 return False
         # Do not drop a concatenated archive or any unknown trailer.
         with path.open('rb') as data:
@@ -207,8 +231,50 @@ def redundant_upload(directory):
     return not expected
 
 
+def trim_copies(vite, cold, hot, guard, apply):
+    """Drop optional encodings only. Keep every original and rollback archive."""
+    removed = count = blocks = 0
+    seen = set(hot)
+    for directory in cold:
+        files, _, _ = inventory(directory)
+        names = sorted(k for k in files if k not in seen and re.fullmatch(r'[\w-]+/[\w-]+\.(js|css)', k))
+        seen.update(files)
+        for offset in range(0, len(names), 1500):
+            guard()
+            pending = []
+            for name in names[offset:offset + 1500]:
+                raw = vite / name
+                sides = []
+                for ext in ('.gz', '.br'):
+                    side = vite / (name + ext)
+                    if files.get(name + ext) is True and os.path.lexists(side):
+                        sides.append((side, stamp(side)))
+                if sides and digest(read(raw)) == files[name]:
+                    pending.append((raw, stamp(raw), sides))
+            if pending:
+                busy = open_files()
+                guard()
+                for raw, original, sides in pending:
+                    if stamp(raw) != original or str(raw) in busy:
+                        continue
+                    for side, identity in sides:
+                        if str(side) in busy or stamp(side)[:4] != identity[:4]:
+                            continue
+                        count += 1
+                        if apply:
+                            st = check(side)
+                            side.unlink()
+                            removed += 1
+                            if st.st_nlink == 1:
+                                blocks += st.st_blocks
+                time.sleep(0.1)
+        print('cold copies:', directory.name, count, 'removed:', removed, 'MiB:', blocks // 2048, flush=True)
+    guard()
+    return count
+
+
 def run(root, vite, live, anchor, apply=False, now=None, *,
-        baseline=None, legacy=(), legacy_hash=None, catalog_name='catalog.json'):
+        baseline=None, legacy=(), legacy_hash=None, catalog_name='catalog.json', trim=False):
     now = time.time() if now is None else now
     state = root / 'retention'
     require(root.resolve() == root and vite.resolve() == vite
@@ -272,15 +338,23 @@ def run(root, vite, live, anchor, apply=False, now=None, *,
                 and digest(read(vite / 'manifest.json')) == current and live(entry) == pid,
                 'service or deployment changed')
 
+    hot = set(protected) if trim else set()
+    cold = []
     keep, expired = [], []
     for i, key in enumerate(order):
         d, _, activated, _ = records[key]
         replaced = records[order[i - 1]][2] if i else now
         require(activated <= replaced <= now, 'invalid activation order')
-        if i < 3 or replaced > now - GRACE or d.name not in known:
+        pinned = os.path.lexists(d / '.keep')
+        if i < 3 or replaced > now - GRACE or d.name not in known or pinned:
             keep.append(d)
             files, _, _ = inventory(d)
             protected.update(map(base, files))
+            if trim:
+                if i < 3 or replaced > now - COMPRESSED_GRACE or d.name not in known or pinned:
+                    hot.update(files)
+                else:
+                    cold.append(d)
             for name, expected in files.items():
                 if name == 'manifest.json' or base(name) != name:
                     continue
@@ -302,6 +376,9 @@ def run(root, vite, live, anchor, apply=False, now=None, *,
         with temp.open('x') as out:
             json.dump(identities, out)
         temp.replace(catalog)
+
+    if trim:
+        return trim_copies(vite, cold, hot, guard, apply)
 
     # Every unlink must match the inode seen in the plan, including both hard links.
     plans = []
@@ -362,17 +439,24 @@ def run(root, vite, live, anchor, apply=False, now=None, *,
         if len(plans) >= BATCH:
             break
 
-    # Retain transport envelopes through the same rollback window as assets.
-    for d in expired:
-        upload = d / 'package.tar'
-        if upload.exists():
-            st = stamp(upload)
-            if st[4] == 1 and st[3] <= (now - GRACE) * 1e9 and redundant_upload(d):
-                plans.append((None, [(upload, st)]))
+    # Only the redundant transfer wrapper expires early. Keep the latest
+    # three releases intact, plus all rollback payloads and public assets.
+    for key in order[3:]:
+        d, _, activated, _ = records[key]
+        if d.name not in known or activated > now - 2 * DAY or os.path.lexists(d / '.keep'):
+            continue
+        for filename in TRANSPORT:
+            upload = d / filename
+            if upload.exists():
+                st = stamp(upload)
+                if st[4] == 1 and st[3] <= (now - 2 * DAY) * 1e9 and redundant_upload(d, filename):
+                    plans.append((None, [(upload, st)]))
 
     # Only redundant sequential parts of a complete byte-identical archive.
     for d, _, activated, _ in records.values():
         probe = d / 'check.asset'
+        if os.path.lexists(d / '.keep'):
+            continue
         if activated <= now - 2 * DAY and probe.exists():
             st = stamp(probe)
             if st[4] == 1 and st[3] <= (now - 2 * DAY) * 1e9:
@@ -406,7 +490,8 @@ def run(root, vite, live, anchor, apply=False, now=None, *,
                 continue
             if name is None:
                 path = group[0][0]
-                if path.name == 'package.tar' and not redundant_upload(path.parent):
+                if path.name in TRANSPORT and (os.path.lexists(path.parent / '.keep')
+                                               or not redundant_upload(path.parent, path.name)):
                     continue
                 if path.name == 'part0' and not parts_match(path.parent, group):
                     continue
@@ -425,9 +510,10 @@ def run(root, vite, live, anchor, apply=False, now=None, *,
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--apply', action='store_true')
+    parser.add_argument('--trim-copies', action='store_true')
     args = parser.parse_args()
     os.umask(0o077)
     with (P / 'retention/lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         run(P, V, online, ANCHOR, args.apply, baseline=BASE_INVENTORY,
-            legacy=LEGACY, legacy_hash=LEGACY_HASH, catalog_name=CATALOG)
+            legacy=LEGACY, legacy_hash=LEGACY_HASH, catalog_name=CATALOG, trim=args.trim_copies)
