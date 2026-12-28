@@ -109,16 +109,17 @@ definePage(() => ({
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	align-items: start;
-	gap: 16px;
+	gap: var(--community-feed-gap, 16px);
 }
 
 .section {
 	min-width: 0;
 	padding: clamp(12px, 2cqi, 18px);
 	box-shadow: var(--home-shadow);
+	border: 1px solid var(--MI_THEME-divider);
 	border-radius: var(--MI-radius);
 	background: var(--MI_THEME-panel);
-	h3 { margin: 0 0 12px; font-size: 1.04rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+	h3 { margin: 0 0 12px; font-size: var(--MI-sectionTitle); line-height: 1.5; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
 }
 
 .online {

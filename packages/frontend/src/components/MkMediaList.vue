@@ -234,7 +234,7 @@ defineExpose({
 
 .medias {
 	display: grid;
-	grid-gap: 8px;
+	gap: clamp(4px, 1.2cqi, 8px);
 
 	height: 100%;
 	width: 100%;
@@ -310,7 +310,7 @@ defineExpose({
 
 .media {
 	overflow: hidden; // clipにするとバグる
-	border-radius: 8px;
+	border-radius: var(--MI-controlRadius);
 	cursor: zoom-in;
 }
 
@@ -320,7 +320,7 @@ defineExpose({
 		aspect-ratio: auto;
 		grid-template-columns: repeat(4, 1fr);
 		grid-template-rows: auto;
-		grid-gap: 8px;
+		gap: clamp(4px, 1.2cqi, 8px);
 
 		> .media {
 			aspect-ratio: 1 / 1;

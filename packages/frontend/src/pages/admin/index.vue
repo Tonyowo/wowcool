@@ -380,7 +380,7 @@ definePage(() => INFO.value);
 		--MI-formFontSize: max(16px, 1rem);
 		--MI-formHeight: 49px;
 		--MI-formLabelGap: 7px;
-		--MI-formBorder: var(--MI_THEME-divider);
+		--MI-formBorder: var(--MI_THEME-inputBorder);
 		--MI-controlRadius: 12px;
 		--MI-touchTarget: 44px;
 	}

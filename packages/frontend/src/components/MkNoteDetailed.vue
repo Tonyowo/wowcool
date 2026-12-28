@@ -691,6 +691,8 @@ const keymap = {
 }
 
 .editorialTopics a[href^="/tags/"] {
+	margin-inline-end: .35em;
+	font-weight: 500;
 	display: inline-block;
 	max-width: 100%;
 	line-height: max(24px, 1.6em);
@@ -709,7 +711,12 @@ const keymap = {
 	display: inline-flex;
 	min-width: 0;
 	align-items: center;
-	gap: 4px;
+	gap: 5px;
+	box-sizing: border-box;
+	padding-inline: 10px;
+	border-radius: 99px;
+	background: var(--MI_THEME-accentedBg);
+	> span { min-width: 0; }
 	max-width: 100%;
 	white-space: nowrap;
 	min-height: 32px;
@@ -1221,7 +1228,7 @@ const keymap = {
 		color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 		opacity: 1;
 	}
-	.noteFooterInfo { margin-block: 9px 4px; }
+	.noteFooterInfo { margin-block: 12px 4px; font-variant-numeric: tabular-nums; }
 	.menu {
 		flex: none;
 		width: 44px;
@@ -1230,7 +1237,8 @@ const keymap = {
 		color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 	}
 	.noteContent {
-		line-height: 1.7;
+		line-height: var(--MI-readingLine);
+		overflow-wrap: anywhere;
 		color: var(--home-ink, var(--MI_THEME-fg));
 		a[href^="/tags/"] {
 			font-weight: 500;

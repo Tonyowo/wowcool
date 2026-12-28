@@ -214,8 +214,10 @@ function show() {
 
 <style lang="scss" module>
 .label {
-	font-size: 0.85em;
-	padding: 0 0 8px 0;
+	font-size: var(--MI-formLabelSize, 1rem);
+	font-weight: 600;
+	line-height: 1.5;
+	padding: 0 0 var(--MI-formLabelGap, 6px);
 	user-select: none;
 
 	&:empty {
@@ -224,8 +226,9 @@ function show() {
 }
 
 .caption {
-	font-size: 0.85em;
-	padding: 8px 0 0 0;
+	font-size: var(--MI-captionSize, .9rem);
+	line-height: 1.55;
+	padding: var(--MI-formCaptionGap, 6px) 0 0;
 	color: var(--MI_THEME-muted);
 
 	&:empty {
@@ -275,7 +278,7 @@ function show() {
 	-webkit-appearance: none;
 	display: flex;
 	align-items: center;
-	min-height: v-bind("height + 'px'");
+	min-height: var(--MI-formHeight, v-bind("height + 'px'"));
 	padding-block: 5px;
 	overflow-wrap: anywhere;
 	width: 100%;
@@ -283,7 +286,7 @@ function show() {
 	padding-inline: 12px;
 	font: inherit;
 	font-weight: normal;
-	font-size: 1em;
+	font-size: var(--MI-formFontSize, 1em);
 	color: var(--MI_THEME-fg);
 	background: var(--MI-formFieldBg, var(--MI_THEME-panel));
 	border: solid 1px var(--MI-formBorder, var(--MI_THEME-inputBorder));

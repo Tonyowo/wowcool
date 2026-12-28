@@ -56,16 +56,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</template>
 			<i v-if="cover ? !coverLoaded : !siteImage || !iconFit" class="ti ti-link" :class="$style.linkIcon"></i>
 		</div>
-		<article :class="$style.body">
+		<article :class="$style.body" :aria-busy="fetching">
 			<header :class="$style.header">
-				<h1 v-if="fetching" :class="$style.title"><MkEllipsis/></h1>
-				<h1 v-else :class="$style.title" :title="title">{{ title }}</h1>
+				<h1 :class="$style.title" :title="title">{{ title }}</h1>
 			</header>
-			<p v-if="fetching" :class="$style.text"><MkEllipsis/></p>
-			<p v-else-if="description" :class="$style.text" :title="description">{{ description.length > 85 ? description.slice(0, 85) + '…' : description }}</p>
+			<p v-if="description" :class="$style.text" :title="description">{{ description.length > 85 ? description.slice(0, 85) + '…' : description }}</p>
 			<footer v-if="fetching || sourceLabel" :class="$style.footer">
 				<img v-if="cover && usableIcon" :class="$style.siteIcon" :src="usableIcon" alt="" loading="lazy" @error="iconFailed = true" @load="checkIcon"/>
-				<p v-if="fetching" :class="$style.siteName"><MkEllipsis/></p>
+				<span v-if="fetching" :class="$style.placeholder" aria-hidden="true"></span>
 				<p v-else :class="$style.siteName" :title="sourceLabel ?? undefined">{{ sourceLabel }}</p>
 			</footer>
 		</article>
@@ -508,8 +506,9 @@ onBeforeUnmount(() => {
 }
 
 .text {
+	color: var(--MI_THEME-muted);
 	margin: 0;
-	font-size: 0.8em;
+	font-size: max(12px, .85em);
 }
 
 .footer {
@@ -517,6 +516,13 @@ onBeforeUnmount(() => {
 	align-items: center;
 	margin-top: 8px;
 	height: 16px;
+}
+
+.placeholder {
+	width: min(65%, 13em);
+	height: 6px;
+	border-radius: 6px;
+	background: var(--MI_THEME-divider);
 }
 
 .siteIcon {
@@ -528,9 +534,10 @@ onBeforeUnmount(() => {
 }
 
 .siteName {
+	color: var(--MI_THEME-muted);
 	display: inline-block;
 	margin: 0;
-	font-size: 0.8em;
+	font-size: max(12px, .85em);
 	line-height: 16px;
 	vertical-align: top;
 }
@@ -550,7 +557,8 @@ onBeforeUnmount(() => {
 
 	.link {
 		--preview-size: 84px;
-		font-size: 12px;
+		font-size: 13px;
+		&.compact > .body { gap: 4px; line-height: 1.3; }
 	}
 
 	.body {
@@ -563,7 +571,7 @@ onBeforeUnmount(() => {
 		--preview-size: 76px;
 
 		&.compact > .body {
-			gap: 4px;
+			gap: 2px;
 		}
 	}
 

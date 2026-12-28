@@ -360,9 +360,10 @@ defineExpose<MediaComponentExposes>({
 }
 
 .indicator {
-	background-color: color-mix(in srgb, var(--MI_THEME-fg) 80%, transparent);
+	background-color: var(--MI-mediaBadgeBg);
 	border-radius: 6px;
-	color: var(--MI_THEME-panel);
+	color: var(--MI-mediaBadgeFg);
+	font-variant-numeric: tabular-nums;
 	display: inline-block;
 	font-weight: bold;
 	font-size: 0.8em;

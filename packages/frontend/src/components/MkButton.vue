@@ -173,6 +173,11 @@ function onMousedown(evt: MouseEvent): void {
 	&.iconOnly {
 		padding: 7px;
 		min-width: auto;
+
+		&:not(.inline, .small) {
+			min-width: var(--MI-actionHeight);
+			min-height: var(--MI-actionHeight);
+		}
 	}
 
 	&.small {
@@ -297,7 +302,7 @@ function onMousedown(evt: MouseEvent): void {
 	left: 0;
 	width: 100%;
 	height: 100%;
-	border-radius: 6px;
+	border-radius: inherit;
 	overflow: clip;
 	pointer-events: none;
 }

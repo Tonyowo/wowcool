@@ -18,6 +18,15 @@
 	--MI-controlHeight: 40px;
 	--MI-touchTarget: 44px;
 	--MI-actionHeight: 36px;
+	--MI-formLabelSize: 1rem;
+	--MI-formLabelGap: 6px;
+	--MI-formCaptionGap: 6px;
+	--MI-mediaBadgeBg: rgb(0 0 0 / 64%);
+	--MI-mediaBadgeFg: white;
+	--MI-mediaPlayShadow: 0 0 0 2px rgb(255 255 255 / 75%), 0 2px 12px rgb(0 0 0 / 25%);
+	--MI-readingLine: 1.75;
+	--MI-replyLine: 1.65;
+	--MI-captionSize: max(.9rem, 12px);
 	--MI-sectionTitle: 1.07rem;
 	--MI-sheetHeader: 54px;
 	--MI-motionEase: cubic-bezier(.2, 0, 0, 1);
@@ -30,7 +39,7 @@
 		--MI-actionHeight: var(--MI-touchTarget);
 	}
 	--MI-cardPadding: clamp(16px, 3vw, 26px);
-	--MI-panelShadow: 0 4px 18px color-mix(in srgb, var(--MI_THEME-fgOnWhite) 5%, transparent);
+	--MI-panelShadow: 0 3px 15px color-mix(in srgb, var(--MI_THEME-fgOnWhite) 3%, transparent);
 	--MI-marginFull: 16px;
 	--MI-marginHalf: 10px;
 

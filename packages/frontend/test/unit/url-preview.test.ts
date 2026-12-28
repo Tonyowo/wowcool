@@ -92,6 +92,14 @@ describe('MkUrlPreview', () => {
 		assert.isFalse(hasInlinePreview(link, 'https://example.org/a'));
 	});
 
+	test('shows the destination instead of empty text while fetching', () => {
+		const url = 'https://example.org/news?article=8';
+		fetchMock.mockOnceIf(req => new URL(req.url).pathname === '/url', () => ({ status: 503, body: '{}' }));
+		const { container } = render(MkUrlPreview, { props: { url, compact: true }, global: { directives, components } });
+		assert.equal(container.querySelector('[aria-busy="true"]')?.textContent?.trim(), 'example.org');
+		assert.equal(container.querySelector('a')?.href, url);
+	});
+
 	const renderPreviewBy = async (summary: Partial<SummalyResult>, status = 200, compact = false, leadImage = false): Promise<RenderResult> => {
 		if (!summary.player) {
 			summary.player = {

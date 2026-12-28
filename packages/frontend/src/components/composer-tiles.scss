@@ -24,6 +24,16 @@
 			flex-basis: calc(100% / var(--compose-columns, 3));
 			max-width: calc(100% / var(--compose-columns, 3));
 		}
+		// The tile itself animates from the pointer to the final slot.
+		.#{$grid} > *:has([data-grid-sort-id]) { transition-property: opacity; }
+		[data-grid-moving="shift"] {
+			transition: transform var(--MI-motionNormal) var(--MI-motionEase);
+		}
+		[data-grid-moving="held"] {
+			z-index: 6;
+			outline: 2px solid var(--MI_THEME-accent);
+			.menuButton, .remove { visibility: hidden; }
+		}
 		.menuButton {
 			top: 4px;
 			left: 4px;

@@ -48,6 +48,7 @@
 		indicator: '@error',
 		badge: '@accent',
 		infoFg: '@fg',
+		infoBg: '@accentedBg',
 		infoWarnFg: '@warn',
 		fgOnWhite: '#262B34',
 		popup: '@panel',

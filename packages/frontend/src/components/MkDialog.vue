@@ -196,7 +196,7 @@ function onInputKeydown(evt: KeyboardEvent) {
 	--MI-formHeight: 49px;
 	--MI-controlRadius: 12px;
 	--MI-formFieldBg: var(--MI_THEME-bg);
-	--MI-formBorder: var(--MI_THEME-divider);
+	--MI-formBorder: var(--MI_THEME-inputBorder);
 	max-width: 480px;
 	box-sizing: border-box;
 	text-align: center;

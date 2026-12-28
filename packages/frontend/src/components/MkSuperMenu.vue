@@ -518,7 +518,7 @@ function searchOnKeyDown(ev: KeyboardEvent) {
 .rrevdjwu.settings {
 	--MI-formHeight: 40px;
 	--MI-controlRadius: 99px;
-	--MI-formBorder: transparent;
+	--MI-formBorder: var(--MI_THEME-inputBorder);
 	--MI-formFieldBg: var(--MI_THEME-bg);
 	color: var(--home-ink, var(--MI_THEME-fg));
 
@@ -533,7 +533,7 @@ function searchOnKeyDown(ev: KeyboardEvent) {
 			> .item {
 				border-radius: 0;
 				padding-inline: 8px 16px;
-				> .icon { font-size: 18px; }
+				> .icon { display: grid; place-items: center; font-size: 18px; }
 				> .text { overflow-wrap: anywhere; }
 
 				&::after {
@@ -548,6 +548,14 @@ function searchOnKeyDown(ev: KeyboardEvent) {
 					opacity: .8;
 				}
 			}
+		}
+	}
+
+	&:not(.mobile) > .group {
+		> .title { margin-inline-start: 12px; color: var(--MI_THEME-muted); }
+		> .items > .item {
+			border-radius: 11px;
+			&.active { font-weight: 600; }
 		}
 	}
 

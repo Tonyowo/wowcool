@@ -385,6 +385,8 @@ definePage(() => ({ title: heading.value, icon: 'ti ti-badge-cc' }));
 	}
 }
 .row {
+	> div { min-width: 0; overflow-wrap: anywhere; }
+	small { font-size: var(--MI-captionSize); line-height: 1.55; color: var(--MI_THEME-muted); }
 	display: flex;
 	align-items: center;
 	gap: 14px;
@@ -440,5 +442,5 @@ definePage(() => ({ title: heading.value, icon: 'ti ti-badge-cc' }));
 		input, select { padding-inline: 7px; }
 	}
 }
-.note { white-space: pre-wrap; line-height: 1.7; }
+.note { white-space: pre-wrap; line-height: var(--MI-readingLine); overflow-wrap: anywhere; }
 </style>

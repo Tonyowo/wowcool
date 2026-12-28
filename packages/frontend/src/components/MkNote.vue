@@ -719,6 +719,8 @@ const keymap = {
 }
 
 .editorialTopics a[href^="/tags/"] {
+	margin-inline-end: .35em;
+	font-weight: 500;
 	display: inline-block;
 	max-width: 100%;
 	line-height: max(24px, 1.6em);
@@ -1384,7 +1386,7 @@ const keymap = {
 	display: block;
 	width: 100%;
 	margin-top: 10px;
-	padding: 11px 14px;
+	padding: 10px 12px;
 	border-radius: 10px;
 	text-align: start;
 	background: var(--MI_THEME-bg);
@@ -1418,7 +1420,8 @@ const keymap = {
 		container-type: inline-size;
 		overflow-x: clip;
 	}
-	.main > .cardHeader { margin-bottom: 4px; }
+	.main > .cardHeader { margin-bottom: 5px; }
+	.text { line-height: var(--MI-replyLine); overflow-wrap: anywhere; }
 
 	@container (max-width: 330px) {
 		.cardHeader:has(.replyTarget) {
@@ -1521,8 +1524,9 @@ const keymap = {
 	}
 
 	.text {
-		margin-top: 1px;
-		line-height: 1.7;
+		margin-top: 4px;
+		line-height: var(--MI-readingLine);
+		overflow-wrap: anywhere;
 		color: var(--home-ink);
 	}
 
@@ -1583,10 +1587,6 @@ const keymap = {
 		.main > .cardHeader {
 			font-size: 1rem;
 			line-height: 22px;
-		}
-
-		.text {
-			line-height: 1.65;
 		}
 
 		.media, .reactions {

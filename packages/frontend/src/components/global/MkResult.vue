@@ -57,7 +57,8 @@ const message = computed(() => props.text ?? (props.type === 'empty' ? i18n.ts._
 .root {
 	position: relative;
 	text-align: center;
-	padding: clamp(24px, 6vh, 48px) 18px;
+	padding: clamp(24px, 6vh, 48px) min(5%, 18px);
+	gap: 12px;
 	overflow-wrap: anywhere;
 
 	> :global(._link) {
@@ -93,6 +94,8 @@ const message = computed(() => props.text ?? (props.type === 'empty' ? i18n.ts._
 	color: var(--MI_THEME-fg);
 	max-width: 32em;
 	text-wrap: balance;
+	font-size: 1rem;
+	font-weight: 500;
 	margin-inline: auto;
 	line-height: 1.65;
 }

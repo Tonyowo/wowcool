@@ -218,6 +218,7 @@ defineExpose<MediaComponentExposes>({
 	place-items: center;
 	width: 50px;
 	height: 50px;
+	box-shadow: var(--MI-mediaPlayShadow);
 	border-radius: 100%;
 	font-size: 120%;
 	background: var(--MI_THEME-accent);

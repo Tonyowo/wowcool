@@ -549,13 +549,12 @@ definePage(() => ({
 	color: var(--home-ink, var(--MI_THEME-fg));
 	--MI-formHeight: 50px;
 	--MI-controlRadius: 11px;
-	--MI-formBorder: var(--MI_THEME-divider);
+	--MI-formBorder: var(--MI_THEME-inputBorder);
 
 	:global(._selectable) > :first-child { font-size: 1rem; margin-bottom: 1px; }
 	textarea {
 		min-height: 118px;
 		border-radius: 11px;
-		border-color: var(--MI_THEME-divider) !important;
 		&:focus { border-color: var(--MI_THEME-accent) !important; }
 	}
 }

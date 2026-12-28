@@ -30,10 +30,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkA :class="$style.info" :to="editionPath(row, !workId && row.state !== 'public')">
 			<MkAvatar v-if="workId" :user="row.user" :class="$style.avatar" :link="false"/>
 			<XCover v-else :work="row.work" :class="$style.cover"/>
-			<div class="_gaps_s">
+			<div :class="$style.metadata">
 				<strong><MkUserName v-if="workId" :user="row.user"/><template v-else>{{ row.work.title }}</template></strong>
 				<span>{{ row.language }} · {{ subtitleFormatLabel(row.format) }} · {{ row.source }}</span>
-				<small>{{ row.latest ? i18n.tsx._watchlist.episode({ n: row.latest }) : l.batch }} · <MkTime :time="row.updatedAt"/></small>
+				<small><span>{{ row.latest ? i18n.tsx._watchlist.episode({ n: row.latest }) : l.batch }}</span> <MkTime :time="row.updatedAt"/></small>
 			</div>
 			<i class="ti ti-chevron-right" aria-hidden="true"></i>
 		</MkA>
@@ -203,10 +203,26 @@ onBeforeUnmount(() => request?.abort());
 	padding: 18px 0;
 	overflow-wrap: anywhere;
 	> i { margin-left: auto; }
-	span, small { color: var(--MI_THEME-fg); }
-	small { opacity: .75; }
+	&:hover { text-decoration: none; }
+	&:hover strong { color: var(--MI_THEME-accent); }
+}
+.metadata {
+	min-width: 0;
+	display: grid;
+	gap: 4px;
+	line-height: 1.5;
+	> span { font-size: .95rem; }
+	small {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 4px 10px;
+		color: var(--MI_THEME-muted);
+		font-size: var(--MI-captionSize);
+		> span { padding: 2px 7px; border-radius: 6px; background: var(--MI_THEME-accentedBg); color: var(--MI_THEME-accent); font-weight: 600; }
+	}
 }
 .avatar.avatar { width: 44px; height: 44px; flex: none; }
 .cover { width: 54px; flex: none; }
-.empty { padding: 40px 0; text-align: center; opacity: .75; }
+.empty { padding: 40px 0; text-align: center; color: var(--MI_THEME-muted); }
 </style>

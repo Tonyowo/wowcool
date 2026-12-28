@@ -215,7 +215,7 @@ defineExpose({
 .sheet {
 	--MI-formFieldBg: var(--MI_THEME-bg);
 	--MI-formHeight: 48px;
-	--MI-formBorder: var(--MI_THEME-divider);
+	--MI-formBorder: var(--MI_THEME-inputBorder);
 	--MI-controlRadius: 12px;
 	--MI-touchTarget: 44px;
 	--MI_THEME-headerHeight: var(--MI-sheetHeader);
@@ -293,7 +293,7 @@ defineExpose({
 	}
 	--MI-formLabelSize: 1rem;
 	--MI-formFontSize: 16px;
-	--MI-formBorder: var(--MI_THEME-divider);
+	--MI-formBorder: var(--MI_THEME-inputBorder);
 	position: relative;
 	max-width: 100%;
 	max-height: 100%;

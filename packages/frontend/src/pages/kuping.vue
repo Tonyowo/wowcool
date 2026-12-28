@@ -735,7 +735,7 @@ definePage(() => ({ title: kp.name, icon: 'ti ti-star' }));
 	display: flex;
 	flex-direction: column;
 	gap: 4px;
-	strong { margin-top: 5px; }
+	strong { margin-top: 5px; line-height: 1.5; overflow-wrap: anywhere; }
 	small { color: var(--home-muted, var(--MI_THEME-fg)); font-size: .9rem; line-height: 1.4; overflow-wrap: anywhere; }
 }
 

@@ -154,7 +154,7 @@ const modes = computed(() => [selectedPair.value.light, selectedPair.value.dark]
 		background: var(--MI_THEME-bg);
 		border-radius: 13px;
 
-		&[aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--MI_THEME-accent); }
+		&[aria-pressed=true] { font-weight: 600; box-shadow: inset 0 0 0 2px var(--MI_THEME-accent); }
 		&:focus-visible { outline-offset: 3px; }
 		> i {
 			position: absolute;
@@ -170,13 +170,18 @@ const modes = computed(() => [selectedPair.value.light, selectedPair.value.dark]
 		}
 		> span {
 			display: grid;
-			gap: 10px;
-			padding: 14px;
-			border-radius: 10px;
+			grid-template-columns: 28px minmax(0, 1fr);
+			grid-template-rows: repeat(2, 12px);
+			align-items: center;
+			gap: 4px 10px;
+			padding: clamp(10px, 3cqi, 16px);
+			border-radius: var(--MI-controlRadius);
 
-			&::before, &::after { content: ''; height: 6px; border-radius: 4px; }
-			&::before { order: 1; background: var(--line); }
-			&::after { order: 2; width: 60%; background: var(--accent); }
+			> * { grid-row: span 2; }
+
+			&::before, &::after { content: ''; grid-column: 2; height: 6px; border-radius: 4px; }
+			&::before { grid-row: 1; width: 60%; background: var(--accent); }
+			&::after { grid-row: 2; background: var(--line); }
 		}
 	}
 }

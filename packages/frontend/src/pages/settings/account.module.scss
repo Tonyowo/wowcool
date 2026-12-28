@@ -68,8 +68,8 @@
 		min-width: 0;
 		min-height: 50px;
 		background: var(--MI_THEME-bg);
-		border: 1px solid var(--MI_THEME-divider);
-		border-radius: 13px;
+		border: 1px solid var(--MI_THEME-inputBorder);
+		border-radius: var(--MI-controlRadius);
 		padding: 10px 14px;
 		font: inherit;
 		font-size: 1.14rem;
@@ -144,14 +144,30 @@ form:has(> .pendingSave) :is(input, select, summary) {
 	display: flex;
 	align-items: center;
 	gap: 9px;
-	font-size: 1.04rem;
+	font-size: var(--MI-sectionTitle);
+	line-height: 1.5;
+	font-weight: 600;
 	margin: 24px 0 6px;
 
 	&:first-child { margin-top: 4px; }
-	i { color: var(--MI_THEME-accent); font-size: 18px; }
+	i { display: grid; place-items: center; flex: none; width: 20px; color: var(--MI_THEME-accent); font-size: 18px; }
 }
 
 .choice {
+	position: relative;
+
+	&:has(> select)::after {
+		content: '';
+		position: absolute;
+		pointer-events: none;
+		inset-inline-end: 16px;
+		top: 50%;
+		width: 7px;
+		height: 7px;
+		border: solid var(--MI_THEME-muted);
+		border-width: 0 1.5px 1.5px 0;
+		transform: translateY(-70%) rotate(45deg);
+	}
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
@@ -166,14 +182,15 @@ form:has(> .pendingSave) :is(input, select, summary) {
 		width: 44%;
 		flex: none;
 		min-width: 0;
-		min-height: 40px;
+		appearance: none;
+		min-height: 44px;
 		margin-block: 6px;
-		padding-inline: 12px;
+		padding-inline: 12px 34px;
 		font: inherit;
 		color: var(--MI_THEME-fg);
-		border: 1px solid transparent;
+		border: 1px solid var(--MI_THEME-inputBorder);
 		background: var(--MI_THEME-bg);
-		border-radius: 10px;
+		border-radius: var(--MI-controlRadius);
 		text-overflow: ellipsis;
 		cursor: pointer;
 		&:focus-visible { outline-offset: 2px; }
@@ -181,7 +198,7 @@ form:has(> .pendingSave) :is(input, select, summary) {
 	}
 
 	@container (max-width: 540px) {
-		select { width: 51%; padding-inline: 6px; min-height: 44px; font-size: max(16px, 1rem); }
+		select { width: 51%; padding-inline-start: 10px; font-size: max(16px, 1rem); }
 	}
 
 	@container (width < 21rem) {
@@ -190,6 +207,12 @@ form:has(> .pendingSave) :is(input, select, summary) {
 		gap: 6px;
 		padding-block: 10px;
 		select { width: 100%; margin-block: 0; }
+		&:has(> select)::after { top: auto; bottom: 30px; transform: rotate(45deg); }
+	}
+
+	@media (forced-colors: active) {
+		select { appearance: auto; padding-inline-end: 8px; }
+		&:has(> select)::after { display: none; }
 	}
 }
 

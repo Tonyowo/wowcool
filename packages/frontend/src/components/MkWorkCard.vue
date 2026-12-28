@@ -93,7 +93,7 @@ onMounted(async () => {
 		line-height: 1.4;
 		margin: 4px 0;
 	}
-	small { opacity: .8; }
+	small { color: var(--MI_THEME-muted); font-size: var(--MI-captionSize); overflow-wrap: anywhere; }
 	b { color: color-mix(in srgb, var(--MI_THEME-fg) 42%, #f59e0b); margin-right: 8px; }
 }
 .cover { width: 58px; flex: none; }

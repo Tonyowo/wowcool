@@ -260,6 +260,33 @@ describe('menu and uploader regressions', () => {
 		assert.isNull(view.container.querySelector('video'));
 	});
 
+	test('mouse sorting previews the destination, cancels on Escape and commits only on release', async () => {
+		const { item, view } = renderQueuedImage();
+		const other = { ...item, id: 'item-2', name: 'other.jpg' };
+		await view.rerender({ items: [item, other], composer: true });
+		const [a, b] = view.container.querySelectorAll<HTMLElement>('[data-grid-sort-id]');
+		const rect = vi.spyOn(b, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 0, 90, 90));
+		const original = Object.getOwnPropertyDescriptor(document, 'elementsFromPoint');
+		Object.defineProperty(document, 'elementsFromPoint', { configurable: true, value: () => [b] });
+		const point = { clientX: 105, clientY: 45, buttons: 1 };
+		try {
+			for (const cancel of [true, false]) {
+				await fireEvent.mouseDown(a, { button: 0, clientX: 45, clientY: 45 });
+				await fireEvent.mouseMove(a, point);
+				assert.exists(view.getByText('2').closest('[data-grid-moving="held"]'));
+				assert.isUndefined(view.emitted('update:items'));
+				if (cancel) await fireEvent.keyDown(a, { key: 'Escape' });
+				await fireEvent.mouseUp(a, point);
+				if (cancel) assert.isUndefined(view.emitted('update:items'));
+			}
+			assert.deepEqual(view.emitted('update:items'), [[[other, item]]]);
+		} finally {
+			rect.mockRestore();
+			if (original) Object.defineProperty(document, 'elementsFromPoint', original);
+			else Reflect.deleteProperty(document, 'elementsFromPoint');
+		}
+	});
+
 	test('queued tiles keep numbering after draft files and only sort within their own group', async () => {
 		const { item, view } = renderQueuedImage();
 		const other = { ...item, id: 'item-2', name: 'other.jpg' };

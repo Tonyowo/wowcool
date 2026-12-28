@@ -457,8 +457,8 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 	margin-bottom: 6px;
 	padding-inline-start: 9px;
 	border-inline-start: 2px solid var(--MI_THEME-accent);
-	font-size: .86rem;
-	line-height: 1.45;
+	font-size: var(--MI-captionSize);
+	line-height: 1.55;
 	overflow-wrap: anywhere;
 	&:last-child { margin-bottom: 0; }
 }
@@ -511,13 +511,15 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 }
 
 .header {
-	font-size: 12px;
+	font-size: var(--MI-captionSize);
 	display: flex;
 	align-items: center;
 	gap: 6px;
 	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 	margin-bottom: 6px;
 }
+
+.senderName { font-weight: 600; color: var(--MI_THEME-fg); }
 
 .senderName, .senderAcct {
 	white-space: nowrap;
@@ -538,13 +540,13 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 	width: fit-content;
 	max-width: 100%;
 	box-sizing: border-box;
-	padding: 10px 15px;
+	padding: 9px 14px;
 	border-radius: 4px 18px 18px;
 	background: var(--MI_THEME-panel);
 	color: var(--MI_THEME-fg);
 	text-align: start;
 	font-size: 1rem;
-	line-height: 1.55;
+	line-height: var(--MI-replyLine);
 	overflow-wrap: anywhere;
 	box-shadow: 0 2px 6px color-mix(in srgb, var(--MI_THEME-fg) 3%, transparent);
 	.isMe & {
@@ -555,17 +557,19 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 }
 
 .media {
-	border-radius: 10px;
+	border-radius: var(--MI-controlRadius);
 	overflow: clip;
 	width: 100%;
 	.bubble + & { margin-top: 6px; }
 }
 
 .footer {
+	font-variant-numeric: tabular-nums;
+	flex-wrap: wrap;
 	display: flex;
 	gap: 6px;
 	align-items: center;
-	font-size: 12px;
+	font-size: var(--MI-captionSize);
 	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 	button { width: 36px; height: 36px; font-size: 14px; border-radius: 50%; }
 	button:hover { background: var(--MI_THEME-buttonHoverBg); }

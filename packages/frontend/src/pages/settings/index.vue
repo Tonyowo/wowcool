@@ -104,8 +104,8 @@ const childInfo = ref<{ path?: string; title: string } | null>(null);
 
 const router = useRouter();
 
-const narrow = ref(false);
 const NARROW_THRESHOLD = 710;
+const narrow = ref(window.innerWidth < NARROW_THRESHOLD);
 
 const currentPage = computed(() => router.currentRef.value.child);
 const pendingSection = computed(() => accountSection(currentPage.value?.route.path, currentPage.value?.props.get('section')));
@@ -130,10 +130,17 @@ const parentPath = computed(() => {
 const preferencePanel = computed(() => ['notifications', 'sounds', 'theme', 'preferences', 'navbar', 'emoji-palette', 'avatarDecoration', 'other', 'drive', 'statusbar', 'plugin', 'account-data', 'connect', 'deck', 'profiles'].includes(currentPage.value?.route.name ?? ''));
 const panelPage = computed(() => preferencePanel.value || ['mute-block', 'security', 'privacy', 'accounts', 'email'].includes(currentPage.value?.route.name ?? ''));
 
-const ro = new ResizeObserver((entries, observer) => {
-	if (entries.length === 0) return;
-	const width = entries[0].borderBoxSize[0].inlineSize;
-	if (width > 0) narrow.value = width < NARROW_THRESHOLD;
+let layoutFrame: number | undefined;
+const ro = new ResizeObserver(entries => {
+	if (layoutFrame != null) cancelAnimationFrame(layoutFrame);
+	const width = entries[0]?.borderBoxSize[0]?.inlineSize;
+	if (!width || (width < NARROW_THRESHOLD) === narrow.value) return;
+
+	// Switching columns changes the observed panel height. Leave the resize delivery cycle first.
+	layoutFrame = requestAnimationFrame(() => {
+		layoutFrame = undefined;
+		if (el.value?.isConnected && el.value.offsetWidth > 0) narrow.value = el.value.offsetWidth < NARROW_THRESHOLD;
+	});
 });
 
 const labels = i18n.ts._communityLayout;
@@ -264,6 +271,7 @@ onActivated(syncLayout);
 
 onUnmounted(() => {
 	ro.disconnect();
+	if (layoutFrame != null) cancelAnimationFrame(layoutFrame);
 });
 
 watch([router.currentRef, narrow], ([to, isNarrow]) => {

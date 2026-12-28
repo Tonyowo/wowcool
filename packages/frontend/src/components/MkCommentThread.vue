@@ -381,7 +381,7 @@ async function loadReplies(open = true) {
 
 .thread {
 	scroll-margin-block-start: 64px;
-	--thread-line: color-mix(in srgb, var(--MI_THEME-fg) 18%, transparent);
+	--thread-line: color-mix(in srgb, var(--MI_THEME-muted) 40%, transparent);
 	--thread-axis: calc(var(--inset, 16px) + 17px);
 	--reply-indent: 42px;
 
@@ -443,6 +443,9 @@ async function loadReplies(open = true) {
 
 .replies {
 	--comment-padding: 10px;
+	border-radius: var(--MI-controlRadius);
+	background: color-mix(in srgb, var(--MI_THEME-bg) 65%, var(--MI_THEME-panel));
+	overflow-wrap: anywhere;
 	--comment-avatar: 28px;
 	--comment-gap: 10px;
 

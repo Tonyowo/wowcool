@@ -846,7 +846,7 @@ void load();
 	grid-template-columns: 38px minmax(0, 1fr);
 	gap: 10px;
 	padding-block: 16px;
-	p { white-space: pre-wrap; line-height: 1.6; margin: 6px 0; }
+	p { white-space: pre-wrap; line-height: var(--MI-readingLine); margin: 8px 0; overflow-wrap: anywhere; }
 }
 .avatar { width: 38px; height: 38px; }
 </style>

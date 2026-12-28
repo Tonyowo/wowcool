@@ -162,8 +162,10 @@ onUnmounted(() => {
 
 <style lang="scss" module>
 .label {
-	font-size: var(--MI-formLabelSize, .85em);
-	padding: 0 0 var(--MI-formLabelGap, 8px);
+	font-size: var(--MI-formLabelSize, 1rem);
+	font-weight: 600;
+	line-height: 1.5;
+	padding: 0 0 var(--MI-formLabelGap, 6px);
 	user-select: none;
 
 	&:empty {
@@ -172,8 +174,9 @@ onUnmounted(() => {
 }
 
 .caption {
-	font-size: 0.85em;
-	padding: 8px 0 0 0;
+	font-size: var(--MI-captionSize, .9rem);
+	line-height: 1.55;
+	padding: var(--MI-formCaptionGap, 6px) 0 0;
 	color: var(--MI_THEME-muted);
 
 	&:empty {
@@ -193,7 +196,8 @@ onUnmounted(() => {
 	padding: 12px;
 	font: inherit;
 	font-weight: normal;
-	font-size: 1em;
+	font-size: var(--MI-formFontSize, 1em);
+	line-height: 1.55;
 	@media (pointer: coarse) {
 		font-size: max(16px, 1em);
 	}

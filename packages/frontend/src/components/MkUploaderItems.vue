@@ -6,6 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div ref="rootEl" :class="[$style.root, { [$style.composer]: composer }]">
 	<MkDraggable
+		:manualDragStart="composer || locked"
 		:modelValue="props.items"
 		:class="$style.items"
 		:direction="composer ? 'horizontal' : 'vertical'"
@@ -15,6 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div
 				v-panel
 				:data-grid-sort-id="item.id"
+				:data-grid-moving="touchDraggingItemId ? (touchDraggingItemId === item.id ? 'held' : 'shift') : undefined"
 				:class="[
 					$style.item,
 					{
@@ -22,7 +24,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						[$style.itemCompleted]: item.uploaded,
 						[$style.itemFailed]: item.uploadFailed,
 						[$style.itemTouchDragging]: touchDraggingItemId === item.id,
-						[$style.itemTouchDropTarget]: touchDropTargetItemId === item.id,
+						[$style.itemTouchDropTarget]: !composer && touchDropTargetItemId === item.id,
 					},
 				]"
 				:style="{
@@ -31,7 +33,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 					...getTouchDragStyle(item.id),
 				}"
 				:title="item.name"
-				@contextmenu.prevent.stop="onContextmenu(item, $event)"
+				@contextmenu.prevent.stop="!shouldSuppressActivation() && onContextmenu(item, $event)"
+				@mousedown="onItemMouseDown(item, $event)"
 				@touchstart="onItemTouchStart(item, $event)"
 			>
 				<div :class="$style.itemThumbnail" :style="item.thumbnail && !item.isSensitive ? { backgroundImage: `url(${item.thumbnail})` } : undefined">
@@ -68,17 +71,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 					:aria-description="item.name"
 					:aria-label="i18n.ts.menu"
 					draggable="false"
-					@touchstart.stop
+					@mousedown.stop @touchstart.stop
 					@pointerdown.stop
 					@click.stop.prevent="emit('showMenu', item, $event)"
 				>
 					<i class="ti ti-settings"></i>
 				</button>
+				<template v-if="composer">
+					<span :class="$style.position">{{ previewIndex(index) + 1 + (offset ?? 0) }}</span>
+					<button type="button" class="_button" :class="$style.remove" :disabled="locked || item.preprocessing || item.uploading" :aria-label="i18n.ts.remove + ' ' + item.name" @mousedown.stop @touchstart.stop @pointerdown.stop @click.stop="emit('remove', item)"><i class="ti ti-x" aria-hidden="true"></i></button>
+				</template>
 			</div>
-			<template v-if="composer">
-				<span :class="$style.position">{{ index + 1 + (offset ?? 0) }}</span>
-				<button type="button" class="_button" :class="$style.remove" :disabled="locked || item.preprocessing || item.uploading" :aria-label="i18n.ts.remove + ' ' + item.name" @touchstart.stop @pointerdown.stop @click.stop="emit('remove', item)"><i class="ti ti-x" aria-hidden="true"></i></button>
-			</template>
 		</template>
 		<template v-if="props.showAddButton && props.items.length > 0" #footer>
 			<button
@@ -130,10 +133,14 @@ const {
 	touchDraggingItemId,
 	touchDropTargetItemId,
 	onItemTouchStart,
+	onItemMouseDown,
+	previewIndex,
 	shouldSuppressActivation,
 	getTouchDragStyle,
 } = useLongPressGridSort({
 	rootEl,
+	composer: () => props.composer,
+	locked: () => props.locked,
 	getItems: () => props.items,
 	onReorder: items => emit('update:items', items),
 });
