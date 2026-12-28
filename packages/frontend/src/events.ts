@@ -42,6 +42,7 @@ type Events = {
 	authorExcluded: (id: string) => void;
 	communityTopicsChanged: (tags: string[]) => void;
 	communityTopicPreferencesChanged: () => void;
+	unfollowConfirmed: (userId: string) => void;
 	followConfirmed: (userId: string) => void;
 	chatJoinRequestResolved: (payload: { roomId: string; accepted: boolean }) => void;
 	abuseReportSubmitted: () => void;

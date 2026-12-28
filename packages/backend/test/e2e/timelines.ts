@@ -106,6 +106,24 @@ describe('Timelines', () => {
 		}, 1000 * 60 * 2);
 
 		describe('Home TL', () => {
+			test('refresh drops cached local posts after unfollow without hiding other followed authors', async () => {
+				const [reader, author, other] = await Promise.all([signup(), signup(), signup()]);
+				for (const user of [author, other]) {
+					assert.strictEqual((await api('following/create', { userId: user.id }, reader)).status, 200);
+				}
+				const kept = await post(other, { text: 'keep' });
+				const removed = await post(author, { text: 'remove' });
+				const read = async () => (await api('notes/timeline', { limit: 10 }, reader)).body.map(note => note.id);
+				await vi.waitFor(async () => {
+					const ids = await read();
+					assert.ok(ids.includes(removed.id) && ids.includes(kept.id));
+				}, waitForPushToTlOptions);
+				await api('following/delete', { userId: author.id }, reader);
+				assert.deepStrictEqual(await read(), [kept.id]);
+				assert.deepStrictEqual(await read(), [kept.id]);
+			});
+
+
 			test('自分の visibility: followers なノートが含まれる', async () => {
 				const [alice] = await Promise.all([signup()]);
 

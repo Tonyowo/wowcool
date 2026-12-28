@@ -350,6 +350,11 @@ export async function mainBoot() {
 				});
 			});
 
+			main.on('unfollow', user => {
+				globalEvents.emit('unfollowConfirmed', user.id);
+				if ($i?.followingCount === 1) void refreshCurrentAccount();
+			});
+
 			main.on('follow', (user) => {
 				if ($i?.followingCount === 0) void refreshCurrentAccount();
 				globalEvents.emit('followConfirmed', user.id);

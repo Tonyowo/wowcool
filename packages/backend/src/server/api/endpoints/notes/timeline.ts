@@ -101,8 +101,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			const [
 				followings,
+				followingChannels,
 			] = await Promise.all([
 				this.cacheService.userFollowingsCache.fetch(me.id),
+				this.channelFollowingService.userFollowingChannelsCache.fetch(me.id),
 			]);
 
 			const timeline = this.fanoutTimelineEndpointService.timeline({
@@ -117,6 +119,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				alwaysIncludeMyNotes: !limitedFederation(this.serverSettings),
 				excludePureRenotes: !ps.withRenotes,
 				noteFilter: note => {
+					// Fanout IDs outlive the relationship that put them in this feed.
+					if (note.userId !== me.id && (note.channelId
+						? !followingChannels.has(note.channelId)
+						: !Object.hasOwn(followings, note.userId))) return false;
 					if (limitedFederation(this.serverSettings)) {
 						if (note.userHost != null && !Object.hasOwn(followings, note.userId)) return false;
 						if (note.renoteUserHost != null && isRenote(note) && !isQuote(note)) return false;

@@ -49,6 +49,7 @@ import { claimAchievement } from '@/utility/achievements.js';
 import { pleaseLogin } from '@/utility/please-login.js';
 import { $i } from '@/i.js';
 import { prefer } from '@/preferences.js';
+import { globalEvents } from '@/events.js';
 import { haptic } from '@/utility/haptic.js';
 import { invalidateRelationships } from '@/pages/user/relationship-cache.js';
 
@@ -180,6 +181,7 @@ async function onClick() {
 			await misskeyApi('following/delete', {
 				userId,
 			}, undefined, AbortSignal.timeout?.(30000));
+			globalEvents.emit('unfollowConfirmed', userId);
 		} else if (hasPendingFollowRequestFromYou.value) {
 			const { canceled } = await os.confirm({
 				type: 'question',
@@ -233,7 +235,10 @@ async function onClick() {
 		invalidateRelationships();
 		if (stale()) return;
 		await refreshRelation();
-		if (!stale()) emit('changed');
+		if (!stale()) {
+			if (isFollowing.value && !retryRelation.value) globalEvents.emit('followConfirmed', userId);
+			emit('changed');
+		}
 	} catch {
 		if (stale()) return;
 		if ($i) void refreshRelation();

@@ -225,7 +225,10 @@ if (props.src === 'antenna') {
 }
 
 // Keep the unfiltered rows as pagination cursors, including on completely filtered pages.
+const unfollowed = ref(new Set<string>());
+
 function inScope(note: Misskey.entities.Note) {
+	if (props.src === 'home' && !note.channelId && unfollowed.value.has(note.userId)) return false;
 	if (!props.homeCard || !$i || props.visitorPreview) return true;
 	return props.src !== 'home' || (note.userId !== $i.id && !note.channelId);
 }
@@ -309,7 +312,7 @@ const previous = ref<string>();
 const allowed = props.src === 'home' && props.homeCard ? useEventVisibility() : null;
 
 function eligible(note: Misskey.entities.Note) {
-	return note.userId !== $i?.id && !note.renoteId && !note.replyId && !note.user.host && !note.channelId &&
+	return inScope(note) && note.userId !== $i?.id && !note.renoteId && !note.replyId && !note.user.host && !note.channelId &&
 		canRemember(note) && !note.tags?.some(tag => parseEpisode(tag)) && allowed?.(note);
 }
 
@@ -376,7 +379,11 @@ if (props.src === 'home') {
 		if (!active.value && !store.s.realtimeMode) followChanged.value = true;
 		active.value = true;
 	});
-	useGlobalEvent('followConfirmed', () => { followChanged.value = true; });
+	useGlobalEvent('unfollowConfirmed', id => { unfollowed.value.add(id); });
+	useGlobalEvent('followConfirmed', id => {
+		unfollowed.value.delete(id);
+		followChanged.value = true;
+	});
 	watch([active, followChanged, paginator.fetching], () => {
 		if (!active.value || !followChanged.value || paginator.fetching.value) return;
 		followChanged.value = false;
