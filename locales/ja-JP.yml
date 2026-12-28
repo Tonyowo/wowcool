@@ -5058,6 +5058,10 @@ _communityProtection:
   spam: "スパム"
 
 _communityRelations:
+  preferences: "フォロー設定"
+  privateMemo: "自分だけのメモ"
+  incomingEmpty: "届いた申請はありません"
+  outgoingEmpty: "申請中のユーザーはいません"
   withdrawRequest: "申請を取り消す"
   removeFollower: "フォロワーから削除"
   removeConfirm: "相手のフォローを解除します。あなたからのフォローは変更されません。"
@@ -5121,6 +5125,11 @@ _communityLibrary:
   previews: "表紙を表示"
 
 _communityProfile:
+  bioExample: "好きなアニメやゲーム、創作のことをひとこと。"
+  bioHint: "#作品名 で同じ作品が好きな人とつながろう。"
+  publicHint: "入力した項目は公開されます。誕生日から年齢も表示されます。"
+  fieldsTitle: "プロフィール項目"
+  fieldsHint: "「好きなアニメ」「プレイ中のゲーム」など、公開項目を16件まで追加できます。"
   following: "フォロー"
   followers: "フォロワー"
   publicPage: "プロフィール"

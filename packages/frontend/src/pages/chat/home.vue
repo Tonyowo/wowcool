@@ -63,11 +63,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</KeepAlive>
 			<XGroups v-if="chatAvailable && tab === 'groups'" :key="taskTarget ?? 'all'" :focusTarget="taskTarget" :discover="groupsFocusTarget === 'discover'" :tasks="tasks" :summaryFailed="summaryFailed" @back="tab = 'conversation'" @focus="openGroups"/>
 			<div v-show="isTimeline" class="_gaps">
-				<MkA v-if="tab === 'interactions' && (category === 'followers' || category === 'interactions') && $i?.hasPendingReceivedFollowRequest" :class="$style.request" to="/my/follow-requests"><i class="ti ti-user-plus" aria-hidden="true"></i> {{ i18n.ts.followRequests }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+				<MkA v-if="showFollowRequests" :class="$style.request" to="/my/follow-requests"><i class="ti ti-user-plus" aria-hidden="true"></i> {{ i18n.ts.followRequests }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 				<KeepAlive :max="4">
 					<MkStreamingNotificationsTimeline v-if="isTimeline" :key="listKey" inbox :class="$style.notifications" :excludeTypes="excludeTypes">
 						<template #empty>
-							<MkResult v-if="tab === 'interactions' && !(category === 'followers' && $i?.hasPendingReceivedFollowRequest)" type="empty" emptyIcon="ti-message-heart" :text="i18n.ts._messageCenter.emptyInteractions"/>
+							<MkResult v-if="tab === 'interactions' && !showFollowRequests" type="empty" emptyIcon="ti-message-heart" :text="i18n.ts._messageCenter.emptyInteractions"/>
 							<MkResult v-else-if="tab === 'notifications' && (systemCategory !== 'system' || (!workCount && !seriesCount))" type="empty" emptyIcon="ti-bell" :text="i18n.ts.noNotifications"/>
 						</template>
 					</MkStreamingNotificationsTimeline>
@@ -226,10 +226,21 @@ const scopedIds = computed(() => snapshot.value && unreadIds(snapshot.value, tab
 const extras = computed(() => workCount.value + seriesCount.value);
 const scopeLabel = computed(() => tab.value === 'notifications' ? i18n.ts._messageCenter.readSystem : i18n.ts._messageCenter.readActivity);
 const hasScope = computed(() => scopedIds.value != null || !$i?.hasUnreadNotification);
+const showFollowRequests = computed(() => tab.value === 'interactions' && (category.value === 'followers' || category.value === 'interactions') && $i?.hasPendingReceivedFollowRequest);
 const checking = ref(false);
+const breakdownFailed = ref(false);
+const revision = ref(0);
+
+function retryCounts() {
+	revision.value++;
+}
+
 const headerActions = computed<PageHeaderItem[]>(() => {
 	const actions: PageHeaderItem[] = [];
 	const chat = tab.value === 'conversation';
+	if (isTimeline.value && breakdownFailed.value) {
+		return [{ icon: 'ti ti-refresh', text: i18n.ts.retry, handler: retryCounts }];
+	}
 	if (chat ? chatCount.value || $i?.hasUnreadChatMessages
 		: isTimeline.value && !checking.value && ((scopedIds.value?.length ?? $i?.hasUnreadNotification) || (tab.value === 'notifications' && extras.value > 0))) {
 		actions.push({
@@ -294,21 +305,27 @@ async function startChat() {
 
 // Only split the global unread total if the snapshot accounts for every receipt.
 const countsByTab = ref<ReturnType<typeof unreadGroups>>(null);
-watch(() => [$i?.hasUnreadNotification, $i?.unreadNotificationsCount] as const, ([hasUnread, total], _, onCleanup) => {
+watch(() => [$i?.hasUnreadNotification, $i?.unreadNotificationsCount, prefer.s.useGroupedNotifications, revision.value] as const, ([hasUnread, total], _, onCleanup) => {
+	breakdownFailed.value = false;
 	snapshot.value = null;
 	countsByTab.value = null;
 	checking.value = Boolean(hasUnread && total && total <= 100);
 	if (!checking.value || !total) return;
+	let stale = false;
 	const controller = new AbortController();
 	const timer = window.setTimeout(async () => {
+		const timeout = window.setTimeout(() => controller.abort(), 15000);
 		const items = await misskeyApi('i/notifications', { limit: 100, markAsRead: false }, undefined, controller.signal).catch(() => null);
-		if (controller.signal.aborted) return;
+		window.clearTimeout(timeout);
+		if (stale) return;
 		checking.value = false;
+		breakdownFailed.value = !items;
 		if (!items) return;
 		countsByTab.value = unreadGroups(items, total, prefer.s.useGroupedNotifications);
 		if (countsByTab.value) snapshot.value = items;
 	}, 450);
 	onCleanup(() => {
+		stale = true;
 		window.clearTimeout(timer);
 		controller.abort();
 	});
@@ -414,6 +431,7 @@ useInterval(() => {
 }, 30000, { immediate: false, afterMounted: true });
 
 function onVisible() {
+	if (active && !window.document.hidden && breakdownFailed.value) retryCounts();
 	if (active && !window.document.hidden) emitChatHomeInvalidated({ reason: 'visible' });
 }
 
@@ -622,6 +640,10 @@ if (!props.side && !props.embedded) definePage(() => ({
 	color: var(--MI_THEME-accent);
 	font-size: 20px;
 	&:hover, &:focus-visible { background: var(--MI_THEME-accentedBg); }
+}
+
+@container (min-width: 540px) {
+	.tool { flex-direction: row; gap: 7px; padding-inline: 10px; }
 }
 
 .request {

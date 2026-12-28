@@ -75,3 +75,28 @@ test('active lists coalesce stream and menu updates, deferring hidden changes', 
 		vi.useRealTimers();
 	}
 });
+
+test('new incoming requests refresh the open inbox in one batch', () => {
+	vi.useFakeTimers();
+	channel.on.mockClear();
+	const refresh = vi.fn();
+	const view = render(defineComponent({
+		setup() {
+			useRelationshipRefresh(refresh, 'requests');
+			return () => h('div');
+		},
+	}));
+	try {
+		const receive = channel.on.mock.calls.find(([event]) => event === 'receiveFollowRequest')![1];
+		receive();
+		receive();
+		vi.advanceTimersByTime(200);
+		expect(refresh).toHaveBeenCalledOnce();
+		receive();
+		view.unmount();
+		vi.advanceTimersByTime(200);
+		expect(refresh).toHaveBeenCalledOnce();
+	} finally {
+		vi.useRealTimers();
+	}
+});

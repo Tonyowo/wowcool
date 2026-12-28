@@ -13,10 +13,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div v-if="$i" :class="frame.body">
 		<XRelationTabs :user="$i" current="requests"/>
 		<div :class="$style.direction">
-			<button v-for="item in directions" :key="item.key" class="_button" :aria-pressed="tab === item.key" @click="tab = item.key">{{ item.title }}</button>
+			<button v-for="item in directions" :key="item.key" class="_button" :aria-pressed="tab === item.key" @click="tab = item.key">{{ item.title }}<i v-if="item.key === 'list' && tab !== 'list' && $i.hasPendingReceivedFollowRequest" class="ti ti-point-filled" :aria-label="i18n.ts.followRequests" role="img"></i></button>
 		</div>
 		<MkPagination :key="tab" :paginator="paginator">
-			<template #empty><MkResult type="empty" :text="i18n.ts.noFollowRequests"/></template>
+			<template #empty><MkResult type="empty" :text="tab === 'list' ? labels.incomingEmpty : labels.outgoingEmpty"/></template>
 			<template #default="{ items }">
 				<div>
 					<XRelationRow v-for="req in items" :key="req.id" :user="displayUser(req)">
@@ -81,7 +81,6 @@ async function handle(req: Request, action: 'accept' | 'reject' | 'cancel') {
 		await os.apiWithDialog(`following/requests/${action}`, { userId: user.id });
 		invalidateRelationships();
 		source.removeItem(req.id);
-		if (source === paginator.value && !source.items.value.length) await source.reload();
 	} catch {
 		// apiWithDialog displays the error. Keep the request available for retry.
 	} finally {
@@ -89,7 +88,7 @@ async function handle(req: Request, action: 'accept' | 'reject' | 'cancel') {
 	}
 }
 
-useRelationshipRefresh(() => paginator.value.reload());
+useRelationshipRefresh(() => paginator.value.reload(), 'requests');
 
 function menu(ev: MouseEvent) {
 	os.popupMenu([

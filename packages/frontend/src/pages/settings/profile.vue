@@ -7,17 +7,23 @@ SPDX-License-Identifier: AGPL-3.0-only
 <SearchMarker path="/settings/profile" :label="i18n.ts.profile" :keywords="['profile']" icon="ti ti-user-edit">
 	<div class="_gaps_m">
 		<div class="_panel" :class="[ui.organized, $style.editor]">
-			<button v-if="$i.bannerUrl" class="_button" :class="$style.banner" :aria-label="labels.cover" :style="{ backgroundImage: $i.bannerUrl ? `url(${ $i.bannerUrl })` : '' }" @click="changeBanner"></button>
-			<div :class="[$style.avatarContainer, { [$style.withBanner]: $i.bannerUrl }]">
-				<button class="_button" :aria-label="i18n.ts._profile.changeAvatar" @click="changeAvatar">
-					<MkAvatar :class="$style.avatar" :user="$i" :link="false" forceShowDecoration/>
-				</button>
-				<SearchMarker :keywords="['avatar', 'icon', 'change']">
-					<button class="_button" :class="$style.changeAvatar" @click="changeAvatar"><i class="ti ti-camera" aria-hidden="true"></i> <SearchLabel>{{ i18n.ts._profile.changeAvatar }}</SearchLabel></button>
-				</SearchMarker>
-				<SearchMarker :keywords="['banner', 'change']">
-					<button class="_button" :class="$style.changeBanner" @click="changeBanner"><i class="ti ti-wallpaper" aria-hidden="true"></i> <SearchLabel>{{ i18n.ts._communityProfile.cover }}</SearchLabel></button>
-				</SearchMarker>
+			<div :class="$style.appearance">
+				<div :class="[card.cover, { [card.emptyCover]: !$i.bannerUrl }]" :style="$i.bannerUrl ? { backgroundImage: 'url(' + JSON.stringify($i.bannerUrl) + ')' } : undefined"></div>
+				<div :class="$style.avatarContainer">
+					<SearchMarker :keywords="['avatar', 'icon', 'change']">
+						<button class="_button" :class="$style.changeAvatar" :aria-label="i18n.ts._profile.changeAvatar" :title="i18n.ts._profile.changeAvatar" @click="changeAvatar">
+							<MkAvatar :class="$style.avatar" :user="$i" :link="false" forceShowDecoration/>
+							<i class="ti ti-camera" aria-hidden="true"></i>
+							<span hidden><SearchLabel>{{ i18n.ts._profile.changeAvatar }}</SearchLabel></span>
+						</button>
+					</SearchMarker>
+					<div :class="$style.tools">
+						<MkA to="/settings/avatar-decoration"><i class="ti ti-photo-edit" aria-hidden="true"></i> {{ i18n.ts._communityPreferences.decorate }}</MkA>
+						<SearchMarker :keywords="['banner', 'change']">
+							<button class="_button" @click="changeBanner"><i class="ti ti-wallpaper" aria-hidden="true"></i> <SearchLabel>{{ i18n.ts._communityProfile.cover }}</SearchLabel></button>
+						</SearchMarker>
+					</div>
+				</div>
 			</div>
 			<SearchMarker :keywords="['name']">
 				<MkInput v-model="basic.name" :ariaLabel="i18n.ts._profile.name" :disabled="saving" :mfmAutocomplete="['emoji']">
@@ -25,13 +31,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</MkInput>
 			</SearchMarker>
 			<SearchMarker :keywords="['description', 'bio']">
-				<MkTextarea v-model="basic.description" :ariaLabel="i18n.ts._profile.description" :disabled="saving" mfmAutocomplete :mfmPreview="!!basic.description?.trim()">
+				<MkTextarea v-model="basic.description" :placeholder="labels.bioExample" :ariaLabel="i18n.ts._profile.description" :disabled="saving" mfmAutocomplete :mfmPreview="!!basic.description?.trim()">
 					<template #label><SearchLabel>{{ i18n.ts._profile.description }}</SearchLabel></template>
-					<template #caption>{{ i18n.ts._profile.youCanIncludeHashtags }}</template>
+					<template #caption>{{ labels.bioHint }}</template>
 				</MkTextarea>
 			</SearchMarker>
 			<details v-reveal-search :class="[ui.details, $style.optional]" :open="initialDetails">
 				<summary><span>{{ labels.location }} · {{ i18n.ts.birthday }} <small>{{ i18n.ts.optional }}</small></span></summary>
+				<p :class="ui.hint">{{ labels.publicHint }}</p>
 				<div :class="$style.details">
 					<SearchMarker :keywords="['location', 'locale']">
 						<MkInput v-model="basic.location" :ariaLabel="labels.location" :disabled="saving">
@@ -46,12 +53,48 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</details>
 			<div :class="$style.editorActions">
-				<MkA to="/settings/avatar-decoration" class="_link"><i class="ti ti-photo-edit" aria-hidden="true"></i> {{ i18n.ts._communityPreferences.decorate }}</MkA>
+				<span role="status">{{ saved && !Object.keys(changes).length ? i18n.ts.saved : '' }}</span>
 				<button class="_button" :class="$style.save" :disabled="saving || !Object.keys(changes).length" @click="saveBasic">{{ i18n.ts.save }}</button>
 			</div>
 		</div>
 
 		<div class="_panel" :class="[ui.organized, $style.extras]">
+			<details v-reveal-search :class="ui.details">
+				<summary>{{ labels.fieldsTitle }}</summary>
+				<SearchMarker :keywords="['metadata', 'fields']">
+					<span hidden><SearchLabel>{{ i18n.ts._communityProfile.fieldsTitle }}</SearchLabel><SearchText>{{ i18n.ts._profile.metadataEdit }}</SearchText></span>
+					<div :class="$style.metadataRoot" class="_gaps_s">
+						<p :class="ui.hint">{{ labels.fieldsHint }}</p>
+
+						<MkDraggable
+							v-model="fields"
+							direction="vertical"
+							withGaps
+							manualDragStart
+						>
+							<template #default="{ item, dragStart }">
+								<div v-panel :class="$style.fieldDragItem">
+									<button v-if="fields.length > 1" class="_button" :class="$style.dragItemHandle" :aria-label="i18n.ts.rearrange + ' ' + item.name" :draggable="true" @click="moveField($event, item.id)" @dragstart.stop="dragStart"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
+									<div :class="$style.dragItemForm">
+										<FormSplit :minWidth="200">
+											<MkInput v-model="item.name" small :ariaLabel="i18n.ts._profile.metadataLabel" :placeholder="i18n.ts._profile.metadataLabel">
+											</MkInput>
+											<MkInput v-model="item.value" small :ariaLabel="i18n.ts._profile.metadataContent" :placeholder="i18n.ts._profile.metadataContent">
+											</MkInput>
+										</FormSplit>
+										<div v-if="incomplete(item)" role="status" :class="$style.incomplete">{{ i18n.ts._profile.completeField }}</div>
+									</div>
+									<button :disabled="fields.length === 1 && !item.name && !item.value" class="_button" :class="$style.dragItemRemove" :aria-label="i18n.ts.delete + ' ' + item.name" @click="deleteField(item.id)"><i class="ti ti-trash" aria-hidden="true"></i></button>
+								</div>
+							</template>
+						</MkDraggable>
+					</div>
+					<div class="_buttons">
+						<MkButton primary :disabled="savingFields || incompleteFields || !fieldsChanged" @click="saveFields"><i class="ti ti-check"></i> {{ i18n.ts.save }}</MkButton>
+						<MkButton :disabled="fields.length >= 16" @click="addField"><i class="ti ti-plus"></i> {{ i18n.ts.add }}</MkButton>
+					</div>
+				</SearchMarker>
+			</details>
 			<details v-reveal-search :class="ui.details">
 				<summary>{{ i18n.ts._communityPreferences.aboutMe }}</summary>
 				<div class="_gaps_m">
@@ -59,49 +102,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<MkSelect v-model="profile.lang" :items="languages" @update:modelValue="saveOption('lang')">
 							<template #label><SearchLabel>{{ i18n.ts._communityPreferences.aboutLang }}</SearchLabel></template>
 						</MkSelect>
-					</SearchMarker>
-
-					<SearchMarker :keywords="['metadata']">
-						<FormSlot>
-							<MkFolder>
-								<template #icon><i class="ti ti-list"></i></template>
-								<template #label><SearchLabel>{{ i18n.ts._profile.metadataEdit }}</SearchLabel></template>
-								<template #footer>
-									<div class="_buttons">
-										<MkButton primary :disabled="savingFields || incompleteFields" @click="saveFields"><i class="ti ti-check"></i> {{ i18n.ts.save }}</MkButton>
-										<MkButton :disabled="fields.length >= 16" @click="addField"><i class="ti ti-plus"></i> {{ i18n.ts.add }}</MkButton>
-									</div>
-								</template>
-
-								<div :class="$style.metadataRoot" class="_gaps_s">
-									<MkInfo>{{ i18n.ts._profile.verifiedLinkDescription }}</MkInfo>
-
-									<MkDraggable
-										v-model="fields"
-										direction="vertical"
-										withGaps
-										manualDragStart
-									>
-										<template #default="{ item, dragStart }">
-											<div v-panel :class="$style.fieldDragItem">
-												<button v-if="fields.length > 1" class="_button" :class="$style.dragItemHandle" :aria-label="i18n.ts.rearrange + ' ' + item.name" :draggable="true" @click="moveField($event, item.id)" @dragstart.stop="dragStart"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
-												<div :class="$style.dragItemForm">
-													<FormSplit :minWidth="200">
-														<MkInput v-model="item.name" small :ariaLabel="i18n.ts._profile.metadataLabel" :placeholder="i18n.ts._profile.metadataLabel">
-														</MkInput>
-														<MkInput v-model="item.value" small :ariaLabel="i18n.ts._profile.metadataContent" :placeholder="i18n.ts._profile.metadataContent">
-														</MkInput>
-													</FormSplit>
-													<div v-if="incomplete(item)" role="status" :class="$style.incomplete">{{ i18n.ts._profile.completeField }}</div>
-												</div>
-												<button :disabled="fields.length === 1 && !item.name && !item.value" class="_button" :class="$style.dragItemRemove" :aria-label="i18n.ts.delete + ' ' + item.name" @click="deleteField(item.id)"><i class="ti ti-trash" aria-hidden="true"></i></button>
-											</div>
-										</template>
-									</MkDraggable>
-								</div>
-							</MkFolder>
-							<template #caption>{{ i18n.ts._profile.metadataDescription }}</template>
-						</FormSlot>
 					</SearchMarker>
 
 					<SearchMarker :keywords="['follow', 'message']">
@@ -168,6 +168,7 @@ const drafts = new WeakMap<object, Partial<ProfileFields>>();
 import { computed, onUnmounted, reactive, ref, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import ui from './account.module.scss';
+import card from '../profile-card.module.scss';
 import { useRevealSearch } from './reveal-search.js';
 import { settingsSession } from './session.js';
 import MkButton from '@/components/MkButton.vue';
@@ -176,7 +177,6 @@ import MkSwitch from '@/components/MkSwitch.vue';
 import MkSelect from '@/components/MkSelect.vue';
 import FormSplit from '@/components/form/split.vue';
 import MkFolder from '@/components/MkFolder.vue';
-import FormSlot from '@/components/form/slot.vue';
 import MkDraggable from '@/components/MkDraggable.vue';
 import { chooseDriveFile } from '@/utility/drive.js';
 import * as os from '@/os.js';
@@ -188,7 +188,6 @@ import { claimAchievement } from '@/utility/achievements.js';
 import { instance } from '@/instance.js';
 import { localReactionAcceptance } from '@/utility/post-audience.js';
 import { store } from '@/store.js';
-import MkInfo from '@/components/MkInfo.vue';
 import MkTextarea from '@/components/MkTextarea.vue';
 import { genId } from '@/utility/id.js';
 import { updateCurrentAccount } from '@/accounts.js';
@@ -209,6 +208,7 @@ function assertVaildLang(lang: string | null): lang is keyof typeof langmap {
 
 const labels = i18n.ts._communityProfile;
 const saving = ref(false);
+const saved = ref(false);
 const original = reactive<ProfileFields>({
 	name: $i.name,
 	description: $i.description,
@@ -239,7 +239,10 @@ function beforeUnload(event: BeforeUnloadEvent) {
 	event.returnValue = '';
 }
 
-watch(changes, patch => drafts.set($i, patch));
+watch(changes, patch => {
+	if (Object.keys(patch).length) saved.value = false;
+	drafts.set($i, patch);
+});
 window.addEventListener('beforeunload', beforeUnload);
 onUnmounted(() => window.removeEventListener('beforeunload', beforeUnload));
 
@@ -314,14 +317,22 @@ function incomplete(field: { name: string; value: string }) {
 
 const incompleteFields = computed(() => fields.value.some(incomplete));
 
+const filledFields = computed(() => fields.value.filter(field => field.name.trim() && field.value.trim()).map(({ name, value }) => ({ name, value })));
+const originalFields = ref($i.fields);
+const fieldsChanged = computed(() => filledFields.value.length !== originalFields.value.length ||
+	filledFields.value.some(({ name, value }, i) => name !== originalFields.value[i].name || value !== originalFields.value[i].value));
+
 async function saveFields() {
-	if (savingFields.value || incompleteFields.value || !checkSession()) return;
+	if (savingFields.value || !fieldsChanged.value || incompleteFields.value || !checkSession()) return;
 	savingFields.value = true;
 	const result = await os.apiWithDialog('i/update', {
-		fields: fields.value.filter(field => field.name.trim() && field.value.trim()).map(field => ({ name: field.name, value: field.value })),
+		fields: filledFields.value,
 	}).catch(() => null);
 	savingFields.value = false;
-	if (result && checkSession()) updateCurrentAccount({ fields: result.fields });
+	if (result && checkSession()) {
+		originalFields.value = result.fields;
+		updateCurrentAccount({ fields: result.fields });
+	}
 }
 
 function saveOption(key: OptionKey) {
@@ -365,7 +376,11 @@ async function saveBasic() {
 				text: i18n.ts.yourNameContainsProhibitedWordsDescription,
 			},
 		});
-		Object.assign(original, patch);
+		if (!checkSession()) return;
+		for (const key of Object.keys(patch) as (keyof ProfileFields)[]) {
+			original[key] = basic[key] = account[key];
+		}
+		saved.value = true;
 		if (!Object.keys(changes.value).length) drafts.delete($i);
 		updateCurrentAccount(Object.fromEntries((Object.keys(patch) as (keyof ProfileFields)[]).map(key => [key, account[key]])));
 		claimAchievement('profileFilled');
@@ -379,6 +394,7 @@ async function saveBasic() {
 
 function changeAvatar(ev: PointerEvent) {
 	async function done(driveFile: Misskey.entities.DriveFile) {
+		if (!driveFile || !checkSession()) return;
 		const i = await os.apiWithDialog('i/update', {
 			avatarId: driveFile.id,
 		}, undefined, {
@@ -387,7 +403,7 @@ function changeAvatar(ev: PointerEvent) {
 				text: i18n.ts.cannotSelectSensitiveMediaDescription,
 			},
 		}).catch(() => null); // エラーダイアログは apiWithDialog 側で表示済み
-		if (i == null) return;
+		if (i == null || !checkSession()) return;
 
 		updateCurrentAccount({
 			avatarId: i.avatarId,
@@ -406,6 +422,7 @@ function changeAvatar(ev: PointerEvent) {
 		action: async () => {
 			const files = await os.chooseFileFromPc({ multiple: false });
 			const file = files[0];
+			if (!file || !checkSession()) return;
 
 			let originalOrCropped = file;
 
@@ -442,9 +459,11 @@ function changeAvatar(ev: PointerEvent) {
 				text: i18n.ts.detach,
 				icon: 'ti ti-circle-x',
 				action: () => {
+					if (!checkSession()) return;
 					os.apiWithDialog('i/update', {
 						avatarId: null,
 					}).then((res) => {
+						if (!checkSession()) return;
 						updateCurrentAccount({
 							avatarId: res.avatarId,
 							avatarUrl: res.avatarUrl,
@@ -460,6 +479,7 @@ function changeAvatar(ev: PointerEvent) {
 
 function changeBanner(ev: PointerEvent) {
 	async function done(driveFile: Misskey.entities.DriveFile) {
+		if (!driveFile || !checkSession()) return;
 		const i = await os.apiWithDialog('i/update', {
 			bannerId: driveFile.id,
 		}, undefined, {
@@ -468,7 +488,7 @@ function changeBanner(ev: PointerEvent) {
 				text: i18n.ts.cannotSelectSensitiveMediaDescription,
 			},
 		}).catch(() => null); // エラーダイアログは apiWithDialog 側で表示済み
-		if (i == null) return;
+		if (i == null || !checkSession()) return;
 		updateCurrentAccount({
 			bannerId: i.bannerId,
 			bannerUrl: i.bannerUrl,
@@ -484,6 +504,7 @@ function changeBanner(ev: PointerEvent) {
 		action: async () => {
 			const files = await os.chooseFileFromPc({ multiple: false });
 			const file = files[0];
+			if (!file || !checkSession()) return;
 
 			let originalOrCropped = file;
 
@@ -520,9 +541,11 @@ function changeBanner(ev: PointerEvent) {
 				text: i18n.ts.detach,
 				icon: 'ti ti-circle-x',
 				action: () => {
+					if (!checkSession()) return;
 					os.apiWithDialog('i/update', {
 						bannerId: null,
 					}).then((res) => {
+						if (!checkSession()) return;
 						updateCurrentAccount({
 							bannerId: res.bannerId,
 							bannerUrl: res.bannerUrl,
@@ -544,7 +567,8 @@ definePage(() => ({
 <style lang="scss" module>
 .extras {
 	padding: 0 18px;
-	> details:first-child {
+	> details:first-child, > details:last-child {
+		& + details { border-top: 1px solid var(--MI_THEME-divider); }
 		margin: 0;
 		&[open] { padding-bottom: 18px; }
 	}
@@ -571,36 +595,75 @@ definePage(() => ({
 	}
 }
 
-.banner {
-	display: block;
-	width: 100%;
-	aspect-ratio: 4.45;
-	background: var(--MI_THEME-accentedBg) center / cover;
-	border-radius: 11px;
+.appearance {
+	container-type: inline-size;
+	> div:first-child {
+		background-size: cover;
+		background-position: center;
+		border-radius: var(--MI-controlRadius);
+	}
 }
 
 .avatarContainer {
+	position: relative;
 	display: flex;
-	align-items: center;
-	flex-wrap: wrap;
-	> button:first-child { margin-inline-end: auto; }
+	align-items: flex-start;
+	justify-content: space-between;
+	margin: -30px 0 0 10px;
+	gap: 8px;
+}
+
+.changeAvatar {
+	isolation: isolate;
+	position: relative;
+	display: block;
+	border-radius: 50%;
+	> i {
+		position: absolute;
+		z-index: 1;
+		bottom: 0;
+		right: 0;
+		display: grid;
+		place-items: center;
+		background: var(--MI_THEME-primaryButton, var(--MI_THEME-accent));
+		color: var(--MI_THEME-primaryButtonFg, var(--MI_THEME-fgOnAccent));
+		border: 2px solid var(--MI_THEME-panel);
+		border-radius: 50%;
+		width: 24px;
+		height: 24px;
+	}
 }
 
 .avatar {
+	position: relative;
+	z-index: 0;
 	display: block;
-	width: 66px;
-	height: 66px;
+	width: 74px;
+	height: 74px;
+	border: 4px solid var(--MI_THEME-panel);
+	border-radius: 50%;
 }
 
-.changeAvatar, .changeBanner {
-	border-radius: 99px;
-	min-height: 44px;
-	padding: 10px 18px;
-	background: var(--MI_THEME-bg);
-	font-weight: 600;
+.tools {
+	display: flex;
+	justify-content: flex-end;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin-top: 38px;
+	a, button {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 5px;
+		min-height: 44px;
+		padding-inline: 12px;
+		border-radius: 99px;
+		background: var(--MI_THEME-bg);
+		font-size: .92rem;
+		font-weight: 600;
+		&:hover { background: var(--MI_THEME-buttonHoverBg); text-decoration: none; }
+	}
 }
-
-.changeBanner { margin-inline-start: 8px; }
 
 .editor .optional {
 	margin-top: 0;
@@ -631,7 +694,7 @@ definePage(() => ({
 	gap: 12px;
 	flex-wrap: wrap;
 
-	> a { padding-block: 12px; }
+	> span { color: var(--MI_THEME-accent); font-size: .92rem; }
 }
 
 .save {
@@ -658,54 +721,22 @@ definePage(() => ({
 		textarea { min-height: 100px; background: var(--MI_THEME-bg); }
 	}
 
-	.editor .banner {
-		max-width: none;
-		aspect-ratio: 2.1;
-		width: calc(100% + 34px);
+	.appearance {
 		margin-inline: -17px;
-		border-radius: 0;
+		> div:first-child { border-radius: 0; }
 	}
 
-	.avatarContainer {
-		position: relative;
-		padding-top: 16px;
-		&.withBanner {
-			padding-top: 0;
-			margin-top: -58px;
-			align-items: flex-end;
-		}
-	}
-
-	.avatar {
-		width: 74px;
-		height: 74px;
-		border: 4px solid var(--MI_THEME-panel);
-		border-radius: 50%;
-	}
-
-	.changeAvatar, .changeBanner {
-		padding: 10px 8px;
-		font-size: .93rem;
-	}
-	.changeBanner { margin-inline-start: 4px; }
-	.avatarContainer { flex-wrap: wrap; gap: 4px; }
+	.avatarContainer { margin-inline: 13px; }
+	.tools a, .tools button { padding-inline: 9px; }
 	.details { grid-template-columns: minmax(0, 1fr); }
-	.save { flex: 1; min-height: 44px; }
+	.editorActions { display: block; }
+	.editorActions > span { display: block; text-align: center; }
+	.save { width: 100%; }
 }
 
-@container (width < calc(13rem + 132px)) {
-	.avatarContainer {
-		display: grid;
-		grid-template-columns: auto minmax(0, 1fr);
-		gap: 8px 16px;
-		> button:first-child { grid-row: span 2; }
-		&.withBanner { align-items: center; margin-top: -38px; }
-	}
-	.changeAvatar, .changeBanner {
-		width: 100%;
-		margin-inline-start: 0;
-		overflow-wrap: anywhere;
-	}
+@container (width < 23rem) {
+	.avatar { width: 60px; height: 60px; }
+	.tools a, .tools button { padding-inline: 7px; font-size: .88rem; }
 }
 
 .incomplete {

@@ -236,7 +236,10 @@ async function onClick() {
 		if (stale()) return;
 		await refreshRelation();
 		if (!stale()) {
-			if (isFollowing.value && !retryRelation.value) globalEvents.emit('followConfirmed', userId);
+			if (!retryRelation.value) {
+				if (isFollowing.value) globalEvents.emit('followConfirmed', userId);
+				else if (hasPendingFollowRequestFromYou.value) globalEvents.emit('followRequested', userId);
+			}
 			emit('changed');
 		}
 	} catch {
@@ -256,6 +259,11 @@ onMounted(() => {
 	window.addEventListener('online', recoverRelation);
 	connection.on('follow', onFollowChange);
 	connection.on('unfollow', onFollowChange);
+	connection.on('followed', user => {
+		if (user.id !== props.user.id || blocked.value) return;
+		isFollowed.value = true;
+		emit('update:user', { ...props.user, isFollowed: true });
+	});
 });
 
 onBeforeUnmount(() => {

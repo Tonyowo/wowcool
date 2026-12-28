@@ -212,7 +212,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							</div>
 						</Transition>
 						<MkInfo v-if="room?.isSpeakMuted" role="status" warn>{{ speakMuteNotice }}</MkInfo>
-						<XForm v-if="canUseChatForm && initialized && (user || room)" :key="user ? 'user:' + user.id : 'room:' + room?.id" ref="formEl" :user="user" :room="room" :class="$style.form" @confirmed="onMessage" @permissionChanged="refreshPermission"/>
+						<XForm v-if="canUseChatForm && initialized && (user || room)" :key="user ? 'user:' + user.id : 'room:' + room?.id" ref="formEl" :user="user" :room="room" :class="$style.form" @confirmed="onConfirmed" @permissionChanged="refreshPermission"/>
 					</div>
 				</div>
 			</template>
@@ -774,6 +774,15 @@ async function refreshRoomState() {
 	}
 }
 
+function onConfirmed(message: Misskey.entities.ChatMessageLite) {
+	onMessage(message);
+	// A stream echo can arrive before the send response. Only a local send
+	// should take the reader back to the bottom.
+	if (messages.value[0]?.id === message.id && tab.value === 'chat') void nextTick(onIndicatorClick);
+}
+
+let anchoring = false;
+
 function onMessage(message: Misskey.entities.ChatMessageLite) {
 	if (user.value && message.fromUserId === user.value.id) hasApprovalFromOtherUser.value = true;
 	if (deletedMessageIds.has(message.id) || !insertChatMessage(messages.value, normalizeMessage(message), canFetchMore.value)) return;
@@ -791,10 +800,23 @@ function onMessage(message: Misskey.entities.ChatMessageLite) {
 		pendingRead = message.id;
 		showIndicator.value = true;
 	}
-	if (scroller && isActivated && !window.document.hidden && tab.value === 'chat' && (message.fromUserId === $i.id || nearLatest(scroller.scrollTop))) {
-		if (message.fromUserId === $i.id) void nextTick(onIndicatorClick);
-		else void nextTick(catchUp);
+	if (!scroller || !isActivated || tab.value !== 'chat' || locating || restoring) return;
+	if (nearLatest(scroller.scrollTop)) {
+		if (!window.document.hidden) void nextTick(catchUp);
+		return;
 	}
+	// Measure the previous DOM before Vue patches the reversed message list.
+	if (anchoring) return;
+	const anchor = scroller.querySelector<HTMLElement>('[data-message-id]');
+	if (!anchor) return;
+	const top = anchor.getBoundingClientRect().top;
+	anchoring = true;
+	void nextTick(() => {
+		anchoring = false;
+		if (anchor.isConnected && isActivated && tab.value === 'chat' && !locating && !restoring) {
+			scroller.scrollTop += anchor.getBoundingClientRect().top - top;
+		}
+	});
 }
 
 function onDeleted(id: string) {

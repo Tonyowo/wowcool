@@ -11,9 +11,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span class="_nowrap"><MkUserName :user="item.user" :interactiveBadge="false"/></span>
 			<MkAcct v-if="item.tag" class="_nowrap" :class="$style.handle" :user="item.user"/>
 		</MkA>
+		<span v-if="item.tag && !compact && item.user.host == null && item.user.verification?.description" class="_nowrap" :class="$style.detail" :title="item.user.verification.description">{{ item.user.verification.description }}</span>
 		<MkA v-if="item.note && item.tag" :class="$style.work" :to="notePage(item.note)" :title="reason">
 			<span class="_nowrap">{{ reason }}</span>
-			<span v-if="!compact" class="_nowrap" :class="$style.preview">
+			<span v-if="!compact && showPreview" class="_nowrap" :class="$style.preview">
 				<template v-if="warning">{{ i18n.ts._watchlist.ahead }}</template>
 				<template v-else>{{ getNoteSummary(item.note, { showFiles: !item.note.text }).replace(/\s+/g, ' ') }}</template>
 			</span>
@@ -38,6 +39,10 @@ import { getNoteSummary } from '@/utility/get-note-summary.js';
 
 const props = defineProps<{ item: entities.UsersDiscoveryResponse[number]; compact?: boolean }>();
 const warning = useEpisodeWarning(() => props.item.note?.tags, ref(false));
+const showPreview = computed(() => {
+	const note = props.item.note;
+	return note && (warning.value || !!note.files?.length || note.text?.replace(/#[^\s#]+/gu, '').trim());
+});
 const reason = computed(() => {
 	const tag = props.item.tag ?? '';
 	return props.item.note ? i18n.tsx._communityGrowth.creatorPost({ tag }) : i18n.tsx._communityGrowth.creatorProfile({ tag });

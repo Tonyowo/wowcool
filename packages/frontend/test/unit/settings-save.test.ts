@@ -23,6 +23,7 @@ const { save, confirm, session } = vi.hoisted(() => ({
 
 function makeAccount() {
 	return reactive({
+		name: null, description: null, location: null, birthday: null,
 		isLocked: true, hideOnlineStatus: false,
 		noCrawle: false, preventAiLearning: false, followApprovalLocalSeconds: 86400,
 		makeNotesFollowersOnlyBefore: null as number | null,
@@ -76,7 +77,7 @@ const controls = {
 		template: '<button :aria-pressed="modelValue" @click="$emit(\'update:modelValue\', !modelValue)"><slot name="label"/></button>',
 	},
 	MkSelect: { props: ['modelValue'], template: '<output><slot name="label"/>{{ modelValue }}</output>' },
-	MkInput: { props: ['modelValue'], template: '<label><slot name="label"/><input :value="modelValue"/></label>' },
+	MkInput: { props: ['modelValue'], template: `<label><slot name="label"/><input :value="modelValue" @input="$emit('update:modelValue', $event.target.value)"/></label>` },
 	MkAvatar: true, MkTextarea: true, MkDraggable: true,
 };
 
@@ -260,4 +261,31 @@ test('the profile keeps empty optional details collapsed and reveals existing va
 	expect(filled.container.querySelector('details')?.open).toBe(true);
 	expect(filled.getByDisplayValue('杭州')).toBeTruthy();
 	expect(save).not.toHaveBeenCalled();
+});
+
+test('profile retries a failed edit and accepts the normalized name without resubmitting it', async () => {
+	const view = render(Profile, { global: { stubs: controls } });
+	const name = view.getByLabelText(i18n.ts._profile.name) as HTMLInputElement;
+	const submit = view.getByRole('button', { name: i18n.ts.save }) as HTMLButtonElement;
+	expect(submit.disabled).toBe(true);
+	await fireEvent.update(name, ' Alice ');
+	save.mockRejectedValueOnce(new Error('offline'));
+	await fireEvent.click(submit);
+	await waitFor(() => expect(submit.disabled).toBe(false));
+	expect(name.value).toBe(' Alice ');
+	save.mockResolvedValueOnce({ name: 'Alice' });
+	await fireEvent.click(submit);
+	await waitFor(() => expect(name.value).toBe('Alice'));
+	expect(submit.disabled).toBe(true);
+	expect(updateCurrentAccount).toHaveBeenCalledExactlyOnceWith({ name: 'Alice' });
+});
+
+test('profile ignores a save response after changing accounts', async () => {
+	const view = render(Profile, { global: { stubs: controls } });
+	await fireEvent.update(view.getByLabelText(i18n.ts._profile.name), 'Alice');
+	session.mockReturnValueOnce(true).mockReturnValueOnce(false);
+	save.mockResolvedValueOnce({ name: 'Alice' });
+	await fireEvent.click(view.getByRole('button', { name: i18n.ts.save }));
+	await waitFor(() => expect(session).toHaveBeenCalledTimes(2));
+	expect(updateCurrentAccount).not.toHaveBeenCalled();
 });

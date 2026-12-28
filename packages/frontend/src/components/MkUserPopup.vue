@@ -28,6 +28,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div :class="$style.title">
 				<MkA :class="$style.name" :to="userPage(user)"><MkUserName :user="user" :nowrap="false" :interactiveBadge="false"/></MkA>
 				<div :class="$style.username"><MkAcct :user="user"/></div>
+				<div v-if="user.host == null && user.verification" :class="$style.identity">{{ user.verification.description ? displayVerification(user.verification.kind, user.verification.description) : i18n.ts._accountVerification[user.verification.kind] }}</div>
 			</div>
 			<div :class="$style.description">
 				<Mfm v-if="user.description" :class="$style.mfm" :text="user.description" :author="user"/>
@@ -65,6 +66,7 @@ import { instance } from '@/instance.js';
 import { userPage } from '@@/js/user.js';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { displayVerification } from '@/utility/verification-description.js';
 import { getUserMenu } from '@/utility/get-user-menu.js';
 import number from '@/filters/number.js';
 import { i18n } from '@/i18n.js';
@@ -201,7 +203,19 @@ onMounted(() => {
 	word-break: break-all;
 }
 
+.identity {
+	margin: 4px 16px 0;
+	white-space: pre-line;
+	font-size: .9rem;
+	overflow-wrap: anywhere;
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+}
+
 .username {
+	overflow-wrap: anywhere;
 	display: block;
 	font-size: 0.8em;
 	opacity: 0.7;

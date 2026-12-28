@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <PageWithHeader>
 	<template #header>
 		<MkProfileHeader :class="frame.bar" :title="title" fallback="/my">
-			<button class="_button" :aria-label="i18n.ts.more" @click="menu"><i class="ti ti-dots" aria-hidden="true"></i></button>
+			<button class="_button" aria-haspopup="menu" :aria-label="i18n.ts.more" @click="menu"><i class="ti ti-dots" aria-hidden="true"></i></button>
 		</MkProfileHeader>
 	</template>
 	<div :class="frame.body">
@@ -16,31 +16,33 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<template v-else>
 			<XRelationTabs :user="user" :current="current"/>
 			<template v-if="list">
-				<MkA v-if="mine && current !== 'mutual'" :class="$style.scope" to="/settings/privacy">
-					<i class="ti" :class="scope === 'public' ? 'ti-world' : scope === 'followers' ? 'ti-users' : 'ti-lock'" aria-hidden="true"></i>
-					{{ labels.visibility }} · {{ scope === 'public' ? i18n.ts.public : scope === 'followers' ? labels.onlyFans : i18n.ts._communityAccount.onlyMe }}
-					<i class="ti ti-chevron-right" aria-hidden="true"></i>
-				</MkA>
 				<div :class="$style.tools">
 					<label :class="$style.search">
 						<i class="ti ti-search" aria-hidden="true"></i>
-						<input v-model="query" type="search" maxlength="320" :placeholder="labels.search" :aria-label="labels.search" @keydown.esc="query = ''"/>
+						<input v-model="query" type="search" maxlength="320" :placeholder="i18n.ts.searchUser" :title="labels.search" :aria-label="labels.search" @keydown.esc="query = ''"/>
 					</label>
-					<button class="_button" :class="$style.sort" :aria-label="i18n.ts.sort" :aria-pressed="oldest" @click="oldest = !oldest">
+					<MkA v-if="mine && current !== 'mutual'" :class="$style.scope" to="/settings/privacy" :aria-label="labels.visibility + ' · ' + visibilityLabel" :title="labels.visibility + ' · ' + visibilityLabel">
+						<i class="ti" :class="scope === 'public' ? 'ti-world' : scope === 'followers' ? 'ti-users' : 'ti-lock'" aria-hidden="true"></i>
+						<span>{{ visibilityLabel }}</span>
+					</MkA>
+					<button class="_button" :class="$style.sort" :aria-label="i18n.ts.sort + ' · ' + (oldest ? i18n.ts._order.oldest : i18n.ts._order.newest)" :title="oldest ? i18n.ts._order.oldest : i18n.ts._order.newest" :aria-pressed="oldest" @click="oldest = !oldest">
 						<i class="ti ti-arrows-sort" aria-hidden="true"></i>
-						{{ oldest ? i18n.ts._order.oldest : i18n.ts._order.newest }}
+						<span>{{ oldest ? i18n.ts._community.oldest : i18n.ts._community.newest }}</span>
 					</button>
 				</div>
-				<MkPagination v-slot="{ items }" :key="listKey" :paginator="list">
-					<div>
-						<XRelationRow v-for="person in items.map(item => type === 'followers' ? item.follower! : item.followee!)" :key="person.id" :user="person">
-							<MkA v-if="mine && person.id !== $i?.id && canChat(person)" :class="$style.chat" :aria-label="labels.direct + ' @' + formatAccount(person)" :title="labels.direct" :to="'/chat/user/' + person.id"><i class="ti ti-message-circle" aria-hidden="true"></i></MkA>
-							<MkFollowButton v-if="person.id !== $i?.id && !person.isBlocked && !person.isBlocking" :user="person" full suggested relation/>
-							<button v-if="mine" class="_button" :class="$style.manage" :aria-label="i18n.ts.more + ' @' + formatAccount(person)" @click="manage($event, person)">
-								<i class="ti ti-dots" aria-hidden="true"></i>
-							</button>
-						</XRelationRow>
-					</div>
+				<MkPagination :key="listKey" :paginator="list">
+					<template v-if="search" #empty><MkResult type="empty" :text="i18n.ts._communityLibrary.noResults"/></template>
+					<template #default="{ items }">
+						<div>
+							<XRelationRow v-for="person in items.map(item => type === 'followers' ? item.follower! : item.followee!)" :key="person.id" :user="person">
+								<MkA v-if="mine && person.id !== $i?.id && canChat(person)" :class="$style.chat" :aria-label="labels.direct + ' @' + formatAccount(person)" :title="labels.direct" :to="'/chat/user/' + person.id"><i class="ti ti-message-circle" aria-hidden="true"></i></MkA>
+								<MkFollowButton v-if="person.id !== $i?.id && !person.isBlocked && !person.isBlocking" :user="person" full suggested relation/>
+								<button v-if="mine && person.id !== $i?.id" class="_button" aria-haspopup="menu" :class="$style.manage" :aria-label="i18n.ts.more + ' @' + formatAccount(person)" @click="manage($event, person)">
+									<i class="ti ti-dots" aria-hidden="true"></i>
+								</button>
+							</XRelationRow>
+						</div>
+					</template>
 				</MkPagination>
 			</template>
 			<MkInfo v-else>{{ i18n.ts.private }}</MkInfo>
@@ -81,6 +83,7 @@ const oldest = ref(false);
 const mine = computed(() => !!$i && user.value?.id === $i.id);
 const current = computed(() => mine.value && props.type === 'following' && props.section === 'mutual' ? 'mutual' : props.type);
 const scope = computed(() => props.type === 'followers' ? user.value?.followersVisibility : user.value?.followingVisibility);
+const visibilityLabel = computed(() => scope.value === 'public' ? i18n.ts.public : scope.value === 'followers' ? labels.onlyFans : i18n.ts._communityAccount.onlyMe);
 const visible = computed(() => !!user.value && (props.type === 'followers' ? isFollowersVisibleForMe(user.value) : isFollowingVisibleForMe(user.value)));
 const search = ref('');
 const version = ref(0);
@@ -198,7 +201,7 @@ definePage(() => ({ title: title.value, icon: 'ti ti-users' }));
 	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 	gap: 6px;
 	font-size: .9rem;
-	min-height: 32px;
+	min-height: 44px;
 }
 
 a.scope:hover, .manage:hover { color: var(--MI_THEME-accent); text-decoration: none; }
@@ -210,7 +213,19 @@ a.scope:hover, .manage:hover { color: var(--MI_THEME-accent); text-decoration: n
 	font-size: 18px;
 }
 
-.tools { margin: 8px 0 4px; }
+.tools {
+	margin: 8px 0 4px;
+	container-type: inline-size;
+}
+
+.scope {
+	justify-content: center;
+	min-width: 44px;
+	@container (max-width: 400px) {
+		span { display: none; }
+		i { font-size: 18px; }
+	}
+}
 
 .search {
 	flex: 1;

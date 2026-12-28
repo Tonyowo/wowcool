@@ -17,8 +17,8 @@ import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
 import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
 import * as os from '@/os.js';
-import { authorFilter } from '@/utility/author-filter.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { authorFilter } from '@/utility/author-filter.js';
 import { $i, iAmAdmin, iAmModerator } from '@/i.js';
 import { canKeepPanelOpen } from '@/utility/admin-access.js';
 import { notesSearchAvailable, canSearchNonLocalNotes } from '@/utility/check-permissions.js';
@@ -163,7 +163,7 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 			notify: user.notify === 'normal' ? 'none' : 'normal',
 		}).then(() => {
 			user.notify = user.notify === 'normal' ? 'none' : 'normal';
-		});
+		}).catch(() => { /* apiWithDialog reports failures */ });
 	}
 
 	async function reportAbuse() {
@@ -181,26 +181,29 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 	}
 
 	async function editMemo(): Promise<void> {
-		const userDetailed = await misskeyApi('users/show', {
-			userId: user.id,
+		const current = await misskeyApi('users/show', { userId: user.id }).catch(() => {
+			os.toast(i18n.ts.tryAgain);
+			return null;
 		});
-
+		if (!current || meId !== $i?.id) return;
+		const original = current.memo ?? '';
 		const { canceled, result } = await os.form(i18n.ts.editMemo, {
 			memo: {
 				type: 'string',
-				required: true,
 				multiline: true,
-				label: i18n.ts.memo,
-				default: userDetailed.memo,
+				label: i18n.ts._communityRelations.privateMemo,
+				default: original,
 			},
 		});
-
-		if (canceled) return;
-
-		os.apiWithDialog('users/update-memo', {
-			memo: result.memo,
-			userId: user.id,
-		});
+		if (canceled || meId !== $i?.id) return;
+		const memo = result.memo?.trim() ?? '';
+		if (memo === original) return;
+		try {
+			await os.apiWithDialog('users/update-memo', { memo, userId: user.id });
+			if (meId === $i?.id) user.memo = memo || null;
+		} catch {
+			// apiWithDialog reports failures. Keep the previous memo.
+		}
 	}
 
 	const menuItems: MenuItem[] = [];
@@ -220,7 +223,7 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 		}, { type: 'divider' });
 	}
 
-	menuItems.push({
+	if (!profile) menuItems.push({
 		icon: 'ti ti-at',
 		text: i18n.ts.copyUsername,
 		action: () => {
@@ -309,14 +312,19 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 			const withRepliesRef = ref(user.withReplies ?? false);
 
 			menuItems.push({
-				type: 'switch',
-				icon: 'ti ti-message-reply',
-				text: i18n.ts.showRepliesToOthersInTimeline,
-				ref: withRepliesRef,
-			}, {
-				icon: user.notify === 'normal' ? 'ti ti-bell-off' : 'ti ti-bell',
-				text: user.notify === 'normal' ? i18n.ts.unnotifyNotes : i18n.ts.notifyNotes,
-				action: toggleNotify,
+				type: 'parent',
+				icon: 'ti ti-adjustments',
+				text: i18n.ts._communityRelations.preferences,
+				children: [{
+					type: 'switch',
+					icon: 'ti ti-message-reply',
+					text: i18n.ts.showRepliesToOthersInTimeline,
+					ref: withRepliesRef,
+				}, {
+					icon: user.notify === 'normal' ? 'ti ti-bell-off' : 'ti ti-bell',
+					text: user.notify === 'normal' ? i18n.ts.unnotifyNotes : i18n.ts.notifyNotes,
+					action: toggleNotify,
+				}],
 			});
 
 			cleanups.push(watch(withRepliesRef, async withReplies => {

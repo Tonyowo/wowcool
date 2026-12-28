@@ -19121,6 +19121,22 @@ export interface Locale extends ILocale {
     };
     "_communityRelations": {
         /**
+         * フォロー設定
+         */
+        "preferences": string;
+        /**
+         * 自分だけのメモ
+         */
+        "privateMemo": string;
+        /**
+         * 届いた申請はありません
+         */
+        "incomingEmpty": string;
+        /**
+         * 申請中のユーザーはいません
+         */
+        "outgoingEmpty": string;
+        /**
          * 申請を取り消す
          */
         "withdrawRequest": string;
@@ -19354,6 +19370,26 @@ export interface Locale extends ILocale {
         "previews": string;
     };
     "_communityProfile": {
+        /**
+         * 好きなアニメやゲーム、創作のことをひとこと。
+         */
+        "bioExample": string;
+        /**
+         * #作品名 で同じ作品が好きな人とつながろう。
+         */
+        "bioHint": string;
+        /**
+         * 入力した項目は公開されます。誕生日から年齢も表示されます。
+         */
+        "publicHint": string;
+        /**
+         * プロフィール項目
+         */
+        "fieldsTitle": string;
+        /**
+         * 「好きなアニメ」「プレイ中のゲーム」など、公開項目を16件まで追加できます。
+         */
+        "fieldsHint": string;
         /**
          * フォロー
          */

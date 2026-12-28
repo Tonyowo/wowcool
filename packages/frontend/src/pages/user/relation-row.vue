@@ -9,8 +9,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkAvatar :link="false" :user="user" :class="$style.avatar"/>
 		<span :class="$style.identity">
 			<strong class="_nowrap"><MkUserName :user="user" :interactiveBadge="false"/></strong>
-			<small dir="ltr">@{{ user.username }}<template v-if="user.host"><wbr/>@{{ user.host }}</template></small>
-			<small v-if="user.host == null && user.verification?.description" :class="$style.verification">{{ user.verification.description }}</small>
+			<small dir="ltr" :title="'@' + acct(user)">@{{ user.username }}<span v-if="user.host"><wbr/>@{{ user.host }}</span></small>
+			<small v-if="user.host == null && user.verification?.description" :class="$style.verification">{{ displayVerification(user.verification.kind, user.verification.description) }}</small>
 		</span>
 	</MkA>
 	<slot/>
@@ -19,7 +19,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import type { entities } from 'misskey-js';
-import { userPage } from '@@/js/user.js';
+import { acct, userPage } from '@@/js/user.js';
+import { displayVerification } from '@/utility/verification-description.js';
 
 defineProps<{ user: entities.UserLite }>();
 </script>
@@ -41,7 +42,7 @@ defineProps<{ user: entities.UserLite }>();
 @media (max-width: 480px) {
 	.person { gap: 8px; }
 	.row { gap: 2px; }
-	.row .identity small { font-size: .86rem; text-wrap: balance; }
+	.row .identity small { font-size: .86rem; line-height: 1.45; }
 }
 
 .person {
@@ -51,7 +52,9 @@ defineProps<{ user: entities.UserLite }>();
 	&:hover { text-decoration: none; color: var(--MI_THEME-accent); }
 }
 
+.identity small > span { display: block; text-wrap: balance; }
 .verification {
+	white-space: pre-line;
 	display: -webkit-box;
 	-webkit-line-clamp: 2;
 	-webkit-box-orient: vertical;

@@ -5,7 +5,7 @@
 
 import { afterEach, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/vue';
-import { ref } from 'vue';
+import { nextTick, ref } from 'vue';
 import Welcome from '@/pages/timeline.welcome.vue';
 import Plaza from '@/pages/plaza-discussion.vue';
 import { globalEvents } from '@/events.js';
@@ -142,4 +142,17 @@ test('a late plaza request cannot restore a deleted note', async () => {
 	pending.resolve([note('removed', 'gone'), note('surviving', 'author')]);
 	await view.findByText('surviving');
 	expect(view.queryByText('removed')).toBeNull();
+});
+
+test('suggestions skip blocked and duplicate accounts and remove pending applications', async () => {
+	authorFilter.setBlocked('blocked', true);
+	api.mockResolvedValueOnce(['blocked', 'one', 'one', 'two'].map(id => ({ user: { id } })));
+	const view = show(false);
+	expect(await view.findAllByText('creator')).toHaveLength(2);
+	globalEvents.emit('followRequested', 'one');
+	await nextTick();
+	expect(view.getAllByText('creator')).toHaveLength(1);
+	globalEvents.emit('followConfirmed', 'two');
+	await nextTick();
+	expect(view.queryByText('creator')).toBeNull();
 });

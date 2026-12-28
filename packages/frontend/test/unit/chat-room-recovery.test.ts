@@ -257,6 +257,16 @@ test('keeps the last HTTP cursor if an outgoing receipt arrives before socket re
 	expect(channel.send).toHaveBeenCalledExactlyOnceWith('read', { id: 'c' });
 });
 
+test('keeps the reading position on a send from another device', async () => {
+	const view = await openConversation({ roomId: 'room' });
+	const pane = view.container.querySelector('section')!;
+	pane.scrollTop = -256;
+	channel.emit('message', { ...message('b'), fromUserId: 'me' });
+	await flush();
+	expect(pane.scrollTop).toBe(-256);
+	expect(view.container.querySelector('[data-message-id="b"]')).not.toBeNull();
+});
+
 test('does not acknowledge recovered messages until the reader returns to the latest message', async () => {
 	const view = await openConversation({ roomId: 'room' });
 	const pane = view.container.querySelector('section')!;

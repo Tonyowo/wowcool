@@ -27,7 +27,23 @@
 
 .cover.emptyCover {
 	aspect-ratio: auto;
-	height: clamp(60px, 10cqi, 88px);
+	height: clamp(64px, 10cqi, 88px);
+	background:
+		radial-gradient(ellipse at 88% 115%, var(--MI_THEME-panel) 0 14%, transparent 14.6%),
+		radial-gradient(ellipse at 68% 120%, var(--MI_THEME-accentedBg) 0 27%, transparent 27.6%),
+		linear-gradient(115deg, var(--MI_THEME-accentedBg), color-mix(in srgb, var(--MI_THEME-accent) 29%, var(--MI_THEME-panel)));
+	position: relative;
+
+	&::after {
+		content: "";
+		position: absolute;
+		inset: 0 4% 0 auto;
+		width: min(68%, 320px);
+		background: var(--MI_THEME-accent);
+		opacity: .64;
+		mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 280 72'%3E%3Cpath d='M199 10q1 13 12 14-11 1-12 14-1-13-12-14 11-1 12-14M234 31q1 8 7 9-6 1-7 9-1-8-7-9 6-1 7-9M77 34q1 7 6 8-5 1-6 8-1-7-6-8 5-1 6-8'/%3E%3Cpath d='M24 53L116 12M114 46l40-18' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round'/%3E%3Ccircle cx='116' cy='12' r='3'/%3E%3Ccircle cx='154' cy='28' r='2'/%3E%3Ccircle cx='261' cy='17' r='2'/%3E%3C/svg%3E") center / contain no-repeat;
+		pointer-events: none;
+	}
 }
 
 .top {
@@ -105,8 +121,18 @@
 	> img { height: 1em; }
 }
 
+.actions > .chat {
+	color: var(--MI_THEME-accent);
+	@container (max-width: 430px) {
+		padding: 0;
+		span { display: none; }
+	}
+}
+
 .acct {
-	flex-basis: 100%;
+	overflow-wrap: anywhere;
+	&:hover, &:focus-visible { color: var(--MI_THEME-accent); text-decoration: underline; }
+	flex-basis: auto;
 	min-width: 0;
 	font-size: .93rem;
 	font-weight: normal;
@@ -119,17 +145,29 @@
 	overflow-wrap: anywhere;
 }
 
+.fields {
+	margin: 6px var(--inset) 0;
+	font-size: .93rem;
+	line-height: 1.6;
+
+	summary {
+		cursor: pointer;
+		color: var(--MI_THEME-accent);
+		padding-block: 10px;
+	}
+}
+
 .stats {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 8px 30px;
 	padding: 8px var(--inset);
-	> a {
+	> a, > span {
 		display: inline-flex;
 		align-items: center;
 		min-height: var(--MI-touchTarget);
 		min-width: var(--MI-touchTarget);
-		&:hover { text-decoration: none; color: var(--MI_THEME-accent); }
+		&:any-link:hover { text-decoration: none; color: var(--MI_THEME-accent); }
 	}
 	font-size: .93rem;
 	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
@@ -145,8 +183,8 @@
 	.cover { aspect-ratio: 3; }
 	.top { --photo: 66px; }
 	.name { font-size: 1.25rem; margin-top: 5px; }
-	.top, .name, .bio, .stats { --inset: 16px; }
-	.stats { column-gap: 24px; padding-block: 4px; }
+	.top, .name, .bio, .fields, .stats { --inset: 16px; }
+	.stats { column-gap: clamp(10px, 5cqi, 24px); padding-block: 4px; }
 
 	.actions {
 		gap: 7px;

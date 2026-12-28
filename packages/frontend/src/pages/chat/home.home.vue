@@ -13,7 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="$style.toolbar">
 			<label :class="$style.search">
 				<i class="ti ti-search" aria-hidden="true"></i>
-				<input v-model="searchQuery" maxlength="100" type="search" :aria-label="i18n.ts._messageCenter.findChat" :placeholder="i18n.ts._messageCenter.findChat" @keydown.enter="!$event.isComposing && triggerImmediateSearch()">
+				<input v-model="searchQuery" maxlength="100" type="search" :aria-label="i18n.ts._messageCenter.findChat" :placeholder="i18n.ts._messageCenter.findChat" @keydown.enter="!$event.isComposing && $event.keyCode !== 229 && triggerImmediateSearch()">
 			</label>
 			<slot v-if="!searchMode" name="tools"/>
 			<button v-else class="_textButton" @click="clearSearch">{{ i18n.ts.cancel }}</button>
@@ -46,8 +46,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		@stats="onHistoryStats"
 	/>
 
-	<MkFoldableSection v-if="searchMode && (!hasConversations || searching || searchFailed || searchResults.length > 0 || groupSearchResults.length > 0)" persistKey="chat-home-search-results">
-		<template #header>{{ i18n.ts.searchResult }}</template>
+	<section v-if="searchMode && (!hasConversations || searching || searchFailed || searchResults.length > 0 || groupSearchResults.length > 0)" :aria-label="i18n.ts.searchResult" :aria-busy="searching" :class="$style.results">
 
 		<div class="_gaps_s">
 			<div v-if="searching">
@@ -79,12 +78,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 				</section>
 
-				<MkResult v-if="!searchFailed && !hasConversations && searchResults.length === 0 && groupSearchResults.length === 0" type="empty" emptyIcon="ti-search" :text="i18n.ts._communitySearch.empty">
-					<MkButton rounded :class="$style.retry" @click="clearSearch">{{ i18n.ts._viewFeedback.clear }}</MkButton>
-				</MkResult>
+				<MkResult v-if="!searchFailed && !hasConversations && searchResults.length === 0 && groupSearchResults.length === 0" type="empty" emptyIcon="ti-search" :text="i18n.ts._communitySearch.empty"/>
 			</template>
 		</div>
-	</MkFoldableSection>
+	</section>
 </div>
 </template>
 
@@ -95,11 +92,9 @@ import XMessage from './XMessage.vue';
 import XRoom from './XRoom.vue';
 import { showChatFilter } from './history-items.js';
 import type { ChatConversationFilter, ChatHistoryStats } from './history-items.js';
-import MkButton from '@/components/MkButton.vue';
 import { i18n } from '@/i18n.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { ensureSignin } from '@/i.js';
-import MkFoldableSection from '@/components/MkFoldableSection.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import MkChatHistories from '@/components/MkChatHistories.vue';
 import MkLoading from '@/components/global/MkLoading.vue';
@@ -147,6 +142,15 @@ const filterItems: { value: ChatConversationFilter; label: string }[] = [{
 
 let searchTimer: number | null = null;
 let searchSerial = 0;
+let searchController: AbortController | undefined;
+
+function cancelSearch() {
+	searchSerial++;
+	searchController?.abort();
+	searchController = undefined;
+	if (searchTimer != null) window.clearTimeout(searchTimer);
+	searchTimer = null;
+}
 
 function roomMatchesQuery(room: Misskey.entities.ChatRoom, query: string) {
 	const normalized = query.trim().toLowerCase();
@@ -160,7 +164,6 @@ function clearSearchState() {
 	searching.value = false;
 	searchResults.value = [];
 	groupSearchResults.value = [];
-	searchSerial += 1;
 }
 
 function clearSearch() {
@@ -174,7 +177,10 @@ async function runSearch(rawQuery = searchQuery.value) {
 		return;
 	}
 
+	if (searchController) return;
 	const serial = ++searchSerial;
+	const controller = searchController = new AbortController();
+	const timeout = window.setTimeout(() => controller.abort(), 15000);
 	searchFailed.value = false;
 	searching.value = true;
 
@@ -183,13 +189,13 @@ async function runSearch(rawQuery = searchQuery.value) {
 			misskeyApi('chat/messages/search', {
 				query,
 				limit: 20,
-			}),
+			}, undefined, controller.signal),
 			misskeyApi('chat/rooms/discover', {
 				query,
 				limit: 12,
-			}),
-			misskeyApi('chat/rooms/owned', { limit: 50 }),
-			misskeyApi('chat/rooms/joining', { limit: 50 }),
+			}, undefined, controller.signal),
+			misskeyApi('chat/rooms/owned', { limit: 50 }, undefined, controller.signal),
+			misskeyApi('chat/rooms/joining', { limit: 50 }, undefined, controller.signal),
 		]);
 
 		if (serial !== searchSerial) return;
@@ -220,23 +226,21 @@ async function runSearch(rawQuery = searchQuery.value) {
 		groupSearchResults.value = [];
 		searchFailed.value = true;
 	} finally {
+		window.clearTimeout(timeout);
 		if (serial === searchSerial) {
+			searchController = undefined;
 			searching.value = false;
 		}
 	}
 }
 
 function scheduleSearch() {
-	if (searchTimer != null) {
-		window.clearTimeout(searchTimer);
-	}
-
+	cancelSearch();
 	if (!searchMode.value) {
 		clearSearchState();
 		return;
 	}
 
-	searchSerial += 1;
 	searching.value = true;
 	searchTimer = window.setTimeout(() => {
 		searchTimer = null;
@@ -276,9 +280,7 @@ function activate() {
 
 function deactivate() {
 	active = false;
-	searchSerial++;
-	if (searchTimer != null) window.clearTimeout(searchTimer);
-	searchTimer = null;
+	cancelSearch();
 }
 
 onMounted(activate);
@@ -319,7 +321,7 @@ watch(searchQuery, (value) => {
 	gap: 14px;
 }
 
-.retry { margin: 0 auto; min-height: 44px; }
+.results { margin-top: 12px; }
 
 .toolbar {
 	display: flex;

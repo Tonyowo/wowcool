@@ -15,16 +15,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div v-if="item.message.toRoomId" :class="$style.roomAvatar">
 			<img v-if="item.message.toRoom?.avatarUrl" :src="item.message.toRoom.avatarUrl" :class="$style.roomAvatarImage" alt="">
 			<div v-else :class="$style.roomAvatarFallback">
-				<i class="ti ti-users-group"></i>
+				<i class="ti ti-users-group" role="img" :aria-label="i18n.ts._community.groupChat"></i>
 			</div>
 		</div>
 		<MkAvatar v-else-if="item.other" :class="$style.messageAvatar" :user="item.other" :indicator="!inbox" :preview="false"/>
 		<div v-if="inbox" :class="$style.summary">
 			<div :class="$style.line">
 				<b class="_nowrap">
-					<template v-if="item.message.toRoom"><i class="ti ti-users-group" :class="$style.groupMark" role="img" :aria-label="i18n.ts._community.groupChat"></i> {{ item.message.toRoom.name }}</template>
+					<template v-if="item.message.toRoom"><i v-if="item.message.toRoom.avatarUrl" class="ti ti-users-group" :class="$style.groupMark" role="img" :aria-label="i18n.ts._community.groupChat"></i> {{ item.message.toRoom.name }}</template>
 					<template v-else-if="item.other">
-						<MkUserName :user="item.other"/>
+						<MkUserName :user="item.other" :interactiveBadge="false"/>
 						<small v-if="query?.trim()"> <MkAcct :user="item.other"/></small>
 					</template>
 				</b>
@@ -43,7 +43,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<span v-else-if="item.isUnread" :class="$style.dot" role="img" :aria-label="i18n.ts.unread"></span>
 				<i v-if="item.message.toRoom?.isMuted" class="ti ti-bell-off" role="img" :aria-label="i18n.ts._chat.muteThisRoom"></i>
 				<span v-if="item.message.toRoom?.pendingRequestCount" :title="i18n.ts._community.approvals"><i class="ti ti-shield-check"></i>{{ item.message.toRoom.pendingRequestCount }}</span>
-				<button v-if="showActions" type="button" class="_button" :class="$style.menu" :aria-label="i18n.ts.more" @click.stop.prevent="showItemMenu($event, item)"><i class="ti ti-dots" aria-hidden="true"></i></button>
+				<button v-if="showActions" type="button" class="_button" :class="$style.menu" aria-haspopup="menu" :aria-label="i18n.ts.more + ' · ' + (item.message.toRoom?.name ?? item.other?.name ?? item.other?.username ?? '')" @click.stop.prevent="showItemMenu($event, item)"><i class="ti ti-dots" aria-hidden="true"></i></button>
 			</div>
 		</div>
 		<div v-else :class="$style.messageBody">
@@ -71,7 +71,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkTime :time="item.message.createdAt" :class="$style.messageHeaderTime"/>
 					<MkButton
 						v-if="showActions"
-						:aria-label="i18n.ts.more"
+						aria-haspopup="menu" :aria-label="i18n.ts.more + ' · ' + item.message.toRoom.name"
 						iconOnly
 						small
 						rounded
@@ -92,7 +92,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkTime :time="item.message.createdAt" :class="$style.messageHeaderTime"/>
 					<MkButton
 						v-if="showActions"
-						:aria-label="i18n.ts.more"
+						aria-haspopup="menu" :aria-label="i18n.ts.more + ' · ' + (item.other?.name ?? item.other?.username ?? '')"
 						iconOnly
 						small
 						rounded
@@ -280,9 +280,12 @@ async function fetchHistory() {
 			untilId => misskeyApi('chat/history', { room, limit: 100, untilId }, undefined, AbortSignal.timeout?.(15000)),
 			$i.id, () => isActivated,
 		);
-		const [userMessages, roomMessages] = await Promise.all([load(false), load(true)]);
+		const [direct, groups] = await Promise.allSettled([load(false), load(true)]);
 		if (!isActivated) return;
 
+		const cached = (room: boolean) => conversationItems.value.filter(item => Boolean(item.message.toRoomId) === room).map(item => item.message);
+		const userMessages = direct.status === 'fulfilled' ? direct.value : cached(false);
+		const roomMessages = groups.status === 'fulfilled' ? groups.value : cached(true);
 		conversationItems.value = [...userMessages, ...roomMessages]
 			.toSorted((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
 			.map(m => ({
@@ -292,6 +295,10 @@ async function fetchHistory() {
 				isMe: m.fromUserId === $i.id,
 			}));
 		applyFilter();
+		if (direct.status === 'rejected' || groups.status === 'rejected') {
+			fetchError.value = true;
+			emit('loadFailed');
+		}
 	} catch {
 		if (refreshQueued || !isActivated) return;
 		fetchError.value = true;
@@ -517,10 +524,8 @@ watch(() => props.filter, () => {
 	display: grid;
 	place-items: center;
 	font-size: 1.25rem;
-	color: color-mix(in srgb, var(--MI_THEME-fg) 72%, transparent);
-	background:
-		radial-gradient(circle at top, color(from var(--MI_THEME-accent) srgb r g b / 0.18), transparent 58%),
-		color-mix(in srgb, var(--MI_THEME-panel) 82%, var(--MI_THEME-bg) 18%);
+	color: var(--MI_THEME-accent);
+	background: var(--MI_THEME-accentedBg);
 }
 
 @container (max-width: 500px) {

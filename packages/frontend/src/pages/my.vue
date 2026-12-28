@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <nav v-if="owner" :class="$style.shortcuts" :aria-label="i18n.ts._community.manageContent">
-	<MkA to="/my/favorites"><i class="ti ti-bookmark" aria-hidden="true"></i>{{ i18n.ts._communityProfile.saved }}</MkA>
+	<MkA to="/my/favorites"><i class="ti ti-bookmark" aria-hidden="true"></i>{{ i18n.ts.favorites }}</MkA>
 	<MkA to="/my/activity?tab=history"><i class="ti ti-history" aria-hidden="true"></i>{{ i18n.ts._communitySearch.history }}</MkA>
 	<MkA to="/my/drafts"><i class="ti ti-file-pencil" aria-hidden="true"></i>{{ i18n.ts._communityProfile.drafts }}</MkA>
 </nav>
@@ -35,7 +35,7 @@ watch(() => props.user, () => {
 .shortcuts {
 	display: grid;
 	grid-template-columns: repeat(3, minmax(0, 1fr));
-	margin-inline: 16px;
+	margin-inline: var(--inset, 16px);
 	border-top: 1px solid var(--MI_THEME-divider);
 	padding-block: 6px;
 
@@ -58,7 +58,13 @@ watch(() => props.user, () => {
 	i { color: var(--MI_THEME-accent); font-size: 19px; }
 
 	@container (max-width: 420px) {
-		a { flex-direction: column; gap: 4px; min-height: 56px; font-size: .9rem; }
+		margin-inline: 12px;
+		a { gap: 5px; font-size: .9rem; }
+		i { font-size: 17px; }
+	}
+
+	@container (width < 24em) {
+		a { flex-direction: column; gap: 3px; min-height: 54px; }
 	}
 }
 </style>

@@ -19,18 +19,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<span>{{ i18n.tsx._groupChat.members({ n: room.memberCount }) }}</span>
 			</div>
 		</div>
-		<span v-if="inDirectory && (room.myRole === 'owner' || room.myRole === 'admin')" :class="[$style.badge, $style.stateJoined]">{{ room.myRole === 'owner' ? i18n.ts._groupChat.owner : i18n.ts._groupChat.admin }}</span>
+		<div v-if="room.isJoined && (!inDirectory || room.myRole === 'owner' || room.myRole === 'admin')" :class="[$style.badge, $style.stateJoined]">{{ room.myRole === 'owner' ? i18n.ts._groupChat.owner : room.myRole === 'admin' ? i18n.ts._groupChat.admin : i18n.ts._groupChat.joined }}</div>
+		<template v-else-if="!room.isJoined">
+			<div v-if="room.isPaused" :class="$style.badge">{{ i18n.ts._roomModeration.paused }}</div>
+			<div v-else-if="room.memberCount >= room.maxMembers" :class="$style.badge">{{ i18n.ts._roomDaily.full }}</div>
+			<div v-else-if="room.invitationExists" :class="[$style.badge, $style.stateInvited]">{{ i18n.ts._groupChat.invited }}</div>
+			<div v-else-if="room.joinRequestExists" :class="[$style.badge, $style.stateRequested]">{{ i18n.ts._groupChat.applied }}</div>
+			<div v-else-if="room.allowJoinRequest && room.joinPolicy !== 'invite_only'" :class="$style.badge">{{ i18n.ts._groupChat.request }}</div>
+		</template>
 	</div>
 	<div v-if="room.description" :class="$style.description">{{ room.description }}</div>
-	<div :class="$style.badges">
-		<template v-if="room.isJoined">
-			<div v-if="!inDirectory" :class="[$style.badge, $style.stateJoined]">{{ room.myRole === 'owner' ? i18n.ts._groupChat.owner : room.myRole === 'admin' ? i18n.ts._groupChat.admin : i18n.ts._groupChat.joined }}</div>
-		</template>
-		<div v-else-if="room.isPaused" :class="$style.badge">{{ i18n.ts._roomModeration.paused }}</div>
-		<div v-else-if="room.memberCount >= room.maxMembers" :class="$style.badge">{{ i18n.ts._roomDaily.full }}</div>
-		<div v-else-if="room.invitationExists" :class="[$style.badge, $style.stateInvited]">{{ i18n.ts._groupChat.invited }}</div>
-		<div v-else-if="room.joinRequestExists" :class="[$style.badge, $style.stateRequested]">{{ i18n.ts._groupChat.applied }}</div>
-		<div v-else-if="room.allowJoinRequest && room.joinPolicy !== 'invite_only'" :class="$style.badge">{{ i18n.ts._groupChat.request }}</div>
+	<div v-if="room.isMuted || (room.pendingRequestCount ?? 0) > 0" :class="$style.badges">
 		<div v-if="room.isMuted" :class="$style.badge"><i class="ti ti-bell-off" aria-hidden="true"></i> {{ i18n.ts._roomDaily.muted }}</div>
 		<div v-if="(room.pendingRequestCount ?? 0) > 0" :class="[$style.badge, $style.statePending]">{{ i18n.ts._groupChat.pending }} {{ room.pendingRequestCount }}</div>
 	</div>
@@ -96,10 +95,8 @@ defineProps<{
 	display: grid;
 	place-items: center;
 	font-size: 1.35rem;
-	color: color-mix(in srgb, var(--MI_THEME-fg) 72%, transparent);
-	background:
-		radial-gradient(circle at top, color(from var(--MI_THEME-accent) srgb r g b / 0.22), transparent 60%),
-		color-mix(in srgb, var(--MI_THEME-panel) 82%, var(--MI_THEME-bg) 18%);
+	color: var(--MI_THEME-accent);
+	background: var(--MI_THEME-accentedBg);
 }
 
 .titleBlock {
@@ -135,7 +132,6 @@ defineProps<{
 }
 
 .badges {
-	&:not(:has(.badge)) { display: none; }
 	display: flex;
 	flex-wrap: wrap;
 	gap: 8px;

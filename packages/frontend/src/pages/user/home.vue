@@ -28,15 +28,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 									<button v-if="user.host && user.canFederate && !user.isBlocking && !user.isBlocked" class="_button" :class="[card.action, card.home]" :title="i18n.ts._communityViewing.contact" :aria-label="i18n.ts._communityViewing.contact" @click="os.post({ specified: user, initialText: '@' + user.username + '@' + user.host + ' ' })">
 										<i class="ti ti-mail" aria-hidden="true"></i> {{ i18n.ts._communityRelations.contact }}
 									</button>
-									<MkA v-else-if="canChat" :to="`/chat/user/${user.id}`" :title="i18n.ts._communityRelations.direct" :aria-label="i18n.ts._communityRelations.direct"><i class="ti ti-message-circle" aria-hidden="true"></i></MkA>
+									<MkA v-else-if="canChat" :class="card.chat" :to="`/chat/user/${user.id}`" :title="i18n.ts._communityRelations.direct" :aria-label="i18n.ts._communityRelations.direct"><i class="ti ti-message-circle" aria-hidden="true"></i><span>{{ i18n.ts._communityRelations.direct }}</span></MkA>
 									<MkFollowButton v-if="!user.isBlocking && !user.isBlocked" v-model:user="user" inline full suggested relation class="follow" :class="{ invite: !user.isFollowing && !user.hasPendingFollowRequestFromYou }" @changed="onRelationshipChange"/>
 								</template>
 							</div>
 						</div>
 						<div :class="card.name">
 							<MkUserName :user="user" :nowrap="false"/>
-							<small v-if="$i && $i.id !== user.id && user.isFollowed && !user.isFollowing">{{ i18n.ts.followsYou }}</small>
-							<MkAcct dir="ltr" :class="card.acct" :user="user"/>
+							<small v-if="$i && $i.id !== user.id && user.isFollowed && !user.isFollowing && !user.isBlocking && !user.isBlocked && (user.isLocked || user.hasPendingFollowRequestFromYou || (user.host && instance.federation === 'none'))">{{ i18n.ts.followsYou }}</small>
+							<button class="_button" :class="card.acct" :title="i18n.ts.copyUsername" :aria-label="i18n.ts.copyUsername + ' @' + acct(user)" @click="copyAccount">
+								<MkAcct dir="ltr" :user="user"/>
+							</button>
 						</div>
 						<div v-if="user.host == null && user.isStaff" :class="$style.verification">
 							<strong>{{ i18n.ts._team.title }}</strong>
@@ -61,26 +63,31 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<MkButton small @click="editModerationNote = true">{{ i18n.ts.addModerationNote }}</MkButton>
 							</div>
 						</div>
-						<div v-if="isEditingMemo || memoDraft" class="memo" :class="{'no-memo': !memoDraft}">
-							<div class="heading">{{ i18n.ts.memo }}</div>
-							<textarea
-								ref="memoTextareaEl"
-								v-model="memoDraft"
-								rows="1"
-								@focus="isEditingMemo = true"
-								@blur="updateMemo"
-								@input="adjustMemoTextarea"
-							></textarea>
+						<div v-if="user.memo && $i && $i.id !== user.id" class="memo">
+							<div class="heading">{{ i18n.ts._communityRelations.privateMemo }}</div>
+							<span class="_selectable">{{ user.memo }}</span>
 						</div>
 						<div v-if="user.isLocked || user.isBot" :class="$style.status">
 							<span v-if="user.isLocked">{{ i18n.ts._honors.approval }}</span>
 							<span v-if="user.isBot">{{ i18n.ts._honors.bot }}</span>
 						</div>
-						<div v-if="user.description" :class="card.bio">
+						<div v-if="user.description?.trim()" :class="card.bio">
 							<MkOmit>
 								<Mfm :text="user.description" :isNote="false" :author="user" class="_selectable"/>
 							</MkOmit>
 						</div>
+						<details v-if="user.fields.length > 0" :class="card.fields">
+							<summary>{{ i18n.ts._communityProfile.fieldsTitle }}</summary>
+							<dl v-for="(field, i) in user.fields" :key="i" class="field">
+								<dt class="name">
+									<Mfm :text="field.name" :author="user" :plain="true" :colored="false" class="_selectable"/>
+								</dt>
+								<dd class="value">
+									<Mfm :text="field.value" :author="user" :colored="false" class="_selectable"/>
+									<i v-if="user.verifiedLinks.includes(field.value)" v-tooltip:dialog="i18n.ts.verifiedLink" class="ti ti-circle-check" :class="$style.verifiedLink"></i>
+								</dd>
+							</dl>
+						</details>
 						<div v-if="showcase.length" :class="$style.showcase">
 							<button v-for="item in showcase" :key="item.name" class="_button" @click="showAchievement(item)">
 								<img :src="ACHIEVEMENT_BADGES[item.name].img" alt=""/>
@@ -88,7 +95,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 							</button>
 						</div>
 						<div :class="card.stats">
-							<MkA :to="userPage(user, instance.federation === 'none' && user.host == null ? undefined : 'notes')">
+							<span v-if="showTimeline && instance.federation === 'none' && user.host == null">
+								<b>{{ number(user.notesCount) }}</b>
+								<span>{{ i18n.ts.notes }}</span>
+							</span>
+							<MkA v-else :to="userPage(user, instance.federation === 'none' && user.host == null ? undefined : 'notes')">
 								<b>{{ number(user.notesCount) }}</b>
 								<span>{{ i18n.ts.notes }}</span>
 							</MkA>
@@ -108,9 +119,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<slot name="tabs"/>
 				<slot/>
 				<div v-if="aboutOnly" class="_panel _gaps" :class="$style.details">
-					<button v-if="$i && $i.id !== user.id && !isEditingMemo && !memoDraft" class="_textButton" @click="showMemoTextarea">
-						<i class="ti ti-edit"></i> {{ i18n.ts.addMemo }}
-					</button>
 					<div class="fields system">
 						<dl v-if="user.location" class="field">
 							<dt class="name"><i class="ti ti-map-pin ti-fw"></i> {{ i18n.ts.location }}</dt>
@@ -123,17 +131,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<dl class="field">
 							<dt class="name"><i class="ti ti-calendar ti-fw"></i> {{ i18n.ts.registeredDate }}</dt>
 							<dd class="value">{{ dateString(user.createdAt) }} (<MkTime :time="user.createdAt"/>)</dd>
-						</dl>
-					</div>
-					<div v-if="user.fields.length > 0" class="fields">
-						<dl v-for="(field, i) in user.fields" :key="i" class="field">
-							<dt class="name">
-								<Mfm :text="field.name" :author="user" :plain="true" :colored="false" class="_selectable"/>
-							</dt>
-							<dd class="value">
-								<Mfm :text="field.value" :author="user" :colored="false" class="_selectable"/>
-								<i v-if="user.verifiedLinks.includes(field.value)" v-tooltip:dialog="i18n.ts.verifiedLink" class="ti ti-circle-check" :class="$style.verifiedLink"></i>
-							</dd>
 						</dl>
 					</div>
 				</div>
@@ -178,12 +175,14 @@ import MkTextarea from '@/components/MkTextarea.vue';
 import MkOmit from '@/components/MkOmit.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import MkButton from '@/components/MkButton.vue';
+import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
+import { host as localHost } from '@@/js/config.js';
 import { getUserMenu } from '@/utility/get-user-menu.js';
 import number from '@/filters/number.js';
 import { instance } from '@/instance.js';
 import { invalidateRelationships } from './relationship-cache.js';
 import { canWriteInDirectChat } from '../chat/direct-chat-availability.js';
-import { userPage } from '@@/js/user.js';
+import { acct, userPage } from '@@/js/user.js';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { displayVerification } from '@/utility/verification-description.js';
@@ -281,10 +280,7 @@ function showAchievement(item: Misskey.entities.Achievement) {
 const narrow = ref(true);
 const rootEl = useTemplateRef('rootEl');
 const bannerEl = useTemplateRef('bannerEl');
-const memoTextareaEl = useTemplateRef('memoTextareaEl');
 const timelineEl = useTemplateRef<InstanceType<typeof XTimeline_TypeReferenceOnly>>('timelineEl');
-const memoDraft = ref(props.user.memo);
-const isEditingMemo = ref(false);
 const canManage = computed(() => iAmModerator && canKeepPanelOpen($i, iAmAdmin));
 const moderationNote = ref(props.user.moderationNote ?? '');
 const editModerationNote = ref(false);
@@ -315,6 +311,11 @@ const age = computed(() => {
 	return props.user.birthday ? calcAge(props.user.birthday) : NaN;
 });
 
+function copyAccount() {
+	const account = acct(user.value);
+	void copyToClipboard('@' + account + (user.value.host == null && instance.federation !== 'none' ? '@' + localHost : ''));
+}
+
 function menu(ev: PointerEvent) {
 	const { menu, cleanup } = getUserMenu(user.value, router, 'profile');
 	if (mobile.value && $i?.id === user.value.id) {
@@ -324,33 +325,10 @@ function menu(ev: PointerEvent) {
 	os.popupMenu(menu, ev.currentTarget ?? ev.target).finally(cleanup);
 }
 
-function showMemoTextarea() {
-	isEditingMemo.value = true;
-	nextTick(() => {
-		memoTextareaEl.value?.focus();
-	});
-}
-
-function adjustMemoTextarea() {
-	if (!memoTextareaEl.value) return;
-	memoTextareaEl.value.style.height = '0px';
-	memoTextareaEl.value.style.height = `${memoTextareaEl.value.scrollHeight}px`;
-}
-
-async function updateMemo() {
-	await misskeyApi('users/update-memo', {
-		memo: memoDraft.value,
-		userId: props.user.id,
-	});
-	isEditingMemo.value = false;
-}
-
 watch(() => props.user, () => {
 	user.value = props.user;
 	// 編集中は上書きしない (入力中の内容を消してしまう)
 	if (!isModerationNoteDirty.value) moderationNote.value = props.user.moderationNote ?? '';
-	if (isEditingMemo.value) return;
-	memoDraft.value = props.user.memo;
 });
 
 // ここでは失敗は握りつぶす（Pull to Refreshがもどらなくなるので）
@@ -410,7 +388,6 @@ onMounted(() => {
 
 	nextTick(() => {
 		calcBannerParallax();
-		adjustMemoTextarea();
 	});
 
 	initCalcBannerParallax();
@@ -475,29 +452,12 @@ onDeactivated(disposeBannerParallaxResizeObserver);
 		border: 1px solid var(--MI_THEME-divider);
 		border-radius: 8px;
 		padding: 8px;
-		line-height: 0;
-
+		line-height: 1.5;
+		overflow-wrap: anywhere;
+		white-space: pre-wrap;
 		> .heading {
-			text-align: left;
-			color: color(from var(--MI_THEME-fg) srgb r g b / 0.5);
-			line-height: 1.5;
-			font-size: 85%;
-		}
-
-		textarea {
-			margin: 0;
-			padding: 0;
-			resize: none;
-			border: none;
-			outline: none;
-			width: 100%;
-			height: auto;
-			min-height: 0;
-			line-height: 1.5;
-			color: var(--MI_THEME-fg);
-			overflow: hidden;
-			background: transparent;
-			font-family: inherit;
+			color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+			font-size: .9rem;
 		}
 	}
 

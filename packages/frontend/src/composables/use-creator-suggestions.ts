@@ -9,6 +9,7 @@ import { useGlobalEvent } from '@/events.js';
 import { $i } from '@/i.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { hideList, matchHiddenNote } from '@/utility/temporary-hide.js';
+import { authorFilter } from '@/utility/author-filter.js';
 import { checkNoteWordMute } from '@/composables/use-note.js';
 
 export function useCreatorSuggestions(source: () => readonly string[] | null, strict: boolean | (() => boolean) = false) {
@@ -20,7 +21,7 @@ export function useCreatorSuggestions(source: () => readonly string[] | null, st
 	const people = computed(() => {
 		const seen = new Set<string>();
 		return items.value.filter(({ user, note, tag }) => {
-			if (unfollowed.value.has(user.id) || !$i || user.id === $i.id || user.isFollowing || user.hasPendingFollowRequestFromYou || user.isBlocking || user.isBlocked || user.isMuted) return false;
+			if (authorFilter.excludes(user.id) || unfollowed.value.has(user.id) || !$i || user.id === $i.id || user.isFollowing || user.hasPendingFollowRequestFromYou || user.isBlocking || user.isBlocked || user.isMuted) return false;
 			const filters = rules?.value ?? [];
 			if (filters.some(rule => (rule.kind === 'author' && rule.value === user.id) || (rule.kind === 'topic' && rule.value === tag))) return false;
 			if (note && (matchHiddenNote(note, $i.id, filters) ||
@@ -94,12 +95,14 @@ export function useCreatorSuggestions(source: () => readonly string[] | null, st
 	useGlobalEvent('noteUpdated', note => drop(note.id));
 
 	function excludeUser(id: string) {
-		if (request) void recommend();
-		else items.value = items.value.filter(item => item.user.id !== id);
+		items.value = items.value.filter(item => item.user.id !== id);
+		// Ignore an older response without clearing the rest of the visible batch.
+		if (request) void fetchPeople(true);
 	}
 
 	useGlobalEvent('authorExcluded', excludeUser);
 	useGlobalEvent('followConfirmed', excludeUser);
+	useGlobalEvent('followRequested', excludeUser);
 	useGlobalEvent('unfollowConfirmed', id => { unfollowed.value.add(id); });
 	const timer = window.setInterval(() => {
 		if (!request && items.value.length) resume();
