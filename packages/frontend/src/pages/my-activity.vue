@@ -498,7 +498,7 @@ definePage(() => ({ title: current.value.title, icon: 'ti ' + current.value.icon
 .check { width: 20px; height: 20px; margin: 0; accent-color: var(--MI_THEME-accent); }
 @media (max-width: 600px) {
 	.tabs { margin-top: -12px; }
-	.action { width: 34px; }
+	.action { width: 44px; }
 	.filter input { font-size: 16px; }
 }
 </style>

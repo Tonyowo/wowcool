@@ -31,7 +31,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div v-if="tab === 'notifications'" :class="$style.filters" role="group" :aria-label="i18n.ts.notificationType">
 				<button v-for="item in systemCategories" :key="item.key" type="button" class="_button" :aria-pressed="systemCategory === item.key" @click="systemCategory = item.key">{{ item.label }}</button>
 			</div>
-			<div v-if="tab === 'notifications'" :class="$style.links">
+			<div v-if="tab === 'notifications' && systemCategory === 'system'" :class="$style.links">
 				<MkA to="/announcements"><i class="ti ti-speakerphone" aria-hidden="true"></i> {{ i18n.ts._communityGuide.news }} <span v-if="$i?.hasUnreadAnnouncement" :class="$style.unseen" :aria-label="i18n.ts.youHaveUnreadAnnouncements">{{ i18n.ts.unread }}</span></MkA>
 				<MkA to="/my/reports"><i class="ti ti-report-search" aria-hidden="true"></i> {{ i18n.ts._communityGrowth.reports }}</MkA>
 			</div>

@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <PageWithHeader v-model:tab="selected" :actions="headerActions" :tabs="$i ? headerTabs : headerTabsWhenNotLogin" :swipable="true" :displayMyAvatar="!communityHome || mobileLayout" :communityHome="communityHome" :canOmitTitle="true">
 	<div ref="rootEl" class="_spacer" :class="{ [$style.feed]: communityHome }" :style="{ '--MI_SPACER-w': communityHome ? 'var(--home-width)' : '760px' }">
-		<XAnnouncements v-if="$i" home/>
+		<XAnnouncements v-if="$i" home :importantOnly="communityHome && src === 'home' && isAvailableBasicTimeline('local')"/>
 		<div v-if="published && communityHome && !featured" class="_panel" :class="[$style.tip, $style.receipt]" role="status">
 			<i class="ti ti-circle-check" aria-hidden="true"></i>
 			<div>

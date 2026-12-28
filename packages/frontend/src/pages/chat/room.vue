@@ -17,11 +17,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<img v-if="room.avatarUrl" :class="$style.portrait" :src="room.avatarUrl" alt="">
 				<b class="_nowrap">{{ room.name }}</b>
 				<i v-if="room.isMuted" class="ti ti-bell-off" role="img" :aria-label="i18n.ts._roomDaily.muted"></i>
-				<span>{{ i18n.tsx._messageCenter.people({ count: room.memberCount }) }}</span>
+				<span>{{ i18n.tsx._messageCenter.people({ count: room.memberCount }) }} <i class="ti ti-chevron-right" aria-hidden="true"></i></span>
 			</button>
 			<b v-else :class="$style.identity">{{ i18n.ts._communityContent.chat }}</b>
 			<button v-if="user || room?.isJoined" class="_button" :class="$style.tool" :aria-label="i18n.ts.search" @click="tab = 'search'"><i class="ti ti-search" aria-hidden="true"></i></button>
-			<button v-if="user || room" class="_button" :class="$style.tool" :aria-label="i18n.ts.more" @click="showMenu"><i class="ti ti-dots" aria-hidden="true"></i></button>
+			<button v-if="user || (room && room.ownerId !== $i.id)" class="_button" :class="$style.tool" aria-haspopup="menu" :aria-label="i18n.ts.more" @click="showMenu"><i class="ti ti-dots" aria-hidden="true"></i></button>
 		</template>
 		<b v-else :class="$style.pageTitle">{{ headerTabs.find(t => t.key === tab)?.title }}</b>
 	</header>
@@ -1274,11 +1274,6 @@ function showMenu(ev: MouseEvent) {
 	});
 
 	const target = room.value;
-	if (target && canMute.value) menuItems.unshift({
-		text: target.isMuted ? i18n.ts._roomDaily.notify : i18n.ts._roomDaily.quiet,
-		icon: target.isMuted ? 'ti ti-bell' : 'ti ti-bell-off',
-		action: toggleMute,
-	});
 	if (target && target.ownerId !== $i.id) menuItems.push({
 		text: i18n.ts._roomModeration.report,
 		icon: 'ti ti-flag',
@@ -1292,21 +1287,11 @@ function showMenu(ev: MouseEvent) {
 	});
 
 	if (room.value && $i.policies.chatAvailability === 'available') {
-		if (room.value.canInvite) {
-			menuItems.push({
-				text: i18n.ts._groupChat.invite,
-				icon: 'ti ti-user-plus',
-				action: () => {
-					inviteUser();
-				},
-			});
-		}
-
 		if (room.value.isJoined && room.value.ownerId !== $i.id) {
 			menuItems.push({
 				text: i18n.ts._chat.leave,
 				danger: true,
-				icon: 'ti ti-x',
+				icon: 'ti ti-logout',
 				action: () => {
 					leaveRoom();
 				},

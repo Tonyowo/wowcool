@@ -17,7 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			/>
 		</template>
 	</MkNote>
-	<div v-if="loaded && !previewReply" v-show="expanded && (authorOnly || canExpand)" ref="replyList" :class="{ [$style.replies]: !authorOnly && expanded }">
+	<div v-if="loaded && !previewReply" v-show="expanded && (authorOnly || canExpand)" :id="replyListId" ref="replyList" :class="{ [$style.replies]: !authorOnly && expanded }">
 		<div
 			v-for="head in displayed" :key="head.id"
 			:class="$style.branch"
@@ -55,7 +55,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</button>
 		<button
 			ref="toggle" type="button" class="_button" :class="$style.loadReplies"
-			:aria-expanded="expanded" @click="toggleReplies($event.detail === 0)" @keydown.enter.stop.prevent="!$event.repeat && toggleReplies(true)"
+			:aria-controls="loaded && !previewReply ? replyListId : undefined" :aria-expanded="expanded" @click="toggleReplies($event.detail === 0)" @keydown.enter.stop.prevent="!$event.repeat && toggleReplies(true)"
 		>
 			<i aria-hidden="true" class="ti" :class="expanded ? 'ti-chevron-up' : 'ti-chevron-down'"></i>
 			<span>{{ expanded ? i18n.ts._community.collapseReplies : replyLabel }}</span>
@@ -65,7 +65,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, useTemplateRef } from 'vue';
 import type { entities } from 'misskey-js';
 import { orderComments, otherComments } from '@/utility/community-content.js';
 import { getScrollContainer } from '@@/js/scroll.js';
@@ -250,6 +250,7 @@ const canPreview = computed(() => props.preview && !props.authorOnly && !props.r
 const previewReply = computed(() => !expanded.value && canPreview.value && !error.value
 	? visibleReplies.value.find(reply => reply.replyId === props.note.id)
 	: undefined);
+const replyListId = useId();
 const loaded = ref(false);
 const loading = ref(false);
 const hasMore = ref(true);

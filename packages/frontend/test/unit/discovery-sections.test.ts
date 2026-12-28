@@ -83,9 +83,11 @@ test('an empty topic query result gives different guidance from an empty directo
 const games = ['first', 'second', 'third'].map(id => ({ id, title: id, category: 'game', mediaInfo: '' }));
 
 test('a category miss can search across categories without losing the title or alias', async () => {
-	api.mockResolvedValueOnce([]).mockResolvedValueOnce([
-		{ ...games[0], title: '星际穿越', category: 'film', aliases: 'Interstellar', year: 2014 },
-	]);
+	api.mockImplementation(async (path: string, params: { category?: string }) => {
+		if (path === 'works/library') return { items: [] };
+		if (path !== 'works/search' || params.category) return [];
+		return [{ ...games[0], title: '星际穿越', category: 'film', aliases: 'Interstellar', year: 2014 }];
+	});
 	const view = render(Catalogue, { props: { initialCategory: 'game', query: 'Interstellar' }, global });
 	await fireEvent.click(await view.findByText(i18n.ts._communitySearch.moreScope));
 	await view.findByText('星际穿越');

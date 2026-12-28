@@ -159,6 +159,8 @@ describe('community home sidebar', () => {
 		await fireEvent.click(next);
 		expect(view.queryByRole('button', { name: 'alice' })).toBeNull();
 		expect(view.getByRole('button', { name: 'dave' })).toBeTruthy();
+		expect(view.getByRole('button', { name: 'bob' })).toBeTruthy();
+		expect(view.getByRole('button', { name: 'carol' })).toBeTruthy();
 		await fireEvent.click(next);
 		expect(view.getByRole('button', { name: 'alice' }).getAttribute('aria-pressed')).toBe('true');
 		expect(getUsers).toHaveBeenCalledTimes(3);
@@ -206,7 +208,7 @@ describe('community home sidebar', () => {
 		route.value = { route: { path: '/explore' }, props: new Map([['initialTab', 'topics']]) };
 		await nextTick();
 		expect(view.queryByText('art')).toBeNull();
-		expect(view.getByText(i18n.ts._community.myTopics)).toBeTruthy();
+		expect(view.queryByText(i18n.ts._community.myTopics)).toBeNull();
 		route.value = { route: { path: '/' }, props: new Map() };
 		await nextTick();
 		expect(view.getByText('art')).toBeTruthy();

@@ -239,15 +239,25 @@ definePage(() => ({
 	display: flex;
 	gap: 4px;
 	font-size: .93rem;
-	flex-wrap: wrap;
+	overflow-x: auto;
 	button {
+		position: relative;
+		flex: 1 0 auto;
 		min-height: 44px;
-		padding-inline: clamp(6px, 2.5vw, 12px);
-		border-radius: 99px;
+		padding-inline: 6px;
 		&[aria-pressed=true] {
 			color: var(--MI_THEME-accent);
-			background: var(--MI_THEME-accentedBg);
 			font-weight: 600;
+			&::after {
+				content: '';
+				position: absolute;
+				inset: auto 0 0;
+				margin-inline: auto;
+				width: 32px;
+				height: 3px;
+				border-radius: 3px;
+				background: currentColor;
+			}
 		}
 		@media (hover: hover) {
 			&:hover { color: var(--MI_THEME-accent); }

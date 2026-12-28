@@ -20,24 +20,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<input v-model="autoAcceptFollowed" type="checkbox" role="switch" :disabled="busy"/>
 				</label>
 			</SearchMarker>
-			<h2 :class="ui.sectionTitle"><i class="ti ti-eye" aria-hidden="true"></i>{{ labels.listAccess }}</h2>
-			<SearchMarker :keywords="['following', 'visibility', i18n.ts.followingVisibility]">
-				<label :class="ui.choice">
-					<SearchLabel>{{ i18n.ts._communityAccount.following }}</SearchLabel>
-					<select v-model="followingVisibility" :disabled="busy">
-						<option v-for="option in visibilityOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
-					</select>
-				</label>
-			</SearchMarker>
-			<SearchMarker :keywords="['follower', 'visibility', i18n.ts.followersVisibility]">
-				<label :class="ui.choice">
-					<SearchLabel>{{ i18n.ts.followersVisibility }}</SearchLabel>
-					<select v-model="followersVisibility" :disabled="busy">
-						<option v-for="option in visibilityOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
-					</select>
-				</label>
-			</SearchMarker>
-			<p :class="ui.hint">{{ i18n.ts._communityRelations.scopeHint }}</p>
 			<h2 :class="ui.sectionTitle"><i class="ti ti-message-user" aria-hidden="true"></i>{{ labels.contactPrivacy }}</h2>
 			<SearchMarker :keywords="['chat', i18n.ts._chat.chatAllowedUsers]">
 				<MkInfo v-if="$i.policies.chatAvailability === 'unavailable'">{{ i18n.ts._chat.chatNotAvailableForThisAccountOrServer }}</MkInfo>
@@ -66,6 +48,24 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<input v-model="isExplorable" type="checkbox" role="switch" :disabled="busy"/>
 				</label>
 			</SearchMarker>
+			<h2 :class="ui.sectionTitle"><i class="ti ti-eye" aria-hidden="true"></i>{{ labels.listAccess }}</h2>
+			<SearchMarker :keywords="['following', 'visibility', i18n.ts.followingVisibility]">
+				<label :class="ui.choice">
+					<SearchLabel>{{ i18n.ts._communityAccount.following }}</SearchLabel>
+					<select v-model="followingVisibility" :disabled="busy">
+						<option v-for="option in visibilityOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+					</select>
+				</label>
+			</SearchMarker>
+			<SearchMarker :keywords="['follower', 'visibility', i18n.ts.followersVisibility]">
+				<label :class="ui.choice">
+					<SearchLabel>{{ i18n.ts.followersVisibility }}</SearchLabel>
+					<select v-model="followersVisibility" :disabled="busy">
+						<option v-for="option in visibilityOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+					</select>
+				</label>
+			</SearchMarker>
+			<p :class="ui.hint">{{ i18n.ts._communityRelations.scopeHint }}</p>
 			<div v-if="Object.keys(mainChanges).length" :class="ui.pendingSave">
 				<button type="submit" class="_buttonPrimary" :class="ui.save" :disabled="busy">{{ i18n.ts._communityAccount.save }}</button>
 			</div>

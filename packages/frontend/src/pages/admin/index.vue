@@ -202,25 +202,6 @@ const allSections = computed<SuperMenuDef[]>(() => [{
 		active: currentPage.value?.route.name === 'work-scores',
 	}],
 }, {
-	title: i18n.ts.appearance,
-	collapsible: true,
-	items: [{
-		icon: 'ti ti-paint',
-		text: i18n.ts.branding,
-		to: '/admin/branding',
-		active: currentPage.value?.route.name === 'branding',
-	}, {
-		icon: 'ti ti-icons',
-		text: i18n.ts.customEmojis,
-		to: '/admin/emojis',
-		active: ['emojis', 'emojis2'].includes(currentPage.value?.route.name ?? ''),
-	}, {
-		icon: 'ti ti-photo-edit',
-		text: i18n.ts.avatarDecorations,
-		to: '/admin/avatar-decorations',
-		active: currentPage.value?.route.name === 'avatarDecorations',
-	}],
-}, {
 	title: i18n.ts._communityPanel.panelSettings,
 	collapsible: true,
 	items: [{
@@ -253,6 +234,25 @@ const allSections = computed<SuperMenuDef[]>(() => [{
 		text: i18n.ts._communityPanel.webhooks,
 		to: '/admin/system-webhook',
 		active: currentPage.value?.route.name === 'system-webhook',
+	}],
+}, {
+	title: i18n.ts.appearance,
+	collapsible: true,
+	items: [{
+		icon: 'ti ti-paint',
+		text: i18n.ts.branding,
+		to: '/admin/branding',
+		active: currentPage.value?.route.name === 'branding',
+	}, {
+		icon: 'ti ti-icons',
+		text: i18n.ts.customEmojis,
+		to: '/admin/emojis',
+		active: ['emojis', 'emojis2'].includes(currentPage.value?.route.name ?? ''),
+	}, {
+		icon: 'ti ti-photo-edit',
+		text: i18n.ts.avatarDecorations,
+		to: '/admin/avatar-decorations',
+		active: currentPage.value?.route.name === 'avatarDecorations',
 	}],
 }, {
 	title: i18n.ts._communityPanel.infrastructure,
@@ -512,7 +512,7 @@ definePage(() => INFO.value);
 		gap: 8px;
 
 		@container adminMenu (width < calc(28.5rem + 16px)) {
-			&:not(:has(.badge)) > .item:last-child:nth-child(odd) { grid-column: 1 / -1; }
+			> .item:last-child:nth-child(odd) { grid-column: 1 / -1; }
 		}
 
 		> .item {
@@ -520,7 +520,7 @@ definePage(() => INFO.value);
 			padding: 10px;
 			min-height: 56px;
 			box-shadow: var(--home-shadow);
-			&:has(> .badge) { grid-column: 1 / -1; }
+			&:has(> .badge) { flex-wrap: wrap; }
 			> .icon {
 				background: var(--MI_THEME-accentedBg);
 				color: var(--MI_THEME-accent);

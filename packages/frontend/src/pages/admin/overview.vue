@@ -10,19 +10,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<XStats :class="[$style.section, $style.full]"/>
 
 		<section :class="[$style.section, $style.full]">
-			<h3>{{ i18n.ts.recentlyRegisteredUsers }}<span v-if="online != null" :class="$style.online">{{ i18n.ts.online }} · {{ online }}</span></h3>
+			<h3><MkA to="/admin/users" class="_link">{{ i18n.ts.recentlyRegisteredUsers }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA><span v-if="online != null" :class="$style.online">{{ i18n.ts.online }} · {{ online }}</span></h3>
 			<XUsers/>
 		</section>
 
-		<MkFolder :class="$style.full" :canPage="false" @opened="showVisits = true">
-			<template #icon><i class="ti ti-chart-bar" aria-hidden="true"></i></template>
-			<template #label>{{ i18n.ts._communityPulse.legacyVisits }}</template>
-			<XActiveUsers v-if="showVisits"/>
-		</MkFolder>
 		<MkFolder :class="$style.full" :canPage="false" @opened="showActivity = true">
 			<template #icon><i class="ti ti-chart-grid-dots" aria-hidden="true"></i></template>
 			<template #label>{{ i18n.ts._communityPanel.activityMap }}</template>
 			<XHeatmap v-if="showActivity"/>
+		</MkFolder>
+		<MkFolder :class="$style.full" :canPage="false" @opened="showVisits = true">
+			<template #icon><i class="ti ti-chart-bar" aria-hidden="true"></i></template>
+			<template #label>{{ i18n.ts._communityPulse.legacyVisits }}</template>
+			<XActiveUsers v-if="showVisits"/>
 		</MkFolder>
 		<MkFolder :class="$style.full" :canPage="false" @opened="showRetention = true">
 			<template #icon><i class="ti ti-calendar-repeat" aria-hidden="true"></i></template>

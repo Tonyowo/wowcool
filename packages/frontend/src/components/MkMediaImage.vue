@@ -12,14 +12,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<a v-else-if="image.url" :href="image.url" target="_blank" rel="noopener noreferrer" @click.stop>{{ i18n.ts._communityViewing.originalImage }}</a>
 	</div>
 </div>
-<div v-else :class="[hide ? $style.hidden : $style.visible, (image.isSensitive && prefer.s.highlightSensitiveMedia) && $style.sensitive]" :tabindex="disableImageLink ? 0 : undefined" :role="disableImageLink ? 'button' : undefined" :aria-label="image.comment ?? image.name" @click="onClick" @keydown.enter.self.prevent="onClick" @keydown.space.self.prevent="onClick" @contextmenu.stop="openFileMenu($event, true)">
+<div v-else :class="[hide ? $style.hidden : $style.visible, (image.isSensitive && prefer.s.highlightSensitiveMedia) && $style.sensitive]" :tabindex="disableImageLink ? 0 : undefined" :role="disableImageLink ? 'button' : undefined" :aria-label="mediaLabel" @click="onClick" @keydown.enter.self.prevent="onClick" @keydown.space.self.prevent="onClick" @contextmenu.stop="openFileMenu($event, true)">
 	<component
 		:is="disableImageLink ? 'div' : 'a'"
 		v-bind="disableImageLink ? {
-			title: image.name,
+			title: mediaLabel,
 			class: [$style.imageContainer, { [$style.tall]: tall }],
 		} : {
-			title: image.name,
+			title: mediaLabel,
 			class: [$style.imageContainer, { [$style.tall]: tall }],
 			href: image.url,
 			style: 'cursor: zoom-in;'
@@ -33,8 +33,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:fetchpriority="priority ? 'high' : undefined"
 			:forceBlurhash="hide"
 			:cover="hide || cover || tall"
-			:alt="image.comment || image.name"
-			:title="image.comment || image.name"
+			:alt="mediaLabel"
+			:title="mediaLabel"
 			:width="image.properties.width"
 			:height="image.properties.height"
 			:style="hide ? 'filter: brightness(0.7);' : null"
@@ -44,7 +44,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		/>
 		<div
 			v-else-if="hide"
-			:title="image.comment || image.name"
+			:title="mediaLabel"
 			:style="hide ? 'background: #888;' : null"
 			:class="$style.image"
 		></div>
@@ -54,8 +54,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:loading="priority ? 'eager' : 'lazy'"
 			:fetchpriority="priority ? 'high' : undefined"
 			decoding="async"
-			:alt="image.comment || image.name"
-			:title="image.comment || image.name"
+			:alt="mediaLabel"
+			:title="mediaLabel"
 			:class="[$style.image, cover && $style.fill]"
 			:data-marker="marker"
 			@error="failed = true"
@@ -122,6 +122,11 @@ const emit = defineEmits<{
 
 const timeline = inject(timelineMediaState, null);
 const hide = ref(true);
+const mediaLabel = computed(() => [
+	hide.value ? (props.image.isSensitive ? i18n.ts.sensitive : i18n.ts.image) : props.image.comment?.trim() || i18n.ts.image,
+	props.positionLabel,
+	hide.value && props.controls ? i18n.ts.clickToShow : undefined,
+].filter(Boolean).join(' · '));
 const tall = computed(() => !hide.value && isTallImage(props.image.properties));
 
 const url = computed(() => (props.raw || prefer.s.loadRawImages)

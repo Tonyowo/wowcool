@@ -9,14 +9,22 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="[feed.bar, $style.header]">
 			<button class="_button" :aria-label="i18n.ts.goBack" @click="back"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
 			<strong class="_nowrap">{{ title }}</strong>
-			<button class="_button" :aria-label="i18n.ts.more" @click="menu"><i class="ti ti-dots" aria-hidden="true"></i></button>
+			<button v-if="list" class="_button" aria-haspopup="menu" :aria-label="i18n.ts.more" @click="menu"><i class="ti ti-dots" aria-hidden="true"></i></button>
+			<span v-else aria-hidden="true"></span>
 		</div>
 		<div :class="[$style.body, { [$style.form]: section === 'words' || section === 'hard' }]">
 			<template v-if="!selected">
-				<SearchMarker :label="i18n.ts._communityProtection.words" :keywords="['word', 'soft', 'mute', 'show']">
+				<SearchMarker :label="i18n.ts._communityProtection.words" :keywords="['word', 'soft', 'mute', 'show', i18n.ts._communityProtection.hard]">
 					<MkA to="/settings/mute-block#words" :class="$style.link">
 						<i class="ti ti-message-off" aria-hidden="true"></i>
 						<span>{{ i18n.ts._communityProtection.words }}</span>
+						<i class="ti ti-chevron-right" aria-hidden="true"></i>
+					</MkA>
+				</SearchMarker>
+				<SearchMarker :label="i18n.ts._communityProtection.hard" :keywords="['hard', 'mute', 'word', 'active-hard-mute']">
+					<MkA v-if="$i.hardMutedWords?.length" to="/settings/mute-block#hard" :class="$style.link">
+						<i class="ti ti-filter" aria-hidden="true"></i>
+						<span>{{ labels.hard }}</span>
 						<i class="ti ti-chevron-right" aria-hidden="true"></i>
 					</MkA>
 				</SearchMarker>
@@ -27,6 +35,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<i class="ti ti-chevron-right" aria-hidden="true"></i>
 					</MkA>
 				</SearchMarker>
+				<SearchMarker :label="i18n.ts._communityProtection.renotes" :keywords="['renote', 'mute', 'user']">
+					<MkA to="/settings/mute-block#renotes" :class="$style.link">
+						<i class="ti ti-repeat-off" aria-hidden="true"></i>
+						<span>{{ labels.renotes }}<small>{{ labels.renoteHint }}</small></span>
+						<i class="ti ti-chevron-right" aria-hidden="true"></i>
+					</MkA>
+				</SearchMarker>
 				<SearchMarker :label="i18n.ts._communityProtection.blocked" :keywords="['block', 'user']">
 					<MkA to="/settings/mute-block#blocked" :class="$style.link">
 						<i class="ti ti-ban" aria-hidden="true"></i>
@@ -34,24 +49,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<i class="ti ti-chevron-right" aria-hidden="true"></i>
 					</MkA>
 				</SearchMarker>
-				<SearchMarker :label="i18n.ts._communitySafety.manage" :keywords="['hide', 'temporary']">
-					<MkA to="/settings/mute-block#hidden" :class="$style.link">
+				<SearchMarker :label="i18n.ts._communitySafety.manage" :keywords="['hide', 'temporary', 'active-temporary-hide']">
+					<MkA v-if="rules.length" to="/settings/mute-block#hidden" :class="$style.link">
 						<i class="ti ti-eye-off" aria-hidden="true"></i>
 						<span>{{ i18n.ts._communitySafety.manage }}</span><small>{{ rules.length }}</small>
-						<i class="ti ti-chevron-right" aria-hidden="true"></i>
-					</MkA>
-				</SearchMarker>
-				<SearchMarker :label="i18n.ts._communityProtection.hard" :keywords="['hard', 'mute', 'word']">
-					<MkA to="/settings/mute-block#hard" :class="$style.link">
-						<i class="ti ti-filter" aria-hidden="true"></i>
-						<span>{{ labels.hard }}</span>
-						<i class="ti ti-chevron-right" aria-hidden="true"></i>
-					</MkA>
-				</SearchMarker>
-				<SearchMarker :label="i18n.ts._communityProtection.renotes" :keywords="['renote', 'mute', 'user']">
-					<MkA to="/settings/mute-block#renotes" :class="$style.link">
-						<i class="ti ti-repeat-off" aria-hidden="true"></i>
-						<span>{{ labels.renotes }}<small>{{ labels.renoteHint }}</small></span>
 						<i class="ti ti-chevron-right" aria-hidden="true"></i>
 					</MkA>
 				</SearchMarker>
@@ -187,8 +188,6 @@ function menu(ev: MouseEvent) {
 	os.popupMenu([
 		list.value ? { type: 'switch', icon: 'ti ti-filter', text: i18n.ts.filter, ref: filters } : null,
 		list.value && !filters.value ? { icon: 'ti ti-refresh', text: i18n.ts.reload, action: () => list.value?.reload() } : null,
-		{ type: 'link', icon: 'ti ti-lock', text: i18n.ts.privacy, to: '/settings/privacy' },
-		selected.value ? { type: 'link', icon: 'ti ti-report-search', text: i18n.ts._communityGrowth.reports, to: '/my/reports' } : null,
 	], ev.currentTarget as HTMLElement);
 }
 

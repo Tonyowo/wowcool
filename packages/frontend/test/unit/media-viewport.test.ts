@@ -7,6 +7,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/vue';
 import { nextTick } from 'vue';
 import { file } from '../../.storybook/fakes.js';
+import { i18n } from '@/i18n.js';
 import MkMediaVideo from '@/components/MkMediaVideo.vue';
 import MkLazy from '@/components/global/MkLazy.vue';
 
@@ -47,12 +48,13 @@ test('defers metadata for offscreen videos without a thumbnail', async () => {
 
 test('revealing a hidden video from the keyboard keeps focus on the play button', async () => {
 	const video = { ...file(), type: 'video/mp4', isSensitive: true, comment: '' };
-	const { getByRole, emitted } = render(MkMediaVideo, { props: { video } });
-	const reveal = getByRole('button');
+	const { getByRole, emitted } = render(MkMediaVideo, { props: { video, positionLabel: '2/3' } });
+	const reveal = getByRole('button', { name: /2\/3/ });
+	expect(reveal.textContent).not.toContain(video.name);
 	reveal.focus();
 	await fireEvent.click(reveal);
 	await nextTick();
-	const play = getByRole('button', { name: video.name });
+	const play = getByRole('button', { name: i18n.ts.video + ' · 2/3' });
 	expect(window.document.activeElement).toBe(play);
 	expect(emitted('mediaClick')).toBeUndefined();
 	await fireEvent.keyDown(play, { key: 'Enter' });

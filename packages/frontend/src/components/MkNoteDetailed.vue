@@ -193,7 +193,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<template v-else>
 							<i aria-hidden="true" class="ti" :class="liked ? 'ti-heart-filled' : 'ti-heart'"></i>
 							<span :class="$style.actionLabel">{{ i18n.ts._community.like }}</span>
-							<span v-if="likeCount > 0 && (!standalone || likeCount !== $appearNote.reactionCount)" :class="$style.footerButtonCount">{{ likeCount > 999 ? '999+' : number(likeCount) }}</span>
+							<span v-if="likeCount > 0 && !standalone" :class="$style.footerButtonCount">{{ likeCount > 999 ? '999+' : number(likeCount) }}</span>
 						</template>
 					</button>
 					<button
@@ -220,8 +220,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<template v-else>
 			<div ref="interactionBar" :class="$style.tabs">
 				<button class="_button" :aria-pressed="tab === 'replies'" :class="[$style.tab, { [$style.tabActive]: tab === 'replies' }]" @click="tab = 'replies'"><i class="ti ti-message-circle" aria-hidden="true"></i> {{ standalone ? i18n.ts._community.comment : i18n.ts._communityContent.allComments }}<span v-if="commentCount > 0" :class="$style.tabCount">{{ number(commentCount) }}</span></button>
-				<button class="_button" :aria-pressed="tab === 'renotes'" :class="[$style.tab, { [$style.tabActive]: tab === 'renotes' }]" @click="tab = 'renotes'"><i class="ti ti-repeat"></i> {{ standalone ? i18n.ts._community.reposts : i18n.ts._communityContent.repostList }}<span v-if="repostCount > 0" :class="$style.tabCount">{{ number(repostCount) }}</span></button>
-				<button class="_button" :aria-pressed="tab === 'reactions'" :class="[$style.tab, { [$style.tabActive]: tab === 'reactions' }]" @click="tab = 'reactions'"><i class="ti ti-icons"></i> {{ i18n.ts._community.likes }}<span v-if="$appearNote.reactionCount > 0" :class="$style.tabCount">{{ number($appearNote.reactionCount) }}</span></button>
+				<button v-if="repostCount > 0 || tab === 'renotes'" class="_button" :aria-pressed="tab === 'renotes'" :class="[$style.tab, { [$style.tabActive]: tab === 'renotes' }]" @click="tab = 'renotes'"><i class="ti ti-repeat"></i> {{ standalone ? i18n.ts._community.reposts : i18n.ts._communityContent.repostList }}<span v-if="repostCount > 0" :class="$style.tabCount">{{ number(repostCount) }}</span></button>
+				<button v-if="$appearNote.reactionCount > 0 || tab === 'reactions'" class="_button" :aria-pressed="tab === 'reactions'" :class="[$style.tab, { [$style.tabActive]: tab === 'reactions' }]" @click="tab = 'reactions'"><i class="ti ti-icons"></i> {{ i18n.ts._community.likes }}<span v-if="$appearNote.reactionCount > 0" :class="$style.tabCount">{{ number($appearNote.reactionCount) }}</span></button>
 				<div v-if="tab === 'replies' && showFilters" :class="$style.commentFilters">
 					<label :class="$style.sort">
 						<select v-model="commentOrder" :aria-label="i18n.ts.sort" @keydown.stop>
@@ -547,7 +547,8 @@ const commentOrders = ['newest', 'hot', 'oldest'] as const;
 const commentOrder = ref<typeof commentOrders[number]>('newest');
 // In the author's view the thread is rooted at the post itself.
 const authorOnly = ref(!!props.resumeReplyId && !props.commentId);
-const showFilters = computed(() => commentCount.value > 0 || authorOnly.value || commentOrder.value !== 'newest');
+const showFilters = computed(() => commentCount.value > 1 || authorOnly.value || commentOrder.value !== 'newest' ||
+	(commentCount.value === 1 && ((located.value?.repliesCount ?? 0) > 0 || repliesPaginator.value.items.value.some(item => item.repliesCount > 0))));
 const targetEl = useTemplateRef('targetEl');
 const located = ref<Misskey.entities.Note | null>();
 const targetError = ref(false);

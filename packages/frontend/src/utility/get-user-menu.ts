@@ -226,7 +226,7 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 		},
 	});
 
-	menuItems.push({
+	if (!profile) menuItems.push({
 		icon: 'ti ti-share',
 		text: i18n.ts.copyProfileUrl,
 		action: () => {
@@ -336,7 +336,8 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 					};
 				});
 			},
-		}, {
+		});
+		if (canInteract) menuItems.push({
 			type: 'parent',
 			icon: 'ti ti-antenna',
 			text: i18n.ts.antennas,
@@ -395,7 +396,7 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 			}));
 		}
 
-		if (canInteract && instance.federation !== 'none') {
+		if (canInteract && instance.federation !== 'none' && !(profile && user.host && user.canFederate)) {
 			menuItems.push({ type: 'divider' }, {
 				icon: 'ti ti-pencil-heart',
 				text: i18n.ts.createUserSpecifiedNote,

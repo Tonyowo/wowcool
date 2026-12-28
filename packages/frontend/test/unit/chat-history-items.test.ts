@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test } from 'vitest';
-import { collectChatHistory, filterChatHistoryItems, type ChatHistoryItem } from '@/pages/chat/history-items.js';
+import { showChatFilter, collectChatHistory, filterChatHistoryItems, type ChatHistoryItem } from '@/pages/chat/history-items.js';
 
 const baseItems = [{
 	id: 'direct-unread',
@@ -102,4 +102,14 @@ test('a legacy server ignoring the history cursor cannot cause a loop', async ()
 		return rows;
 	}, 'me', () => calls < 4);
 	expect(calls).toBe(2);
+});
+
+test('only offers meaningful chat filters while preserving a selected empty view and its exit', () => {
+	const stats = { all: 3, direct: 3, unread: 0, group: 0 };
+	expect(showChatFilter('direct', 'all', stats)).toBe(false);
+	expect(showChatFilter('group', 'all', stats)).toBe(false);
+	expect(showChatFilter('unread', 'all', stats)).toBe(false);
+	expect(showChatFilter('unread', 'unread', stats)).toBe(true);
+	expect(showChatFilter('all', 'unread')).toBe(true);
+	expect(showChatFilter('unread', 'all', { ...stats, unread: 1 })).toBe(true);
 });

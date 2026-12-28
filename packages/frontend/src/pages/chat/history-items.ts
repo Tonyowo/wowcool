@@ -24,6 +24,11 @@ export type ChatHistoryStats = {
 	group: number;
 };
 
+export function showChatFilter(filter: ChatConversationFilter, current: ChatConversationFilter, stats?: ChatHistoryStats): boolean {
+	if (filter === 'all' || filter === current) return true;
+	return stats != null && stats[filter] > 0 && stats[filter] < stats.all;
+}
+
 export function filterChatHistoryItems(items: ChatHistoryItem[], filter: ChatConversationFilter): ChatHistoryItem[] {
 	switch (filter) {
 		case 'unread':

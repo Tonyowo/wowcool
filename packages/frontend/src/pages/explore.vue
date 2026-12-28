@@ -38,17 +38,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 			<div :class="$style.tools">
 				<template v-if="tab === 'hot'">
-					<button v-if="$i" type="button" class="_button" :aria-label="growth.rankingRule" :aria-expanded="showRule" @click="toggleRule">
+					<button v-if="$i" type="button" class="_button" :title="growth.rankingRule" :aria-label="growth.rankingRule" :aria-expanded="showRule" @click="toggleRule">
 						<i class="ti ti-adjustments-spark" :class="$style.info" aria-hidden="true"></i>
 						<span>{{ growth.rankingRule }}</span>
-						<i class="ti" :class="showRule ? 'ti-chevron-up' : 'ti-chevron-down'" aria-hidden="true"></i>
 					</button>
 					<button type="button" class="_button" :aria-label="i18n.ts.reload" :disabled="busy" @click="reload"><i class="ti ti-refresh" aria-hidden="true"></i></button>
 				</template>
 				<button v-if="!headerTabs.length && !sidebarSearch" type="button" class="_button" :aria-label="i18n.ts.search" @click="search"><i class="ti ti-search" aria-hidden="true"></i></button>
 			</div>
 		</div>
-		<div v-if="tab === 'hot' && showRule" :class="$style.rule">
+		<div v-if="tab === 'hot' && showRule" ref="rulePanel" :class="$style.rule" @keydown.esc="closeRule">
 			<MkSwitch v-if="$i" :modelValue="personal" :ariaLabel="growth.topicPersonal" @update:modelValue="togglePersonal">{{ growth.topicPersonal }}</MkSwitch>
 			<div v-if="$i" :class="$style.preferenceHint">{{ growth.rank }}</div>
 			<button v-if="headerTabs.length" type="button" class="_textButton" :disabled="busy" @click="reload"><i class="ti ti-refresh" aria-hidden="true"></i> {{ i18n.ts.reload }}</button>
@@ -102,7 +101,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import XFeatured from './explore.featured.vue';
-import { computed, defineAsyncComponent, inject, onActivated, provide, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, inject, nextTick, onActivated, provide, ref, useTemplateRef, watch } from 'vue';
 import { prefer } from '@/preferences.js';
 import MkSwitch from '@/components/MkSwitch.vue';
 import { feedFeedback, recommendationFeedback } from '@/utility/recommendation-feedback.js';
@@ -137,11 +136,25 @@ onActivated(() => {
 });
 const feedback = recommendationFeedback($i?.id ?? 'guest');
 provide(feedFeedback, feedback);
+const rulePanel = useTemplateRef('rulePanel');
 const canReset = computed(() => !!$i && feedback.items.value.length > 0);
 
-function toggleRule() {
+let ruleTrigger: HTMLElement | null = null;
+
+function closeRule() {
+	showRule.value = false;
+	ruleTrigger?.focus({ preventScroll: true });
+}
+
+function toggleRule(event: MouseEvent) {
+	ruleTrigger = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
 	showRule.value = !showRule.value;
-	if (showRule.value) feedback.refresh();
+	if (showRule.value) {
+		feedback.refresh();
+		if (event.detail === 0) {
+			void nextTick(() => rulePanel.value?.querySelector<HTMLElement>('input:not(:disabled), button:not(:disabled)')?.focus({ preventScroll: true }));
+		}
+	}
 }
 
 function resetFeedback() {
@@ -411,10 +424,9 @@ definePage(() => ({
 @media (max-width: 960px) {
 	.navigation, .rule { border-radius: 0; }
 }
-.info { display: none; }
+.tools button .info { color: var(--MI_THEME-accent); }
 @media (max-width: 360px) {
-	.tools button span, .tools button span + i { display: none; }
-	.info { display: inline-block; }
+	.tools button span { display: none; }
 	.navigation > :first-child button { padding-inline: 7px; }
 }
 .topicTabs {

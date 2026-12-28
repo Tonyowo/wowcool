@@ -49,8 +49,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkA :to="'/works/' + work.id" :class="$style.tile">
 						<XCover :work="work"/>
 						<span v-if="isHot" :class="$style.rank">{{ index + 1 }}</span>
-						<strong class="_nowrap" :title="work.title">{{ work.title }}</strong>
-						<small><b v-if="work.count" :title="fmt.voters({ n: work.count })">★ {{ work.average.toFixed(1) }}</b> {{ catalogueName(work.category, work.categoryName, work.parent) }}<span v-if="work.year" :class="$style.year"> · {{ work.year }}</span></small>
+						<strong :class="$style.pickTitle" :title="work.title">{{ work.title }}</strong>
+						<small><b v-if="work.count" :title="fmt.voters({ n: work.count })">★ {{ work.average.toFixed(1) }}</b> {{ catalogueName(work.category, work.categoryName, work.parent) }}<span v-if="work.year"> · {{ work.year }}</span></small>
 						<small v-if="spotlight.length < 3 && work.count">{{ fmt.voters({ n: work.count }) }}</small>
 						<p v-if="spotlight.length < 3 && (mediaLine(work.mediaInfo) || work.description)">{{ mediaLine(work.mediaInfo) || work.description }}</p>
 					</MkA>
@@ -82,7 +82,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</div>
 		</section>
-		<section v-if="discovery?.season?.length" :data-scroll-anchor="'season-' + discovery.season[0].id" :class="$style.hero">
+		<section v-if="season.length" :data-scroll-anchor="'season-' + season[0].id" :class="$style.hero">
 			<svg viewBox="0 0 720 200" :class="$style.land" preserveAspectRatio="none" aria-hidden="true">
 				<path d="M0 156L85 134 135 147 232 123 257 128 322 97 346 110 401 71 472 118 604 91 720 105V200H0" fill="currentColor" opacity=".32"/>
 				<path d="M354 105L401 71 452 105 410 92 404 97 391 90 379 100 372 97Z" fill="var(--MI_THEME-panel)"/>
@@ -92,11 +92,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</svg>
 			<h2><i class="ti ti-stars" aria-hidden="true"></i> {{ kp.featured }}</h2>
 			<small>{{ kp.seasonRule }}</small>
-			<MkA v-for="work in discovery.season" :key="work.id" :to="'/works/' + work.id" :class="$style.seasonLink">
+			<MkA v-for="work in season" :key="work.id" :to="'/works/' + work.id" :class="$style.seasonLink">
 				<strong class="_nowrap">{{ work.title }}</strong><i class="ti ti-chevron-right" aria-hidden="true"></i>
 			</MkA>
 			<div :class="$style.stack">
-				<MkA v-for="work in discovery.season" :key="work.id" :to="'/works/' + work.id" :aria-label="work.title" tabindex="-1">
+				<MkA v-for="work in season" :key="work.id" :to="'/works/' + work.id" :aria-label="work.title" tabindex="-1">
 					<XCover :work="work"/>
 				</MkA>
 			</div>
@@ -270,6 +270,12 @@ let request: AbortController | undefined;
 const discovery = shallowRef<entities.WorksDiscoverResponse>();
 const isHot = computed(() => Boolean(discovery.value?.hot.length));
 const highlights = computed(() => discovery.value?.hot.length ? discovery.value.hot : discovery.value?.daily ?? []);
+const season = computed(() => {
+	const rows = discovery.value?.season ?? [];
+	if (!$i || category.value || props.featured || searchTerm.value) return rows;
+	const shown = new Set([...recentShelf.value, ...highlights.value, ...discovery.value?.fresh ?? []].map(work => work.id));
+	return rows.filter(work => !shown.has(work.id));
+});
 const shelfIds = computed(() => [...recentShelf.value, ...highlights.value, ...discovery.value?.season ?? [], ...discovery.value?.fresh ?? []].map(work => work.id));
 const spotlight = computed(() => {
 	if (!category.value || isHot.value || !highlights.value.length || failed.value) return highlights.value;
@@ -642,6 +648,7 @@ definePage(() => ({ title: kp.name, icon: 'ti ti-star' }));
 	strong { color: var(--MI_THEME-accent); }
 }
 .hot .tile { position: relative; }
+.pickTitle { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .heading > a {
 	display: inline-flex;
 	align-items: center;
@@ -752,7 +759,15 @@ definePage(() => ({ title: kp.name, icon: 'ti ti-star' }));
 		scrollbar-width: thin;
 		> .pick { scroll-snap-align: start; }
 	}
-	.hot:not(.shortShelf) .year { display: none; }
+	.hot:not(.shortShelf) .tile strong {
+		display: -webkit-box;
+		-webkit-line-clamp: 2;
+		-webkit-box-orient: vertical;
+		white-space: normal;
+		overflow-wrap: anywhere;
+		line-height: 1.35;
+		min-height: 2.7em;
+	}
 	.tile strong { font-size: 1rem; }
 }
 

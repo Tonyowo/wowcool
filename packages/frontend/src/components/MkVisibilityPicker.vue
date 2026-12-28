@@ -50,12 +50,14 @@ const descriptions = {
 	followers: i18n.ts._visibility.followersDescription,
 	friends: i18n.ts._community.friendsHint,
 	self: i18n.ts._community.selfHint,
+	specified: i18n.ts._visibility.specifiedDescription,
 };
 const choices = computed(() => {
 	const items: (keyof typeof descriptions)[] = [];
 	if (props.audienceLimit === 'public' || props.audienceLimit === 'home') items.push(props.audienceLimit);
 	if (restrictAudience('followers', props.audienceLimit) === 'followers') items.push('followers');
 	if (!props.reply && props.audienceLimit !== 'specified') items.push('friends', 'self');
+	if (props.audienceLimit !== 'specified') items.push('specified');
 	return items;
 });
 

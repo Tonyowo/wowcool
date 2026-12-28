@@ -20,9 +20,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 	</section>
 
-	<div v-if="!searchMode && (currentFilter !== 'all' || (conversationCount ?? 0) > 0)" :class="$style.filters" role="group" :aria-label="i18n.ts.filter">
+	<div v-if="!searchMode && (currentFilter !== 'all' || visibleFilters.length > 1)" :class="$style.filters" role="group" :aria-label="i18n.ts.filter">
 		<button
-			v-for="item in filterItems"
+			v-for="item in visibleFilters"
 			:key="item.value"
 			type="button"
 			class="_button"
@@ -93,6 +93,7 @@ import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, 
 import * as Misskey from 'misskey-js';
 import XMessage from './XMessage.vue';
 import XRoom from './XRoom.vue';
+import { showChatFilter } from './history-items.js';
 import type { ChatConversationFilter, ChatHistoryStats } from './history-items.js';
 import MkButton from '@/components/MkButton.vue';
 import { i18n } from '@/i18n.js';
@@ -252,7 +253,8 @@ function triggerImmediateSearch() {
 	void runSearch();
 }
 
-const conversationCount = ref<number>();
+const historyStats = ref<ChatHistoryStats>();
+const visibleFilters = computed(() => filterItems.filter(item => showChatFilter(item.value, currentFilter.value, historyStats.value)));
 
 function onEmptyAction() {
 	if (currentFilter.value !== 'all') currentFilter.value = 'all';
@@ -260,7 +262,7 @@ function onEmptyAction() {
 }
 
 function onHistoryStats(stats: ChatHistoryStats) {
-	conversationCount.value = stats.all;
+	historyStats.value = stats;
 	emit('unread', stats.unread);
 }
 

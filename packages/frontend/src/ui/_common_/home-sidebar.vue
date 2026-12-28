@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div :class="[$style.sidebar, { [$style.embedded]: embedded }]">
 	<XQuickSearch v-if="!embedded && !searching" :class="$style.search" :tags="trends.map(row => row.tag)"/>
-	<section v-if="!embedded && discovering" class="_panel" :class="$style.panel">
+	<section v-if="!embedded && discovering && (loading || failed || topics.length)" class="_panel" :class="$style.panel">
 		<header>
 			<i class="ti ti-hash" aria-hidden="true"></i>
 			<strong>{{ i18n.ts._community.myTopics }}</strong>
@@ -14,12 +14,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</header>
 		<MkLoading v-if="loading"/>
 		<MkError v-else-if="failed" @retry="refresh"/>
-		<small v-else-if="!topics.length">{{ i18n.ts._community.topicsHint }}</small>
 		<MkA v-for="tag in topics.slice(0, 5)" :key="tag" :to="topicPath(tag)" :class="$style.topic">
 			<span class="_nowrap">#{{ tag }}</span><i class="ti ti-chevron-right" aria-hidden="true"></i>
 		</MkA>
 	</section>
-	<section v-else-if="!embedded && trends.length" class="_panel" :class="$style.panel">
+	<section v-else-if="!embedded && !discovering && trends.length" class="_panel" :class="$style.panel">
 		<header>
 			<i class="ti ti-flame" aria-hidden="true"></i>
 			<strong>{{ i18n.ts._communityContent.trending }}</strong>
@@ -31,7 +30,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<small>{{ i18n.tsx._communitySearch.volume({ n: stat.posts }) }}</small>
 		</MkA>
 	</section>
-	<MkA v-else-if="!embedded" class="_panel" :class="[$style.panel, $style.topic]" to="/explore#topics">
+	<MkA v-else-if="!embedded && !discovering" class="_panel" :class="[$style.panel, $style.topic]" to="/explore#topics">
 		<i class="ti ti-hash" aria-hidden="true"></i><span>{{ i18n.ts._community.findTopics }}</span><i class="ti ti-chevron-right" aria-hidden="true"></i>
 	</MkA>
 	<section v-if="embedded || pending || loading || error || authors.length" class="_panel" :class="$style.panel">
@@ -108,7 +107,7 @@ const trends = computed(() => topicBoards(activity.value, prefs.value.hidden).ho
 const offset = ref(0);
 
 function nextBatch() {
-	offset.value = offset.value + 3 >= authors.value.length ? 0 : offset.value + 3;
+	offset.value = offset.value + 3 >= authors.value.length ? 0 : Math.min(offset.value + 3, authors.value.length - 3);
 }
 
 watch(() => props.embedded, async (embedded, _, onCleanup) => {
@@ -134,7 +133,7 @@ const interests = computed<string[]>(previous => {
 	return previous?.length === next.length && previous.every((tag, index) => tag === next[index]) ? previous : next;
 });
 const { people: authors, busy: pending, error, recommend } = useCreatorSuggestions(() => loading.value ? null : interests.value);
-watch(authors, list => { if (offset.value >= list.length) offset.value = 0; });
+watch(authors, list => { if (offset.value + 3 > list.length) offset.value = 0; });
 </script>
 
 <style lang="scss" module>

@@ -48,3 +48,18 @@ test('unavailable chat and watermark fields disappear along with their nested ch
 	expect(visibleSettings(items, false, true, true, { watermarkAvailable: false, chatAvailability: 'unavailable' })).toEqual([items[0], items[3]]);
 	expect(visibleSettings(items, false, true, true, { watermarkAvailable: true, chatAvailability: 'readonly' })).toEqual(items);
 });
+
+test('empty protection shortcuts are omitted while the word editor stays searchable', () => {
+	const common = { label: '', texts: [], keywords: [] };
+	const entries = [
+		{ ...common, id: 'words' },
+		{ ...common, id: 'hard', keywords: ['active-hard-mute'] },
+		{ ...common, id: 'hidden', keywords: ['active-temporary-hide'] },
+	];
+	const results = (hardWords: boolean, temporary: boolean) =>
+		visibleSettings(entries, false, true, true, undefined, { hardWords, temporary }).map(item => item.id);
+	expect(results(false, false)).toEqual(['words']);
+	expect(results(true, false)).toEqual(['words', 'hard']);
+	expect(results(false, true)).toEqual(['words', 'hidden']);
+	expect(results(true, true)).toEqual(['words', 'hard', 'hidden']);
+});

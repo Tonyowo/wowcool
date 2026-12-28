@@ -14,7 +14,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<template v-else-if="!failed">
 			<section v-if="topics.length" class="_panel" :class="$style.panel">
 				<header :class="$style.manage">
-					<h2 :class="$style.title">{{ i18n.ts._community.myTopics }} <small>{{ topics.length }}</small></h2>
+					<MkA v-if="topics.length === 1 && !managing" class="_link _nowrap" :class="$style.single" :to="topicPath(topics[0])">#{{ discussionLabel(topics[0]) }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+					<h2 v-else :class="$style.title">{{ i18n.ts._community.myTopics }} <small>{{ topics.length }}</small></h2>
 					<button type="button" class="_textButton" :aria-expanded="managing" @click="managing = !managing"><i class="ti" :class="managing ? 'ti-check' : 'ti-list-check'" aria-hidden="true"></i> {{ managing ? i18n.ts.done : i18n.ts._community.topicManagement }}</button>
 				</header>
 				<template v-if="managing">
@@ -23,7 +24,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<button class="_button" :class="styles.pill" :aria-label="i18n.ts._community.stopFollowingTopic + ' #' + tag" :disabled="saving" @click="remove(tag)">{{ i18n.ts._community.stopFollowingTopic }}</button>
 					</div>
 				</template>
-				<div v-else :class="$style.chips">
+				<div v-else-if="topics.length > 1" :class="$style.chips">
 					<button class="_button" :aria-pressed="!selected" @click="selected = null">{{ i18n.ts.all }}</button>
 					<button v-for="tag in topics" :key="tag" class="_button _nowrap" :aria-pressed="selected === tag" @click="selected = tag">#{{ discussionLabel(tag) }}</button>
 				</div>
@@ -238,7 +239,7 @@ onUnmounted(() => {
 	align-items: center;
 	justify-content: space-between;
 	gap: 8px;
-	button { min-height: 36px; }
+	button { flex: none; min-height: 44px; }
 }
 .panel .manage h2 { margin: 0; }
 .open {
@@ -301,6 +302,10 @@ onUnmounted(() => {
 	}
 }
 
+.single {
+	display: block;
+	line-height: 44px;
+}
 .chips {
 	display: flex;
 	gap: 8px;

@@ -54,10 +54,20 @@ test('avoids displaying redundant room filters when all rooms are managed', asyn
 	expect(view.queryByRole('group', { name: i18n.ts.filter })).toBeNull();
 });
 
+test('keeps small mixed directories free of redundant filter rows', async () => {
+	mocks.api.mockResolvedValueOnce([{ ...room, myRole: 'owner' }])
+		.mockResolvedValueOnce([{ room: { ...room, id: 'joined', name: '动画社', myRole: 'member' } }]);
+	const view = directory();
+	await view.findByText('动画社');
+	expect(view.getByText('画社')).toBeTruthy();
+	expect(view.queryByRole('group', { name: i18n.ts.filter })).toBeNull();
+});
+
 test('filters by membership and management, deduplicating rooms returned by both endpoints', async () => {
 	const owned = { ...room, myRole: 'owner' };
 	mocks.api.mockResolvedValueOnce([owned]).mockResolvedValueOnce([
 		{ room: owned },
+		...Array.from({ length: 4 }, (_, i) => ({ room: { ...room, id: String(i), name: 'Group ' + i, myRole: 'member' } })),
 		{ room: { ...room, id: 'joined', name: '动画社', myRole: 'member' } },
 	]);
 	const view = directory();

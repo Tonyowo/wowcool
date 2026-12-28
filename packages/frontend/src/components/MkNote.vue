@@ -186,8 +186,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<i class="ti ti-message-circle" aria-hidden="true"></i>
 					<span v-if="appearNote.repliesCount > 0" :class="$style.footerButtonCount">{{ appearNote.repliesCount > 999 ? '999+' : number(appearNote.repliesCount) }}</span>
 				</MkA>
-				<button v-else :class="$style.footerButton" class="_button" :aria-label="compact ? i18n.ts.reply : i18n.ts._community.comment" aria-haspopup="dialog" @click="reply(undefined, $event.currentTarget)">
+				<button v-else :class="$style.footerButton" class="_button" :title="compact ? i18n.ts.reply : i18n.ts._community.comment" :aria-label="compact ? i18n.ts.reply : i18n.ts._community.comment" aria-haspopup="dialog" @click="reply(undefined, $event.currentTarget)">
 					<i class="ti ti-message-circle" aria-hidden="true"></i><span v-if="!compact" :class="$style.actionLabel">{{ i18n.ts._community.comment }}</span>
+					<span v-else :class="$style.replyLabel">{{ i18n.ts.reply }}</span>
 					<p v-if="!compact && !discussion && appearNote.repliesCount > 0" :class="$style.footerButtonCount">{{ appearNote.repliesCount > 999 ? '999+' : number(appearNote.repliesCount) }}</p>
 				</button>
 				<button
@@ -195,7 +196,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					ref="renoteButton"
 					:class="$style.footerButton"
 					class="_button"
-					:aria-label="i18n.ts._community.reposts" aria-haspopup="menu" @click="renote()"
+					:title="i18n.ts._community.reposts" :aria-label="i18n.ts._community.reposts" aria-haspopup="menu" @click="renote()"
 				>
 					<i class="ti ti-repeat"></i><span v-if="!compact" :class="$style.actionLabel">{{ i18n.ts._community.reposts }}</span>
 					<p v-if="appearNote.renoteCount > 0" :class="$style.footerButtonCount">{{ appearNote.renoteCount > 999 ? '999+' : number(appearNote.renoteCount) }}</p>
@@ -1449,7 +1450,7 @@ const keymap = {
 		&.reacted { color: var(--MI_THEME-accent); }
 	}
 
-	.footerButton:has(.footerButtonCount) {
+	.footerButton:has(.footerButtonCount, .replyLabel) {
 		flex-direction: row;
 		gap: 3px;
 		padding-inline: 0;
@@ -1647,6 +1648,15 @@ const keymap = {
 	background: var(--MI_THEME-accentedBg);
 	color: var(--MI_THEME-accent);
 	i:last-child { margin-inline-start: auto; }
+}
+
+.replyLabel {
+	display: none;
+	@container (min-width: 218px) {
+		display: inline;
+		font-size: .86rem;
+		white-space: nowrap;
+	}
 }
 
 .interactionLabel {

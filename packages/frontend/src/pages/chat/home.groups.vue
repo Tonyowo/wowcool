@@ -35,7 +35,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			>
 				<template #prefix><i class="ti ti-search"></i></template>
 			</MkInput>
-			<MkButton rounded @click="searchDiscover">{{ i18n.ts._groupChat.search }}</MkButton>
+			<MkButton rounded :disabled="discoverFetching && discoverQuery.trim() === submittedQuery" @click="searchDiscover">{{ i18n.ts._groupChat.search }}</MkButton>
 		</div>
 		<div v-if="suggestions.length" class="_gaps_s">
 			<h3 :class="$style.sectionTitle"><i class="ti ti-sparkles" aria-hidden="true"></i> {{ daily.suggested }}</h3>
@@ -50,7 +50,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<XRoom v-for="room in directory" :key="room.id" :room="room"/>
 			</div>
 		</div>
-		<MkResult v-else-if="!suggestions.length && !recommending && !discoverFetching && !discoverError" type="empty" :emptyIcon="submittedQuery ? 'ti-search' : 'ti-users-group'" :text="submittedQuery ? i18n.ts.notFound : i18n.ts._groupChat.noPublic">
+		<MkResult v-else-if="!suggestions.length && !recommending && !discoverFetching && !discoverError && !discoverHasMore" type="empty" :emptyIcon="submittedQuery ? 'ti-search' : 'ti-users-group'" :text="submittedQuery ? i18n.ts.notFound : i18n.ts._groupChat.noPublic">
 			<button v-if="submittedQuery" class="_button _link" @click="discoverQuery = ''; searchDiscover()">{{ i18n.ts.reset }}</button>
 		</MkResult>
 		<div v-if="discoverError" class="_gaps_s">
@@ -171,9 +171,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 
 		<div v-if="filteredRooms.length > 0" :class="$style.rooms">
-			<XRoom v-for="room in filteredRooms" :key="room.id" :room="room"/>
+			<XRoom v-for="room in filteredRooms" :key="room.id" inDirectory :room="room"/>
 		</div>
-		<MkResult v-else-if="!fetching && !fetchError && !hasMore" type="empty" emptyIcon="ti-users-group" :text="i18n.ts._groupChat.noGroups"/>
+		<MkResult v-else-if="!fetching && !fetchError && !hasMore" type="empty" emptyIcon="ti-users-group" :text="i18n.ts._groupChat.noGroups">
+			<MkButton v-if="canManageGroups" inline rounded primary @click="emit('focus', 'discover')">{{ i18n.ts._community.discoverGroups }}</MkButton>
+		</MkResult>
 		<MkLoading v-if="fetching"/>
 	</section>
 	<MkButton v-if="hasMore && !showDiscover" rounded :disabled="fetching" @click="fetchAll(true)">{{ i18n.ts.loadMore }}</MkButton>
@@ -299,7 +301,7 @@ function isManaged(room: Misskey.entities.ChatRoom) {
 	return room.myRole === 'owner' || room.myRole === 'admin';
 }
 
-const showRoleFilters = computed(() => hasMore.value || (allRooms.value.some(isManaged) && allRooms.value.some(room => !isManaged(room))));
+const showRoleFilters = computed(() => hasMore.value || (allRooms.value.length > 5 && allRooms.value.some(isManaged) && allRooms.value.some(room => !isManaged(room))));
 watch(showRoleFilters, visible => {
 	if (!visible) roomFilter.value = 'all';
 });
@@ -322,7 +324,7 @@ async function recommendRooms() {
 		const picks = await misskeyApi('chat/rooms/discover', {
 			limit: 3, suggested: true, topics: topics.value.filter(t => t.length <= 64).slice(0, 12),
 		}, undefined, AbortSignal.timeout?.(8000));
-		if (version === recommendationVersion) suggestions.value = picks;
+		if (version === recommendationVersion) suggestions.value = picks.filter(room => !room.isJoined);
 	} catch {
 		if (version === recommendationVersion) suggestions.value = [];
 	} finally {
@@ -453,6 +455,7 @@ async function refreshDiscover() {
 }
 
 async function searchDiscover() {
+	if (discoverFetching.value && discoverQuery.value.trim() === submittedQuery.value) return;
 	recommendationVersion++;
 	recommending.value = false;
 	suggestions.value = [];

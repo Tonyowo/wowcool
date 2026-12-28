@@ -18,11 +18,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="$style.hiddenTextWrapper">
 			<b v-if="video.isSensitive" style="display: block;"><i class="ti ti-eye-exclamation"></i> {{ i18n.ts.sensitive }}{{ prefer.s.dataSaver.media ? ` (${i18n.ts.video}${video.size ? ' ' + bytes(video.size) : ''})` : '' }}</b>
 			<b v-else style="display: block;"><i class="ti ti-movie"></i> {{ prefer.s.dataSaver.media && video.size ? bytes(video.size) : i18n.ts.video }}</b>
-			<span style="display: block;">{{ i18n.ts.clickToShow }}</span>
+			<span style="display: block;">{{ i18n.ts.clickToShow }}<span v-if="positionLabel"> · {{ positionLabel }}</span></span>
 		</div>
 	</button>
 
-	<div v-else ref="playButton" role="button" tabindex="0" :aria-label="video.comment || video.name" :class="$style.videoRoot" @click="emit('mediaClick', $event)" @keydown.enter.self.prevent="emit('mediaClick', $event)" @keydown.space.self.prevent="emit('mediaClick', $event)">
+	<div v-else ref="playButton" role="button" tabindex="0" :aria-label="[i18n.ts.video, video.comment?.trim(), positionLabel].filter(Boolean).join(' · ')" :class="$style.videoRoot" @click="emit('mediaClick', $event)" @keydown.enter.self.prevent="emit('mediaClick', $event)" @keydown.space.self.prevent="emit('mediaClick', $event)">
 		<img
 			v-if="video.thumbnailUrl"
 			:class="$style.video"
@@ -64,6 +64,7 @@ import { shouldHideFileByDefault, canRevealFile } from '@/utility/sensitive-file
 
 const props = defineProps<{
 	video: Misskey.entities.DriveFile;
+	positionLabel?: string;
 	cover?: boolean;
 }>();
 

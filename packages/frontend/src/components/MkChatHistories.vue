@@ -36,7 +36,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<i v-if="item.message.replyId && !hiddenMessages.has(item.message.id)" class="ti ti-corner-up-left" :aria-label="i18n.ts.reply"></i>
 					<span v-if="item.isMe && !isSystemChatMessage(item.message)">{{ i18n.ts.you }}: </span>
 					<span v-else-if="shouldShowChatHistorySenderSubline(item.message)">{{ item.message.fromUser.name ?? item.message.fromUser.username }}: </span>
-					{{ hiddenMessages.has(item.message.id) ? i18n.ts._communitySafety.hidden : formatChatMessagePreviewText(item.message) }}
+					<template v-if="hiddenMessages.has(item.message.id)">{{ i18n.ts._communitySafety.hidden }}</template>
+					<Mfm v-else :text="formatChatMessagePreviewText(item.message)" :plain="true" :nowrap="true"/>
 				</span>
 				<span v-if="item.hasUnreadMention" :class="$style.badgeMention">{{ i18n.ts._community.mentionedMe }}</span>
 				<span v-else-if="item.isUnread" :class="$style.dot" role="img" :aria-label="i18n.ts.unread"></span>
@@ -107,7 +108,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div :class="$style.messageBodyText">
 				<span v-if="item.hasUnreadMention" :class="$style.mentionPreview">{{ i18n.ts._community.mentionedMe }}</span>
 				<span v-if="item.isMe && !isSystemChatMessage(item.message)" :class="$style.youSaid">{{ i18n.ts.you }}:</span>
-				{{ hiddenMessages.has(item.message.id) ? i18n.ts._communitySafety.hidden : formatChatMessagePreviewText(item.message) }}
+				<template v-if="hiddenMessages.has(item.message.id)">{{ i18n.ts._communitySafety.hidden }}</template>
+				<Mfm v-else :text="formatChatMessagePreviewText(item.message)" :plain="true" :nowrap="true"/>
 			</div>
 		</div>
 	</MkA>

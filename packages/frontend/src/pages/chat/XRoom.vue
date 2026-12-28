@@ -19,10 +19,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<span>{{ i18n.tsx._groupChat.members({ n: room.memberCount }) }}</span>
 			</div>
 		</div>
+		<span v-if="inDirectory && (room.myRole === 'owner' || room.myRole === 'admin')" :class="[$style.badge, $style.stateJoined]">{{ room.myRole === 'owner' ? i18n.ts._groupChat.owner : i18n.ts._groupChat.admin }}</span>
 	</div>
 	<div v-if="room.description" :class="$style.description">{{ room.description }}</div>
 	<div :class="$style.badges">
-		<div v-if="room.isJoined" :class="[$style.badge, $style.stateJoined]">{{ room.myRole === 'owner' ? i18n.ts._groupChat.owner : room.myRole === 'admin' ? i18n.ts._groupChat.admin : i18n.ts._groupChat.joined }}</div>
+		<template v-if="room.isJoined">
+			<div v-if="!inDirectory" :class="[$style.badge, $style.stateJoined]">{{ room.myRole === 'owner' ? i18n.ts._groupChat.owner : room.myRole === 'admin' ? i18n.ts._groupChat.admin : i18n.ts._groupChat.joined }}</div>
+		</template>
 		<div v-else-if="room.isPaused" :class="$style.badge">{{ i18n.ts._roomModeration.paused }}</div>
 		<div v-else-if="room.memberCount >= room.maxMembers" :class="$style.badge">{{ i18n.ts._roomDaily.full }}</div>
 		<div v-else-if="room.invitationExists" :class="[$style.badge, $style.stateInvited]">{{ i18n.ts._groupChat.invited }}</div>
@@ -40,6 +43,7 @@ import * as Misskey from 'misskey-js';
 
 defineProps<{
 	room: Misskey.entities.ChatRoom;
+	inDirectory?: boolean;
 }>();
 </script>
 
@@ -72,7 +76,7 @@ defineProps<{
 	width: 48px;
 	height: 48px;
 	flex-shrink: 0;
-	border-radius: 999px;
+	border-radius: 14px;
 	overflow: hidden;
 	box-shadow: 0 0 0 3px color(from var(--MI_THEME-panel) srgb r g b / 0.9);
 }
@@ -131,6 +135,7 @@ defineProps<{
 }
 
 .badges {
+	&:not(:has(.badge)) { display: none; }
 	display: flex;
 	flex-wrap: wrap;
 	gap: 8px;
@@ -147,6 +152,7 @@ defineProps<{
 }
 
 .stateJoined {
+	flex: none;
 	color: var(--MI_THEME-accent);
 }
 

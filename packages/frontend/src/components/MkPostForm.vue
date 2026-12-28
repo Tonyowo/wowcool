@@ -905,6 +905,7 @@ function setVisibility() {
 		return;
 	}
 
+	let pickRecipient = false;
 	const { dispose } = os.popup(defineAsyncComponent(() => import('@/components/MkVisibilityPicker.vue')), {
 		currentVisibility: audience.value,
 		anchorElement: visibilityButton.value,
@@ -912,6 +913,10 @@ function setVisibility() {
 		reply: !!replyTargetNote.value,
 	}, {
 		changeVisibility: v => {
+			if (v === 'specified') {
+				pickRecipient = audience.value !== 'specified' || !visibleUsers.value.length;
+				return;
+			}
 			const selected = splitAudience(v);
 			privateAudience.value = selected.privateAudience;
 			visibility.value = selected.visibility;
@@ -919,7 +924,10 @@ function setVisibility() {
 				store.set('visibility', v);
 			}
 		},
-		closed: () => dispose(),
+		closed: () => {
+			dispose();
+			if (pickRecipient) addVisibleUser();
+		},
 	});
 }
 
@@ -1107,11 +1115,6 @@ function showOtherSettings() {
 		action: toggleReactionAcceptance,
 	});
 	if (!isEditing.value && !targetChannel.value && audienceLimit.value !== 'specified' && !props.specified) {
-		menuItems.push({
-			icon: 'ti ti-mail-share',
-			text: i18n.ts._communityLayout.onlySelected,
-			action: addVisibleUser,
-		});
 		if (instance.federation !== 'none' && visibility.value !== 'specified' && !inheritedLocalOnly.value && !isLocalOnlyForcedByReplyVisible.value) {
 			menuItems.push({
 				icon: 'ti ti-rocket-off',

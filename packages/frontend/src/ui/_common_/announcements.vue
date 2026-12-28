@@ -32,10 +32,11 @@ import { i18n } from '@/i18n.js';
 import { prefer } from '@/preferences.js';
 import { acknowledgeAnnouncement, pendingAnnouncementReads, noticePlacement } from '@/utility/announcement-read.js';
 
-const props = defineProps<{ home?: boolean; deck?: boolean }>();
+const props = defineProps<{ home?: boolean; deck?: boolean; importantOnly?: boolean }>();
 const expanded = ref(false);
 const selected = ref<string>();
 const items = computed(() => ($i?.unreadAnnouncements ?? []).filter(row => {
+	if (props.importantOnly && !row.forYou && row.icon !== 'warning' && row.icon !== 'error') return false;
 	const placement = noticePlacement(row);
 	return placement === (props.home ? 'home' : 'global') || (props.deck && placement === 'home');
 }).sort((a, b) => Number(b.icon === 'error') - Number(a.icon === 'error') || b.createdAt.localeCompare(a.createdAt)));

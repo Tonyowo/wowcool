@@ -71,8 +71,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</section>
 		<template v-if="!typing && !query">
 			<section v-if="$i" class="_panel _gaps_s" :class="$style.panel">
-				<div :class="$style.row">
-					<strong :class="$style.grow"><i class="ti ti-clock-search" aria-hidden="true"></i> {{ labels.recent }}</strong>
+				<div :class="$style.historyRow">
+					<strong v-if="enabled && items.length" :class="$style.grow"><i class="ti ti-clock-search" aria-hidden="true"></i> {{ labels.recent }}</strong>
+					<MkSwitch :class="$style.grow" trailing :modelValue="enabled" :ariaLabel="labels.saveSearches" :helpText="labels.recentHint" @update:modelValue="toggle">{{ labels.saveSearches }}</MkSwitch>
 					<button v-if="items.length || failed" class="_textButton" @click="clear(labels.clearSearches)">{{ i18n.ts.clear }}</button>
 				</div>
 				<div v-if="enabled && !failed && items.length" :class="$style.chips">
@@ -82,14 +83,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</span>
 				</div>
 				<button v-if="enabled && !failed && items.length > 6" class="_textButton" :aria-expanded="expanded" @click="expanded = !expanded">{{ expanded ? i18n.ts.showLess : i18n.ts.showMore }}</button>
-				<MkSwitch :modelValue="enabled" :ariaLabel="labels.saveSearches" @update:modelValue="toggle">
-					{{ labels.saveSearches }}
-					<template #caption>{{ labels.recentHint }}</template>
-				</MkSwitch>
 			</section>
-		</template>
-		<template v-if="!query && !typing">
-			<section class="_panel _gaps_s" :class="$style.panel">
+			<section v-if="tab !== 'users' && tab !== 'works'" class="_panel _gaps_s" :class="$style.panel">
 				<div :class="$style.row">
 					<strong :class="$style.grow"><i class="ti ti-flame" aria-hidden="true"></i> {{ labels.trending }}</strong>
 					<button class="_button" :class="$style.refresh" :aria-label="i18n.ts.reload" :disabled="loading" @click="trends"><i class="ti ti-refresh" aria-hidden="true"></i></button>
@@ -106,7 +101,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 				<MkResult v-else type="empty" emptyIcon="ti-hash" :text="i18n.ts._community.topicsEmpty"/>
 			</section>
-			<MkA v-if="usersSearchAvailable" to="/explore#users" class="_panel" :class="[$style.panel, $style.row]">
+			<MkA v-if="tab === 'works'" to="/works" class="_panel" :class="[$style.panel, $style.row]">
+				<i class="ti ti-star" aria-hidden="true"></i><strong :class="$style.grow">{{ i18n.ts._kuping.explore }}</strong><i class="ti ti-chevron-right" aria-hidden="true"></i>
+			</MkA>
+			<MkA v-if="usersSearchAvailable && tab === 'users'" to="/explore#users" class="_panel" :class="[$style.panel, $style.row]">
 				<i class="ti ti-user-search" aria-hidden="true"></i><strong :class="$style.grow">{{ i18n.ts._community.explorePeople }}</strong><i class="ti ti-chevron-right" aria-hidden="true"></i>
 			</MkA>
 		</template>
@@ -303,7 +301,6 @@ const tabBar = useTemplateRef('tabBar');
 
 async function searchTrend(tag: string, event: MouseEvent) {
 	filter.value = 'latest';
-	tab.value = 'all';
 	submit(tag);
 	await nextTick();
 	if (event.detail === 0) tabBar.value?.querySelector<HTMLButtonElement>('[aria-pressed=true]')?.focus();
@@ -412,6 +409,16 @@ void trends();
 		font: inherit;
 		padding: 0 8px;
 	}
+}
+
+.historyRow {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px;
+	min-height: 44px;
+	> .grow { flex: 1 0 auto; max-width: 100%; }
+	> button { min-height: 44px; }
 }
 
 .advanced {

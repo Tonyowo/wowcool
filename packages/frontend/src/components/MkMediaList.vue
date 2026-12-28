@@ -40,6 +40,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					:ref="(comp) => { mediaComponents.set(media.id, comp as InstanceType<typeof XVideo> | null); }"
 					:class="[$style.media, overflowCount > 0 && index === 8 ? $style.overflowTile : null]" :data-overflow-label="overflowCount > 0 && index === 8 ? `+${overflowCount}` : null"
 					:video="media"
+					:positionLabel="count > 1 && !(overflowCount && index === 8) ? (index + 1) + '/' + count : undefined"
 					:cover="count > 1"
 					@ratio="videoPoster = { id: media.id, ratio: $event }"
 					@mediaClick="onMediaClick(media, $event)"

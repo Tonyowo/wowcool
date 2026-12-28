@@ -67,6 +67,7 @@ import MkInfo from '@/components/MkInfo.vue';
 import MkSuperMenu from '@/components/MkSuperMenu.vue';
 import { $i } from '@/i.js';
 import { prefer } from '@/preferences.js';
+import { hideList } from '@/utility/temporary-hide.js';
 import { visibleSettings } from '@/utility/settings-visibility.js';
 import { instance } from '@/instance.js';
 import { definePage, provideMetadataReceiver, provideReactiveMetadata } from '@/page.js';
@@ -87,7 +88,10 @@ const allSettings = await import('search-index:settings').then(({ searchIndexes 
 	return items;
 });
 
-const searchIndex = computed(() => visibleSettings(allSettings, prefer.r.devMode.value, prefer.r.communityDesktopNavigation.value, instance.enableEmail, $i?.policies));
+const searchIndex = computed(() => visibleSettings(allSettings, prefer.r.devMode.value, prefer.r.communityDesktopNavigation.value, instance.enableEmail, $i?.policies, {
+	hardWords: !!$i?.hardMutedWords?.length,
+	temporary: !!hideList()?.rules.value.length,
+}));
 
 const indexInfo = {
 	title: i18n.ts.settings,
@@ -143,6 +147,11 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 		to: '/settings/profile',
 		active: ['profile', 'avatarDecoration'].includes(currentPage.value?.route.name ?? ''),
 	}, {
+		icon: 'ti ti-user-share',
+		text: i18n.ts._communityAccount.accounts,
+		to: '/settings/accounts',
+		active: currentPage.value?.route.name === 'accounts',
+	}, {
 		icon: 'ti ti-shield-check',
 		text: i18n.ts._communityAccount.security,
 		to: '/settings/security',
@@ -197,11 +206,6 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 }, {
 	title: prefs.equipment,
 	items: [{
-		icon: 'ti ti-user-share',
-		text: i18n.ts._communityAccount.accounts,
-		to: '/settings/accounts',
-		active: currentPage.value?.route.name === 'accounts',
-	}, {
 		icon: 'ti ti-folder-cog',
 		text: prefs.dataTools,
 		to: '/settings/other',
@@ -211,6 +215,10 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 		text: i18n.ts._toolbox.inviteFriends,
 		to: '/invite',
 	}] : []), {
+		icon: 'ti ti-checklist',
+		text: i18n.ts._discipline.title,
+		to: '/my/discipline',
+	}, {
 		icon: 'ti ti-help-circle',
 		text: i18n.ts._communityGuide.help,
 		to: '/contact',

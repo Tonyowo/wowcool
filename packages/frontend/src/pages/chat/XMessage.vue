@@ -63,7 +63,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="$style.footer">
 			<time v-if="!isSearchResult" :datetime="message.createdAt" :title="new Date(message.createdAt).toLocaleString()">{{ time }}</time>
 			<button v-if="canReply && !isSearchResult" class="_button" :aria-label="i18n.ts.reply" :title="i18n.ts.reply" @mousedown.prevent @click="emit('reply')"><i class="ti ti-arrow-back-up" aria-hidden="true"></i></button>
-			<button class="_button" :aria-label="i18n.ts.more" :title="new Date(message.createdAt).toLocaleString()" @click="showMenu"><i class="ti ti-dots"></i></button>
+			<button v-if="hasMenu" class="_button" :aria-label="i18n.ts.more" :title="new Date(message.createdAt).toLocaleString()" @click="showMenu"><i class="ti ti-dots"></i></button>
 			<MkTime v-if="isSearchResult" :class="$style.time" :time="message.createdAt"/>
 			<button v-if="isSearchResult && canLocate" class="_button _link" @click="emit('locate', message.id)">{{ i18n.ts._roomDaily.showContext }}</button>
 			<MkA v-else-if="isSearchResult && !standalone && searchResultTarget != null" :to="searchResultTarget">{{ searchResultLabel }}</MkA>
@@ -152,6 +152,8 @@ const isMentionAll = computed(() => (props.message as { mentionAll?: boolean }).
 const isRoomMessage = computed(() => {
 	return 'toRoomId' in props.message && props.message.toRoomId != null;
 });
+const hasMenu = computed(() => !!props.message.text?.trim() || (props.canReply && props.isSearchResult) ||
+	(props.allowPin && isRoomMessage.value) || $i.policies.chatAvailability === 'available' || (!isMe.value && props.message.fromUser != null));
 const showSenderHeader = computed(() => {
 	if (isSystemMessage.value) return false;
 	if (props.message.fromUser == null) return false;
@@ -295,7 +297,7 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 		text: new Date(props.message.createdAt).toLocaleString(),
 	}];
 
-	if (props.canReply) {
+	if (props.canReply && (contextmenu || props.isSearchResult)) {
 		menu.push({
 			text: i18n.ts.reply,
 			icon: 'ti ti-corner-up-left',
@@ -321,23 +323,16 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 				react(event);
 			},
 		});
-
-		menu.push({
-			type: 'divider',
-		});
 	}
 
-	menu.push({
-		text: i18n.ts._groupChat.copyText,
-		icon: 'ti ti-copy',
-		action: () => {
-			copyToClipboard(props.message.text ?? '');
-		},
-	});
-
-	menu.push({
-		type: 'divider',
-	});
+	const text = props.message.text;
+	if (text?.trim()) {
+		menu.push({
+			text: i18n.ts._groupChat.copyText,
+			icon: 'ti ti-copy',
+			action: () => copyToClipboard(text),
+		});
+	}
 
 	if (props.allowPin && isRoomMessage.value) {
 		menu.push({
@@ -347,13 +342,10 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 				emit('togglePin', props.isPinned ? null : props.message.id);
 			},
 		});
-
-		menu.push({
-			type: 'divider',
-		});
 	}
 
 	if (isMe.value && $i.policies.chatAvailability === 'available') {
+		if (menu.length > 1) menu.push({ type: 'divider' });
 		menu.push({
 			text: i18n.ts.delete,
 			icon: 'ti ti-trash',
@@ -387,6 +379,7 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 		});
 	}
 
+	if (menu.length === 1) return;
 	if (contextmenu) {
 		os.contextMenu(menu, ev);
 	} else {

@@ -20,7 +20,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<div :class="card.top">
 							<div :class="card.portrait"><MkAvatar :class="card.avatar" :user="user" indicator/></div>
 							<div :class="card.actions">
-								<button class="_button" :class="card.action" :aria-label="i18n.ts.more" @click="menu"><i class="ti ti-dots" aria-hidden="true"></i></button>
+								<button class="_button" :class="card.action" aria-haspopup="menu" :title="i18n.ts.more" :aria-label="i18n.ts.more" @click="menu"><i class="ti ti-dots" aria-hidden="true"></i></button>
 								<template v-if="$i?.id === user.id">
 									<button v-if="mobile" class="_button" :class="card.action" :aria-label="i18n.ts.share" @click="shareUrl(userPage(user, undefined, true))"><i class="ti ti-share" aria-hidden="true"></i></button>
 									<MkA to="/settings/profile">{{ i18n.ts._community.editProfile }}</MkA>
@@ -29,7 +29,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 									<button v-if="user.host && user.canFederate && !user.isBlocking && !user.isBlocked" class="_button" :class="[card.action, card.home]" :title="i18n.ts._communityViewing.contact" :aria-label="i18n.ts._communityViewing.contact" @click="os.post({ specified: user, initialText: '@' + user.username + '@' + user.host + ' ' })">
 										<i class="ti ti-mail" aria-hidden="true"></i> {{ i18n.ts._communityRelations.contact }}
 									</button>
-									<MkA v-else-if="canChat" :to="`/chat/user/${user.id}`" :aria-label="i18n.ts._chat.chatWithThisUser"><i class="ti ti-message-circle" aria-hidden="true"></i></MkA>
+									<MkA v-else-if="canChat" :to="`/chat/user/${user.id}`" :title="i18n.ts._chat.chatWithThisUser" :aria-label="i18n.ts._chat.chatWithThisUser"><i class="ti ti-message-circle" aria-hidden="true"></i></MkA>
 									<MkFollowButton v-if="!user.isBlocking && !user.isBlocked" v-model:user="user" inline full suggested relation class="follow" :class="{ invite: !user.isFollowing && !user.hasPendingFollowRequestFromYou }" @changed="onRelationshipChange"/>
 								</template>
 							</div>
