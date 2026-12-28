@@ -9,7 +9,7 @@ import { render, cleanup, type RenderResult } from '@testing-library/vue';
 import type { SummalyResult } from '@misskey-dev/summaly';
 import { components } from '@/components/index.js';
 import { directives } from '@/directives/index.js';
-import { editorialSources, editorialFooter, extractUrlFromMfm, hasInlinePreview, withoutPreviewLines } from '@/utility/extract-url-from-mfm.js';
+import { editorialSources, editorialFooter, extractUrlFromMfm, linkedWorkIds, hasInlinePreview, withoutPreviewLines } from '@/utility/extract-url-from-mfm.js';
 import MkUrlPreview from '@/components/MkUrlPreview.vue';
 
 describe('standalone note links', () => {
@@ -477,4 +477,14 @@ test('editorial paragraphs split at a sentence boundary, preserving titles, link
 	assert.equal(mfm.toString(view.body), first + '\n\n' + end + '\n' + url);
 	assert.equal(mfm.toString(view.topics), '#电影资讯');
 	assert.equal(mfm.toString(input).includes(first + end), true);
+});
+
+test('the work picker recognizes only actual local preview links, including shared sections', () => {
+	const origin = 'https://example.org';
+	const id = '00000000-1234-5678-9000-000000000000';
+	const link = origin + '/works/' + id;
+	assert.deepEqual(linkedWorkIds('[作品](' + link + ')\n' + link + '?section=discussion', origin), [id]);
+	assert.deepEqual(linkedWorkIds(link + '?section=subtitles', origin), [id]);
+	assert.deepEqual(linkedWorkIds(link + 'x\nhttps://other.org/works/' + id, origin), []);
+	assert.deepEqual(linkedWorkIds('`' + link + '`', origin), []);
 });

@@ -594,3 +594,28 @@ test('a stationary pinch does not start a continuous inertia loop', async () => 
 	await nextTick();
 	expect(frames.mock.calls.some(([callback]) => callback.name === 'updateInertia')).toBe(false);
 });
+
+test('limits large galleries to nearby previews and releases distant originals', async () => {
+	const initialUrl = window.location.href;
+	const contents = Array.from({ length: 18 }, (_, i): Content => ({
+		id: String(i), type: 'image', url: '/original-' + i, thumbnailUrl: '/thumb-' + i, width: 500, height: 300,
+	}));
+	const view = render(MkLightbox, {
+		props: { contents, defaultIndex: 8 },
+		global: { directives: { hotkey: hotkeyDirective }, stubs: { MkLoading: true } },
+	});
+	try {
+		await nextTick();
+		const dialog = view.getByRole('dialog');
+		expect(dialog.querySelectorAll('img[src^="/thumb-"]')).toHaveLength(3);
+		expect(dialog.querySelectorAll('img[src^="/original-"]')).toHaveLength(1);
+		await fireEvent.keyDown(dialog, { key: 'End' });
+		await nextTick();
+		expect(dialog.querySelector('img[src="/original-17"]')).not.toBeNull();
+		expect(dialog.querySelector('img[src="/original-8"]')).toBeNull();
+		expect(dialog.querySelectorAll('img[src^="/thumb-"]')).toHaveLength(2);
+	} finally {
+		view.unmount();
+		window.history.replaceState(null, '', initialUrl);
+	}
+});

@@ -123,3 +123,10 @@ test('news can select only one existing hashtag with an exact unambiguous title'
 	expect(discussionTopic([...tags, '黑神话悟空第二季'], '黑神话：悟空')).toBeNull();
 	expect(discussionTopic(['game', 'Ｇａｍｅ'], 'Game')).toBeNull();
 });
+
+test('topic additions respect existing hashtags, case, wide input and episode boundaries', () => {
+	expect(appendTopics('聊聊 #Anime', '＃ＡＮＩＭＥ＃ #游戏 #游戏 游戏')).toBe('聊聊 #Anime #游戏');
+	expect(appendTopics('看完了 #新番_ep1', '新番_ep2 新番')).toBe('看完了 #新番_ep1 #新番_ep2 #新番');
+	expect(appendTopics('https://example.org/#anime', 'Anime')).toBe('https://example.org/#anime #Anime');
+	expect(appendTopics('`#游戏`', '游戏')).toBe('`#游戏` #游戏');
+});

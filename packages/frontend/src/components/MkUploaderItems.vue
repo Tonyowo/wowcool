@@ -17,6 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div
 				v-panel
 				:data-grid-sort-id="item.id"
+				:data-upload-failed="composer && item.uploadFailed || undefined"
 				:data-transfer-locked="locked || undefined"
 				:data-grid-moving="touchDraggingItemId ? (touchDraggingItemId === item.id ? 'held' : 'shift') : undefined"
 				:class="[

@@ -34,6 +34,16 @@ export function extractUrlFromMfm(nodes: mfm.MfmNode[], respectSilentFlag = true
 	return urls;
 }
 
+export function linkedWorkIds(text: string, origin = window.location.origin): string[] {
+	if (!text.includes('/works/')) return [];
+	const ids = new Set<string>();
+	for (const link of extractUrlFromMfm(mfm.parse(text))) {
+		const path = workPath(removeHash(link), origin);
+		if (path) ids.add(path.split('?')[0].slice('/works/'.length));
+	}
+	return [...ids];
+}
+
 // Only an available local work card can replace an exact, bare URL line.
 // External links remain part of the body regardless of preview loading or settings.
 export function withoutPreviewLines(nodes: mfm.MfmNode[], readyWorks: ReadonlySet<string>): mfm.MfmNode[] {

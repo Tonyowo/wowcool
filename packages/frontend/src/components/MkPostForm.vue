@@ -9,7 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	:role="dialogMode ? 'dialog' : undefined"
 	:aria-label="dialogMode ? dialogTitle : undefined"
 	@keydown.tab.capture="keyboardNavigation = true"
-	@pointerdown.capture="keyboardNavigation = false"
+	@pointerdown.capture="keyboardNavigation = false; choosingTopic = false"
 	@dragover.stop="onDragover"
 	@dragenter="onDragenter"
 	@dragleave="onDragleave"
@@ -115,7 +115,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<input v-show="withHashtags && (!dialogMode || editingTopics || !canShowChips)" ref="hashtagsInputEl" v-model="hashtags" :aria-label="dialogMode ? i18n.ts._community.topic : i18n.ts.hashtags" :class="$style.hashtags" :placeholder="dialogMode ? i18n.ts._communityLayout.topicEntry : i18n.ts.hashtags" list="hashtags" @keydown.enter="!$event.isComposing && $event.keyCode !== 229 && hashtagsInputEl?.blur()">
 			<div v-if="withHashtags && (!dialogMode || editingTopics || !canShowChips) && suggestions.length" :class="$style.trends">
 				<span><i class="ti ti-hash" aria-hidden="true"></i> {{ i18n.ts._communityViewing.suggestTopics }}</span>
-				<button v-for="tag in suggestions" :key="tag" class="_button" @pointerdown="preserveTextSelection" @click="addTopic(tag)">#{{ discussionLabel(tag) }}</button>
+				<button v-for="tag in suggestions" :key="tag" class="_button" @pointerdown="choosingTopic = true" @mousedown.prevent @pointercancel="choosingTopic = false" @click="addTopic(tag)">#{{ discussionLabel(tag) }}</button>
 			</div>
 		</div>
 		<div v-if="attachmentCount" :data-transferring="submitting || undefined" :class="[$style.attachments, { [$style.twoColumns]: attachmentCount === 2 || attachmentCount === 4 }]">
@@ -125,7 +125,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				:locked="submitting"
 				:completedIds="uploadedIds"
 				:maxFiles="MAX_NOTE_FILES"
-				:showAddButton="uploader.items.value.length === 0 && attachmentCount < MAX_NOTE_FILES"
+				:showAddButton="!dialogMode && uploader.items.value.length === 0 && attachmentCount < MAX_NOTE_FILES"
 				@add="chooseFileFromPc"
 				@detach="detachFile"
 				@changeSensitive="updateFileSensitive"
@@ -140,7 +140,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					:composer="dialogMode"
 					:locked="submitting"
 					:offset="files.length"
-					:showAddButton="attachmentCount < MAX_NOTE_FILES"
+					:showAddButton="!dialogMode && attachmentCount < MAX_NOTE_FILES"
 					:retryDisabled="offline || !uploader.readyForUpload.value"
 					@update:items="updateQueuedFiles"
 					@retry="retryUpload"
@@ -169,6 +169,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button v-if="showDraftBox" type="button" class="_button" :class="$style.draftLink" :disabled="submitting || restoringDraft || savingCloudDraft" @pointerdown="preserveTextSelection" @click="openDraftBox">
 				<i class="ti ti-file-pencil" aria-hidden="true"></i>{{ i18n.ts._communityViewing.draftBox }}
 			</button>
+			<span v-if="dialogMode && attachmentCount" :class="$style.mediaCount" :title="i18n.ts._community.media">
+				<i class="ti ti-photo" aria-hidden="true"></i> {{ attachmentCount }}/{{ MAX_NOTE_FILES }}
+			</span>
 			<span v-if="dialogMode" role="status">
 				<template v-if="draftSaved && !offline && !uploader.items.value.length">{{ labels.saved }}</template>
 			</span>
@@ -177,9 +180,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</small>
 		</div>
 		<div :class="[$style.footerLeft, { [$style.conversationTools]: isConversation }]" :inert="submitting">
-			<button class="_button" :class="$style.footerButton" :aria-label="i18n.ts._community.media" @click="chooseFileFromPc"><i class="ti ti-photo-plus" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._communityLayout.mediaTool }}</span></button>
+			<button class="_button" :class="$style.footerButton" :disabled="attachmentCount >= MAX_NOTE_FILES" :aria-label="i18n.ts._community.media" @click="chooseFileFromPc"><i class="ti ti-photo-plus" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._communityLayout.mediaTool }}</span></button>
 			<button class="_button" :class="$style.footerButton" data-emoji-toggle :disabled="emojiDisabled" :aria-expanded="emojiOpen" :aria-label="emojiOpen ? i18n.ts.text : i18n.ts.emoji" @pointerdown="preserveTextSelection" @click="toggleEmoji"><i :class="emojiOpen ? 'ti ti-keyboard' : 'ti ti-mood-happy'" aria-hidden="true"></i><span class="_nowrap">{{ emojiOpen ? i18n.ts.text : i18n.ts.emoji }}</span></button>
-			<button v-if="!isConversation || withHashtags" class="_button" :class="[$style.footerButton, { [$style.footerButtonActive]: withHashtags }]" :aria-label="i18n.ts._community.topic" :aria-pressed="withHashtags" @click="toggleTopics"><i class="ti ti-hash" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._community.topic }}</span></button>
+			<button v-if="!isConversation || withHashtags" class="_button" :class="[$style.footerButton, { [$style.footerButtonActive]: withHashtags }]" :aria-label="i18n.ts._community.topic" :aria-pressed="withHashtags" @pointerdown="preserveTextSelection" @click="toggleTopics"><i class="ti ti-hash" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._community.topic }}</span></button>
 			<button v-if="!isConversation" class="_button" :class="$style.footerButton" :aria-label="i18n.ts._communityLayout.workTool" :title="i18n.ts._communityLayout.matchWork" @pointerdown="preserveTextSelection" @click="insertWork"><i :class="postIcons.matchWork" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._communityLayout.workTool }}</span></button>
 			<button class="_button" :class="$style.footerButton" :aria-label="i18n.ts._communityLayout.mentionTool" @pointerdown="preserveTextSelection" @click="insertMention"><i class="ti ti-at" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._communityLayout.mentionTool }}</span></button>
 			<button v-if="quick" class="_button" :class="[$style.footerButton, { [$style.footerButtonActive]: poll }]" :aria-label="i18n.ts.poll" :aria-pressed="!!poll" @click="togglePoll"><i class="ti ti-chart-bar" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts.poll }}</span></button>
@@ -196,7 +199,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button v-if="postFormActions.length > 0" class="_button" @click="showActions"><i class="ti ti-plug" aria-hidden="true"></i> {{ i18n.ts.plugins }}</button>
 		</div>
 		<ComposerEmojiPicker v-if="emojiOpen && !emojiDisabled" embedded :class="$style.emojiPanel" :pinnedEmojis="pinnedEmojis" @chosen="chooseEmoji" @esc="dismissEmoji"/>
-		<div v-if="draftStatus === 'failed' || offline || uploader.items.value.length || (dialogMode && batchComplete) || (!dialogMode && draftSaved)" :class="$style.feedback">
+		<div v-if="draftStatus === 'failed' || offline || uploader.items.value.length || (!dialogMode && draftSaved)" :class="$style.feedback">
 			<div v-if="dialogMode && (activeUpload || failedPosition)" :class="$style.transfer" data-transfer>
 				<span v-if="activeUpload" role="status">{{ i18n.ts.uploading }} {{ files.length }}/{{ attachmentCount }} · {{ uploadProgress }}%</span>
 				<span v-else role="alert">{{ i18n.ts.failedToUpload }} · {{ files.length + failedPosition }}/{{ attachmentCount }}</span>
@@ -210,7 +213,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<template v-else-if="uploader.uploading.value">{{ i18n.ts.uploading }} {{ uploadProgress }}%</template>
 				<template v-else-if="uploader.items.value.some(item => item.preprocessing)">{{ i18n.ts.processing }}<MkEllipsis/></template>
 				<button v-else-if="uploader.items.value.length" class="_button" :class="$style.uploadAction" :disabled="mock || submitting || restoringDraft || restoreFailed || !uploader.readyForUpload.value" @click="retryUpload"><i class="ti ti-cloud-upload" aria-hidden="true"></i> {{ instant ? i18n.tsx.uploadNFiles({ n: uploader.items.value.length }) : i18n.tsx._communityContent.uploadPending({ count: uploader.items.value.length }) }}</button>
-				<template v-else-if="dialogMode && batchComplete"><i class="ti ti-check" aria-hidden="true"></i> {{ i18n.ts.done }} {{ files.length }}/{{ attachmentCount }}</template>
 				<template v-else-if="!dialogMode && draftSaved"><i class="ti ti-device-floppy" aria-hidden="true"></i> {{ labels.saved }}</template>
 			</span>
 		</div>
@@ -247,6 +249,7 @@ import { formatTimeString } from '@/utility/format-time-string.js';
 import { Autocomplete } from '@/utility/autocomplete.js';
 import * as os from '@/os.js';
 import { essayText, restoreEssay, withEssayFooter } from '@/utility/work-essay.js';
+import { linkedWorkIds } from '@/utility/extract-url-from-mfm.js';
 import { appendTopics, postTextLength, recentTopics } from '@/utility/community-content.js';
 import { parseEpisode } from '@/utility/watchlist.js';
 import { discussionLabel, pastedNoteId } from '@/utility/discussion-post.js';
@@ -522,7 +525,6 @@ const draftStatus = ref<'saved' | 'failed' | null>(null);
 const draftText = computed(() => withEssayFooter(authoredText.value, props.workEssay?.footer));
 const composedText = computed(() => appendTopics(draftText.value, withHashtags.value ? hashtags.value : ''));
 const draftSaved = computed(() => draftStatus.value === 'saved' && !!(composedText.value.trim() || files.value.length || poll.value || cw.value || quoteId.value));
-const batchComplete = computed(() => files.value.some(file => uploadedIds.value.has(file.id)));
 const activeUpload = computed(() => uploader.items.value.find(item => item.uploading));
 const failedPosition = computed(() => uploader.items.value.findIndex(item => item.uploadFailed) + 1);
 const emojiDisabled = computed(() => submitting.value || restoringDraft.value || restoreFailed.value);
@@ -593,6 +595,7 @@ const withHashtags = ref(!!props.initialHashtags);
 const hashtags = ref(props.initialHashtags ?? '');
 const trends = ref<string[]>([]);
 const editingTopics = ref(false);
+const choosingTopic = ref(false);
 const selectedTopics = computed(() => topicNames(hashtags.value.split(/\s+/u)));
 const canShowChips = computed(() => selectedTopics.value.length > 0 && selectedTopics.value.length === hashtags.value.trim().split(/\s+/u).length);
 const usedTopics = computed(() => {
@@ -607,7 +610,8 @@ const usedTopics = computed(() => {
 const suggestions = computed(() => trends.value.filter(tag => !usedTopics.value.has(tag) && !parseEpisode(tag)).slice(0, 4));
 
 async function toggleTopics() {
-	if (!props.dialogMode || (withHashtags.value && !hashtags.value.trim())) {
+	if (!props.dialogMode || (withHashtags.value && editingTopics.value && !hashtags.value.trim())) {
+		editingTopics.value = false;
 		withHashtags.value = !withHashtags.value;
 		return;
 	}
@@ -617,9 +621,22 @@ async function toggleTopics() {
 	hashtagsInputEl.value?.focus();
 }
 
+// WebKit may blur the input with no relatedTarget before dispatching a tap.
 function onTopicBlur(event: FocusEvent) {
+	if (choosingTopic.value && !event.relatedTarget) {
+		choosingTopic.value = false;
+		return;
+	}
 	if (event.currentTarget instanceof HTMLElement && event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
 	editingTopics.value = false;
+	if (!props.dialogMode) return;
+	if (!hashtags.value.trim()) {
+		withHashtags.value = false;
+	} else if (hashtags.value.trim().split(/\s+/u).every(tag => topicNames([tag]).length)) {
+		const body = authoredText.value;
+		hashtags.value = appendTopics(body, hashtags.value).slice(body.length).trim();
+		if (!hashtags.value) withHashtags.value = false;
+	}
 }
 
 function removeTopic(tag: string) {
@@ -637,6 +654,7 @@ watch(withHashtags, async visible => {
 }, { immediate: true });
 
 function addTopic(tag: string) {
+	choosingTopic.value = false;
 	withHashtags.value = true;
 	editingTopics.value = false;
 	if (!usedTopics.value.has(tag)) hashtags.value = appendTopics(hashtags.value, tag);
@@ -748,6 +766,18 @@ function revealCaret() {
 	});
 }
 
+watch(failedPosition, position => {
+	if (!position || !props.dialogMode) return;
+	const body = editorBody.value;
+	const tile = body?.querySelector<HTMLElement>('[data-upload-failed]');
+	if (!body || !tile) return;
+	const bounds = body.getBoundingClientRect();
+	const rect = tile.getBoundingClientRect();
+	if (rect.top < bounds.top || rect.bottom > bounds.bottom) {
+		body.scrollTop += rect.top - bounds.top - (bounds.height - rect.height) / 2;
+	}
+}, { flush: 'post' });
+
 watch(text, revealCaret, { flush: 'post' });
 
 function revealEnd() {
@@ -850,7 +880,7 @@ function attachDriveFiles(driveFiles: Misskey.entities.DriveFile[]) {
 }
 
 function chooseFileFromPc() {
-	if (props.mock) return;
+	if (props.mock || submitting.value || attachmentCount.value >= MAX_NOTE_FILES) return;
 
 	os.chooseFileFromPc({ multiple: true, accept: $i.isAdmin ? undefined : 'image/*,video/*' }).then(files => {
 		if (files.length === 0) return;
@@ -1026,7 +1056,7 @@ function showOtherSettings() {
 		});
 		if (!isEditing.value) menuItems.push({ icon: 'ti ti-chart-bar', text: poll.value ? i18n.ts.remove + ' · ' + i18n.ts.poll : i18n.ts.poll, action: togglePoll });
 		if (canAddReplyVisible.value) menuItems.push({ icon: postIcons.commentGate, text: i18n.ts._communityLayout.commentGate, action: insertReplyVisible });
-		menuItems.push({ icon: 'ti ti-cloud-download', text: i18n.ts.fromDrive, action: chooseFileFromDrive });
+		if (attachmentCount.value < MAX_NOTE_FILES) menuItems.push({ icon: 'ti ti-cloud-download', text: i18n.ts.fromDrive, action: chooseFileFromDrive });
 		if (showAddMfmFunction.value) menuItems.push({ icon: 'ti ti-palette', text: i18n.ts.addMfmFunction, action: insertMfmFunction });
 		if (postFormActions.length) menuItems.push({ icon: 'ti ti-plug', text: i18n.ts.plugins, action: showActions });
 		menuItems.push({ type: 'divider' });
@@ -1772,13 +1802,13 @@ function insertWork() {
 	if (!textEditorEl.value || submitting.value || posted.value || restoringDraft.value || restoreFailed.value) return;
 	const { end } = getTextSelectionRange();
 	const before = text.value;
-	const { dispose } = os.popup(defineAsyncComponent(() => import('@/components/MkPostWorkPicker.vue')), {}, {
+	const linkedIds = linkedWorkIds(before, url);
+	const { dispose } = os.popup(defineAsyncComponent(() => import('@/components/MkPostWorkPicker.vue')), { linkedIds }, {
 		selected: async work => {
-			if (before !== text.value || submitting.value || posted.value) return;
+			if (before !== text.value || submitting.value || posted.value || linkedIds.includes(work.id)) return;
 			const link = url + '/works/' + work.id;
 			const tag = topicNames([work.tag])[0];
 			if (tag && !usedTopics.value.has(tag)) addTopic(tag);
-			if (before.includes(link)) return;
 			const title = work.title.replace(/[\[\]\r\n]/g, '') || i18n.ts._kuping.name;
 			const insert = (end && before[end - 1] !== '\n' ? '\n' : '') + '[' + title + '](' + link + ')\n';
 			text.value = before.slice(0, end) + insert + before.slice(end);
@@ -2575,6 +2605,14 @@ defineExpose({
 	font-size: 12px;
 	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 	overflow-wrap: anywhere;
+}
+
+.mediaCount {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	font-variant-numeric: tabular-nums;
+	i { font-size: 15px; }
 }
 
 .draftLink {

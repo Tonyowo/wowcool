@@ -24,16 +24,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 	<div v-else ref="playButton" role="button" tabindex="0" :aria-label="[i18n.ts.video, video.comment?.trim(), positionLabel].filter(Boolean).join(' · ')" :class="$style.videoRoot" @click="emit('mediaClick', $event)" @keydown.enter.self.prevent="emit('mediaClick', $event)" @keydown.space.self.prevent="emit('mediaClick', $event)">
 		<img
-			v-if="video.thumbnailUrl"
+			v-if="video.thumbnailUrl && !posterFailed"
 			:class="$style.video"
 			:src="video.thumbnailUrl"
 			loading="lazy"
 			decoding="async"
 			alt=""
 			@load="measurePoster"
+			@error="posterFailed = true"
 		/>
 		<video
-			v-else
+			v-else-if="!video.thumbnailUrl && !cover && !prefer.s.dataSaver.media"
 			:class="$style.video"
 			aria-hidden="true"
 			preload="metadata"
@@ -42,6 +43,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		>
 			<source v-if="nearViewport" :src="video.url">
 		</video>
+		<div v-else :class="$style.posterFallback" aria-hidden="true"></div>
 		<div :class="$style.playIconWrapper">
 			<div :class="$style.playIcon">
 				<i class="ti ti-player-play"></i>
@@ -52,7 +54,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
+import { nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import type { MediaComponentExposes } from '@/types/media-component.js';
 import bytes from '@/filters/bytes.js';
@@ -77,13 +79,18 @@ const emit = defineEmits<{
 const hide = ref(shouldHideFileByDefault(props.video));
 
 // A metadata request can download much of a video when the source lacks range support.
+const posterFailed = ref(false);
+watch(() => props.video.thumbnailUrl, () => {
+	posterFailed.value = false;
+});
+
 const playerEl = useTemplateRef('playerEl');
 const playButton = useTemplateRef('playButton');
 const nearViewport = ref(typeof IntersectionObserver === 'undefined');
 let observer: IntersectionObserver | undefined;
 
 onMounted(() => {
-	if (props.video.thumbnailUrl) {
+	if (props.video.thumbnailUrl || props.cover || prefer.s.dataSaver.media) {
 		nearViewport.value = true;
 		return;
 	}
@@ -201,6 +208,12 @@ defineExpose<MediaComponentExposes>({
 	height: 100%;
 	width: 100%;
 	object-fit: contain;
+}
+
+.posterFallback {
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(135deg, var(--MI_THEME-accentedBg), var(--MI_THEME-panel));
 }
 
 .playIconWrapper {

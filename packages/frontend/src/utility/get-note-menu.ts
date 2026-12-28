@@ -176,7 +176,7 @@ export function getAbuseNoteMenu(note: Misskey.entities.Note, text: string): Men
 	};
 }
 
-export function getCopyNoteLinkMenu(note: Misskey.entities.Note, text: string): MenuItem {
+export function getCopyNoteLinkMenu(note: Pick<Misskey.entities.Note, 'id'>, text: string): MenuItem {
 	return {
 		icon: 'ti ti-link',
 		text,
@@ -199,9 +199,31 @@ function getNoteEmbedCodeMenu(note: Misskey.entities.Note, text: string): MenuIt
 	};
 }
 
+export function getNoteShareMenu(appearNote: Misskey.entities.Note, shareId = appearNote.id): MenuItem[] {
+	const link = appearNote.url ?? appearNote.uri;
+	const actions: MenuItem[] = [getCopyNoteLinkMenu({ id: shareId }, i18n.ts.copyLink)];
+	if (appearNote.text) actions.push({ icon: 'ti ti-copy', text: i18n.ts.copyContent, action: () => { void copyToClipboard(appearNote.text); } });
+	if (isSupportShare()) actions.push({ icon: 'ti ti-share', text: i18n.ts.share, action: () => { void shareNote(shareId); } });
+	if (link) {
+		actions.push({
+			icon: 'ti ti-link',
+			text: i18n.ts.copyRemoteLink,
+			action: () => { copyToClipboard(link); },
+		}, {
+			icon: 'ti ti-external-link',
+			text: i18n.ts.showOnRemote,
+			action: () => { window.open(link, '_blank', 'noopener'); },
+		});
+	} else {
+		const embedMenu = getNoteEmbedCodeMenu(appearNote, i18n.ts.embed);
+		if (embedMenu) actions.push(embedMenu);
+	}
+	return actions;
+}
+
 export function getNoteMenu(props: {
 	hideTranslation?: boolean;
-	footer?: { compact: boolean };
+	footer?: { compact: boolean; headerShare?: boolean };
 	note: Misskey.entities.Note;
 	translation: Ref<Misskey.entities.NotesTranslateResponse | null>;
 	translating: Ref<boolean>;
@@ -209,7 +231,6 @@ export function getNoteMenu(props: {
 	currentAntenna?: Misskey.entities.Antenna | null;
 }) {
 	const appearNote = getAppearNote(props.note) ?? props.note;
-	const link = appearNote.url ?? appearNote.uri;
 
 	async function del() {
 		const { canceled } = await os.confirm({
@@ -246,10 +267,6 @@ export function getNoteMenu(props: {
 		os.apiWithDialog(mute ? 'notes/thread-muting/create' : 'notes/thread-muting/delete', {
 			noteId: appearNote.id,
 		});
-	}
-
-	function copyContent(): void {
-		copyToClipboard(appearNote.text);
 	}
 
 	function togglePin(pin: boolean): void {
@@ -296,28 +313,9 @@ export function getNoteMenu(props: {
 		});
 	}
 
-	function share(): void {
-		void shareNote(appearNote.id);
-	}
-
 	function addCopyActions(): void {
-		const actions: MenuItem[] = [getCopyNoteLinkMenu(appearNote, i18n.ts.copyLink)];
-		if (appearNote.text) actions.push({ icon: 'ti ti-copy', text: i18n.ts.copyContent, action: copyContent });
-		if (isSupportShare()) actions.push({ icon: 'ti ti-share', text: i18n.ts.share, action: share });
-		if (link) {
-			actions.push({
-				icon: 'ti ti-link',
-				text: i18n.ts.copyRemoteLink,
-				action: () => { copyToClipboard(link); },
-			}, {
-				icon: 'ti ti-external-link',
-				text: i18n.ts.showOnRemote,
-				action: () => { window.open(link, '_blank', 'noopener'); },
-			});
-		} else {
-			const embedMenu = getNoteEmbedCodeMenu(appearNote, i18n.ts.embed);
-			if (embedMenu) actions.push(embedMenu);
-		}
+		if (props.footer?.headerShare) return;
+		const actions = getNoteShareMenu(appearNote);
 		if (props.footer) {
 			menuItems.push({ type: 'parent', icon: 'ti ti-share', text: i18n.ts.share, children: actions });
 		} else {
@@ -410,7 +408,7 @@ export function getNoteMenu(props: {
 			});
 		}
 
-		menuItems.push({ type: 'divider' });
+		if (menuItems.length) menuItems.push({ type: 'divider' });
 
 		if (!props.footer || props.footer.compact) menuItems.push(statePromise.then(state => state.isFavorited ? {
 			icon: 'ti ti-bookmark-off',

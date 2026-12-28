@@ -204,6 +204,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						@click.stop="clickBookmark($event, saveNote)"
 					>
 						<MkFavoriteIcon :saved="saved"/>
+						<span v-if="standalone" :class="$style.actionLabel">{{ i18n.ts.favorite }}</span>
 					</button>
 					<button v-if="$i && prefer.s.showClipButtonInNoteFooter" ref="clipButton" class="_button" :class="[$style.footerButton, $style.clipShortcut]" :aria-label="i18n.ts.clip" @click.stop="clip()">
 						<i class="ti ti-folder-heart"></i>
@@ -219,7 +220,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div ref="interactionBar" :class="$style.tabs">
 				<button class="_button" :aria-pressed="tab === 'replies'" :class="[$style.tab, { [$style.tabActive]: tab === 'replies' }]" @click="tab = 'replies'"><i class="ti ti-message-circle" aria-hidden="true"></i> {{ standalone ? i18n.ts._community.comment : i18n.ts._communityContent.allComments }}<span v-if="commentCount > 0" :class="$style.tabCount">{{ number(commentCount) }}</span></button>
 				<button v-if="repostCount > 0 || tab === 'renotes'" class="_button" :aria-pressed="tab === 'renotes'" :class="[$style.tab, { [$style.tabActive]: tab === 'renotes' }]" @click="tab = 'renotes'"><i class="ti ti-repeat"></i> {{ standalone ? i18n.ts._community.reposts : i18n.ts._communityContent.repostList }}<span v-if="repostCount > 0" :class="$style.tabCount">{{ number(repostCount) }}</span></button>
-				<button v-if="$appearNote.reactionCount > 0 || tab === 'reactions'" class="_button" :aria-pressed="tab === 'reactions'" :class="[$style.tab, { [$style.tabActive]: tab === 'reactions' }]" @click="tab = 'reactions'"><i class="ti ti-icons"></i> {{ i18n.ts._community.likes }}<span v-if="$appearNote.reactionCount > 0" :class="$style.tabCount">{{ number($appearNote.reactionCount) }}</span></button>
+				<button v-if="$appearNote.reactionCount > 0 || tab === 'reactions'" class="_button" :aria-pressed="tab === 'reactions'" :class="[$style.tab, { [$style.tabActive]: tab === 'reactions' }]" @click="tab = 'reactions'">
+					<template v-if="likeCount || !emojiCount">
+						{{ i18n.ts._community.like }}<span v-if="likeCount" :class="$style.tabCount">{{ number(likeCount) }}</span>
+					</template>
+					<span v-if="likeCount && emojiCount" aria-hidden="true"> · </span>
+					<template v-if="emojiCount">
+						{{ i18n.ts.emoji }}<span :class="$style.tabCount">{{ number(emojiCount) }}</span>
+					</template>
+				</button>
 				<div v-if="tab === 'replies' && showFilters" :class="$style.commentFilters">
 					<label :class="$style.sort">
 						<select v-model="commentOrder" :aria-label="i18n.ts.sort" @keydown.stop>
@@ -249,7 +258,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<span v-if="commentId" hidden></span>
 							<div v-else-if="archived" :class="$style.deleted">{{ i18n.ts._communityViewing.archivedEmpty }}</div>
 							<div v-else :class="$style.startDiscussion">
-								<button type="button" class="_button" aria-haspopup="dialog" @click="reply(undefined, $event.currentTarget)"><i class="ti ti-message-circle" aria-hidden="true"></i> {{ i18n.ts._communityContent.firstComment }}</button>
+								<span v-if="standalone" :class="$style.emptyDiscussion">{{ i18n.ts._communityContent.firstComment }}</span>
+								<button v-else type="button" class="_button" aria-haspopup="dialog" @click="reply(undefined, $event.currentTarget)"><i class="ti ti-message-circle" aria-hidden="true"></i> {{ i18n.ts._communityContent.firstComment }}</button>
 								<XNewsTopic v-if="standalone && relatedTopic" :key="relatedTopic" :tag="relatedTopic"/>
 								<MkA v-else-if="relatedTopic" class="_link" :to="topicPath(relatedTopic)">#{{ relatedTopic }} · {{ i18n.ts._communityContent.discussion }}</MkA>
 							</div>
@@ -508,6 +518,8 @@ async function refreshCounts() {
 
 const tab = ref(props.resumeReplyId ? 'replies' : props.initialTab);
 const reactionTabType = ref<string | null>(null);
+const emojiCount = computed(() => appearNote.reactionAcceptance === 'likeOnly' ? 0
+	: Object.values(extraReactions.value).reduce((total, count) => total + count, 0));
 const reactionTypes = computed(() => Object.keys($appearNote.reactions).filter(key => $appearNote.reactions[key] > 0));
 watch(reactionTypes, types => {
 	if (types.length < 2 || (reactionTabType.value && !types.includes(reactionTabType.value))) reactionTabType.value = null;
@@ -993,6 +1005,11 @@ const keymap = {
 	}
 }
 
+.emptyDiscussion {
+	padding-block: 12px;
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+}
+
 .startDiscussion {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
@@ -1263,6 +1280,9 @@ const keymap = {
 		font-size: 1.1rem;
 		padding-inline: 6px;
 		.actionLabel { display: none; }
+		@container (min-width: 580px) {
+			.actionLabel { display: inline; font-size: .9rem; }
+		}
 	}
 
 	.tabs {
@@ -1315,7 +1335,7 @@ const keymap = {
 		.tab { min-height: 46px; padding-inline: 12px; }
 		.footerButton { font-size: 1rem; }
 	}
-	@container (max-width: 18rem) {
+	@container (max-width: 350px) {
 		.tab { padding-inline: 5px; }
 	}
 }

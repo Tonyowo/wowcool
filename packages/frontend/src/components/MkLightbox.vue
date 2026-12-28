@@ -36,6 +36,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						:user="user"
 						:initiallyRevealed="props.initiallyRevealedContentIds?.includes(content.id) ?? false"
 						:activated="activatedIndexes.has(i)"
+						:nearby="Math.abs(i - currentIndex) <= 1"
 						:current="i === currentIndex && showing"
 						:viewportWidth="screenWidth"
 						:viewportHeight="screenHeight"
@@ -93,6 +94,10 @@ const currentIndex = ref(props.defaultIndex ?? 0);
 const pixelatedZoom = ref(false);
 
 watch(currentIndex, (newIndex, oldIndex) => {
+	// Release distant originals while keeping the outgoing slide for the transition.
+	for (const i of activatedIndexes.value) {
+		if (props.contents[i].type === 'image' && Math.abs(i - newIndex) > 1) activatedIndexes.value.delete(i);
+	}
 	activatedIndexes.value.add(newIndex);
 
 	nextTick(() => {

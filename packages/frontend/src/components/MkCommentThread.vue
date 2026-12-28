@@ -19,7 +19,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</MkNote>
 	<div v-if="loaded && !previewReply" v-show="expanded && (authorOnly || canExpand)" :id="replyListId" ref="replyList" :class="{ [$style.replies]: !authorOnly && expanded }">
 		<div
-			v-for="head in displayed" :key="head.id"
+			v-for="head in branches" :key="head.id"
 			:class="$style.branch"
 		>
 			<MkNote
@@ -45,14 +45,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkInfo v-if="truncated" warn>{{ i18n.ts._community.threadLimit }}</MkInfo>
 			<MkError v-if="error" @retry="loadReplies()"/>
 			<MkLoading v-else-if="loading"/>
-			<MkButton v-else-if="hasMore && !folded" @click="loadReplies()">{{ i18n.ts._community.olderReplies }}</MkButton>
+			<MkButton v-else-if="hasMore" @click="loadReplies()">{{ i18n.ts._community.olderReplies }}</MkButton>
 			<MkResult v-else-if="visibleReplies.length === 0 && !missingTarget" type="empty" :text="authorOnly ? i18n.ts._community.noAuthorComments : undefined"/>
 		</template>
 	</div>
 	<div v-if="!authorOnly && canExpand && !tracking" :class="$style.threadActions">
-		<button v-if="expanded && folded" type="button" class="_button" :class="$style.loadReplies" @click="showRemaining">
-			<i class="ti ti-chevron-down" aria-hidden="true"></i>{{ i18n.tsx._community.expandReplies({ count: branches.length - branchLimit }) }}
-		</button>
 		<button
 			ref="toggle" type="button" class="_button" :class="$style.loadReplies"
 			:aria-controls="loaded && !previewReply ? replyListId : undefined" :aria-expanded="expanded" @click="toggleReplies($event.detail === 0)" @keydown.enter.stop.prevent="!$event.repeat && toggleReplies(true)"
@@ -74,6 +71,7 @@ import MkNote from '@/components/MkNote.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { useRouter } from '@/router.js';
 import { useGlobalEvent } from '@/events.js';
@@ -119,12 +117,13 @@ function returnToReply() {
 
 const expanded = ref(false);
 const replies = ref<entities.Note[]>([]);
+// Keep a local reply visible below the loaded page until its server page arrives.
+const recentIds = new Set<string>();
 const visibleReplies = computed(() => otherComments(replies.value, props.excludedId));
 const orderedReplies = computed(() => orderComments(visibleReplies.value, props.authorOnly && !!props.popular));
 const selectedId = computed(() => focusId.value ?? props.resumeReplyId);
 const tracking = ref<string>();
 const back = useTemplateRef('back');
-const revealAll = ref(Boolean(props.resumeReplyId));
 
 // Keep conversation pagination independent of the thread page and its sort direction.
 const pathItems = ref<entities.Note[]>([]);
@@ -226,16 +225,7 @@ async function leaveConversation() {
 	restore();
 }
 
-async function showRemaining() {
-	revealAll.value = true;
-	await nextTick();
-	replyList.value?.querySelectorAll<HTMLElement>('[data-comment-id]')[branchLimit]?.focus();
-}
-
-const branchLimit = 3;
 const branches = computed(() => tracking.value ? conversationPath(pathItems.value, tracking.value) : orderedReplies.value);
-const folded = computed(() => !props.authorOnly && !tracking.value && !revealAll.value && branches.value.length > branchLimit);
-const displayed = computed(() => folded.value ? branches.value.slice(0, branchLimit) : branches.value);
 
 // The server count is for direct replies only. Once loaded, use the visible thread.
 const complete = computed(() => loaded.value && !loading.value && !error.value && !hasMore.value && !truncated.value);
@@ -271,7 +261,6 @@ async function toggleReplies(keyboard = false) {
 	focusId.value = undefined;
 	if (expanded.value) {
 		tracking.value = undefined;
-		revealAll.value = Boolean(props.resumeReplyId);
 		expanded.value = false;
 		await nextTick();
 		// Collapsing a long thread moves its toggle above the viewport.
@@ -283,7 +272,7 @@ async function toggleReplies(keyboard = false) {
 	if (error.value || !loaded.value) await loadReplies();
 	else expanded.value = true;
 	await nextTick();
-	if (keyboard && (fromPreview || folded.value || toggle.value?.matches(':focus'))) {
+	if (keyboard && (fromPreview || toggle.value?.matches(':focus'))) {
 		replyList.value?.querySelector<HTMLElement>('[data-comment-id]')?.focus();
 	}
 }
@@ -298,6 +287,7 @@ useGlobalEvent('noteUpdated', updated => {
 
 useGlobalEvent('noteDeleted', id => {
 	if (loading.value || pathLoading.value) deleted.add(id);
+	recentIds.delete(id);
 	if (tracking.value === id) stopPath();
 	else if (tracking.value) pathItems.value = pathItems.value.filter(item => item.id !== id);
 	if (focusId.value === id) focusId.value = undefined;
@@ -307,27 +297,40 @@ useGlobalEvent('noteDeleted', id => {
 });
 
 useGlobalEvent('notePosted', posted => {
+	if (posted.userId && posted.userId !== $i?.id) return;
 	if (tracking.value && pathItems.value.some(reply => reply.id === posted.replyId)) {
 		if (!pathItems.value.some(reply => reply.id === posted.id)) pathItems.value.push(posted);
 		threadNoteIds.add(posted.id);
-		if (!hasMore.value && !replies.value.some(reply => reply.id === posted.id)) replies.value.push(posted);
+		if (!replies.value.some(reply => reply.id === posted.id)) {
+			if (hasMore.value) recentIds.add(posted.id);
+			replies.value.push(posted);
+		}
 		return;
 	}
 	if (posted.replyId == null || (!threadNoteIds.has(posted.replyId) && !(props.authorOnly && posted.userId === props.postAuthorId))) return;
 	stopPath();
-	revealAll.value = true;
+	if (posted.id && !props.authorOnly && !props.resumeReplyId && !error.value && loaded.value && !loading.value) {
+		expanded.value = true;
+		if (replies.value.some(item => item.id === posted.id)) return;
+		threadNoteIds.add(posted.id);
+		if (hasMore.value) recentIds.add(posted.id);
+		replies.value.push(posted);
+		return;
+	}
 	reloadPending = true;
 	if (!loading.value) void reloadReplies();
 });
 
 async function reloadReplies() {
 	reloadPending = false;
+	recentIds.clear();
 	replies.value = [];
 	cursor = undefined;
 	await loadReplies();
 }
 
 async function loadReplies(open = true) {
+	const pageSize = props.authorOnly || props.resumeReplyId ? 20 : 8;
 	if (loading.value) return;
 	loading.value = true;
 	loaded.value = true;
@@ -338,8 +341,8 @@ async function loadReplies(open = true) {
 		const oldestFirst = props.authorOnly ? props.oldestFirst : !props.resumeReplyId;
 		let response = await misskeyApi('notes/replies-thread', {
 			noteId: props.note.id,
-			// Restore a deep reply in one bounded request. Keep the usual page size afterwards.
-			limit: props.resumeReplyId && cursor == null ? 100 : 20,
+			// Deep links may need a larger first page. Ordinary threads open one short page at a time.
+			limit: props.resumeReplyId && cursor == null ? 100 : pageSize,
 			authorOnly: props.authorOnly,
 			oldestFirst,
 			...(oldestFirst ? { sinceId: cursor } : { untilId: cursor }),
@@ -357,11 +360,16 @@ async function loadReplies(open = true) {
 				if (around.items[0]?.id === target) response = around;
 			}
 		}
-		for (const reply of response.items) threadNoteIds.add(reply.id);
+		if (response.hasMore && (!response.nextCursor || response.nextCursor === cursor)) throw new Error('Invalid reply cursor');
+		for (const reply of response.items) {
+			threadNoteIds.add(reply.id);
+			if (recentIds.delete(reply.id)) replies.value = replies.value.filter(item => item.id !== reply.id);
+		}
 		const existing = new Set(replies.value.map(item => item.id));
 		const page = response.items.filter(item => !existing.has(item.id) && !deleted.has(item.id));
 		if (!props.authorOnly && !oldestFirst) replies.value.unshift(...page.reverse());
-		else replies.value.push(...page);
+		else replies.value.splice(replies.value.length - recentIds.size, 0, ...page);
+		if (!response.hasMore) recentIds.clear();
 		cursor = response.nextCursor ?? undefined;
 		hasMore.value = response.hasMore;
 		truncated.value = response.truncated;
@@ -435,10 +443,6 @@ async function loadReplies(open = true) {
 	gap: 0 16px;
 
 	> .loadReplies { margin-inline-start: 0; }
-	> .loadReplies + .loadReplies {
-		margin-inline-start: auto;
-		color: var(--MI_THEME-muted, var(--MI_THEME-fg));
-	}
 }
 
 .replies {
@@ -454,7 +458,7 @@ async function loadReplies(open = true) {
 		--comment-avatar: 24px;
 	}
 	--elbow: calc(var(--inset, 16px) + var(--reply-indent) - var(--thread-axis));
-	margin-inline: var(--thread-axis) calc(var(--inset, 16px) - 10px);
+	margin-inline: var(--thread-axis) var(--inset, 16px);
 
 	> .branch {
 		position: relative;

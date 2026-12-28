@@ -53,7 +53,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							:width="content?.width ?? undefined"
 						/>
 						<img
-							v-else-if="content.type === 'video' && content.thumbnailUrl != null"
+							v-else-if="current && !prefer.s.dataSaver.media && content.type === 'video' && content.thumbnailUrl != null"
 							:src="content.thumbnailUrl"
 							:class="$style.hiddenThumbnail"
 						/>
@@ -69,7 +69,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 				<template v-else>
 					<img
-						v-if="thumbnailUrl != null"
+						v-if="thumbnailUrl != null && (current || (nearby && !prefer.s.dataSaver.media))"
 						ref="thumbnailEl"
 						:class="[$style.content, $style.thumbnail]"
 						:src="thumbnailUrl"
@@ -101,8 +101,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 							:src="content.url"
 							:alt="content.file?.comment ?? undefined"
 							draggable="false"
-							:controls="prefer.s.useNativeUiForVideoAudioPlayer"
+							:controls="prefer.s.useNativeUiForVideoAudioPlayer || nativeFullscreen"
 							playsinline
+							@fullscreenchange="onFullscreenChange"
+							@keydown="guardFullscreenKeys"
 							@loadedmetadata="onVideoLoadedMetadata"
 							@error="onMediaError"
 							@click.stop="onMediaClick"
@@ -162,6 +164,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<button class="_button" :aria-label="i18n.ts.close" @click="closeThis"><i class="ti ti-x" aria-hidden="true"></i></button>
 					<b><template v-if="total > 1">{{ position }} / {{ total }}</template></b>
 					<div>
+						<button v-if="content.type === 'video' && !hide && isMediaControlledByMisskey && !loadError && canFullscreen" class="_button" :aria-label="i18n.ts.fullView" @click="enterFullscreen"><i class="ti ti-maximize" aria-hidden="true"></i></button>
 						<button class="_button" :aria-label="i18n.ts.more" @click="openMenu"><i class="ti ti-dots" aria-hidden="true"></i></button>
 						<button v-if="photo && !hide && remoteImage" class="_button" :aria-label="i18n.ts.share" @click="shareUrl(content.url)"><i class="ti ti-share" aria-hidden="true"></i></button>
 					</div>
@@ -275,6 +278,7 @@ const props = withDefaults(defineProps<{
 	total: number;
 	user?: Misskey.entities.User | null; // DriveFileのuserはnullになることがある。その場合に使用する所有者情報
 	activated: boolean;
+	nearby?: boolean;
 	current?: boolean;
 	controlsTarget?: HTMLElement | null;
 	viewportWidth?: number;
@@ -440,6 +444,12 @@ function onVideoLoadedMetadata() {
 }
 
 const photo = props.content.type === 'image';
+watch(() => props.activated, active => {
+	if (active || !photo) return;
+	originalContentLoaded.value = false;
+	thumbnailContentLoaded.value = false;
+	loadError.value = false;
+});
 const remoteImage = computed(() => /^https?:\/\//i.test(props.content.url));
 const headerSize = photo ? 64 : 44;
 const footerSize = photo ? 64 : isMediaControlledByMisskey.value ? 80 : 0;
@@ -497,7 +507,7 @@ const hiddenStyle = computed(() => {
 
 function shouldHideInGallery(content: Content): boolean {
 	if (content.file == null) return false;
-	const hiddenByDefault = shouldHideFileByDefault(content.file, true);
+	const hiddenByDefault = shouldHideFileByDefault(content.file);
 	if (!hiddenByDefault) return false;
 
 	// 呼び出し元で既にぼかしが解除されているものは初期表示で隠さない
@@ -1167,7 +1177,40 @@ async function onHiddenClick() {
 	}
 }
 
+const nativeFullscreen = ref(false);
+
+function onFullscreenChange() {
+	nativeFullscreen.value = window.document.fullscreenElement === videoEl.value;
+	if (!nativeFullscreen.value && props.current) {
+		rootEl.value?.closest<HTMLElement>('[role="dialog"]')?.focus({ preventScroll: true });
+	}
+}
+
+function guardFullscreenKeys(event: KeyboardEvent) {
+	if (nativeFullscreen.value) event.stopPropagation();
+}
+
+type FullscreenVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void };
+const canFullscreen = computed(() => window.document.fullscreenEnabled || typeof (videoEl.value as FullscreenVideo | null)?.webkitEnterFullscreen === 'function');
+
+async function enterFullscreen() {
+	const video = videoEl.value as FullscreenVideo | null;
+	if (!video) return;
+	try {
+		if (window.document.fullscreenEnabled) {
+			video.controls = true;
+			await video.requestFullscreen();
+		} else {
+			video.webkitEnterFullscreen?.();
+		}
+	} catch {
+		video.controls = prefer.s.useNativeUiForVideoAudioPlayer;
+		os.toast(i18n.ts.somethingHappened);
+	}
+}
+
 function onMediaClick() {
+	if (nativeFullscreen.value) return;
 	if (!prefer.s.useNativeUiForVideoAudioPlayer) {
 		if (mediaEl.value == null) return;
 

@@ -9,7 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="feed.bar">
 			<button class="_button" :aria-label="i18n.ts.goBack" @click="goBack"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
 			<strong>{{ i18n.ts._communityViewing.detail }}</strong>
-			<button v-if="post?.visible" class="_button" :aria-label="i18n.ts.share" @click="shareNote(noteId)"><i class="ti ti-share" aria-hidden="true"></i></button>
+			<button v-if="post?.visible && original" class="_button" :aria-label="i18n.ts.share" aria-haspopup="menu" @click="popupMenu(getNoteShareMenu(original, noteId), $event.currentTarget, { menuTitle: i18n.ts.share })"><i class="ti ti-share" aria-hidden="true"></i></button>
 		</div>
 	</template>
 	<div :class="feed.feed">
@@ -58,10 +58,10 @@ import * as Misskey from 'misskey-js';
 import { host } from '@@/js/config.js';
 import { getScrollContainer } from '@@/js/scroll.js';
 import feed from './community-feed.module.scss';
-import { shareNote } from '@/utility/share-url.js';
+import { getNoteShareMenu } from '@/utility/get-note-menu.js';
 import { mainRouter, useRouter } from '@/router.js';
 import { takeNoteReturn } from '@/utility/note-return.js';
-import { toast } from '@/os.js';
+import { popupMenu, toast } from '@/os.js';
 import MkInfo from '@/components/MkInfo.vue';
 import MkNoteDetailed from '@/components/MkNoteDetailed.vue';
 import MkRemoteCaution from '@/components/MkRemoteCaution.vue';

@@ -69,3 +69,18 @@ test('lazy content stops observing after first exposure', async () => {
 	expect(container.textContent).toContain('profile');
 	expect(view.disconnect).toHaveBeenCalledOnce();
 });
+
+test('keeps a failed poster playable without downloading video metadata', async () => {
+	const video = { ...file(), type: 'video/mp4', thumbnailUrl: '/broken.jpg', isSensitive: false };
+	const view = render(MkMediaVideo, { props: { video } });
+	await fireEvent.error(view.container.querySelector('img')!);
+	expect(view.container.querySelector('img, video')).toBeNull();
+	await fireEvent.click(view.getByRole('button'));
+	expect(view.emitted('mediaClick')).toHaveLength(1);
+});
+
+test('does not preload video sources inside a mixed grid', () => {
+	const video = { ...file(), type: 'video/mp4', thumbnailUrl: null, isSensitive: false };
+	const view = render(MkMediaVideo, { props: { video, cover: true } });
+	expect(view.container.querySelector('video')).toBeNull();
+});

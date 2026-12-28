@@ -3,8 +3,10 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { parse } from 'mfm-js';
 import type { discussionScore } from '@/utility/community-growth.js';
 import type { IPaginator } from '@/utility/paginator.js';
+import { topicName } from '@/utility/community-topics.js';
 import { miLocalStorage } from '@/local-storage.js';
 
 // Match the API's maxLength (Unicode code points). Selection offsets still use UTF-16.
@@ -41,7 +43,21 @@ export function orderComments<T extends Comment>(items: readonly T[], hot: boole
 }
 
 export function appendTopics(text: string, input: string) {
-	const tags = input.trim().split(/\s+/u).map(tag => tag.replace(/^[#＃]/u, '').replace(/[#＃]$/u, '')).filter(Boolean);
+	if (!input.trim()) return text;
+	// Only deduplicate the appended tags. Never rewrite body text, URLs or code samples.
+	const used = new Set<string>();
+	if (text.includes('#')) {
+		for (const node of parse(text)) {
+			if (node.type === 'hashtag') used.add(node.props.hashtag.normalize('NFKC').toLowerCase());
+		}
+	}
+	const tags = input.trim().split(/\s+/u).map(tag => tag.replace(/^[#＃]/u, '').replace(/[#＃]$/u, '')).filter(tag => {
+		const key = topicName(tag);
+		if (!key) return !!tag;
+		if (used.has(key)) return false;
+		used.add(key);
+		return true;
+	});
 	if (!tags.length) return text;
 	return text + (/\S$/u.test(text) ? ' ' : '') + tags.map(tag => '#' + tag).join(' ');
 }

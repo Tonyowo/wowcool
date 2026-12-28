@@ -4,12 +4,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div v-if="!hide && (failed || !url)" :class="$style.failed" data-note-click-ignore>
+<div v-if="!hide && (failed || !url)" :class="$style.failed" data-media-failed data-note-click-ignore>
 	<span role="status"><i class="ti ti-photo-off" aria-hidden="true"></i> {{ i18n.ts._communityViewing.imageUnavailable }}</span>
 	<div v-if="controls" :class="$style.failedActions">
 		<button v-if="url" class="_button" type="button" @click.stop.prevent="failed = false"><i class="ti ti-refresh" aria-hidden="true"></i> {{ i18n.ts.retry }}</button>
-		<button v-if="disableImageLink" class="_button" type="button" @click.stop.prevent="onClick">{{ i18n.ts._communityViewing.originalImage }}</button>
-		<a v-else-if="image.url" :href="image.url" target="_blank" rel="noopener noreferrer" @click.stop>{{ i18n.ts._communityViewing.originalImage }}</a>
+		<button v-if="disableImageLink" class="_button" type="button" @click.stop.prevent="onClick"><i class="ti ti-photo" aria-hidden="true"></i> {{ i18n.ts._communityViewing.originalImage }}</button>
+		<a v-else-if="image.url" :href="image.url" target="_blank" rel="noopener noreferrer" @click.stop><i class="ti ti-photo" aria-hidden="true"></i> {{ i18n.ts._communityViewing.originalImage }}</a>
 	</div>
 </div>
 <div v-else :class="[hide ? $style.hidden : $style.visible, (image.isSensitive && prefer.s.highlightSensitiveMedia) && $style.sensitive]" :tabindex="disableImageLink ? 0 : undefined" :role="disableImageLink ? 'button' : undefined" :aria-label="mediaLabel" @click="onClick" @keydown.enter.self.prevent="onClick" @keydown.space.self.prevent="onClick" @contextmenu.stop="openFileMenu($event, true)">
@@ -77,7 +77,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div v-if="!cover && image.comment" :class="$style.indicator">ALT</div>
 			<div v-if="image.isSensitive" :class="$style.indicator" style="color: var(--MI_THEME-warn);" :title="i18n.ts.sensitive"><i class="ti ti-eye-exclamation"></i></div>
 		</div>
-		<span v-if="positionLabel" :class="[$style.indicator, $style.position]">{{ positionLabel }}</span>
+		<span v-if="positionLabel && !hidePosition" :class="[$style.indicator, $style.position]">{{ positionLabel }}</span>
 		<button v-if="showControls" data-timeline-menu :aria-label="i18n.ts.more" :class="[$style.menu, $style.menuBottom]" class="_button" @click.stop="openFileMenu($event, false)"><i class="ti ti-dots" style="vertical-align: middle;" aria-hidden="true"></i></button>
 		<button v-if="showControls || (controls && image.isSensitive)" :aria-label="i18n.ts.hide" :class="[$style.menu, $style.menuTop]" class="_button" @click.stop="hide = true"><i class="ti ti-eye-off" style="vertical-align: middle;" aria-hidden="true"></i></button>
 	</template>
@@ -108,6 +108,7 @@ const props = withDefaults(defineProps<{
 	controls?: boolean;
 	showControls?: boolean;
 	positionLabel?: string;
+	hidePosition?: boolean;
 	marker?: string;
 }>(), {
 	cover: false,
@@ -200,6 +201,7 @@ defineExpose<MediaComponentExposes>({
 	font-size: 0.85em;
 	text-align: center;
 	overflow: auto;
+	container-type: inline-size;
 }
 
 .failedActions {
@@ -216,6 +218,27 @@ defineExpose<MediaComponentExposes>({
 		min-height: 44px;
 		padding-inline: 10px;
 		color: var(--MI_THEME-accent);
+	}
+}
+
+@container (max-width: 136px) {
+	.failed > span {
+		font-size: 0;
+		> i { font-size: 18px; }
+	}
+
+	.failedActions {
+		width: 100%;
+		flex-wrap: nowrap;
+
+		> button, > a {
+			flex: 1;
+			justify-content: center;
+			padding: 0;
+			gap: 0;
+			font-size: 0;
+			> i { font-size: 18px; }
+		}
 	}
 }
 

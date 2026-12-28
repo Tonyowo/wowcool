@@ -476,7 +476,7 @@ export function useNote(
 		if (props.mock || els.menuButton == null) return;
 		const menu = getNoteMenu({
 			note: rawNote,
-			footer: { compact: !!props.compact },
+			footer: { compact: !!props.compact, headerShare: props.standalone },
 			translating,
 			translation,
 			currentClip: currentClip?.value,

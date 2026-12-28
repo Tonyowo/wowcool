@@ -253,7 +253,9 @@ describe('menu and uploader regressions', () => {
 		const { item, view } = renderQueuedImage();
 		await view.rerender({ composer: true, items: [{ ...item, uploading: true, progress: { value: 7, max: 10 } }] });
 		assert.equal(view.getByRole('progressbar').getAttribute('aria-valuenow'), '70');
+		assert.isNull(view.container.querySelector('[data-upload-failed]'));
 		await view.rerender({ items: [{ ...item, uploadFailed: true }] });
+		assert.exists(view.container.querySelector('[data-upload-failed]'));
 		assert.isNull(view.queryByRole('progressbar'));
 		await fireEvent.click(view.getByRole('button', { name: i18n.ts._communityViewing.uploadRetry + ' 1' }));
 		assert.equal(view.emitted('retry')?.length, 1);

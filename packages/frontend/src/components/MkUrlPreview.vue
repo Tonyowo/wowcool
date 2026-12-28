@@ -115,6 +115,7 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{ available: [value: boolean] }>();
 let disposed = false;
+const requestController = new AbortController();
 const MOBILE_THRESHOLD = 500;
 const isMobile = ref(deviceKind === 'smartphone' || window.innerWidth <= MOBILE_THRESHOLD);
 
@@ -245,7 +246,7 @@ function checkIcon(event: Event) {
 }
 
 // Keep the old immutable browser cache of retired fallback cards out of this layout.
-window.fetch(`/url?url=${encodeURIComponent(requestUrl.href)}&lang=${versatileLang}&preview=3`)
+window.fetch(`/url?url=${encodeURIComponent(requestUrl.href)}&lang=${versatileLang}&preview=3`, { signal: requestController.signal })
 	.then(res => {
 		if (!res.ok) {
 			if (res.status === 403) disabled.value = true;
@@ -258,6 +259,7 @@ window.fetch(`/url?url=${encodeURIComponent(requestUrl.href)}&lang=${versatileLa
 		return res.json();
 	})
 	.catch(err => {
+		if (disposed) return null;
 		if (_DEV_) {
 			console.warn('Failed to fetch url preview', err);
 		}
@@ -318,6 +320,7 @@ window.addEventListener('message', adjustTweetHeight);
 
 onBeforeUnmount(() => {
 	disposed = true;
+	requestController.abort();
 	emit('available', false);
 	window.removeEventListener('message', adjustTweetHeight);
 });

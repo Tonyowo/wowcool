@@ -40,7 +40,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					:ref="(comp) => { mediaComponents.set(media.id, comp as InstanceType<typeof XVideo> | null); }"
 					:class="[$style.media, overflowCount > 0 && index === 8 ? $style.overflowTile : null]" :data-overflow-label="overflowCount > 0 && index === 8 ? `+${overflowCount}` : null"
 					:video="media"
-					:positionLabel="count > 1 && !(overflowCount && index === 8) ? (index + 1) + '/' + count : undefined"
+					:positionLabel="count > 1 ? (index + 1) + '/' + count : undefined"
 					:cover="count > 1"
 					@ratio="videoPoster = { id: media.id, ratio: $event }"
 					@mediaClick="onMediaClick(media, $event)"
@@ -55,7 +55,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 					:cover="count > 1"
 					:priority="prioritizeCover && index === 0"
 					:showControls="false"
-					:positionLabel="count > 1 && !(overflowCount && index === 8) ? (index + 1) + '/' + count : undefined"
+					:positionLabel="count > 1 ? (index + 1) + '/' + count : undefined"
+					:hidePosition="count > 4"
 					:class="[$style.media, overflowCount > 0 && index === 8 ? $style.overflowTile : null]" :data-overflow-label="overflowCount > 0 && index === 8 ? `+${overflowCount}` : null"
 					:image="media"
 					:raw="raw"
@@ -295,15 +296,21 @@ defineExpose({
 
 .overflowTile {
 	position: relative;
-	&::after {
+	&:not([data-media-failed])::after {
 		content: attr(data-overflow-label);
 		position: absolute;
-		inset: 0;
+		right: 6px;
+		bottom: 6px;
+		min-width: 24px;
+		height: 28px;
+		padding-inline: 6px;
+		border-radius: 7px;
 		display: grid;
 		place-items: center;
-		background: color(from var(--MI_THEME-bg) srgb r g b / 0.65);
-		color: var(--MI_THEME-fg);
-		font-size: 2rem;
+		background: var(--MI-mediaBadgeBg);
+		color: var(--MI-mediaBadgeFg);
+		font-size: 1rem;
+		font-weight: 600;
 		pointer-events: none;
 	}
 }

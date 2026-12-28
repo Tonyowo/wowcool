@@ -52,8 +52,9 @@ vi.mock('@/composables/use-note.js', async () => {
 		return state;
 	} };
 });
+vi.mock('@/i.js', async importOriginal => ({ ...await importOriginal<typeof import('@/i.js')>(), $i: { id: 'me' } }));
 vi.mock('@/router.js', () => ({ useRouter: () => ({ push }) }));
-vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: api }));
+vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: (endpoint: string, ...args: unknown[]) => endpoint === 'i/registry/get-all' ? Promise.resolve({}) : api(endpoint, ...args) }));
 vi.mock('@/events.js', () => ({ useGlobalEvent: (name: string, handler: (payload: any) => void) => handlers.set(name, handler) }));
 vi.mock('@/components/MkNoteHeader.vue', () => ({ default: { template: '<div />' } }));
 vi.mock('@/components/MkNoteSub.vue', () => ({ default: { template: '<div data-testid="parent-preview" />' } }));
@@ -303,11 +304,7 @@ describe('comment actions', () => {
 		await fireEvent.click(view.getByRole('button', { name: i18n.tsx._community.expandReplies({ count: 1 }) }));
 		await view.findByText('body c');
 		const ids = () => [...view.container.querySelectorAll('[data-comment-id]')].map(el => el.getAttribute('data-comment-id'));
-		expect(ids()).toEqual(['comment', 'a', 'b', 'c']);
-		expect(view.getByRole('button', { name: i18n.ts._community.collapseReplies })).toBeTruthy();
-		const more = view.getByRole('button', { name: i18n.tsx._community.expandReplies({ count: 4 }) });
-		await fireEvent.click(more);
-		await waitFor(() => expect(document.activeElement?.getAttribute('data-comment-id')).toBe('d'));
+		expect(view.queryByRole('button', { name: i18n.tsx._community.expandReplies({ count: 4 }) })).toBeNull();
 		expect(ids()).toEqual(['comment', 'a', 'b', 'c', 'd', 'e', 'f', 'g']);
 		await fireEvent.click(view.getByRole('button', { name: i18n.ts._community.collapseReplies }));
 		expect(view.getByRole('button', { name: i18n.tsx._community.expandReplies({ count: 7 }) })).toBeTruthy();
@@ -392,8 +389,30 @@ describe('comment actions', () => {
 		expect(states.get('child').options.forceCapture).toBe(true);
 		handlers.get('notePosted')!({ replyId: 'child' });
 		await waitFor(() => expect(view.queryByText('new reply')).not.toBeNull());
-		expect(api).toHaveBeenLastCalledWith('notes/replies-thread', { noteId: 'comment', sinceId: undefined, limit: 20, authorOnly: false, oldestFirst: true });
+		expect(api).toHaveBeenLastCalledWith('notes/replies-thread', { noteId: 'comment', sinceId: undefined, limit: 8, authorOnly: false, oldestFirst: true });
 		expect(view.queryByText('child body')).toBeNull();
+	});
+
+	test('preserves loaded replies when posting and reconciles the next page in order', async () => {
+		const child = { ...comment(), id: 'child', replyId: 'comment', text: 'first' };
+		const mine = { ...child, id: 'mine', userId: 'me', replyId: 'child', text: 'just sent' };
+		api.mockResolvedValueOnce({ ...response([child]), hasMore: true, nextCursor: 'child' })
+			.mockResolvedValueOnce({ ...response([{ ...child, id: 'middle' }]), hasMore: true, nextCursor: 'middle' })
+			.mockResolvedValueOnce(response([mine]));
+		const view = render(MkCommentThread, { ...options, props: { note: comment() } });
+		await fireEvent.click(view.getByRole('button', { name: i18n.tsx._community.expandReplies({ count: 1 }) }));
+		await view.findByText('first');
+		handlers.get('notePosted')!({ ...mine, id: 'other-account', userId: 'other' });
+		handlers.get('notePosted')!(mine);
+		handlers.get('notePosted')!(mine);
+		await view.findByText('just sent');
+		expect(api).toHaveBeenCalledOnce();
+		const ids = () => [...view.container.querySelectorAll('[data-comment-id]')].map(el => el.getAttribute('data-comment-id'));
+		for (let page = 0; page < 2; page++) {
+			await fireEvent.click(await view.findByRole('button', { name: i18n.ts._community.olderReplies }));
+			await waitFor(() => expect(ids()).toEqual(['comment', 'child', 'middle', 'mine']));
+		}
+		expect(view.queryByRole('button', { name: i18n.ts._community.olderReplies })).toBeNull();
 	});
 
 	test('does not lose a refresh when a reply is posted during loading', async () => {
