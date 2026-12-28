@@ -211,9 +211,13 @@ const trends = [
 
 export function discoveryFeed(provider: Provider, cursor: number, now = Date.now()) {
 	if (provider === 'bangumi') {
-		// Alternate the current calendar year in China with all-time hits.
-		const year = cursor % 2 === 0 ? new Date(now + 8 * 3600000).getUTCFullYear() : null;
-		const offset = (Math.floor(cursor / 2) % (year ? 24 : 100)) * 12;
+		// Keep calendar and current-year slots. Split the all-time slot with a
+		// rolling archive. Overlap pages so skipped slots can be revisited.
+		const current = new Date(now + 8 * 3600000).getUTCFullYear();
+		const round = Math.floor(cursor / 4);
+		const year = cursor % 2 === 0 ? current : cursor % 4 === 3 ? current - 1 - round % 30 : null;
+		const offset = year === current ? (Math.floor(cursor / 2) % 24) * 12
+			: year ? (Math.floor(round / 30) % 64) * 4 : (round % 100) * 12;
 		const url = 'https://api.bgm.tv/v0/subjects?type=2&sort=rank&limit=36&offset=' + offset;
 		return { url: year ? url + '&year=' + year : url, category: 'anime', year };
 	}
@@ -261,10 +265,16 @@ export function trendingShows(data: unknown, cursor: number): string[] {
 	return [...ids.slice(start), ...ids.slice(0, start)].slice(0, 4);
 }
 
-export function trendingSeasons(id: string, data: unknown): string[] {
+export function trendingSeasons(id: string, data: unknown, rotation?: number): string[] {
 	const show = record(data);
 	if (show.type !== 'TVShow' || show.uuid !== id || show.sensitive || show.nsfw || !Array.isArray(show.season_uuids)) return [];
-	return show.season_uuids.filter(validUuid).slice(-3).reverse().map(uuid => 'https://neodb.social/tv/season/' + uuid);
+	const ids = [...new Set(show.season_uuids.filter(validUuid))];
+	const latest = ids.slice(-3).reverse();
+	if (rotation != null && ids.length > 3) {
+		const older = ids.slice(0, -3);
+		latest.push(older[rotation % older.length]);
+	}
+	return latest.map(uuid => 'https://neodb.social/tv/season/' + uuid);
 }
 
 // Only inherit the medium from a reciprocal series link. Never copy series

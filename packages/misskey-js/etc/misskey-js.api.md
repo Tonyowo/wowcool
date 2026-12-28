@@ -2603,6 +2603,8 @@ declare namespace entities {
         WorksRecommendationsResponse,
         WorksRepliesRequest,
         WorksRepliesResponse,
+        WorksRequestImportRequest,
+        WorksRequestImportResponse,
         WorksSaveSubtitleRequest,
         WorksSaveSubtitleResponse,
         WorksScoreHistoryRequest,
@@ -4383,6 +4385,12 @@ type WorksRepliesRequest = operations['works___replies']['requestBody']['content
 
 // @public (undocumented)
 type WorksRepliesResponse = operations['works___replies']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type WorksRequestImportRequest = operations['works___request-import']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type WorksRequestImportResponse = operations['works___request-import']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
 type WorksSaveSubtitleRequest = operations['works___save-subtitle']['requestBody']['content']['application/json'];

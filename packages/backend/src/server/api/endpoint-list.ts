@@ -263,6 +263,7 @@ export * as 'admin/work-sync' from './endpoints/admin/work-sync.js';
 export * as 'admin/update-work-sync' from './endpoints/admin/update-work-sync.js';
 export * as 'works/sources' from './endpoints/works/sources.js';
 export * as 'works/lookup' from './endpoints/works/lookup.js';
+export * as 'works/request-import' from './endpoints/works/request-import.js';
 export * as 'works/import' from './endpoints/works/import.js';
 export * as 'works/search' from './endpoints/works/search.js';
 export * as 'works/discover' from './endpoints/works/discover.js';

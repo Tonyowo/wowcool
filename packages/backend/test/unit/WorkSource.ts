@@ -6,11 +6,54 @@
 import { describe, expect, test } from 'vitest';
 import { alreadyKnown, approvedNewsDetail, newsNameKeys, newsTitle, uniqueNewsHit } from '@/misc/editorial-discovery.js';
 import { admissionIssue, editionTags, promotionalTitle, repairFields } from '@/misc/work-quality.js';
-import { workQuery } from '@/misc/work-query.js';
+import { archiveHits, archiveQuality, safeRequest } from '@/misc/work-archive.js';
+import { editionQuery, workQuery } from '@/misc/work-query.js';
 import { bangumiSchedule } from '@/misc/work-schedule.js';
 import { classifySeason, discoveryFeed, editorialGames, feedCandidates, gameSuggestions, matchesWorkTerm, readWork, reviewedGame, trendingShows, trendingSeasons } from '@/misc/work-source.js';
 
 describe('catalogue source normalization', () => {
+	test('screens archive submissions and distinguishes chapter, season, year and parent', () => {
+		expect(safeRequest('  星海 Ｓ２ ')).toBe('星海 S2');
+		for (const value of ['a@example.org', 'https://example.org', '123456789', '星海 预告片']) expect(safeRequest(value)).toBeNull();
+		const request = { title: '星海 S2', category: 'tv' } as const;
+		const detail = { type: 'TVSeason', title: '星海 第二季', year: 2017, season_number: 2, episode_count: 12,
+			parent_uuid: 'B'.repeat(22), uuid: 'A'.repeat(22), description: '故事简介', cover_image_url: 'https://neodb.social/2.jpg' };
+		expect(archiveHits(request, { data: [{ ...detail, title: '星海 星海 第二季' }] })).toEqual([]);
+		expect(editionTags('film', '星海第一章')).toContain('星海第1章');
+		expect(editionTags('film', '星海第一章')).not.toContain('星海第1篇');
+		expect(editionTags('anime', '星海part02')).toContain('星海第二部分');
+		const [hit] = archiveHits(request, { data: [detail, detail, { ...detail, title: '星海 第二章' }] });
+		expect(archiveQuality(request, hit, detail)).toBe(true);
+		expect(archiveQuality(request, hit, { ...detail, season_number: 3 })).toBe(false);
+		expect(archiveQuality(request, hit, { ...detail, parent_uuid: null })).toBe(false);
+		expect(archiveQuality(request, { ...hit, description: '' }, detail)).toBe(false);
+		expect(archiveHits(request, { data: [detail, { ...detail, uuid: 'C'.repeat(22) }] })).toEqual([]);
+		expect(archiveHits({ ...request, title: '星海 S2 2018' }, { data: [detail] })).toEqual([]);
+	});
+
+	test('cycles through 30 archive years independently from new and all-time slots', () => {
+		const now = Date.parse('2026-12-01T00:00:00Z');
+		const feed = (n: number) => discoveryFeed('bangumi', n, now);
+		expect(Array.from({ length: 30 }, (_, n) => feed(4 * n + 3).year)).toEqual(Array.from({ length: 30 }, (_, n) => 2025 - n));
+		expect(feed(239).url).toContain('offset=4&year=1996');
+		expect(feed(240).year).toBe(2026);
+		expect(feed(241).year).toBeNull();
+	});
+
+	test('matches explicit season and part queries without broadening to a different edition', () => {
+		for (const text of ['星海 S03', '星海第三季', '星海第3季', '星海 Season 3']) {
+			const query = editionQuery(text);
+			expect(query.words).toEqual(['星海']);
+			const marker = new RegExp(query.marker!, 'i');
+			expect(marker.test('星海 第三季')).toBe(true);
+			expect(marker.test('星海 S30')).toBe(false);
+			expect(marker.test('星海 第三章')).toBe(false);
+		}
+		expect(editionTags('anime', '星海s03')).toContain('星海第三季');
+		expect(editionQuery('星海 Part 2').marker).not.toBe(editionQuery('星海 S2').marker);
+		expect(editionQuery('Cars 2').marker).toBeNull();
+	});
+
 	const movie = {
 		type: 'Movie', title: '千と千尋の神隠し', display_title: '千与千寻', year: '2001',
 		uuid: '5pbd4BxJ5TYmRhqDaWMYoD', rating: 9, cover_image_url: 'https://example.org/image',
@@ -104,6 +147,8 @@ describe('catalogue source normalization', () => {
 		expect(trendingShows([{ ...show, sensitive: true }, movie, { ...show, uuid: '../' }], 4)).toEqual([]);
 		const detail = { ...show, season_uuids: [...ids, '../../'] };
 		expect(trendingSeasons(show.uuid, detail)).toEqual(ids.slice(-3).reverse().map(x => 'https://neodb.social/tv/season/' + x));
+		expect(trendingSeasons(show.uuid, detail, 0).at(-1)).toBe('https://neodb.social/tv/season/' + ids[0]);
+		expect(trendingSeasons(show.uuid, detail, 1).at(-1)).toBe('https://neodb.social/tv/season/' + ids[1]);
 		expect(trendingSeasons(show.uuid, { ...detail, nsfw: true })).toEqual([]);
 		expect(trendingSeasons(ids[0], detail)).toEqual([]);
 	});

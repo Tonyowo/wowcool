@@ -31,7 +31,9 @@ import { indexPeople, personSearchText, profileFromRow, readPerson } from '@/mis
 import { catalogueIds, inCatalogue } from '@/misc/work-catalogue.js';
 import { bangumiSchedule } from '@/misc/work-schedule.js';
 import { admissionIssue, editionTags, promotionalTitle, repairFields } from '@/misc/work-quality.js';
-import { workQuery } from '@/misc/work-query.js';
+import { archiveAge, archiveHits, archiveQueue, archiveQuality, archiveSeed, safeRequest } from '@/misc/work-archive.js';
+import type { ArchiveRequest } from '@/misc/work-archive.js';
+import { editionQuery } from '@/misc/work-query.js';
 import { classifySeason, discoveryFeed, editorialGames, feedCandidates, gameSuggestions, matchesWorkTerm, readWork, record, reviewedGame, trendingSeasons, trendingShows } from '@/misc/work-source.js';
 import { HttpRequestService } from './HttpRequestService.js';
 
@@ -182,7 +184,8 @@ export class WorkSyncService {
 
 	public async lookup(userId: string, provider: Provider, query: string, filter?: string) {
 		if ((filter && !inCatalogue(filter)) || !query || !await this.db.manager.existsBy(MiWorkSync, { provider, onDemand: true })) return null;
-		const { title, year, words } = workQuery(query);
+		const { title, year, words, marker } = editionQuery(query);
+		const edition = marker ? new RegExp(marker, 'iu') : null;
 		if (!title || !/[\p{L}\p{N}]/u.test(title)) return [];
 		const result = record(provider === 'bangumi'
 			? await this.json('https://api.bgm.tv/v0/search/subjects?limit=12', JSON.stringify({ keyword: title, sort: 'match', filter: { type: [2], nsfw: false } }))
@@ -195,6 +198,7 @@ export class WorkSyncService {
 		for (const value of result.data.slice(0, 12)) {
 			const item = readWork(provider, value);
 			if (!item || !inCatalogue(item.category) || promotionalTitle(item.title)) continue;
+			if (edition && !edition.test(item.title) && !edition.test(item.aliases)) continue;
 			if (!matchesWorkTerm(title, item) && !words.every(word => matchesWorkTerm(word, item))) continue;
 			if (year && item.year !== year && !item.title.includes(String(year)) && !item.aliases.includes(String(year))) continue;
 			const resolved = await this.resolveSeason(item, value, shows);
@@ -226,8 +230,8 @@ export class WorkSyncService {
 			if (primary) displayed.add(primary.id);
 			const ticket = randomUUID();
 			if (!local) {
-				const { sourceUrl, category, tag, year } = item;
-				await this.redis.set('work-lookup:' + userId + ':' + ticket, JSON.stringify({ provider, sourceUrl, category, tag, year }), 'EX', 600);
+				const { sourceUrl, category, tag, year, title, mediaInfo } = item;
+				await this.redis.set('work-lookup:' + userId + ':' + ticket, JSON.stringify({ provider, sourceUrl, category, tag, year, title, mediaInfo }), 'EX', 600);
 			}
 			rows.push({
 				ticket, workId: primary?.id ?? null, title: display.title, aliases: display.aliases, category: display.category, mediaInfo: display.mediaInfo,
@@ -480,7 +484,7 @@ export class WorkSyncService {
 	public async importWork(userId: string, ticket: string) {
 		const raw = await this.redis.get('work-lookup:' + userId + ':' + ticket);
 		if (!raw) return null;
-		const candidate = JSON.parse(raw) as Pick<Item, 'sourceUrl' | 'category' | 'tag' | 'year'> & { provider: Provider };
+		const candidate = JSON.parse(raw) as Pick<Item, 'sourceUrl' | 'category' | 'tag' | 'year' | 'title' | 'mediaInfo'> & { provider: Provider };
 		const { provider, sourceUrl } = candidate;
 		if (!inCatalogue(candidate.category)) return null;
 		if (!await this.db.manager.existsBy(MiWorkSync, { provider, onDemand: true })) return null;
@@ -488,7 +492,7 @@ export class WorkSyncService {
 		const parsed = readWork(provider, data);
 		const item: Item | null = parsed && await this.resolveSeason(parsed, data, new Map());
 		if (!item || admissionIssue(item) || item.sourceUrl !== sourceUrl || item.category !== candidate.category || item.tag !== candidate.tag ||
-			(candidate.year && item.year && candidate.year !== item.year)) return null;
+			(!candidate.title || !compatibleEdition(item, { ...candidate, total: 0 }))) return null;
 		const fullStaff = this.collectPeople ? await this.relations(item, data) : undefined;
 		return this.db.transaction(async manager => {
 			const settings = await manager.findOne(MiWorkSync, { where: { provider, onDemand: true }, lock: { mode: 'pessimistic_read' } });
@@ -504,6 +508,44 @@ export class WorkSyncService {
 			}
 			return result;
 		});
+	}
+
+	public async archiveCount() {
+		return this.redis.zcount(archiveQueue, Date.now() - archiveAge, '+inf');
+	}
+
+	public async requestArchive(input: string, category: ArchiveRequest['category']) {
+		const title = safeRequest(input);
+		if (!title) return 'invalid' as const;
+		if (!await this.db.manager.existsBy(MiWorkSync, { provider: 'neodb', enabled: true })) return 'unavailable' as const;
+		// No account identifiers or passive search history. Bound both size and age.
+		const now = Date.now();
+		const ok = await this.redis.eval(`
+			redis.call('zremrangebyscore', KEYS[1], '-inf', ARGV[1])
+			if redis.call('zscore', KEYS[1], ARGV[3]) then return 1 end
+			if redis.call('zcard', KEYS[1]) >= 48 then return 0 end
+			redis.call('zadd', KEYS[1], ARGV[2], ARGV[3])
+			redis.call('pexpire', KEYS[1], ARGV[4])
+			return 1
+		`, 1, archiveQueue, now - archiveAge, now, JSON.stringify({ title: title.toLowerCase(), category }), archiveAge);
+		return ok ? 'queued' as const : 'unavailable' as const;
+	}
+
+	private async archiveBatch(cursor: number) {
+		const [queued] = await this.redis.zrangebyscore(archiveQueue, Date.now() - archiveAge, '+inf', 'LIMIT', 0, 1);
+		// Reserve every third batch for the rotating archive even under sustained demand.
+		const raw = cursor % 3 === 0 ? undefined : queued;
+		const request: ArchiveRequest = raw ? JSON.parse(raw) : archiveSeed(cursor % 3 === 0 ? Math.floor(cursor / 3) : cursor);
+		const query = editionQuery(request.title);
+		const term = query.base;
+		await setTimeout(350);
+		const data = await this.json('https://neodb.social/api/catalog/search?query=' + encodeURIComponent(term));
+		const hits = archiveHits(request, data);
+		if (hits.length > 2) {
+			const start = (Math.floor(cursor / 24) * 2) % hits.length;
+			hits.push(...hits.splice(0, start));
+		}
+		return { raw, request, hits };
 	}
 
 	private async discover(row: MiWorkSync): Promise<string[]> {
@@ -530,7 +572,7 @@ export class WorkSyncService {
 	}
 
 	private async batch(row: MiWorkSync) {
-		const report = { at: new Date().toISOString(), added: 0, updated: 0, skipped: 0, failed: 0, schedules: 0, scheduleFailed: 0 };
+		const report = { archiveChecked: 0, archiveAdded: 0, archiveRejected: 0, requested: 0, candidates: 0, known: 0, review: 0, rejected: 0, at: new Date().toISOString(), added: 0, updated: 0, skipped: 0, failed: 0, schedules: 0, scheduleFailed: 0 };
 		const items: Item[] = [];
 		const responses = new Map<string, unknown>();
 		const schedules = new Map<string, NonNullable<MiCommunityWork['episodeSchedule']>>();
@@ -566,6 +608,9 @@ export class WorkSyncService {
 			return [];
 		});
 		const feed = discoveryFeed(row.provider, row.cursor);
+		const archive = bgm && row.cursor % 4 === 3 && feed.year ? {
+			archiveYear: feed.year, archiveOffset: Number(new URL(feed.url).searchParams.get('offset')),
+		} : {};
 		const parents = new Map<string, string>();
 		const shows = new Map<string, unknown>();
 		const candidates: string[] = [];
@@ -574,6 +619,7 @@ export class WorkSyncService {
 			if (publicCategory(meta, feed.category)) {
 				await setTimeout(350);
 				const data = await this.json(feed.url).catch(() => null);
+				if (!Array.isArray(bgm ? record(data).data : data)) report.failed++;
 				if (!bgm && feed.category === 'game') candidates.push(...gameSuggestions(row.cursor));
 				candidates.push(...feedCandidates(row.provider, row.cursor, data, feed));
 				if (feed.category === 'tv') {
@@ -582,7 +628,7 @@ export class WorkSyncService {
 						const show = await this.json('https://neodb.social/api/tv/' + id).catch(() => null);
 						shows.set(id, show);
 						if (!show) break;
-						for (const url of trendingSeasons(id, show)) {
+						for (const url of trendingSeasons(id, show, Math.floor(row.cursor / 3))) {
 							parents.set(url, id);
 							candidates.push(url);
 						}
@@ -598,18 +644,31 @@ export class WorkSyncService {
 			if (retry.kind === 'keyword' && !terms.includes(retry.term)) continue;
 			pending.set(retry.source, retry);
 		}
-		const pool = [...new Set([...primary, ...candidates, ...pending.keys()])];
+		const backfill = !bgm && row.enabled && !discoveryFailed && !report.failed
+			? await this.archiveBatch(row.cursor).catch(() => {
+				report.failed++;
+				return null;
+			}) : null;
+		const targets = new Map(backfill?.hits.map(item => [item.sourceUrl, item]));
+		const pool = [...new Set([...primary, ...candidates, ...pending.keys(), ...targets.keys()])];
 		const known = pool.length ? await worksRepo.find({ where: { sourceUrl: In(pool) }, select: { sourceUrl: true, visible: true } }) : [];
 		const visible = new Set(known.filter(work => work.visible).map(work => work.sourceUrl));
 		const seen = new Set(known.map(work => work.sourceUrl));
 		for (const [source, retry] of pending) {
 			if (!visible.has(source) && (retry.kind === 'refresh' || seen.has(source))) pending.delete(source);
 		}
+		const discovered = new Set([...primary, ...candidates, ...targets.keys()]);
+		const outstanding = [...targets.keys()].filter(url => !seen.has(url) && !pending.has(url));
+		const historical = outstanding.slice(0, 2);
+		report.requested = backfill?.raw ? 1 : 0;
+		report.archiveChecked = targets.size;
+		report.candidates = discovered.size;
+		report.known = [...discovered].filter(url => seen.has(url)).length;
 		const fresh = [...new Set(primary)].filter(url => !seen.has(url));
 		// Use at most one extra discovery slot within the existing batch limit.
 		const reviewed = candidates.find(url => editorialGames.has(url) && !seen.has(url) && !pending.has(url));
 		const supplemental = new Set(candidates.filter(url => !seen.has(url) && (!editorialGames.has(url) || url === reviewed)));
-		const urls = [...new Set([...fresh.slice(0, 4), ...supplemental, ...fresh])].slice(0, bgm ? 8 : 10);
+		const urls = [...new Set([...fresh.slice(0, 4), ...historical, ...supplemental, ...fresh])].slice(0, bgm ? 8 : 10);
 		// Keep a rotating slot for airing series even after the entire calendar is known.
 		const airing = bgm && primary.find(url => visible.has(url));
 		if (airing) urls.push(airing);
@@ -625,6 +684,7 @@ export class WorkSyncService {
 		};
 		urls.unshift(...[...pending.keys()].slice(0, 2));
 		for (const source of new Set(urls)) {
+			const archiveHit = historical.includes(source) ? targets.get(source) : undefined;
 			const prior = retries.get(source);
 			const attemptsSoFar = prior?.attempts ?? 0;
 			const context: WorkRetry = visible.has(source) || existing.some(work => work.sourceUrl === source)
@@ -642,20 +702,35 @@ export class WorkSyncService {
 				responses.set(source, data);
 				const parent = context.kind === 'ranking' ? context.parent ?? parents.get(source) : parents.get(source);
 				if (item && row.enabled && (!parent || record(data).parent_uuid === parent)) {
+					if (archiveHit && item.category === 'tv' && !shows.has(String(record(data).parent_uuid)) && shows.size >= 4) {
+						throw new Error('Series request budget exhausted');
+					}
 					item = await this.resolveSeason(item, data, shows, true);
 				}
+				if (archiveHit && backfill) {
+					if (!item || (parent && record(data).parent_uuid !== parent) || item.sourceUrl !== source || item.tag !== archiveHit.tag || item.category !== archiveHit.category || !archiveQuality(backfill.request, item, data)) {
+						report.archiveRejected++;
+						report.rejected++;
+						report.skipped++;
+						continue;
+					}
+					items.push(item);
+					continue;
+				}
 				if (!item || item.sourceUrl !== source || !inCatalogue(item.category) ||
+					(context.kind === 'ranking' && bgm && context.year && context.year < new Date(Date.now() + 8 * 3600000).getUTCFullYear() && !item.description.trim()) ||
 					(context.kind !== 'refresh' && !reviewedGame(item)) ||
 					(context.kind === 'refresh' ? promotionalTitle(item.title) : admissionIssue(item)) ||
 					(parent && record(data).parent_uuid !== parent) ||
 					(context.kind === 'keyword' && !matchesWorkTerm(context.term, item)) ||
 					(context.kind === 'ranking' && ((item.category !== context.category && !(context.category === 'tv' && item.category === 'anime' && parent)) || !item.year || !item.cover || (context.year && item.year !== context.year)))) {
+					report.rejected++;
 					report.skipped++;
 					continue;
 				}
 				items.push(item);
 			} catch {
-				if (row.enabled) defer(context);
+				if (row.enabled && !archiveHit) defer(context);
 				if (++report.failed >= 3) break;
 			}
 		}
@@ -689,7 +764,7 @@ export class WorkSyncService {
 			}
 		}
 
-		await this.db.transaction(async manager => {
+		const committed = await this.db.transaction(async manager => {
 			// A pause, settings change or newer lease invalidates an in-flight batch.
 			const current = await manager.findOne(MiWorkSync, { where: { provider: row.provider, revision: row.revision }, lock: { mode: 'pessimistic_write' } });
 			if (!current || (!current.enabled && !current.onDemand)) return;
@@ -713,7 +788,8 @@ export class WorkSyncService {
 				const previous = await works.createQueryBuilder('w').addSelect('w.lockedFields')
 					.where({ sourceUrl: item.sourceUrl }).getOne();
 				// A partial response may omit animation metadata. Never silently move an existing work.
-				if (previous && previous.category !== item.category) {
+				if (previous && (previous.category !== item.category || !compatibleEdition({ ...item, total: 0 }, previous))) {
+					report.rejected++;
 					report.skipped++;
 					continue;
 				}
@@ -752,8 +828,11 @@ export class WorkSyncService {
 						const credits = fullStaff.get(item.sourceUrl);
 						await indexPeople(manager, credits ?? item.staffData ?? []);
 						if (credits) await replaceWorkCredits(manager, item.sourceUrl, credits);
-						if (result !== 'pending' && await works.existsBy({ id: result, sourceUrl: item.sourceUrl })) report.added++;
-						else report.skipped++;
+						if (result === 'pending') report.review++;
+						if (result !== 'pending' && await works.existsBy({ id: result, sourceUrl: item.sourceUrl })) {
+							report.added++;
+							if (historical.includes(item.sourceUrl)) report.archiveAdded++;
+						} else report.skipped++;
 					} else {
 						report.skipped++;
 					}
@@ -768,9 +847,13 @@ export class WorkSyncService {
 			await manager.update(MiWorkSync, { provider: row.provider }, {
 				// Detail failures have their own queue, so rotate past a broken keyword result.
 				cursor: row.cursor + (discoveryFailed ? 0 : 1), failures, nextRun: new Date(Date.now() + interval * minute),
-				history: [{ ...report, retry: [...pending.values()].slice(0, 32) }, ...row.history.map(({ retry, ...entry }) => entry)].slice(0, 12),
+				history: [{ ...report, ...archive, retry: [...pending.values()].slice(0, 32) }, ...row.history.map(({ retry, ...entry }) => entry)].slice(0, 84),
 			});
+			return true;
 		});
+		if (committed && backfill?.raw && !report.failed && (outstanding.length <= 2 || report.archiveAdded === 0)) {
+			await this.redis.zrem(archiveQueue, backfill.raw).catch(() => {});
+		}
 	}
 
 	private async newsNames(manager: EntityManager) {

@@ -15,6 +15,12 @@ function work(fields: Partial<MiCommunityWork> = {}) {
 }
 
 describe('linked catalogue details', () => {
+	test('keeps film chapters, specials and distinct cuts apart', () => {
+		for (const [a, b] of [['第一章', '第一篇'], ['无限城篇', '游郭篇'], ['OVA', 'OAD'], ['第一章', '第二章'], ['前編', '後編'], ['OVA', ''], ['Part 1', 'Part 2'], ['S2', 'S3']]) {
+			expect(compatibleEdition(work({ title: '星海 ' + a }), work({ title: '星海 ' + b }))).toBe(false);
+		}
+	});
+
 	const source = work({
 		sourceUrl: 'https://bgm.tv/subject/1', year: 2026, releaseDate: '2026-10-01', total: 12,
 		cover: 'cover', aliases: '月', description: '简介', mediaInfo: '制作：甲 · 导演：乙',

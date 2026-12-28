@@ -800,6 +800,8 @@ import type {
 	WorksRecommendationsResponse,
 	WorksRepliesRequest,
 	WorksRepliesResponse,
+	WorksRequestImportRequest,
+	WorksRequestImportResponse,
 	WorksSaveSubtitleRequest,
 	WorksSaveSubtitleResponse,
 	WorksScoreHistoryRequest,
@@ -1341,6 +1343,7 @@ export type Endpoints = {
 	'works/ratings': { req: WorksRatingsRequest; res: WorksRatingsResponse };
 	'works/recommendations': { req: WorksRecommendationsRequest; res: WorksRecommendationsResponse };
 	'works/replies': { req: WorksRepliesRequest; res: WorksRepliesResponse };
+	'works/request-import': { req: WorksRequestImportRequest; res: WorksRequestImportResponse };
 	'works/save-subtitle': { req: WorksSaveSubtitleRequest; res: WorksSaveSubtitleResponse };
 	'works/score-history': { req: WorksScoreHistoryRequest; res: WorksScoreHistoryResponse };
 	'works/search': { req: WorksSearchRequest; res: WorksSearchResponse };

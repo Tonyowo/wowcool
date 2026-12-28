@@ -171,6 +171,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkLoading v-if="loading"/>
 			<MkError v-else-if="failed" @retry="load(works.length > 0)"/>
 			<MkResult v-else-if="!works.length" type="empty" emptyIcon="ti-search" :text="text || category || featured ? kp.noMatch : kp.empty">
+				<p v-if="searchTerm">{{ searchHint }}</p>
 				<button v-if="searchTerm && category" type="button" class="_textButton" @click="category = ''">{{ i18n.ts._communitySearch.moreScope }}</button>
 				<button v-else-if="searchTerm" type="button" class="_textButton" @click="text = ''; input?.focus()">{{ i18n.ts._communitySearch.clearInput }}</button>
 				<button v-else-if="category" type="button" class="_textButton" @click="category = ''">{{ kp.all }}</button>
@@ -179,7 +180,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</MkResult>
 			<MkButton v-else-if="more" rounded full @click="load(true)">{{ i18n.ts.more }}</MkButton>
 		</section>
-		<XLookup v-if="$i && searchTerm && !featured && !loading && !failed && !more" :key="JSON.stringify([text, category])" :query="searchTerm" :category="category" @imported="load()"/>
+		<XLookup v-if="$i && searchTerm && !featured && !loading && !failed && !more" :key="JSON.stringify([text, category])" :query="searchTerm" :missing="!works.length" :category="category" @imported="load()"/>
 	</div>
 </XFrame>
 </template>
@@ -202,12 +203,17 @@ import MkWorkInterest from '@/components/MkWorkInterest.vue';
 import MkButton from '@/components/MkButton.vue';
 import { $i } from '@/i.js';
 import XRecommendations from './kuping-recommendations.vue';
+import { lang } from '@@/js/config.js';
 import XLookup from './kuping-lookup.vue';
 import XCover from './kuping-cover.vue';
 import XFrame from './kuping-frame.vue';
 import feed from './community-feed.module.scss';
 
 const props = defineProps<{ query?: string; featured?: string; initialCategory?: string }>();
+const searchHint = lang === 'zh-CN' ? '可加上季度、分篇或年份，如「进击的巨人 S3」'
+	: lang === 'zh-TW' ? '可加上季度、分篇或年份，如「進擊的巨人 S3」'
+		: lang === 'ja-JP' ? 'シーズン、パート、公開年を追加できます（例：進撃の巨人 S3）'
+			: 'Try a season, part or year, e.g. Attack on Titan S3';
 const kp = i18n.ts._kuping;
 const hub = i18n.ts._communityWorks;
 const fmt = i18n.tsx._kuping;

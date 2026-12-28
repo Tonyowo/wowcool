@@ -45,5 +45,5 @@ export class MiWorkSync {
 	public failures: number;
 
 	@Column('jsonb', { default: [] })
-	public history: { at: string; added: number; updated: number; skipped: number; failed: number; schedules?: number; scheduleFailed?: number; retry?: (string | WorkRetry)[] }[];
+	public history: { at: string; added: number; updated: number; skipped: number; failed: number; schedules?: number; scheduleFailed?: number; archiveYear?: number; archiveOffset?: number; candidates?: number; known?: number; review?: number; rejected?: number; archiveChecked?: number; archiveAdded?: number; requested?: number; archiveRejected?: number; retry?: (string | WorkRetry)[] }[];
 }

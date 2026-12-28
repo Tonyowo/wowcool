@@ -18,14 +18,24 @@ export function admissionIssue(work: Candidate) {
 
 // Generate review candidates only. Keep edition markers like part, OVA and movie intact.
 export function editionTags(category: string, tag: string): string[] {
-	if (category !== 'tv' && category !== 'anime') return [tag];
+	if (!['tv', 'anime', 'film'].includes(category)) return [tag];
 	const digits = '一二三四五六七八九十';
-	const suffix = /(?:第([一二三四五六七八九十]|[1-9]|10)季|season([1-9]|10))$/.exec(tag);
+	const part = /(?:第([一二三四五六七八九十]|[1-9]|10)(章|篇|部分)|part0?([1-9]|10))$/.exec(tag);
+	if (part && part.index) {
+		const stem = tag.slice(0, part.index);
+		const unit = part[2] || '部分';
+		const index = Number(part[1] || part[3]) || digits.indexOf(part[1]) + 1;
+		const variants = [tag, stem + '第' + digits[index - 1] + unit, stem + '第' + index + unit];
+		if (unit === '部分') variants.push(stem + 'part' + index, stem + 'part' + String(index).padStart(2, '0'));
+		return [...new Set(variants)];
+	}
+	if (category === 'film') return [tag];
+	const suffix = /(?:第([一二三四五六七八九十]|[1-9]|10)季|(?:season|(?<![a-z])s)0?([1-9]|10))$/.exec(tag);
 	const base = suffix ? tag.slice(0, suffix.index) : tag;
 	if (!base) return [tag];
 	const value = suffix?.[1] ?? suffix?.[2] ?? '1';
 	const n = Number(value) || digits.indexOf(value) + 1;
-	return [...new Set([tag, ...(n === 1 ? [base] : []), base + '第' + digits[n - 1] + '季', base + '第' + n + '季', base + 'season' + n])];
+	return [...new Set([tag, ...(n === 1 ? [base] : []), base + '第' + digits[n - 1] + '季', base + '第' + n + '季', base + 'season' + n, base + 's' + n, base + 's' + String(n).padStart(2, '0')])];
 }
 
 export function repairFields(work: Candidate & { releaseDate: string; lockedFields: readonly string[] }) {

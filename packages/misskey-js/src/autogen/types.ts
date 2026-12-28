@@ -4785,6 +4785,16 @@ export type paths = {
          */
         post: operations['works___replies'];
     };
+    '/works/request-import': {
+        /**
+         * works/request-import
+         * @description No description provided.
+         *
+         *     **Internal Endpoint**: This endpoint is an API for the misskey mainframe and is not intended for use by third parties.
+         *     **Credential required**: *Yes*
+         */
+        post: operations['works___request-import'];
+    };
     '/works/save-subtitle': {
         /**
          * works/save-subtitle
@@ -16178,10 +16188,24 @@ export interface operations {
                         provider: 'bangumi' | 'neodb';
                         onDemand: boolean;
                         enabled: boolean;
+                        queued: number;
                         hours: number;
+                        published: number;
+                        pending: number;
+                        incomplete: number;
                         keywords: string;
                         nextRun: string | null;
                         history: {
+                            archiveChecked?: number;
+                            archiveAdded?: number;
+                            requested?: number;
+                            archiveRejected?: number;
+                            archiveYear?: number;
+                            archiveOffset?: number;
+                            candidates?: number;
+                            known?: number;
+                            review?: number;
+                            rejected?: number;
                             at: string;
                             added: number;
                             updated: number;
@@ -45741,6 +45765,85 @@ export interface operations {
             };
             /** @description I'm Ai */
             418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    'works___request-import': {
+        requestBody: {
+            content: {
+                'application/json': {
+                    title: string;
+                    /** @enum {string} */
+                    category: 'film' | 'tv' | '';
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        /** @enum {string} */
+                        status: 'queued' | 'invalid' | 'unavailable';
+                    };
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

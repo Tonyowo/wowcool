@@ -17,7 +17,7 @@ function attribute(text: string, key: string) {
 }
 
 export function titleSeason(title: string) {
-	return title.normalize('NFKC').toLowerCase().match(/第\s*([一二三四五六七八九十0-9]+)\s*[季期]|第\s*([一二三四五六七八九十0-9]+)\s*部(?!分)|(?:season|s)\s*(\d+)\b/);
+	return title.normalize('NFKC').toLowerCase().match(/第\s*([一二三四五六七八九十0-9]+)\s*[季期]|第\s*([一二三四五六七八九十0-9]+)\s*部(?!分)|(?:season|(?<![a-z])s)\s*0*(\d+)\b/);
 }
 
 function seasonNumbers(work: Edition) {
@@ -39,7 +39,10 @@ function segment(title: string) {
 	const digit = n.length === 1 ? '一二三四五六七八九十'.indexOf(n) : -1;
 	return [
 		digit < 0 ? n : String(digit + 1),
-		text.match(/前篇|後篇|后篇|前半|後半|后半|上篇|下篇|上半|下半/)?.[0].replace('後', '后'),
+		text.match(/前[篇編编]|[後后][篇編编]|前半|後半|后半|上篇|中篇|下篇|上半|下半/)?.[0].replace('後', '后').replace(/[編编]/, '篇'),
+		text.match(/第\s*([一二三四五六七八九十百0-9]+)\s*([章篇])/u)?.slice(1).join(''),
+		text.match(/(?:^|[^a-z])(ova|oad)(?:[^a-z]|$)/)?.[1],
+		text.match(/[\p{Script=Han}ぁ-んァ-ヶ]+[篇編]/u)?.[0].replace(/編$/, '篇').replace(/^後篇$/, '后篇'),
 		/特别篇|特別篇|特别編|特別編|\bspecials?\b/.test(text),
 		/剧场版|劇場版|劇場総集編|剧场总集篇|\bmovie\b/.test(text),
 		/最终季|最終季|final season/.test(text),

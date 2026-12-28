@@ -1119,6 +1119,10 @@ describe('community upgrade', () => {
 	test('catalogue sync is admin-only and checks categories before enabling', async () => {
 		const options = { provider: 'bangumi', enabled: true, hours: 6, keywords: '' } as const;
 		expect((await api('admin/work-sync', {}, alice)).status).toBe(403);
+		const request = { title: '星海', category: 'tv' } as const;
+		expect((await api('works/request-import', request)).body.error.code).toBe('ACCESS_DENIED');
+		expect((await api('works/request-import', request, alice)).body.status).toBe('unavailable');
+		expect((await api('works/request-import', { ...request, title: 'https://example.org' }, alice)).body.status).toBe('invalid');
 		expect((await api('admin/update-work-sync', options, alice)).status).toBe(403);
 		expect((await api('admin/update-work-sync', { ...options, provider: 'neodb' }, rootUser)).status).toBe(400);
 		expect((await api('admin/update-work-sync', { ...options, hours: 0 }, rootUser)).status).toBe(400);
@@ -1143,6 +1147,7 @@ describe('community upgrade', () => {
 		let offline = false;
 		const service = new WorkSyncService(db, {
 			async send(url: string) {
+				if (url.includes('/v0/subjects?')) return { json: async () => ({ data: [] }) };
 				if (url.endsWith('/101/characters')) return { json: async () => [{ id: 88, type: 1, relation: '主角', actors: [{ id: 12, name: '青空声优' }] }] };
 				if (url.endsWith('/characters/88')) return { json: async () => ({ id: 88, type: 1, name: '若葉', nsfw: false }) };
 				if (url.includes('/v0/episodes?')) {
@@ -1684,6 +1689,9 @@ describe('community upgrade', () => {
 		const { interestRevision } = (await api('admin/meta', {}, rootUser)).body;
 		expect((await api('admin/update-meta', { interestRevision, interestCategories: [category] }, rootUser)).status).toBe(204);
 		const list = (await api('works/search', { query: '星舟' }, observer)).body;
+		for (const query of ['星舟 S02', '星舟第2季', '星舟 Season 2']) {
+			expect((await api('works/search', { query }, viewer)).body.map(w => w.tag)).toEqual(['星舟第二季']);
+		}
 		const ids = tags.map(tag => list.find(w => w.tag === tag)!.id);
 		expect(new Set(ids).size).toBe(4);
 		const watch = (key: string, watched: number) => api('i/registry/set', { scope: ['client', 'community', 'watchlist'], key, value: { watched } }, viewer);
@@ -1695,6 +1703,7 @@ describe('community upgrade', () => {
 			await watch(tag, i + 1);
 			await post(viewer, { text: '独立长评 ' + i + '\n#酷评长评 #' + tag });
 		}
+		expect((await api('works/library', { query: '星舟 S02' }, viewer)).body.items).toHaveLength(1);
 		const [first, second] = ids;
 		const reviewId = (await ratings(first)).reviews[0].reviewId;
 		const reply = { reviewId, action: 'reply', replyId: randomUUID(), body: '第一季的回复' } as const;
