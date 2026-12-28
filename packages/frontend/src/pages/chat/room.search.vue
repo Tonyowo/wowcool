@@ -22,16 +22,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<button class="_button" :aria-pressed="mine" @click="mine = !mine"><i class="ti ti-user" aria-hidden="true"></i> {{ i18n.ts._roomDaily.mine }}</button>
 		<button class="_button" :aria-pressed="files" @click="files = !files"><i class="ti ti-paperclip" aria-hidden="true"></i> {{ i18n.ts._roomDaily.attachments }}</button>
 	</div>
-	<MkFoldableSection v-if="searched">
-		<template #header>{{ i18n.ts._groupChat.results }}</template>
-
+	<section v-if="searched" :aria-label="i18n.ts._groupChat.results">
 		<div v-if="searchResults.length > 0" class="_gaps_s">
 			<div v-for="message in searchResults" :key="message.id" :class="$style.searchResultItem">
 				<XMessage :message="message" :isSearchResult="true" canLocate @locate="emit('locate', $event)" @deleted="emit('deleted', $event)"/>
 			</div>
 		</div>
 		<MkResult v-else-if="!loading && !failed" type="empty" emptyIcon="ti-search" :text="i18n.ts._communitySearch.empty"/>
-	</MkFoldableSection>
+	</section>
 	<MkLoading v-if="loading"/>
 	<MkError v-else-if="failed && !results.length" @retry="search()"/>
 	<MkButton v-else-if="failed || more" rounded @click="search(results.length > 0)">{{ failed ? i18n.ts._viewFeedback.retryPage : i18n.ts.loadMore }}</MkButton>
@@ -46,7 +44,6 @@ import XMessage from './XMessage.vue';
 import MkButton from '@/components/MkButton.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import MkInput from '@/components/MkInput.vue';
-import MkFoldableSection from '@/components/MkFoldableSection.vue';
 
 const props = defineProps<{
 	userId?: string;
@@ -67,7 +64,7 @@ const files = ref(false);
 const loading = ref(false);
 const failed = ref(false);
 const more = ref(false);
-const canSearch = computed(() => !!searchQuery.value.trim() || files.value);
+const canSearch = computed(() => !!searchQuery.value.trim() || files.value || mine.value);
 let controller: AbortController | undefined;
 
 function reset() {
@@ -97,9 +94,13 @@ async function search(append = false) {
 			onlyMine: mine.value, withFiles: files.value, limit: 20,
 			untilId: results.value.at(-1)?.id,
 		}, undefined, current.signal);
-		if (current.signal.aborted) return;
-		results.value.push(...page);
-		more.value = page.length === 20;
+		if (current.signal.aborted) {
+			if (controller === current) failed.value = true;
+			return;
+		}
+		const seen = new Set(results.value.map(message => message.id));
+		results.value.push(...page.filter(message => !seen.has(message.id)));
+		more.value = page.length === 20 && !seen.has(page[page.length - 1].id);
 		searched.value = true;
 	} catch {
 		if (controller === current) failed.value = true;
@@ -126,6 +127,9 @@ async function search(append = false) {
 		padding-inline: 12px;
 		min-height: 44px;
 		border-radius: 22px;
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
 		background: var(--MI_THEME-panel);
 		&[aria-pressed=true] {
 			color: var(--MI_THEME-accent);
@@ -136,7 +140,7 @@ async function search(append = false) {
 
 .searchResultItem {
 	padding: 12px;
-	border: solid 1px var(--MI_THEME-divider);
+	background: var(--MI_THEME-panel);
 	border-radius: 12px;
 }
 </style>

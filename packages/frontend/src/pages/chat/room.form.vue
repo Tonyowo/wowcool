@@ -35,7 +35,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<span class="_nowrap">{{ file.name }}</span><i class="ti ti-x" aria-hidden="true"></i>
 	</button>
 	<div :class="$style.bar" @compositionstart="composing = true" @compositionend="finishComposition">
-		<button class="_button" :disabled="isSpeakMuted" :aria-label="i18n.ts.selectFile" :class="$style.button" @click="chooseFile"><i class="ti ti-photo" aria-hidden="true"></i></button>
+		<button class="_button" :disabled="isSpeakMuted" :title="attachmentHint" :aria-label="attachmentHint" :class="$style.button" @click="chooseFile"><i class="ti ti-paperclip" aria-hidden="true"></i></button>
 		<MkPostFormTextEditor
 			ref="textEditorEl"
 			v-model="text"
@@ -53,12 +53,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</button>
 	</div>
 	<ComposerEmojiPicker v-if="emojiOpen && !emojiDisabled" embedded :class="$style.emojiPanel" :pinnedEmojis="pinnedEmojis" @chosen="chooseEmoji" @esc="dismissEmoji"/>
-	<input ref="fileEl" style="display: none;" type="file" @change="onChangeFile"/>
 </div>
 </template>
 
 <script lang="ts" setup>
-import { onMounted, watch, ref, shallowRef, computed, nextTick, onBeforeUnmount, useTemplateRef } from 'vue';
+import { onMounted, watch, ref, computed, nextTick, onBeforeUnmount, useTemplateRef } from 'vue';
 import * as Misskey from 'misskey-js';
 import { useTemporaryHide } from '@/utility/temporary-hide.js';
 import { canRestoreRejectedMessage, messageDraft, newPendingMessage } from './message-draft.js';
@@ -67,6 +66,7 @@ import { caretScrollDelta } from './mobile-layout.js';
 import { i18n } from '@/i18n.js';
 import { toASCII } from 'punycode.js';
 import { formatTimeString } from '@/utility/format-time-string.js';
+import { attachmentLabel } from '@/utility/chat-system-event-text.js';
 import { selectFile } from '@/utility/drive.js';
 import * as os from '@/os.js';
 import { useComposerOffline } from '@/composables/use-composer-offline.js';
@@ -90,7 +90,6 @@ const props = defineProps<{
 }>();
 
 const textEditorEl = useTemplateRef<InstanceType<typeof MkPostFormTextEditor>>('textEditorEl');
-const fileEl = shallowRef<HTMLInputElement>();
 
 const owner = ensureSignin();
 const ownerId = owner.id;
@@ -111,7 +110,7 @@ function replyTo(message: Pick<Misskey.entities.ChatMessage, 'id' | 'text' | 'fr
 	if (isSpeakMuted.value || !message.fromUser) return;
 	replyUnavailable.value = false;
 	replyId.value = message.id;
-	replyLabel.value = (message.fromUser.name || message.fromUser.username) + ' · ' + (message.text || (message.file?.type.startsWith('image/') ? i18n.ts.image : i18n.ts.file));
+	replyLabel.value = (message.fromUser.name || message.fromUser.username) + ' · ' + (message.text || attachmentLabel(message.file?.type));
 	textEditorEl.value?.focus();
 }
 
@@ -135,7 +134,7 @@ function refreshReply() {
 			(message.fromUserId === ownerId && message.toUserId === props.user?.id) ||
 			(message.toUserId === ownerId && message.fromUserId === props.user?.id));
 		if (sameChat && message.fromUser) {
-			replyLabel.value = (message.fromUser.name || message.fromUser.username) + ' · ' + (message.text || (message.file?.type.startsWith('image/') ? i18n.ts.image : i18n.ts.file));
+			replyLabel.value = (message.fromUser.name || message.fromUser.username) + ' · ' + (message.text || attachmentLabel(message.file?.type));
 		} else {
 			replyDeleted(messageId);
 		}
@@ -196,6 +195,12 @@ const isSpeakMuted = computed(() => props.room?.isSpeakMuted ?? false);
 const emojiDisabled = computed(() => isSpeakMuted.value || sending.value);
 watch(emojiDisabled, disabled => {
 	if (disabled) emojiOpen.value = false;
+});
+const attachmentHint = computed(() => {
+	const types = owner.policies.uploadableFileTypes;
+	return types?.length === 2 && types.includes('image/*') && types.includes('video/*')
+		? `${i18n.ts.selectFile} (${i18n.ts.image} / ${i18n.ts.video})`
+		: i18n.ts.selectFile;
 });
 const canSend = computed(() => !pending.value && !isSpeakMuted.value && !replyUnavailable.value && (!!text.value.trim() || file.value != null));
 const textareaPlaceholder = computed(() => isSpeakMuted.value ? i18n.ts._groupChat.mutedHint : props.room ? i18n.ts._messageCenter.typeGroup : i18n.ts._messageCenter.typeMessage);
@@ -270,9 +275,24 @@ function onPaste(ev: ClipboardEvent) {
 	uploadFile(new File([pasted], name, { type: pasted.type }));
 }
 
+function attach(selected: Attachment | undefined) {
+	if (unmounted || !selected || isSpeakMuted.value) return;
+	if (file.value) {
+		os.toast(i18n.ts._groupChat.oneFile);
+		return;
+	}
+	file.value = selected;
+}
+
 function uploadFile(source: File) {
+	if (file.value) {
+		os.toast(i18n.ts._groupChat.oneFile);
+		return;
+	}
 	os.launchUploader([source], { multiple: false }).then(files => {
-		if (!unmounted && files[0]) file.value = files[0];
+		attach(files[0]);
+	}).catch(error => {
+		if (!unmounted && error) os.toast(i18n.ts._communityContent.failed);
 	});
 }
 
@@ -332,7 +352,7 @@ function onDrop(ev: DragEvent): void {
 	{
 		const droppedData = getDragData(ev, 'driveFiles');
 		if (droppedData != null) {
-			if (droppedData.length === 1) file.value = droppedData[0];
+			if (droppedData.length === 1) attach(droppedData[0]);
 			else os.toast(i18n.ts._groupChat.oneFile);
 			ev.preventDefault();
 		}
@@ -351,21 +371,19 @@ function onKeydown(ev: KeyboardEvent) {
 }
 
 function chooseFile(ev: PointerEvent) {
+	if (file.value) {
+		os.toast(i18n.ts._groupChat.oneFile);
+		return;
+	}
 	selectFile({
 		anchorElement: ev.currentTarget ?? ev.target,
 		multiple: false,
 		label: i18n.ts._groupChat.chooseFile,
 	}).then(selectedFile => {
-		if (!unmounted && selectedFile) file.value = selectedFile;
+		attach(selectedFile);
+	}).catch(error => {
+		if (!unmounted && error) os.toast(i18n.ts._communityContent.failed);
 	});
-}
-
-function onChangeFile() {
-	if (fileEl.value == null || fileEl.value.files == null) return;
-
-	if (fileEl.value.files[0]) {
-		uploadFile(fileEl.value.files[0]);
-	}
 }
 
 async function send(retry = false) {
@@ -429,9 +447,14 @@ async function send(retry = false) {
 		} else if (code === 'CHAT_NOT_ALLOWED' || code === 'YOU_HAVE_BEEN_BLOCKED' || code === 'NO_SUCH_ROOM' || code === 'NO_SUCH_USER') {
 			sendError.value = labels.chatForbidden;
 			if (code === 'CHAT_NOT_ALLOWED' || code === 'NO_SUCH_ROOM') emit('permissionChanged');
-		} else if (code === 'REPEATED_CHAT_LINK' || code === 'RATE_LIMIT_EXCEEDED' || code === 'MENTION_ALL_RATE_LIMITED') {
+		} else if (code === 'MENTION_ALL_RATE_LIMITED') {
+			sendError.value = labels.chatAllCooldown;
+		} else if (code === 'MENTION_ALL_FORBIDDEN') {
+			sendError.value = labels.chatAllForbidden;
+			emit('permissionChanged');
+		} else if (code === 'REPEATED_CHAT_LINK' || code === 'RATE_LIMIT_EXCEEDED') {
 			sendError.value = i18n.ts.rateLimitExceeded;
-		} else if (code === 'MENTION_ALL_FORBIDDEN' || code === 'ROLE_PERMISSION_DENIED') {
+		} else if (code === 'ROLE_PERMISSION_DENIED') {
 			sendError.value = i18n.ts.permissionDeniedErrorDescription;
 		} else if (code === 'INVALID_PARAM') {
 			sendError.value = i18n.ts.invalidParamErrorDescription;
@@ -481,7 +504,7 @@ onMounted(() => {
 	if (textEditorEl.value != null) {
 		autocompleteInstance = new Autocomplete(textEditorEl.value.getAutocompleteTarget(), text, undefined, {
 			chatRoomId: props.room?.id,
-			includeMentionAll: canMentionAll.value,
+			get includeMentionAll() { return canMentionAll.value; },
 		});
 	}
 
@@ -597,9 +620,7 @@ defineExpose({
 	overflow-wrap: anywhere;
 
 	[contenteditable=false] {
-		vertical-align: middle;
 		max-width: 100%;
-		line-height: 1;
 	}
 
 	img {

@@ -204,7 +204,7 @@ export class NotificationService implements OnApplicationShutdown {
 		// テスト通知の場合は即時発行
 		const interval = notification.type === 'test' ? 0 : 2000;
 		trackPromise(setTimeout(interval, 'unread notification', { signal: this.#shutdownController.signal }).then(async () => {
-			const readState = await this.notificationReadService.getState(notifieeId);
+			const readState = await this.notificationReadService.getState(notifieeId, 'raw');
 			if (readState.states[notification.id] !== false) return;
 
 			this.globalEventService.publishMainStream(notifieeId, 'unreadNotification', packed);
@@ -258,51 +258,27 @@ export class NotificationService implements OnApplicationShutdown {
 		let sinceTime = sinceId ? this.toXListId(sinceId) : null;
 		let untilTime = untilId ? this.toXListId(untilId) : null;
 
-		let notifications: MiNotification[];
-		for (; ;) {
-			let notificationsRes: [id: string, fields: string[]][];
-
-			// sinceidのみの場合は古い順、そうでない場合は新しい順。 QueryService.makePaginationQueryも参照
-			if (sinceTime && !untilTime) {
-				notificationsRes = await this.redisClient.xrange(
-					`notificationTimeline:${userId}`,
-					'(' + sinceTime,
-					'+',
-					'COUNT', limit);
-			} else {
-				notificationsRes = await this.redisClient.xrevrange(
-					`notificationTimeline:${userId}`,
-					untilTime ? '(' + untilTime : '+',
-					sinceTime ? '(' + sinceTime : '-',
-					'COUNT', limit);
-			}
-
-			if (notificationsRes.length === 0) {
-				return [];
-			}
-
-			notifications = notificationsRes.map(x => JSON.parse(x[1][1])) as MiNotification[];
-
-			if (includeTypes && includeTypes.length > 0) {
-				notifications = notifications.filter(notification => includeTypes.includes(notification.type));
-			} else if (excludeTypes && excludeTypes.length > 0) {
-				notifications = notifications.filter(notification => !excludeTypes.includes(notification.type));
-			}
-
-			if (notifications.length !== 0) {
-				// 通知が１件以上ある場合は返す
-				break;
-			}
-
-			// フィルタしたことで通知が0件になった場合、次のページを取得する
-			if (sinceId && !untilId) {
-				sinceTime = notificationsRes[notificationsRes.length - 1][0];
-			} else {
-				untilTime = notificationsRes[notificationsRes.length - 1][0];
-			}
+		const notifications: MiNotification[] = [];
+		const forward = !!sinceId && !untilId;
+		const key = `notificationTimeline:${userId}`;
+		let batch = limit;
+		while (notifications.length < limit) {
+			const rows = forward
+				? await this.redisClient.xrange(key, '(' + sinceTime, '+', 'COUNT', batch)
+				: await this.redisClient.xrevrange(key, untilTime ? '(' + untilTime : '+', sinceTime ? '(' + sinceTime : '-', 'COUNT', batch);
+			if (!rows.length) break;
+			const candidates = rows.map(row => JSON.parse(row[1][1]) as MiNotification)
+				.filter(item => includeTypes?.length ? includeTypes.includes(item.type) : !excludeTypes?.includes(item.type));
+			const hidden = await this.notificationReadService.hiddenIds(userId, candidates);
+			notifications.push(...candidates.filter(item => !hidden.has(item.id)).slice(0, limit - notifications.length));
+			if (rows.length < batch) break;
+			// Advance using the raw stream boundary, even when every row was filtered out.
+			if (forward) sinceTime = rows[rows.length - 1][0];
+			else untilTime = rows[rows.length - 1][0];
+			batch = 100;
 		}
-
-		const readState = await this.notificationReadService.getState(userId);
+		if (!notifications.length) return [];
+		const readState = await this.notificationReadService.getState(userId, 'raw');
 		return notifications.map(notification => ({ ...notification, isRead: readState.states[notification.id] ?? true }));
 	}
 

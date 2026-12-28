@@ -48,7 +48,7 @@ const ROOM_INVITE_LINK_CODE_LENGTH = 12;
 const MAX_REACTIONS_PER_MESSAGE = 100;
 const ROOM_MENTION_ALL_COOLDOWN_MS = 1000 * 60 * 10;
 const isCustomEmojiRegexp = /^:([\w+-]+)(?:@\.)?:$/;
-const mentionAllRegexp = /(^|[\s\u3000])@(all|everyone|全体成员|全體成員|全員)(?=$|[\s\u3000.,!?，。！？:：;；])/i;
+const mentionAllRegexp = /(^|[\s\u3000])@(all|everyone|全员|全体成员|全體成員|全員)(?=$|[\s\u3000.,!?，。！？:：;；])/i;
 
 // TODO: ReactionServiceのやつと共通化
 function normalizeEmojiString(x: string) {
@@ -183,12 +183,12 @@ export class ChatService implements OnApplicationShutdown {
 
 	// The receipt and the message commit together. ON CONFLICT waits for a concurrent
 	// sender, then the next statement can read the winner on the same primary.
-	private async storeMessage(message: Partial<MiChatMessage> & Pick<MiChatMessage, 'id' | 'fromUserId'>, clientMessageId?: string, rateLimited = false) {
+	private async storeMessage(message: Partial<MiChatMessage> & Pick<MiChatMessage, 'id' | 'fromUserId'>, clientMessageId?: string) {
 		if (!clientMessageId && !message.replyId && !message.toRoomId) {
-			if (rateLimited) throw new Error('mention all is rate limited');
 			return { inserted: await this.chatMessagesRepository.insertOne(message), replay: false };
 		}
 
+		let reservedKey: string | undefined;
 		return await this.chatMessagesRepository.manager.transaction('READ COMMITTED', async manager => {
 			if (clientMessageId) {
 				const key = { fromUserId: message.fromUserId, clientMessageId };
@@ -205,7 +205,6 @@ export class ChatService implements OnApplicationShutdown {
 				}
 			}
 
-			if (rateLimited) throw new Error('mention all is rate limited');
 			if (message.toRoomId) {
 				// Replays have already returned above. Limit repeated promotional links across rooms.
 				const link = message.text?.match(/https?:\/\/[^\s?#]+/i)?.[0].toLowerCase();
@@ -224,6 +223,7 @@ export class ChatService implements OnApplicationShutdown {
 					});
 					if (!member) throw new ChatNotAllowedError();
 					if (this.isRoomSpeakMuted(member)) throw new Error('you are muted in the room');
+					if (message.mentionAll && member.role !== 'admin') throw new Error('mention all is forbidden');
 				}
 			}
 			if (message.replyId) {
@@ -234,7 +234,21 @@ export class ChatService implements OnApplicationShutdown {
 				if (!original || !canQuoteMessage(message, original)) throw new ChatReplyUnavailableError();
 			}
 			await manager.insert(MiChatMessage, message);
-			return { inserted: await manager.findOneByOrFail(MiChatMessage, { id: message.id }), replay: false };
+			const inserted = await manager.findOneByOrFail(MiChatMessage, { id: message.id });
+			// Reserve only after validation and receipt replay, across all server workers.
+			if (message.mentionAll && message.toRoomId) {
+				const key = this.getRoomMentionAllCooldownKey(message.fromUserId, message.toRoomId);
+				if (!await this.redisClient.set(key, message.id, 'PX', ROOM_MENTION_ALL_COOLDOWN_MS, 'NX')) {
+					throw new Error('mention all is rate limited');
+				}
+				reservedKey = key;
+			}
+			return { inserted, replay: false };
+		}).catch(async (error: unknown) => {
+			if (reservedKey) {
+				await this.redisClient.eval("if redis.call('get',KEYS[1])==ARGV[1] then return redis.call('del',KEYS[1]) end return 0", 1, reservedKey, message.id);
+			}
+			throw error;
 		});
 	}
 
@@ -437,7 +451,6 @@ export class ChatService implements OnApplicationShutdown {
 		if (mentionAll && !this.canMentionAll(memberships, fromUser.id)) {
 			throw new Error('mention all is forbidden');
 		}
-		const rateLimited = mentionAll && await this.redisClient.get(this.getRoomMentionAllCooldownKey(fromUser.id, toRoom.id)) != null;
 		const mentionIds = mentionAll ? [] : this.resolveRoomMentionIds(params.text, memberships, fromUser).filter(id => id !== fromUser.id);
 		const mentionTargetIds = new Set(mentionAll ? membershipsOtherThanMe.map(member => member.userId) : mentionIds);
 
@@ -454,11 +467,8 @@ export class ChatService implements OnApplicationShutdown {
 			uri: params.uri ?? null,
 		} satisfies Partial<MiChatMessage>;
 
-		const { inserted, replay } = await this.storeMessage(message, params.clientMessageId, rateLimited);
+		const { inserted, replay } = await this.storeMessage(message, params.clientMessageId);
 		if (replay) return await this.chatEntityService.packMessageLiteForRoom(inserted);
-		if (mentionAll) {
-			this.redisClient.set(this.getRoomMentionAllCooldownKey(fromUser.id, toRoom.id), message.id, 'PX', ROOM_MENTION_ALL_COOLDOWN_MS);
-		}
 
 		const packedMessage = await this.chatEntityService.packMessageLiteForRoom(inserted);
 

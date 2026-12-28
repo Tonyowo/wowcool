@@ -5,14 +5,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div :class="[$style.shell, { [$style.side]: side || embedded }]">
-	<PageWithHeader v-model:tab="primaryTab" :class="$style.page" :actions="headerActions" :tabs="prefer.s.showPageTabBarBottom ? [] : headerTabs" :swipable="true">
+	<PageWithHeader v-model:tab="primaryTab" :class="$style.page" :actions="headerActions" :tabs="prefer.s.showPageTabBarBottom ? [] : headerTabs" :swipable="true" preserveTabContent>
 		<template #header>
 			<div ref="bar" :class="$style.bar">
 				<button v-for="item in headerTabs" :key="item.key" type="button" class="_button" :class="$style.tab" :aria-pressed="primaryTab === item.key" :title="item.title" @click="primaryTab = item.key">
 					<span class="_nowrap">{{ item.title }}</span>
 					<span v-if="item.count > 0" :class="$style.count">{{ item.count > 99 ? '99+' : item.count }}</span>
 				</button>
-				<button v-for="action in headerActions" :key="action.icon" class="_button" :class="$style.action" :aria-label="action.text" :title="action.text" @click="action.handler"><i :class="action.icon" aria-hidden="true"></i></button>
+				<button v-for="action in headerActions" :key="action.icon" class="_button" :disabled="reading" :class="$style.action" :aria-label="action.text" :title="action.text" @click="action.handler"><i :class="action.icon" aria-hidden="true"></i></button>
 			</div>
 		</template>
 		<div :class="$style.body">
@@ -40,35 +40,40 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkInfo v-if="summaryFailed && primaryTab === 'conversation'" warn>
 				{{ i18n.ts._communityContent.syncFailed }} <button class="_textButton" @click="fetchCounts">{{ i18n.ts.retry }}</button>
 			</MkInfo>
-			<XHome
-				v-if="chatAvailable && tab === 'conversation'"
-				:filter="filter"
-				:query="q"
-				@unread="historyUnread = $event"
-				@discoverGroups="openGroups('discover')"
-				@update:filter="filter = $event"
-				@update:query="q = $event"
-			>
-				<template #tools>
-					<button v-if="$i?.policies.chatAvailability === 'available'" type="button" class="_button" :class="$style.tool" :title="i18n.ts._community.startChat" @click="startChat"><i class="ti ti-message-plus" aria-hidden="true"></i><span>{{ i18n.ts._communityLayout.newChat }}</span></button>
-					<button type="button" class="_button" :class="$style.tool" :title="i18n.ts._messageCenter.groupHub" @click="openGroups(null)"><i class="ti ti-users-group" aria-hidden="true"></i><span>{{ i18n.ts._communityLayout.chatGroups }}</span></button>
-				</template>
-				<div v-if="tasks.length" :class="$style.tasks">
-					<button v-for="item in tasks" :key="item.target" type="button" class="_button" @click="openGroups(item.target)">
-						{{ item.label }} <b v-if="!summaryFailed">{{ item.count }}</b>
-					</button>
-				</div>
-			</XHome>
-			<XGroups v-else-if="chatAvailable && tab === 'groups'" :key="taskTarget ?? 'all'" :focusTarget="taskTarget" :discover="groupsFocusTarget === 'discover'" :tasks="tasks" :summaryFailed="summaryFailed" @back="tab = 'conversation'" @focus="openGroups"/>
-			<div v-else-if="tab === 'interactions' || tab === 'notifications'" class="_gaps">
-				<MkA v-if="tab === 'interactions' && (category === 'followers' || category === 'interactions') && $i?.hasPendingReceivedFollowRequest" :class="$style.shortcuts" to="/my/follow-requests">{{ i18n.ts.followRequests }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
-				<MkStreamingNotificationsTimeline ref="activity" :key="tab + (tab === 'notifications' ? systemCategory : category)" inbox :class="$style.notifications" :excludeTypes="excludeTypes">
-					<template v-if="tab === 'interactions'" #empty>
-						<MkResult type="empty" emptyIcon="ti-message-heart" :text="i18n.ts._messageCenter.emptyInteractions"/>
+			<KeepAlive>
+				<XHome
+					v-if="chatAvailable && tab === 'conversation'"
+					:filter="filter"
+					:query="q"
+					@unread="historyUnread = $event"
+					@discoverGroups="openGroups('discover')"
+					@update:filter="filter = $event"
+					@update:query="q = $event"
+				>
+					<template #tools>
+						<button v-if="$i?.policies.chatAvailability === 'available'" type="button" class="_button" :class="$style.tool" :title="i18n.ts._community.startChat" @click="startChat"><i class="ti ti-message-plus" aria-hidden="true"></i><span>{{ i18n.ts._communityLayout.newChat }}</span></button>
+						<button type="button" class="_button" :class="$style.tool" :title="i18n.ts._messageCenter.groupHub" @click="openGroups(null)"><i class="ti ti-users-group" aria-hidden="true"></i><span>{{ i18n.ts._communityLayout.chatGroups }}</span></button>
 					</template>
-				</MkStreamingNotificationsTimeline>
+					<div v-if="tasks.length" :class="$style.tasks">
+						<button v-for="item in tasks" :key="item.target" type="button" class="_button" @click="openGroups(item.target)">
+							{{ item.label }} <b v-if="!summaryFailed">{{ item.count }}</b>
+						</button>
+					</div>
+				</XHome>
+			</KeepAlive>
+			<XGroups v-if="chatAvailable && tab === 'groups'" :key="taskTarget ?? 'all'" :focusTarget="taskTarget" :discover="groupsFocusTarget === 'discover'" :tasks="tasks" :summaryFailed="summaryFailed" @back="tab = 'conversation'" @focus="openGroups"/>
+			<div v-show="isTimeline" class="_gaps">
+				<MkA v-if="tab === 'interactions' && (category === 'followers' || category === 'interactions') && $i?.hasPendingReceivedFollowRequest" :class="$style.request" to="/my/follow-requests"><i class="ti ti-user-plus" aria-hidden="true"></i> {{ i18n.ts.followRequests }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+				<KeepAlive :max="4">
+					<MkStreamingNotificationsTimeline v-if="isTimeline" :key="listKey" inbox :class="$style.notifications" :excludeTypes="excludeTypes">
+						<template #empty>
+							<MkResult v-if="tab === 'interactions' && !(category === 'followers' && $i?.hasPendingReceivedFollowRequest)" type="empty" emptyIcon="ti-message-heart" :text="i18n.ts._messageCenter.emptyInteractions"/>
+							<MkResult v-else-if="tab === 'notifications' && (systemCategory !== 'system' || (!workCount && !seriesCount))" type="empty" emptyIcon="ti-bell" :text="i18n.ts.noNotifications"/>
+						</template>
+					</MkStreamingNotificationsTimeline>
+				</KeepAlive>
 			</div>
-			<div v-else-if="tab === 'directNotes'" class="_gaps">
+			<div v-if="tab === 'directNotes'" class="_gaps">
 				<MkInfo>{{ i18n.ts._community.directedInfo }}</MkInfo>
 				<MkNotesTimeline :paginator="directNotesPaginator"/>
 			</div>
@@ -79,7 +84,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import XWorkAlerts from '@/pages/kuping-alerts.vue';
-import { computed, markRaw, onActivated, onDeactivated, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue';
+import { computed, markRaw, nextTick, shallowRef, onActivated, onDeactivated, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue';
 import { useInterval } from '@@/js/use-interval.js';
 import XSeriesUpdates from '../gallery/series-updates.vue';
 import XHome from './home.home.vue';
@@ -101,7 +106,7 @@ import { definePage } from '@/page.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { onAppResume } from '@/utility/app-resume.js';
 import { emitChatHomeInvalidated } from './state.js';
-import { useGlobalEvent } from '@/events.js';
+import { globalEvents, useGlobalEvent } from '@/events.js';
 import { useRouter } from '@/router.js';
 import { i18n } from '@/i18n.js';
 import MkNotesTimeline from '@/components/MkNotesTimeline.vue';
@@ -109,7 +114,7 @@ import { Paginator } from '@/utility/paginator.js';
 import type { entities } from 'misskey-js';
 import MkStreamingNotificationsTimeline from '@/components/MkStreamingNotificationsTimeline.vue';
 import MkInfo from '@/components/MkInfo.vue';
-import { unreadGroups } from '@/utility/notification-groups.js';
+import { unreadGroups, unreadIds } from '@/utility/notification-groups.js';
 import { excludedNotificationTypes } from '@/utility/notification-categories.js';
 import { updateCurrentAccount } from '@/accounts.js';
 import * as os from '@/os.js';
@@ -142,8 +147,6 @@ const primaryTab = computed<ChatHomeTab>({
 			navigateToInbox(next);
 			return;
 		}
-		const page = bar.value?.closest<HTMLElement>('._pageScrollable');
-		if (page) page.scrollTop = 0;
 		tab.value = next;
 	},
 });
@@ -196,22 +199,42 @@ const systemCategories = [
 	{ key: 'achievements', label: i18n.ts.achievements },
 ] as const;
 const systemCategory = ref(parseSystemCategory(props.category));
-const excludeTypes = computed(() => excludedNotificationTypes(tab.value === 'notifications' ? systemCategory.value : category.value));
+const exclusions = new Map([...categories, ...systemCategories].map(({ key }) => [key, excludedNotificationTypes(key)]));
+const excludeTypes = computed(() => exclusions.get(tab.value === 'notifications' ? systemCategory.value : category.value));
+const isTimeline = computed(() => tab.value === 'notifications' || tab.value === 'interactions');
+const listKey = computed(() => tab.value === 'notifications' ? systemCategory.value
+	: tab.value === 'interactions' ? category.value : tab.value);
+const offsets = new Map<string, number>();
+watch(listKey, (key, previous) => {
+	const page = bar.value?.closest<HTMLElement>('._pageScrollable');
+	if (!page || !active) return;
+	offsets.set(previous, page.scrollTop);
+	page.scrollTop = 0;
+	void nextTick(() => {
+		if (listKey.value === key && active) page.scrollTop = offsets.get(key) ?? 0;
+	});
+});
+
 const directNotesPaginator = markRaw(new Paginator('notes/mentions', {
 	limit: 10,
 	params: { visibility: 'specified' },
 }));
 
-const activity = useTemplateRef('activity');
 const reading = ref(false);
+const snapshot = shallowRef<entities.Notification[] | null>(null);
+const scopedIds = computed(() => snapshot.value && unreadIds(snapshot.value, tab.value === 'notifications'));
+const extras = computed(() => workCount.value + seriesCount.value);
+const scopeLabel = computed(() => tab.value === 'notifications' ? i18n.ts._messageCenter.readSystem : i18n.ts._messageCenter.readActivity);
+const hasScope = computed(() => scopedIds.value != null || !$i?.hasUnreadNotification);
+const checking = ref(false);
 const headerActions = computed<PageHeaderItem[]>(() => {
 	const actions: PageHeaderItem[] = [];
 	const chat = tab.value === 'conversation';
 	if (chat ? chatCount.value || $i?.hasUnreadChatMessages
-		: (tab.value === 'interactions' || tab.value === 'notifications') && ($i?.hasUnreadNotification || workCount.value > 0 || seriesCount.value > 0)) {
+		: isTimeline.value && !checking.value && ((scopedIds.value?.length ?? $i?.hasUnreadNotification) || (tab.value === 'notifications' && extras.value > 0))) {
 		actions.push({
 			icon: 'ti ti-checks',
-			text: chat ? i18n.ts._community.readChats : labels.readAll,
+			text: chat ? i18n.ts._community.readChats : hasScope.value ? scopeLabel.value : labels.readAll,
 			handler: () => readAll(chat),
 		});
 	}
@@ -221,12 +244,17 @@ const headerActions = computed<PageHeaderItem[]>(() => {
 async function readAll(chat: boolean) {
 	if (reading.value) return;
 	reading.value = true;
+	const ids = scopedIds.value;
+	const system = tab.value === 'notifications';
+	const scoped = hasScope.value;
 	try {
 		const { canceled } = await os.confirm({
 			type: 'question',
 			okText: i18n.ts.markAllAsRead,
-			title: chat ? i18n.ts._community.readChats : labels.readAll,
-			text: chat ? i18n.ts._messageCenter.chatReadScope : i18n.ts._messageCenter.activityReadScope,
+			title: chat ? i18n.ts._community.readChats : scoped ? scopeLabel.value : labels.readAll,
+			text: chat ? i18n.ts._messageCenter.chatReadScope
+				: !scoped ? i18n.ts._messageCenter.activityReadScope
+				: system ? i18n.ts._messageCenter.systemScope : i18n.ts._messageCenter.interactionScope,
 		});
 		if (canceled) return;
 		if (chat) {
@@ -237,11 +265,19 @@ async function readAll(chat: boolean) {
 			updateCurrentAccount({ hasUnreadChatMessages: false });
 			emitChatHomeInvalidated({ reason: 'chat-read-all-from-home' });
 		} else {
-			await os.apiWithDialog('notifications/mark-all-as-read', {});
-			activity.value?.markAllRead?.();
-			updateCurrentAccount({ hasUnreadNotification: false, unreadNotificationsCount: 0 });
-			if (await workAlerts.value?.markAllRead?.() === false) os.alert({ type: 'error', text: i18n.ts.tryAgain });
-			if (seriesCount.value > 0) await seriesUpdates.value?.markAllRead?.();
+			if (ids?.length) {
+				const { unreadCount } = await os.apiWithDialog('notifications/read', { notificationIds: ids });
+				globalEvents.emit('localNotificationReceipt', ids);
+				updateCurrentAccount({ hasUnreadNotification: unreadCount > 0, unreadNotificationsCount: unreadCount });
+			} else if (!scoped) {
+				await os.apiWithDialog('notifications/mark-all-as-read', {});
+				globalEvents.emit('localNotificationReceipt', null);
+				updateCurrentAccount({ hasUnreadNotification: false, unreadNotificationsCount: 0 });
+			}
+			if (system || !scoped) {
+				if (workCount.value && await workAlerts.value?.markAllRead?.() === false) os.alert({ type: 'error', text: i18n.ts.tryAgain });
+				if (seriesCount.value > 0) await seriesUpdates.value?.markAllRead?.();
+			}
 		}
 	} catch {
 		// apiWithDialog reports failures. Leave the unread state intact.
@@ -259,13 +295,18 @@ async function startChat() {
 // Only split the global unread total if the snapshot accounts for every receipt.
 const countsByTab = ref<ReturnType<typeof unreadGroups>>(null);
 watch(() => [$i?.hasUnreadNotification, $i?.unreadNotificationsCount] as const, ([hasUnread, total], _, onCleanup) => {
+	snapshot.value = null;
 	countsByTab.value = null;
-	if (!hasUnread || !total || total > 100) return;
+	checking.value = Boolean(hasUnread && total && total <= 100);
+	if (!checking.value || !total) return;
 	const controller = new AbortController();
 	const timer = window.setTimeout(async () => {
 		const items = await misskeyApi('i/notifications', { limit: 100, markAsRead: false }, undefined, controller.signal).catch(() => null);
-		if (controller.signal.aborted || !items) return;
+		if (controller.signal.aborted) return;
+		checking.value = false;
+		if (!items) return;
 		countsByTab.value = unreadGroups(items, total, prefer.s.useGroupedNotifications);
+		if (countsByTab.value) snapshot.value = items;
 	}, 450);
 	onCleanup(() => {
 		window.clearTimeout(timer);
@@ -413,9 +454,9 @@ watch(() => props.focus, (value) => {
 	groupsFocusTarget.value = parseChatHomeFocus(value);
 });
 
-watch(() => props.category, value => {
-	category.value = parseCategory(value);
-	systemCategory.value = parseSystemCategory(value);
+watch(() => [props.tab, props.category] as const, ([target, value]) => {
+	if (target === 'interactions') category.value = parseCategory(value);
+	if (target === 'notifications') systemCategory.value = parseSystemCategory(value);
 });
 
 watch(() => props.side, (side, wasSide) => {
@@ -535,10 +576,15 @@ if (!props.side && !props.embedded) definePage(() => ({
 
 .count {
 	position: absolute;
-	inset-block-start: 3px;
+	inset-block-start: 4px;
+	min-width: 16px;
+	padding-inline: 2px;
+	box-sizing: border-box;
+	border-radius: 10px;
+	background: var(--MI_THEME-accentedBg);
 	inset-inline-end: max(1px, 50% - 40px);
 	font-size: .72rem;
-	line-height: 1.2;
+	line-height: 16px;
 	font-weight: 600;
 	color: var(--MI_THEME-accent);
 	font-variant-numeric: tabular-nums;
@@ -576,6 +622,19 @@ if (!props.side && !props.embedded) definePage(() => ({
 	color: var(--MI_THEME-accent);
 	font-size: 20px;
 	&:hover, &:focus-visible { background: var(--MI_THEME-accentedBg); }
+}
+
+.request {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding-inline: 14px;
+	min-height: 44px;
+	border-radius: 12px;
+	background: var(--MI_THEME-bg);
+	i { font-size: 17px; color: var(--MI_THEME-accent); }
+	i:last-child { margin-inline-start: auto; }
+	&:hover, &:focus-visible { background: var(--MI_THEME-accentedBg); text-decoration: none; }
 }
 
 .links, .tasks {

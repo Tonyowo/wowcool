@@ -296,3 +296,20 @@ test.each([
 	expect(timeline).toHaveBeenCalledTimes(requests);
 	expect(channel.send).not.toHaveBeenCalled();
 });
+
+test('returning from search retains the editor and does not acknowledge messages above the latest edge', async () => {
+	const view = await openConversation({ userId: 'peer' });
+	const pane = view.container.querySelector('section')!;
+	const form = view.container.querySelector('[data-chat-form]');
+	pane.scrollTop = -256;
+	view.container.querySelector<HTMLButtonElement>('header button:has(.ti-search)')!.click();
+	await flush();
+	channel.emit('message', message('b'));
+	await flush();
+	expect(channel.send).not.toHaveBeenCalled();
+	view.container.querySelector<HTMLButtonElement>('header button:has(.ti-arrow-left)')!.click();
+	await flush();
+	expect(pane.scrollTop).toBe(-256);
+	expect(view.container.querySelector('[data-chat-form]')).toBe(form);
+	expect(channel.send).not.toHaveBeenCalled();
+});

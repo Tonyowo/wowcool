@@ -128,13 +128,22 @@ export function formatChatSystemEventText(message: ChatMessageLike): string {
 	}
 }
 
+export function attachmentLabel(type?: string) {
+	if (type?.startsWith('image/')) return i18n.ts.image;
+	if (type?.startsWith('video/')) return i18n.ts.video;
+	return i18n.ts.file;
+}
+
 export function formatChatMessagePreviewText(message: ChatMessageLike): string {
 	if (isSystemChatMessage(message)) {
 		return formatChatSystemEventText(message);
 	}
 
 	const text = message.text?.trim();
-	if (message.file?.type.startsWith('image/')) return text ? `[${i18n.ts.image}] ${text}` : i18n.ts.image;
+	if (message.file) {
+		const label = attachmentLabel(message.file.type);
+		return text ? `[${label}] ${text}` : label;
+	}
 	if (text) return text;
 	if (message.fileId != null) return i18n.ts._groupChat.file;
 	return i18n.ts._groupChat.empty;

@@ -89,6 +89,31 @@ describe('message destination', () => {
 		expect(view.queryByText(i18n.ts._messageCenter.emptyInteractions)).toBeNull();
 	});
 
+	test('reading interactions acknowledges both IDs without clearing security alerts', async () => {
+		vi.useFakeTimers();
+		$i!.policies.chatAvailability = 'unavailable';
+		$i!.hasUnreadNotification = true;
+		$i!.unreadNotificationsCount = 3;
+		const rows = [
+			{ id: '1', isRead: false, type: 'mention', note: { id: 'post' } },
+			{ id: '2', isRead: false, type: 'reply', note: { id: 'post' } },
+			{ id: '3', isRead: false, type: 'login' },
+		];
+		try {
+			vi.mocked(misskeyApi).mockResolvedValueOnce(rows as never);
+			vi.mocked(os.confirm).mockResolvedValueOnce({ canceled: false });
+			vi.mocked(os.apiWithDialog).mockResolvedValueOnce({ unreadCount: 1 } as never);
+			const view = render(ChatHome, options);
+			await vi.advanceTimersByTimeAsync(500);
+			await fireEvent.click(view.getByRole('button', { name: i18n.ts._messageCenter.readActivity }));
+			await vi.advanceTimersByTimeAsync(5);
+			expect(os.apiWithDialog).toHaveBeenCalledExactlyOnceWith('notifications/read', { notificationIds: ['1', '2'] });
+		} finally {
+			$i!.unreadNotificationsCount = 0;
+			vi.useRealTimers();
+		}
+	});
+
 	test('only a complete unread snapshot splits badges and a reply mentioning the viewer counts once', async () => {
 		vi.useFakeTimers();
 		$i!.policies.chatAvailability = 'unavailable';
@@ -152,7 +177,7 @@ describe('message destination', () => {
 		expect(view.getByRole('button', { name: i18n.ts._community.readChats })).toBe(read);
 	});
 
-	test('keeps one header and panel while clearing the previous scroll offset on primary tab changes', async () => {
+	test('keeps one header and panel while restoring each scroll offset on primary tab changes', async () => {
 		vi.mocked(misskeyApi).mockResolvedValueOnce({ unreadConversations: 123 } as never);
 		const view = render(ChatHome, { ...options, props: { filter: 'unread', q: 'example' } });
 		const chat = view.getByText(i18n.ts._communityContent.chat);
@@ -164,7 +189,7 @@ describe('message destination', () => {
 		for (const title of [i18n.ts._community.interactions, i18n.ts.notifications, i18n.ts._communityContent.chat]) {
 			page.scrollTop = 320;
 			await fireEvent.click(view.getByText(title));
-			expect(page.scrollTop).toBe(0);
+			expect(page.scrollTop).toBe(title === i18n.ts._communityContent.chat ? 320 : 0);
 			expect(panel.className).toBe(layout);
 			expect(view.getByText(i18n.ts._communityContent.chat)).toBe(chat);
 			expect(view.getByText(title).closest('button')?.getAttribute('aria-pressed')).toBe('true');
@@ -282,7 +307,7 @@ describe('message destination', () => {
 			global: { stubs: { ...options.global.stubs, XWorkAlerts: false } },
 			props: { tab: 'notifications' },
 		});
-		await fireEvent.click(await view.findByRole('button', { name: i18n.ts._communityContent.readAll }));
+		await fireEvent.click(await view.findByRole('button', { name: i18n.ts._messageCenter.readSystem }));
 		await vi.waitFor(() => expect(misskeyApi).toHaveBeenCalledWith('i/registry/set', {
 			scope: ['client', 'community', 'work_calendar'], key: '*', value: { work: receipt },
 		}, undefined, expect.anything()));
@@ -297,7 +322,7 @@ describe('message destination', () => {
 			global: { stubs: { ...options.global.stubs, XSeriesUpdates: false } },
 			props: { tab: 'notifications' },
 		});
-		await fireEvent.click(await view.findByRole('button', { name: i18n.ts._communityContent.readAll }));
+		await fireEvent.click(await view.findByRole('button', { name: i18n.ts._messageCenter.readSystem }));
 		await vi.waitFor(() => expect(view.queryByText(i18n.ts._watchlist.read)).toBeNull());
 		expect(misskeyApi).toHaveBeenCalledWith('i/registry/set', {
 			scope: ['client', 'community', 'gallery_seen'], key: '*', value: { postId: 'p1' },

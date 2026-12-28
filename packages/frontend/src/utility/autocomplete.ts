@@ -121,7 +121,10 @@ export class Autocomplete {
 		const text = beforeCaret.substring(lineStart);
 
 		// メンションに含められる文字のみで構成された、最も末尾にある文字列を抽出
-		const mentionCandidate = text.split(/[^a-zA-Z0-9_@.\-]+/).pop()!;
+		const allCandidate = this.options.chatRoomId && this.options.includeMentionAll
+			? text.match(/(?:^|\s)(@全(?:员|員|体(?:成员?)?|體(?:成員?)?)?)$/)?.[1]
+			: undefined;
+		const mentionCandidate = allCandidate ?? text.split(/[^a-zA-Z0-9_@.\-]+/).pop()!;
 		const mentionCandidateStart = text.length - mentionCandidate.length;
 
 		const mentionIndex = mentionCandidate.lastIndexOf('@');
@@ -167,7 +170,7 @@ export class Autocomplete {
 
 			if (isMention) {
 				const username = mentionCandidate.substring(mentionIndexLeft + 1);
-				if (username !== '' && username.match(/^[a-zA-Z0-9_@.\-]+$/)) {
+				if (allCandidate || (username !== '' && username.match(/^[a-zA-Z0-9_@.\-]+$/))) {
 					this.open('user', username, {
 						start: lineStart + mentionCandidateStart + mentionIndexLeft,
 						end: caretPos,

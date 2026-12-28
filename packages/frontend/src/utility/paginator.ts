@@ -527,6 +527,10 @@ export class Paginator<
 		return true;
 	}
 
+	public updateQueued(update: (item: T) => void): void {
+		this.aheadQueue.forEach(update);
+	}
+
 	public releaseQueue(ordered = false): void {
 		if (this.aheadQueue.length === 0) return; // これやらないと余計なre-renderが走る
 		if (ordered) {

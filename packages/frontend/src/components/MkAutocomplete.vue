@@ -8,8 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<ol v-if="type === 'user'" ref="suggests" :class="$style.list">
 		<li v-if="showMentionAll" tabindex="-1" :class="$style.item" @click="complete('mentionAll', '@' + i18n.ts._groupChat.everyone)" @keydown="onKeydown">
 			<span :class="$style.mentionAllIcon"><i class="ti ti-speakerphone"></i></span>
-			<span :class="$style.userName">{{ i18n.ts._groupChat.everyone }}</span>
-			<span>@{{ i18n.ts._groupChat.everyone }}</span>
+			<span :class="$style.userName">@{{ i18n.ts._groupChat.everyone }}</span>
 		</li>
 		<li v-for="user in users" tabindex="-1" :class="$style.item" @click="complete(type, user)" @keydown="onKeydown">
 			<img :class="$style.avatar" :src="user.avatarUrl"/>
@@ -213,7 +212,7 @@ const showMentionAll = computed(() => {
 	if (props.type !== 'user') return false;
 	if (props.chatRoomId == null || props.includeMentionAll !== true) return false;
 	if (props.q == null || props.q === '') return true;
-	return ['all', 'everyone', '全体成员', '全體成員', '全員'].some(keyword => keyword.startsWith(props.q!.toString().toLowerCase()));
+	return ['all', 'everyone', '全员', '全体成员', '全體成員', '全員'].some(keyword => keyword.startsWith(props.q!.toString().toLowerCase()));
 });
 
 function completeMfmParam(param: string) {

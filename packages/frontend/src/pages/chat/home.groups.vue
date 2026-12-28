@@ -11,8 +11,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button class="_button" :aria-pressed="!showDiscover" @click="emit('focus', null)">{{ labels.groupHub }}</button>
 			<button v-if="canManageGroups" class="_button" :aria-pressed="showDiscover" @click="emit('focus', 'discover')">{{ i18n.ts._community.publicRooms }}</button>
 		</div>
-		<button v-if="canManageGroups" class="_button" :title="i18n.ts._community.newGroup" :aria-label="i18n.ts._community.newGroup" @click="createRoom"><i class="ti ti-users-plus" aria-hidden="true"></i></button>
-		<button v-if="canManageGroups" class="_button" :title="i18n.ts._community.joinLink" :aria-label="i18n.ts._community.joinLink" @click="joinByLink"><i class="ti ti-link" aria-hidden="true"></i></button>
+		<button v-if="canManageGroups && !showDiscover" class="_button" :title="i18n.ts._community.newGroup" :aria-label="i18n.ts._community.newGroup" @click="createRoom"><i class="ti ti-users-plus" aria-hidden="true"></i></button>
+		<button v-if="canManageGroups && !showDiscover" class="_button" :title="i18n.ts._community.joinLink" :aria-label="i18n.ts._community.joinLink" @click="joinByLink"><i class="ti ti-link" aria-hidden="true"></i></button>
 	</div>
 	<MkInfo v-if="!canManageGroups">{{ i18n.ts._chat.chatIsReadOnlyForThisAccountOrServer }}</MkInfo>
 
@@ -35,7 +35,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			>
 				<template #prefix><i class="ti ti-search"></i></template>
 			</MkInput>
-			<MkButton rounded :disabled="discoverFetching && discoverQuery.trim() === submittedQuery" @click="searchDiscover">{{ i18n.ts._groupChat.search }}</MkButton>
+			<MkButton v-if="submittedQuery && discoverQuery.trim() === submittedQuery" rounded @click="resetDiscover">{{ i18n.ts.reset }}</MkButton>
+			<MkButton v-else rounded :disabled="!discoverQuery.trim()" @click="searchDiscover">{{ i18n.ts._groupChat.search }}</MkButton>
 		</div>
 		<div v-if="suggestions.length" class="_gaps_s">
 			<h3 :class="$style.sectionTitle"><i class="ti ti-sparkles" aria-hidden="true"></i> {{ daily.suggested }}</h3>
@@ -50,13 +51,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<XRoom v-for="room in directory" :key="room.id" :room="room"/>
 			</div>
 		</div>
-		<MkResult v-else-if="!suggestions.length && !recommending && !discoverFetching && !discoverError && !discoverHasMore" type="empty" :emptyIcon="submittedQuery ? 'ti-search' : 'ti-users-group'" :text="submittedQuery ? i18n.ts.notFound : i18n.ts._groupChat.noPublic">
-			<button v-if="submittedQuery" class="_button _link" @click="discoverQuery = ''; searchDiscover()">{{ i18n.ts.reset }}</button>
-		</MkResult>
+		<MkResult v-else-if="!suggestions.length && !recommending && !discoverFetching && !discoverError && !discoverHasMore" type="empty" :emptyIcon="submittedQuery ? 'ti-search' : 'ti-users-group'" :text="submittedQuery ? i18n.ts.notFound : i18n.ts._groupChat.noPublic"/>
 		<div v-if="discoverError" class="_gaps_s">
 			<MkInfo warn>{{ i18n.ts._groupChat.failed }}</MkInfo>
 			<div class="_buttons">
-				<MkButton rounded @click="refreshDiscover"><i class="ti ti-refresh"></i> {{ i18n.ts.retry }}</MkButton>
+				<MkButton rounded @click="failedAppend ? loadMoreDiscover() : refreshDiscover()"><i class="ti ti-refresh"></i> {{ i18n.ts.retry }}</MkButton>
 			</div>
 		</div>
 		<MkLoading v-if="discoverFetching || (recommending && !discoverRooms.length)"/>
@@ -250,6 +249,7 @@ const suggestions = ref<Misskey.entities.ChatRoom[]>([]);
 const directory = computed(() => discoverRooms.value.filter(r => !r.isJoined && !suggestions.value.some(item => item.id === r.id)));
 const discoverFetching = ref(false);
 const discoverError = ref(false);
+const failedAppend = ref(false);
 const discoverQuery = ref('');
 const submittedQuery = ref('');
 let discoverRevision = 0;
@@ -343,14 +343,17 @@ async function fetchDiscoverRooms(options?: {
 		const rooms = await misskeyApi('chat/rooms/discover', {
 			limit: 30, excludeJoined: true, query: submittedQuery.value || undefined,
 			untilId: options?.append ? discoverUntilId.value ?? undefined : undefined,
-		});
+		}, undefined, AbortSignal.timeout?.(15000));
 		if (request !== discoverRevision) return;
 		const nextRooms = rooms.filter(room => !room.isJoined);
 		discoverRooms.value = options?.append ? [...discoverRooms.value, ...nextRooms.filter(room => !discoverRooms.value.some(existing => existing.id === room.id))] : nextRooms;
 		discoverHasMore.value = rooms.length === 30;
 		discoverUntilId.value = rooms.length > 0 ? rooms[rooms.length - 1].id : null;
 	} catch {
-		if (request === discoverRevision) discoverError.value = true;
+		if (request === discoverRevision) {
+			failedAppend.value = !!options?.append;
+			discoverError.value = true;
+		}
 	} finally {
 		if (request === discoverRevision) discoverFetching.value = false;
 	}
@@ -454,8 +457,17 @@ async function refreshDiscover() {
 	await fetchDiscoverRooms();
 }
 
+function resetDiscover() {
+	discoverQuery.value = '';
+	void searchDiscover();
+}
+
+watch(discoverQuery, query => {
+	if (!query.trim() && submittedQuery.value) void searchDiscover();
+});
+
 async function searchDiscover() {
-	if (discoverFetching.value && discoverQuery.value.trim() === submittedQuery.value) return;
+	if (discoverQuery.value.trim() === submittedQuery.value && !discoverError.value) return;
 	recommendationVersion++;
 	recommending.value = false;
 	suggestions.value = [];

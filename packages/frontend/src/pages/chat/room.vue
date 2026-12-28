@@ -21,7 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</button>
 			<b v-else :class="$style.identity">{{ i18n.ts._communityContent.chat }}</b>
 			<button v-if="user || room?.isJoined" class="_button" :class="$style.tool" :aria-label="i18n.ts.search" @click="tab = 'search'"><i class="ti ti-search" aria-hidden="true"></i></button>
-			<button v-if="user || (room && room.ownerId !== $i.id)" class="_button" :class="$style.tool" aria-haspopup="menu" :aria-label="i18n.ts.more" @click="showMenu"><i class="ti ti-dots" aria-hidden="true"></i></button>
+			<button v-if="user" class="_button" :class="$style.tool" :aria-label="i18n.ts.reportAbuse" :title="i18n.ts.reportAbuse" @click="reportTarget"><i class="ti ti-flag" aria-hidden="true"></i></button>
 		</template>
 		<b v-else :class="$style.pageTitle">{{ headerTabs.find(t => t.key === tab)?.title }}</b>
 	</header>
@@ -32,13 +32,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</button>
 		<button class="_button" :class="$style.tool" :aria-label="i18n.ts.close" @click="dismissed = room.id + room.announcement"><i class="ti ti-x" aria-hidden="true"></i></button>
 	</div>
-	<div :class="$style.scroll">
+	<div ref="scrollHost" :class="$style.scroll">
 		<PageWithHeader :reversed="tab === 'chat'" :class="$style.page">
 			<template #header></template>
 			<div v-if="tab === 'chat'" :class="$style.stream">
 				<div class="_gaps">
 					<div v-if="!initializing && room?.isJoined && pinnedMessage" class="_gaps">
-						<div v-if="pinnedMessage" :class="$style.pinnedBox">
+						<div :class="$style.pinnedBox">
 							<div :class="$style.pinnedTitle"><i class="ti ti-pin"></i> {{ i18n.ts._communityContent.chatPinGroup }}</div>
 							<XMessage
 								:message="pinnedMessage"
@@ -149,6 +149,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<section v-else-if="tab === 'details' && room" :class="$style.details">
 				<div :class="$style.summary">
 					<img v-if="room.avatarUrl" :src="room.avatarUrl" alt="">
+					<i v-else class="ti ti-users-group" aria-hidden="true"></i>
 					<div>
 						<b>{{ room.name }}</b>
 						<div>{{ i18n.tsx._messageCenter.people({ count: room.memberCount }) }}</div>
@@ -168,11 +169,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<i class="ti ti-bell-off" aria-hidden="true"></i>{{ i18n.ts._roomDaily.quiet }}<span :class="$style.switch"></span>
 				</button>
 				<small v-if="canMute">{{ i18n.ts._roomDaily.muteHint }}</small>
-				<button v-if="room.canManageJoinRequests && room.pendingRequestCount" class="_button" @click="router.push('/my/messages', { query: { tab: 'groups', focus: 'approvals' } })">
-					<i class="ti ti-shield-check" aria-hidden="true"></i>{{ i18n.ts._community.approvals }} {{ room.pendingRequestCount || '' }}<i class="ti ti-chevron-right" aria-hidden="true"></i>
+				<button v-if="room.isJoined && room.canManageJoinRequests && room.pendingRequestCount" class="_button" @click="tab = 'members'">
+					<i class="ti ti-shield-check" aria-hidden="true"></i>{{ i18n.ts._community.approvals }} {{ room.pendingRequestCount }}<i class="ti ti-chevron-right" aria-hidden="true"></i>
 				</button>
 				<button v-for="item in headerTabs.filter(t => t.key === 'info' || t.key === 'members')" :key="item.key" class="_button" @click="tab = item.key">
 					<i :class="item.icon" aria-hidden="true"></i>{{ item.title }}<i class="ti ti-chevron-right" aria-hidden="true"></i>
+				</button>
+				<button v-if="room.ownerId !== $i.id" class="_button" @click="reportTarget">
+					<i class="ti ti-flag" aria-hidden="true"></i>{{ i18n.ts._roomModeration.report }}
+				</button>
+				<button v-if="room.isJoined && room.ownerId !== $i.id && $i.policies.chatAvailability === 'available'" class="_button" :class="$style.leave" @click="leaveRoom">
+					<svg viewBox="0 0 24 24" width="1.2em" height="1.2em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M9 12h12m-5-5 5 5-5 5"/></svg>{{ i18n.ts._chat.leave }}
 				</button>
 			</section>
 
@@ -191,7 +198,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<template #footer>
 				<MkInfo v-if="tab === 'chat' && room?.isJoined && room.isPaused" role="status" warn>{{ i18n.ts._roomModeration.paused }}</MkInfo>
 				<MkInfo v-if="tab === 'chat' && user && !canUseChatForm && $i.policies.chatAvailability === 'available'" role="status" warn>{{ userChatScopeLabel ?? i18n.ts._communityContent.chatForbidden }}</MkInfo>
-				<div v-if="tab === 'chat'" :class="$style.footer">
+				<div v-show="tab === 'chat'" :class="$style.footer">
 					<div :class="$style.composer">
 						<Transition name="fade">
 							<div v-show="showIndicator || awayFromLatest || returnStack.length || fromSearch" :class="$style.new">
@@ -231,7 +238,6 @@ import {
 	emitChatRoomUpdated,
 } from './state.js';
 import type { ComponentPublicInstance } from 'vue';
-import type { MenuItem } from '@/types/menu.js';
 import * as os from '@/os.js';
 import { useInterval } from '@@/js/use-interval.js';
 import { useStream } from '@/stream.js';
@@ -357,7 +363,7 @@ let resumeCursor: string | null | undefined;
 
 function catchUp() {
 	const scroller = getScrollContainer(timelineEl.value);
-	if (!scroller || locating) return;
+	if (!scroller || locating || restoring || tab.value !== 'chat') return;
 	awayFromLatest.value = !nearLatest(scroller.scrollTop);
 	if (awayFromLatest.value || !isActivated || window.document.hidden || tab.value !== 'chat') return;
 	showIndicator.value = false;
@@ -1257,49 +1263,17 @@ function back() {
 	else emit('returnToInbox');
 }
 
-function showMenu(ev: MouseEvent) {
-	const menuItems: MenuItem[] = headerTabs.value.filter(item => item.key === 'details').map(item => ({
-		text: item.title, icon: item.icon, action: () => { tab.value = item.key; },
-	}));
-
-	const peer = user.value;
-	if (peer) menuItems.push({
-		text: i18n.ts.reportAbuse,
-		icon: 'ti ti-flag',
-		action: async () => {
-			const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkAbuseReportWindow.vue').then(x => x.default), {
-				user: peer,
-			}, { closed: () => dispose() });
-		},
-	});
-
+async function reportTarget() {
 	const target = room.value;
-	if (target && target.ownerId !== $i.id) menuItems.push({
-		text: i18n.ts._roomModeration.report,
-		icon: 'ti ti-flag',
-		action: async () => {
-			const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkAbuseReportWindow.vue').then(x => x.default), {
-				user: target.owner,
-				preview: { text: target.name },
-				evidence: { kind: 'content', url: new URL('/chat/room/' + target.id, window.location.origin).href },
-			}, { closed: () => dispose() });
-		},
-	});
-
-	if (room.value && $i.policies.chatAvailability === 'available') {
-		if (room.value.isJoined && room.value.ownerId !== $i.id) {
-			menuItems.push({
-				text: i18n.ts._chat.leave,
-				danger: true,
-				icon: 'ti ti-logout',
-				action: () => {
-					leaveRoom();
-				},
-			});
-		}
-	}
-
-	os.popupMenu(menuItems, ev.currentTarget ?? ev.target);
+	const peer = user.value;
+	if (!peer && (!target || target.ownerId === $i.id)) return;
+	const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkAbuseReportWindow.vue').then(x => x.default), {
+		user: peer ?? target!.owner,
+		...(target ? {
+			preview: { text: target.name },
+			evidence: { kind: 'content' as const, url: new URL('/chat/room/' + target.id, window.location.origin).href },
+		} : {}),
+	}, { closed: () => dispose() });
 }
 
 const dismissed = ref('');
@@ -1321,6 +1295,41 @@ async function toggleMute() {
 }
 
 const tab = ref('chat');
+const scrollHost = useTemplateRef('scrollHost');
+const offsets = new Map<string, number>();
+let restoring = false;
+let chatAnchor: { id: string; top: number } | undefined;
+watch(tab, async (current, previous) => {
+	const page = scrollHost.value?.firstElementChild;
+	if (!(page instanceof HTMLElement)) return;
+	restoring = true;
+	offsets.set(previous, page.scrollTop);
+	if (previous === 'chat') {
+		chatAnchor = undefined;
+		if (!nearLatest(page.scrollTop)) {
+			const { top: edge, bottom } = page.getBoundingClientRect();
+			for (const [id, item] of messageElements) {
+				const rect = item.getBoundingClientRect();
+				if (rect.bottom > edge && rect.top < bottom) {
+					chatAnchor = { id, top: rect.top - edge };
+					break;
+				}
+			}
+		}
+	}
+	await nextTick();
+	if (disposed || tab.value !== current) return;
+	restoring = false;
+	if (current === 'chat' && locating) return;
+	page.scrollTop = offsets.get(current) ?? 0;
+	if (current !== 'chat') return;
+	if (chatAnchor) {
+		const item = messageElements.get(chatAnchor.id);
+		if (item) page.scrollTop += item.getBoundingClientRect().top - page.getBoundingClientRect().top - chatAnchor.top;
+	}
+	catchUp();
+});
+
 const members = ref<Misskey.entities.UserLite[]>([]);
 watch([tab, () => room.value?.isJoined], async ([current], _, onCleanup) => {
 	if (current !== 'details' || !room.value?.isJoined) return;
@@ -1347,7 +1356,7 @@ const headerTabs = computed(() => room.value ? [{
 	icon: 'ti ti-users',
 }, {
 	key: 'search',
-	title: i18n.ts.search,
+	title: i18n.ts._groupChat.find,
 	icon: 'ti ti-search',
 }] : []), ...(room.value.isJoined && $i.policies.chatAvailability === 'available' &&
 	(room.value.ownerId === $i.id || room.value.myRole === 'admin' || room.value.canInvite || room.value.canManageAnnouncement) ? [{
@@ -1360,7 +1369,7 @@ const headerTabs = computed(() => room.value ? [{
 	icon: 'ti ti-messages',
 }, {
 	key: 'search',
-	title: i18n.ts.search,
+	title: i18n.ts._groupChat.find,
 	icon: 'ti ti-search',
 }]);
 
@@ -1420,7 +1429,7 @@ definePage(computed(() => {
 .transition_x_enterFrom,
 .transition_x_leaveTo {
 	opacity: 0;
-	transform: translateY(80px);
+	transform: translateY(6px);
 }
 .transition_x_leaveActive {
 	position: absolute;
@@ -1513,7 +1522,7 @@ definePage(computed(() => {
 
 .stamp { color: var(--MI_THEME-muted, var(--MI_THEME-fg)); font-size: .86rem; text-align: center; }
 .stream { padding: 18px 24px; }
-.messages { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; }
+.messages { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 
 @container (max-width: 580px) {
 	.bar { padding-inline: 4px; }
@@ -1535,8 +1544,13 @@ definePage(computed(() => {
 		gap: 12px;
 		border-top: 1px solid var(--MI_THEME-divider);
 		i:first-child { color: var(--MI_THEME-accent); }
-		i:last-child { margin-inline-start: auto; }
+		i:last-child:not(:first-child) { margin-inline-start: auto; }
 	}
+}
+
+.details > button.leave {
+	color: var(--MI_THEME-error);
+	i:first-child { color: inherit; }
 }
 
 .switch {
@@ -1571,6 +1585,17 @@ definePage(computed(() => {
 	align-items: center;
 	gap: 12px;
 	padding-top: 14px;
+	> i {
+		display: grid;
+		place-items: center;
+		flex: none;
+		width: 52px;
+		height: 52px;
+		font-size: 24px;
+		border-radius: 16px;
+		background: var(--MI_THEME-accentedBg);
+		color: var(--MI_THEME-accent);
+	}
 	img { position: relative; width: 64px; height: 64px; flex: none; object-fit: cover; border-radius: 16px; border: 4px solid var(--MI_THEME-panel); }
 	b { font-size: 1.16rem; }
 }

@@ -35,7 +35,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					{{ hint.text }}
 					<i class="ti ti-chevron-right" aria-hidden="true"></i>
 				</MkA>
-				<MkNote v-if="['reply', 'quote', 'mention'].includes(group.notification.type) && 'note' in group.notification" :class="$style.content" :note="group.notification.note" :withHardMute="true" :compact="inbox" locateReply :interactionLabel="inbox ? interactionLabel(group.notification) : undefined"/>
+				<MkNote v-if="['reply', 'quote', 'mention'].includes(group.notification.type) && 'note' in group.notification" :class="$style.content" :note="group.notification.note" :withHardMute="true" :compact="inbox" :windowed="inbox" locateReply :interactionLabel="inbox ? interactionLabel(group.notification) : undefined"/>
 				<XNotification v-else :class="$style.content" :notification="group.notification" :withTime="true" :full="true" :inbox="inbox"/>
 			</div>
 		</component>
@@ -48,7 +48,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { shallowRef, onUnmounted, onMounted, onActivated, onDeactivated, computed, useTemplateRef, TransitionGroup, markRaw, watch } from 'vue';
+import { shallowRef, onUnmounted, onMounted, onActivated, onDeactivated, nextTick, computed, useTemplateRef, TransitionGroup, markRaw, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import { notificationTypes } from 'misskey-js';
 import { useInterval } from '@@/js/use-interval.js';
@@ -70,6 +70,7 @@ import { updateCurrentAccount } from '@/accounts.js';
 import { $i } from '@/i.js';
 import { replyLocation } from '@/utility/community-content.js';
 import { canGuide, finishGuide, interactionKind } from '@/utility/first-week.js';
+import { globalEvents, useGlobalEvent } from '@/events.js';
 import { Paginator } from '@/utility/paginator.js';
 
 const props = defineProps<{
@@ -127,10 +128,19 @@ let failures = 0;
 let readGeneration = 0;
 let receiptVersion = 0;
 
+function markRead(ids: string[]) {
+	const seen = new Set(ids);
+	for (const item of paginator.items.value) if (seen.has(item.id)) item.isRead = true;
+	paginator.updateQueued(item => { if (seen.has(item.id)) item.isRead = true; });
+}
+
 function markAllRead() {
+	paginator.updateQueued(item => { item.isRead = true; });
 	readGeneration++;
 	for (const item of paginator.items.value) item.isRead = true;
 }
+
+useGlobalEvent('localNotificationReceipt', ids => ids ? markRead(ids) : markAllRead());
 
 const observer = new IntersectionObserver(entries => {
 	for (const entry of entries) {
@@ -179,7 +189,7 @@ async function markVisibleRead() {
 		if (generation !== readGeneration) return;
 		failures = 0;
 		if (version === receiptVersion) updateCurrentAccount({ hasUnreadNotification: unreadCount > 0, unreadNotificationsCount: unreadCount });
-		for (const item of paginator.items.value) if (ids.includes(item.id)) item.isRead = true;
+		globalEvents.emit('localNotificationReceipt', ids);
 		guideVisible(unread.slice(0, 100));
 	} catch {
 		failures++;
@@ -219,7 +229,7 @@ function releaseQueue() {
 let scrollContainer: HTMLElement | null = null;
 
 function onScrollContainerScroll() {
-	if (isTop()) {
+	if (active && isTop()) {
 		paginator.releaseQueue(true);
 	}
 }
@@ -283,11 +293,21 @@ async function recoverNotifications() {
 	if (canRecover() && isTop()) paginator.releaseQueue(true);
 }
 
-onDeactivated(() => { active = false; });
+onDeactivated(() => {
+	active = false;
+	intersecting.clear();
+	observer.disconnect();
+	if (readTimer != null) window.clearTimeout(readTimer);
+	readTimer = null;
+});
 onActivated(() => {
 	if (active) return;
 	active = true;
-	void recoverNotifications();
+	void nextTick(() => {
+		if (!active) return;
+		for (const el of visibleIds.keys()) observer.observe(el);
+		void recoverNotifications();
+	});
 });
 
 onUnmounted(onAppResume(recoverNotifications));
@@ -306,14 +326,12 @@ onMounted(() => {
 		connection.on('notification', onNotification);
 	}
 	connection.on('notificationFlushed', reload);
-	connection.on('notificationsRead', ({ notificationIds, unreadCount }) => {
+	connection.on('notificationsRead', ({ notificationIds }) => {
 		receiptVersion++;
-		updateCurrentAccount({ hasUnreadNotification: unreadCount > 0, unreadNotificationsCount: unreadCount });
-		for (const item of paginator.items.value) if (notificationIds.includes(item.id)) item.isRead = true;
+		markRead(notificationIds);
 	});
 	connection.on('readAllNotifications', () => {
 		markAllRead();
-		updateCurrentAccount({ hasUnreadNotification: false, unreadNotificationsCount: 0 });
 	});
 });
 
@@ -332,6 +350,7 @@ onUnmounted(() => {
 });
 
 defineExpose({
+	markRead,
 	markAllRead,
 	reload,
 });

@@ -5,7 +5,32 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div class="_gaps">
+	<MkError v-if="loadFailed" @retry="fetchAll()"/>
 	<MkButton v-if="canWrite && canInvite" primary rounded style="margin: 0 auto;" @click="inviteUser"><i class="ti ti-plus"></i> {{ i18n.ts._groupChat.invite }}</MkButton>
+
+	<template v-if="canManageJoinRequests && joinRequests.length">
+
+		<div :class="$style.sectionHeader">{{ i18n.ts._groupChat.requests }}</div>
+
+		<div v-for="joinRequest in joinRequests" :key="joinRequest.id" :class="$style.request">
+			<div :class="$style.requestBody">
+				<MkA :class="$style.requestUser" :to="`${userPage(joinRequest.user)}`">
+					<MkUserCardMini :user="joinRequest.user" :withChart="false"/>
+				</MkA>
+				<small><MkTime :time="joinRequest.createdAt" mode="detail"/></small>
+				<div :class="$style.requestMessage">{{ joinRequest.message || i18n.ts._roomDaily.noMessage }}</div>
+			</div>
+
+			<div v-if="canWrite" :class="$style.requestActions">
+				<MkButton rounded primary :disabled="deciding.has(joinRequest.id) || room.isPaused || room.memberCount >= room.maxMembers" @click="decide(joinRequest, true)"><i class="ti ti-check"></i> {{ i18n.ts._groupChat.approve }}</MkButton>
+				<MkButton rounded danger :disabled="deciding.has(joinRequest.id)" @click="decide(joinRequest, false)"><i class="ti ti-x"></i> {{ i18n.ts._groupChat.reject }}</MkButton>
+			</div>
+		</div>
+
+		<div v-if="joinRequestsHasMore" class="_buttons">
+			<MkButton rounded :wait="joinRequestsFetchingMore" @click="loadMoreJoinRequests"><i class="ti ti-chevron-down"></i> {{ i18n.ts._groupChat.moreRequests }}</MkButton>
+		</div>
+	</template>
 
 	<div :class="$style.memberCard">
 		<div :class="$style.memberMain">
@@ -22,14 +47,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 	<div v-for="membership in memberships" :key="membership.id" :class="$style.memberCard">
 		<div :class="$style.memberMain">
-			<div :class="$style.badgeRow">
-				<div :class="$style.badge">{{ membership.role === 'admin' ? i18n.ts._groupChat.admin : i18n.ts._groupChat.member }}</div>
+			<div v-if="membership.role === 'admin' || membership.isSpeakMuted" :class="$style.badgeRow">
+				<div v-if="membership.role === 'admin'" :class="$style.badge">{{ i18n.ts._groupChat.admin }}</div>
 				<div v-if="membership.isSpeakMuted" :class="[$style.badge, $style.badgeWarn]">{{ i18n.ts._groupChat.muted }}</div>
 			</div>
 
-			<MkA :class="$style.memberBody" :to="`${userPage(membership.user!)}`">
-				<MkUserCardMini :user="membership.user!" :withChart="false"/>
-			</MkA>
+			<div :class="$style.memberLine">
+				<MkA :class="$style.memberBody" :to="userPage(membership.user!)">
+					<MkUserCardMini :user="membership.user!" :withChart="false"/>
+				</MkA>
+				<button v-if="hasActions(membership)" type="button" class="_button" :class="$style.manage"
+					:aria-label="i18n.ts.manage + ' ' + formatUserName(membership.user!)" :aria-expanded="expanded === membership.id"
+					@click="expanded = expanded === membership.id ? null : membership.id">
+					{{ i18n.ts.manage }} <i class="ti" :class="expanded === membership.id ? 'ti-chevron-up' : 'ti-chevron-down'" aria-hidden="true"></i>
+				</button>
+			</div>
 
 			<div v-if="membership.isSpeakMuted" :class="$style.metaText">
 				<span v-if="membership.speakMutedUntil">{{ i18n.ts._groupChat.until }}<MkTime :time="membership.speakMutedUntil" mode="detail"/></span>
@@ -39,10 +71,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 		</div>
 
-		<div
-			v-if="canWrite && (canManageAdmins || ((canKickMembers || canBanMembers || canMuteMembers) && canManageTargetMembership(membership)))"
-			:class="$style.memberActions"
-		>
+		<div v-if="expanded === membership.id && hasActions(membership)" :class="$style.memberActions">
 			<MkButton
 				v-if="canManageAdmins && membership.role !== 'admin'"
 				rounded
@@ -92,39 +121,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkButton rounded :wait="membershipsFetchingMore" @click="loadMoreMemberships"><i class="ti ti-chevron-down"></i> {{ i18n.ts._groupChat.moreMembers }}</MkButton>
 	</div>
 
-	<template v-if="canManageJoinRequests">
-		<hr>
-
-		<div :class="$style.sectionHeader">{{ i18n.ts._groupChat.requests }}</div>
-
-		<div v-if="joinRequests.length === 0" :class="$style.emptyText">{{ i18n.ts._groupChat.noPending }}</div>
-
-		<div v-for="joinRequest in joinRequests" :key="joinRequest.id" :class="$style.request">
-			<div :class="$style.requestBody">
-				<MkA :class="$style.requestUser" :to="`${userPage(joinRequest.user)}`">
-					<MkUserCardMini :user="joinRequest.user" :withChart="false"/>
-				</MkA>
-				<small><MkTime :time="joinRequest.createdAt" mode="detail"/></small>
-				<div :class="$style.requestMessage">{{ joinRequest.message || i18n.ts._roomDaily.noMessage }}</div>
-			</div>
-
-			<div v-if="canWrite" :class="$style.requestActions">
-				<MkButton rounded primary :disabled="deciding.has(joinRequest.id) || room.isPaused || room.memberCount >= room.maxMembers" @click="decide(joinRequest, true)"><i class="ti ti-check"></i> {{ i18n.ts._groupChat.approve }}</MkButton>
-				<MkButton rounded danger :disabled="deciding.has(joinRequest.id)" @click="decide(joinRequest, false)"><i class="ti ti-x"></i> {{ i18n.ts._groupChat.reject }}</MkButton>
-			</div>
-		</div>
-
-		<div v-if="joinRequestsHasMore" class="_buttons">
-			<MkButton rounded :wait="joinRequestsFetchingMore" @click="loadMoreJoinRequests"><i class="ti ti-chevron-down"></i> {{ i18n.ts._groupChat.moreRequests }}</MkButton>
-		</div>
-	</template>
-
-	<template v-if="canInvite">
+	<template v-if="canInvite && invitations.length">
 		<hr>
 
 		<div :class="$style.sectionHeader">{{ i18n.ts._groupChat.sent }}</div>
-
-		<div v-if="invitations.length === 0" :class="$style.emptyText">{{ i18n.ts._groupChat.noInvites }}</div>
 
 		<div v-for="invitation in invitations" :key="invitation.id" :class="$style.request">
 			<MkA :class="$style.requestBody" :to="`${userPage(invitation.user)}`">
@@ -140,12 +140,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 	</template>
 
-	<template v-if="canBanMembers">
+	<template v-if="canBanMembers && bans.length">
 		<hr>
 
 		<div :class="$style.sectionHeader">{{ i18n.ts._groupChat.banList }}</div>
-
-		<div v-if="bans.length === 0" :class="$style.emptyText">{{ i18n.ts._groupChat.noBans }}</div>
 
 		<div v-for="ban in bans" :key="ban.id" :class="$style.request">
 			<div :class="$style.requestBody">
@@ -233,6 +231,13 @@ function formatUserName(user: Misskey.entities.UserLite) {
 	return user.name?.trim() || `@${user.username}`;
 }
 
+const expanded = ref<string | null>(null);
+
+function hasActions(membership: Misskey.entities.ChatRoomMembership) {
+	return membership.userId !== $i.id && canWrite.value && (canManageAdmins.value ||
+		((canKickMembers.value || canBanMembers.value || canMuteMembers.value) && canManageTargetMembership(membership)));
+}
+
 function canManageTargetMembership(membership: Misskey.entities.ChatRoomMembership) {
 	return membership.role !== 'admin' || canManageAdmins.value;
 }
@@ -314,13 +319,17 @@ async function fetchBans(options?: { append?: boolean }) {
 	bansHasMore.value = result.length === PAGE_LIMIT;
 }
 
+const loadFailed = ref(false);
+
 async function fetchAll() {
-	await Promise.all([
+	loadFailed.value = false;
+	const results = await Promise.allSettled([
 		fetchMemberships(),
 		fetchInvitations(),
 		fetchJoinRequests(),
 		fetchBans(),
 	]);
+	loadFailed.value = results.some(result => result.status === 'rejected');
 }
 
 async function loadMoreMemberships() {
@@ -678,6 +687,22 @@ async function transferOwner(membership: Misskey.entities.ChatRoomMembership) {
 	min-width: 0;
 }
 
+.memberLine {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 8px;
+}
+
+.manage {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	min-height: 44px;
+	padding-inline: 8px;
+	color: var(--MI_THEME-accent);
+}
+
 .memberBody {
 	display: block;
 	min-width: 0;
@@ -721,10 +746,6 @@ async function transferOwner(membership: Misskey.entities.ChatRoomMembership) {
 
 .sectionHeader {
 	font-weight: 700;
-}
-
-.emptyText {
-	opacity: 0.72;
 }
 
 .request {

@@ -4,7 +4,8 @@
  */
 
 import { describe, expect, test } from 'vitest';
-import { shouldShowChatHistorySenderSubline } from '@/utility/chat-system-event-text.js';
+import { i18n } from '@/i18n.js';
+import { attachmentLabel, formatChatMessagePreviewText, shouldShowChatHistorySenderSubline } from '@/utility/chat-system-event-text.js';
 
 describe('shouldShowChatHistorySenderSubline', () => {
 	test('returns false for group system events to avoid duplicate actor labels', () => {
@@ -43,4 +44,12 @@ describe('shouldShowChatHistorySenderSubline', () => {
 			text: 'hello',
 		})).toBe(false);
 	});
+});
+
+test('attachment labels match the conversation preview with and without a caption', () => {
+	for (const [type, label] of [['image/png', i18n.ts.image], ['video/mp4', i18n.ts.video], ['text/plain', i18n.ts.file]]) {
+		expect(attachmentLabel(type)).toBe(label);
+		expect(formatChatMessagePreviewText({ file: { type } })).toBe(label);
+		expect(formatChatMessagePreviewText({ file: { type }, text: 'sample' })).toBe(`[${label}] sample`);
+	}
 });

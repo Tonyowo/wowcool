@@ -25,6 +25,7 @@ vi.mock('@/utility/paginator.js', async () => {
 	const { ref } = await import('vue');
 	return {
 		Paginator: class {
+			updateQueued = vi.fn();
 			fetching = ref(false);
 			fetchNewer = resume.fetchNewer;
 			releaseQueue = resume.releaseQueue;
@@ -158,4 +159,11 @@ test('unread headers group within their own timeline and keep read separators', 
 	expect(unreadGroups([a, login, b], 3, true)).toEqual({ activity: 1, system: 1 });
 	expect(unreadGroups([a, separator, b], 2, true)).toEqual({ activity: 2, system: 0 });
 	expect(unreadGroups([a, b], 3, true)).toBeNull();
+});
+
+test('merges interleaved actions on one day without mixing dates or event types', () => {
+	const rows = [event('a', '1', 'reaction', 'post'), event('b', '2', 'renote', 'post'),
+		event('c', '3', 'reaction', 'post'), { ...event('d', '4', 'reaction', 'post'), createdAt: '2026-11-30T12:00:00Z' }];
+	expect(groupNotifications(rows, true).map(row => row.sourceIds)).toEqual([['a', 'c'], ['b'], ['d']]);
+	expect(groupNotifications(rows, false)).toHaveLength(4);
 });

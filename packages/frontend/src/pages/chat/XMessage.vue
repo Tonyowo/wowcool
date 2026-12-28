@@ -40,7 +40,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</button>
 				<button v-for="source in expanded ? chain : chain.slice(-1)" :key="source.id" class="_button" :class="$style.source" :disabled="!canLocate" :title="i18n.ts._communityContent.chatShowOriginal" @click="emit('locate', source.id)">
 					<bdi class="_nowrap">{{ source.author }}</bdi>
-					<span>{{ source.text || (sources?.get(source.id)?.file?.type.startsWith('image/') ? i18n.ts.image : i18n.ts.file) }}</span>
+					<span>{{ source.text || (attachmentLabel(sources?.get(source.id)?.file?.type)) }}</span>
 				</button>
 				<span v-if="!chain.length">{{ i18n.ts._communityContent.chatReplyUnavailable }}</span>
 			</div>
@@ -97,7 +97,7 @@ import * as Misskey from 'misskey-js';
 import { isLink } from '@@/js/is-link.js';
 import type { MenuItem } from '@/types/menu.js';
 import type { NormalizedChatMessage } from './room.vue';
-import { formatChatSystemEventText, isSystemChatMessage } from '@/utility/chat-system-event-text.js';
+import { attachmentLabel, formatChatSystemEventText, isSystemChatMessage } from '@/utility/chat-system-event-text.js';
 import MkContentHidden from '@/components/MkContentHidden.vue';
 import { chatReplyChain } from './state.js';
 import { hideList, useTemporaryHide } from '@/utility/temporary-hide.js';
@@ -190,7 +190,7 @@ const searchResultLabel = computed(() => {
 	return i18n.ts._toolbox.openChat;
 });
 
-const canMention = computed(() => !props.standalone && isRoomMessage.value && !isMe.value && props.message.fromUser != null && $i.policies.chatAvailability === 'available');
+const canMention = computed(() => props.canReply && !props.isSearchResult && !props.standalone && isRoomMessage.value && !isMe.value && props.message.fromUser != null && $i.policies.chatAvailability === 'available');
 let avatarLongPressTimer = 0;
 let avatarOrigin: { x: number; y: number } | null = null;
 let mentionedByHold = false;
@@ -251,7 +251,7 @@ function onContextmenu(ev: PointerEvent) {
 }
 
 function mentionSender() {
-	if (!isRoomMessage.value || isMe.value || props.message.fromUser == null) return;
+	if (!canMention.value || props.message.fromUser == null) return;
 	emit('mentionUser', props.message.fromUser);
 }
 
@@ -306,7 +306,7 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 	}
 
 	if (!isMe.value && $i.policies.chatAvailability === 'available') {
-		if (isRoomMessage.value && props.message.fromUser != null) {
+		if (canMention.value) {
 			menu.push({
 				text: '@TA',
 				icon: 'ti ti-at',
@@ -615,6 +615,13 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 	@media (pointer: coarse) {
 		button { height: 40px; width: 44px; }
 	}
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.root:not(.result, .standalone) .footer {
+		button { width: 30px; height: 28px; }
+	}
+	.root:not(.result, .standalone):not(:hover, :focus-within) .footer button { opacity: 0; }
 }
 
 @container (max-width: 580px) {

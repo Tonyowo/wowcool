@@ -13,7 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	@touchcancel.passive="resetSwipe"
 >
 	<div
-		:key="tabModel"
+		:key="preserveTabContent ? undefined : tabModel"
 		:class="[$style.transitionChildren, { [$style.swiping]: isSwipingForClass, _contentReady: entrance === 'fade', [$style.slide]: entrance === 'swipe' }]"
 		:style="{ '--swipe': pullDistance + 'px', '--offset': offset + 'px' }"
 		@animationend.self="entrance = null"
@@ -34,6 +34,7 @@ const tabModel = defineModel<string>('tab');
 
 const props = defineProps<{
 	tabs: Tab[];
+	preserveTabContent?: boolean;
 }>();
 
 const emit = defineEmits<{

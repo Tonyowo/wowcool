@@ -38,6 +38,7 @@ export type ChatHomeInvalidationPayload = {
 };
 
 type Events = {
+	localNotificationReceipt: (ids: string[] | null) => void;
 	authorExcluded: (id: string) => void;
 	communityTopicsChanged: (tags: string[]) => void;
 	communityTopicPreferencesChanged: () => void;

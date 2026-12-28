@@ -33,6 +33,7 @@ export function groupNotifications(items: entities.Notification[], enabled: bool
 	const groups: NotificationGroup[] = [];
 	const byEvent = new Map<string, NotificationGroup>();
 	const seen = new Set<string>();
+	const actions = new Map<string, NotificationGroup>();
 	for (const item of items) {
 		if (seen.has(item.id)) continue;
 		seen.add(item.id);
@@ -44,10 +45,14 @@ export function groupNotifications(items: entities.Notification[], enabled: bool
 			existing.sourceIds.push(item.id);
 			continue;
 		}
-		const previous = groups.at(-1);
+		// Group interleaved reactions and reposts by subject and local day.
+		// A read row between unread batches remains a reading boundary.
 		const groupable = enabled && (item.type === 'reaction' || item.type === 'renote');
-		if (groupable && previous && subject(previous.notification) === subject(item)
-			&& previous.notification.createdAt.slice(0, 10) === item.createdAt.slice(0, 10)) {
+		const date = groupable ? new Date(item.createdAt).toDateString() : '';
+		const action = groupable ? JSON.stringify([item.type, subject(item), date]) : '';
+		const previous = action ? actions.get(action) : undefined;
+		if (!groupable && item.isRead) actions.clear();
+		if (previous && groupable) {
 			const base = previous.notification;
 			// Repeated actions by one person should keep the newest action and a single avatar.
 			if (item.type === base.type && (base.type === 'reaction' || base.type === 'renote') && base.user.id === item.user.id) {
@@ -80,6 +85,7 @@ export function groupNotifications(items: entities.Notification[], enabled: bool
 		}
 		const row = { notification: item, sourceIds: [item.id] };
 		byEvent.set(key, row);
+		if (action) actions.set(action, row);
 		groups.push(row);
 	}
 	return groups;
@@ -109,8 +115,12 @@ export function unreadSignals() {
 
 const system = new Set<string>(excludedNotificationTypes('interactions'));
 
+export function unreadIds(items: entities.Notification[], notifications: boolean) {
+	return [...new Set(items.filter(item => !item.isRead && system.has(item.type) === notifications).map(item => item.id))];
+}
+
 export function unreadGroups(items: entities.Notification[], total: number, grouped: boolean) {
-	if (items.filter(item => !item.isRead).length !== total) return null;
+	if (new Set(items.filter(item => !item.isRead).map(item => item.id)).size !== total) return null;
 	const count = (isSystem: boolean) => groupNotifications(items.filter(item => system.has(item.type) === isSystem), grouped)
 		.filter(row => !row.notification.isRead).length;
 	return { activity: count(false), system: count(true) };

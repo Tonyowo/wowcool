@@ -2887,6 +2887,23 @@ describe('community upgrade', () => {
 		expect((await api('notes/replies-thread', { noteId: root.id }, bob)).body.items.some(item => item.id === descendant.id)).toBe(true);
 	});
 
+	test('deleted notification targets do not consume a page or leave phantom unread counts', async () => {
+		await api('notifications/flush', {}, alice);
+		const note = await post(alice, { text: 'still visible' });
+		const ids = Array.from({ length: 5 }, () => idService.gen());
+		for (const [i, id] of ids.entries()) {
+			await redis.xadd(`notificationTimeline:${alice.id}`, '*', 'data', JSON.stringify({
+				id, createdAt: new Date().toISOString(), type: 'reaction', notifierId: bob.id, reaction: '❤',
+				noteId: i === 1 || i === 4 ? note.id : idService.gen(),
+			}));
+		}
+		const page = await api('i/notifications', { limit: 2, markAsRead: false, includeTypes: ['reaction'] }, alice);
+		expect(page.body.map(item => item.id)).toEqual([ids[4], ids[1]]);
+		expect((await api('i', {}, alice)).body.unreadNotificationsCount).toBe(2);
+		expect((await api('notifications/read', { notificationIds: [ids[4], ids[1]] }, alice)).body.unreadCount).toBe(0);
+		expect(await redis.scard(`seenNotifications:${alice.id}`)).toBe(2);
+	});
+
 	test('partial reads are owner-scoped, idempotent, bounded and consistent with grouped notifications', async () => {
 		await api('notifications/flush', {}, alice);
 		await api('notifications/flush', {}, bob);

@@ -314,7 +314,6 @@ function createCustomEmojiNode(name: string, raw: string): HTMLSpanElement {
 	img.style.maxWidth = 'none';
 	img.style.maxHeight = 'none';
 	img.style.objectFit = 'contain';
-	img.style.verticalAlign = '-0.25em';
 	img.style.flex = 'none';
 
 	span.append(img);
@@ -340,7 +339,6 @@ function createUnicodeEmojiNode(raw: string): HTMLSpanElement {
 	img.style.maxWidth = 'none';
 	img.style.maxHeight = 'none';
 	img.style.objectFit = 'contain';
-	img.style.verticalAlign = '-0.25em';
 	img.style.flex = 'none';
 	img.onerror = () => {
 		const fallbackUrl = char2twemojiFilePath(raw);
@@ -1141,30 +1139,15 @@ defineExpose({
 	}
 }
 
-.editor [data-editor-token='customEmoji'] {
-	display: inline-flex;
-	align-items: center;
-	pointer-events: none;
-	user-select: text;
-	-webkit-user-select: text;
-}
-
-.editor [data-editor-token='customEmojiImage'] {
-	height: 1.25em;
-	vertical-align: -0.25em;
-}
-
+.editor [data-editor-token='customEmoji'],
 .editor [data-editor-token='unicodeEmoji'] {
 	display: inline-flex;
 	align-items: center;
+	// Align the atomic wrapper, since its image is a flex item.
+	vertical-align: -0.25em;
 	pointer-events: none;
 	user-select: text;
 	-webkit-user-select: text;
-}
-
-.editor [data-editor-token='unicodeEmojiImage'] {
-	height: 1.25em;
-	vertical-align: -0.25em;
 }
 
 .editor [data-editor-token='work'] {
@@ -1210,11 +1193,8 @@ defineExpose({
 }
 
 .editor [data-editor-token='tokenCaretAnchor'] {
-	display: inline-block;
-	width: 0.35em;
-	margin: 0 -0.175em;
-	overflow: hidden;
-	vertical-align: baseline;
+	// Keep the zero-width caret on the surrounding text baseline.
+	display: inline;
 	user-select: text;
 	-webkit-user-select: text;
 }

@@ -123,6 +123,12 @@ describe('chat', () => {
 		const subset = await successfulApiCall({ endpoint: 'chat/messages/room-timeline', parameters: { roomId: a.id, messageIds: [old.id, next.id] }, user: owner });
 		assert.deepStrictEqual(subset.map(m => m.id), [old.id]);
 		const direct = await successfulApiCall({ endpoint: 'chat/messages/create-to-user', parameters: { toUserId: alice.id, text: '私聊' }, user: bob });
+		const own = (user: typeof alice, userId: string) => successfulApiCall({
+			endpoint: 'chat/messages/search', parameters: { userId, onlyMine: true, query: '' }, user,
+		});
+		assert.strictEqual((await own(bob, alice.id))[0].id, direct.id);
+		assert.ok(!(await own(alice, bob.id)).some(m => m.id === direct.id));
+		assert.ok(!(await own(bob, charlie.id)).some(m => m.id === direct.id));
 		const dm = await successfulApiCall({ endpoint: 'chat/messages/user-timeline', parameters: { userId: bob.id, messageIds: [direct.id, old.id] }, user: alice });
 		assert.deepStrictEqual(dm.map(m => m.id), [direct.id]);
 		assert.strictEqual((await successfulApiCall({ endpoint: 'chat/summary', parameters: {}, user: alice })).unreadConversations, 1);
@@ -156,6 +162,18 @@ describe('chat', () => {
 		assert.notStrictEqual(other.id, one.id);
 		const page = await successfulApiCall({ endpoint: 'chat/messages/room-timeline', parameters: { roomId: room.id }, user: owner });
 		assert.strictEqual(page.filter(m => m.text === parameters.text).length, 1);
+	});
+
+	test('simultaneous simplified Chinese all mentions notify once and reject the other send', async () => {
+		const owner = await signup();
+		const room = await successfulApiCall({ endpoint: 'chat/rooms/create', parameters: { name: 'all cooldown' }, user: owner });
+		const results = await Promise.all(['@全员，集合', '@全体成员 明天见'].map(text =>
+			api('chat/messages/create-to-room', { toRoomId: room.id, text, clientMessageId: randomUUID().replaceAll('-', '') }, owner)));
+		assert.deepStrictEqual(results.map(r => r.status).sort(), [200, 400]);
+		assert.strictEqual((results.find(r => r.status === 400)?.body as any).error.code, 'MENTION_ALL_RATE_LIMITED');
+		const messages = await successfulApiCall({ endpoint: 'chat/messages/room-timeline', parameters: { roomId: room.id }, user: owner });
+		assert.strictEqual(messages.length, 1);
+		assert.strictEqual((messages[0] as any).mentionAll, true);
 	});
 
 	test('reading an older page preserves newer unread messages, even when the latest is later deleted', async () => {
@@ -344,7 +362,7 @@ describe('chat', () => {
 		});
 		assert.deepStrictEqual((nonMemberMention as any).mentions, []);
 
-		for (const mention of ['all', 'everyone', '全体成员', '全體成員', '全員']) {
+		for (const mention of ['all', 'everyone', '全员', '全体成员', '全體成員', '全員']) {
 			await failedApiCall({
 				endpoint: 'chat/messages/create-to-room',
 				parameters: {
@@ -449,6 +467,11 @@ describe('chat', () => {
 		const summaryAfterBody = summaryAfter.body as ChatSummary;
 		assert.strictEqual(summaryAfterBody.unreadConversations, 0);
 		assert.strictEqual(summaryAfterBody.unreadMentionConversations, 0);
+		const broadcast = await successfulApiCall({ endpoint: 'chat/messages/create-to-room', parameters: { toRoomId: room.id, text: '@全员，集合' }, user: alice });
+		assert.strictEqual((broadcast as any).mentionAll, true);
+		assert.strictEqual(((await api('chat/summary', {}, bob)).body as ChatSummary).unreadMentionConversations, 1);
+		await successfulApiCall({ endpoint: 'chat/messages/room-timeline', parameters: { roomId: room.id }, user: bob });
+		assert.strictEqual(((await api('chat/summary', {}, bob)).body as ChatSummary).unreadMentionConversations, 0);
 	});
 
 	test('group discovery, requests, moderation, and removal work together', async () => {

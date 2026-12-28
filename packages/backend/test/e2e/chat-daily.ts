@@ -43,6 +43,9 @@ test('discovery, approval, announcements, mute and history respect room membersh
 	await send('@all 水彩');
 	expect((await api('chat/summary', {}, viewer)).body.unreadMentionConversations).toBe(1);
 	const search = { roomId, query: '水彩', limit: 2 };
+	expect((await api('chat/messages/search', { roomId, query: '', onlyMine: true }, viewer)).body.map(m => m.id)).toEqual([mine.id]);
+	expect((await api('chat/messages/search', { query: '', onlyMine: true }, viewer)).body).toEqual([]);
+	expect((await api('chat/messages/search', { roomId, query: '', onlyMine: true }, other)).status).toBe(400);
 	const page = await successfulApiCall({ endpoint: 'chat/messages/search', parameters: search, user: viewer });
 	expect(page).toHaveLength(2);
 	expect((await api('chat/messages/search', { ...search, untilId: page[1].id }, viewer)).body.map(m => m.id)).toEqual([mine.id, first.id]);

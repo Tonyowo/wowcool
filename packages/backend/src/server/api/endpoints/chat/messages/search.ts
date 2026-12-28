@@ -59,7 +59,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		super(meta, paramDef, async (ps, me) => {
 			await this.chatService.checkChatAvailability(me.id, 'read');
 
-			if (!ps.query.trim() && !ps.withFiles) return [];
+			if (!ps.query.trim() && !ps.withFiles && !(ps.onlyMine && (ps.roomId || ps.userId))) return [];
 			if (ps.roomId != null) {
 				const room = await this.chatService.findRoomById(ps.roomId);
 				if (room == null) {

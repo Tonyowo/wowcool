@@ -20209,6 +20209,22 @@ export interface Locale extends ILocale {
          */
         "chatReadScope": string;
         /**
+         * 交流を既読にする
+         */
+        "readActivity": string;
+        /**
+         * 通知を既読にする
+         */
+        "readSystem": string;
+        /**
+         * すべての交流を既読にしますか？チャットと通知には影響しません。
+         */
+        "interactionScope": string;
+        /**
+         * 通知、作品・シリーズの更新を既読にしますか？チャット、交流、お知らせには影響しません。
+         */
+        "systemScope": string;
+        /**
          * 現在の絞り込みに関わらず、すべての交流と通知が既読になります。チャットやグループの申請には影響しません。
          */
         "activityReadScope": string;
@@ -21784,6 +21800,14 @@ export interface Locale extends ILocale {
          * 送信結果を確認できません。再送する前に履歴を確認してください。
          */
         "chatFailed": string;
+        /**
+         * このグループで全員に通知できるのは10分に1回です。
+         */
+        "chatAllCooldown": string;
+        /**
+         * 全員に通知できるのはグループのオーナーと管理者だけです。
+         */
+        "chatAllForbidden": string;
         /**
          * この会話に送信できません。権限を確認してください。
          */
