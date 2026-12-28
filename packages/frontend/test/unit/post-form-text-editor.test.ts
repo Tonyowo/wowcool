@@ -34,6 +34,78 @@ describe('MkPostFormTextEditor', () => {
 		preferState.emojiStyle = undefined;
 	});
 
+	test('leaves candidate navigation and confirmation to the IME even when isComposing is missing', async () => {
+		const { default: Editor } = await import('@/components/MkPostFormTextEditor.vue');
+		const view = render(Editor, { props: { modelValue: '你好' } });
+		const editor = view.getByRole('textbox');
+		editor.focus();
+		editor.dispatchEvent(new CompositionEvent('compositionstart'));
+		for (const key of ['Enter', 'Escape', 'ArrowLeft', 'ArrowRight']) {
+			assert.isTrue(editor.dispatchEvent(new KeyboardEvent('keydown', { key, cancelable: true })));
+		}
+		assert.isTrue(editor.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertParagraph', isComposing: true, cancelable: true })));
+		editor.dispatchEvent(new CompositionEvent('compositionend'));
+		const confirm = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
+		Object.defineProperty(confirm, 'keyCode', { value: 229 });
+		assert.isTrue(editor.dispatchEvent(confirm));
+		await nextTick();
+		assert.isUndefined(view.emitted().keydown);
+		assert.deepEqual(view.emitted()['update:modelValue'], [['你好']]);
+	});
+
+	test('suppresses a trailing IME confirmation but releases shortcuts without keyup', async () => {
+		const { default: Editor } = await import('@/components/MkPostFormTextEditor.vue');
+		const view = render(Editor, { props: { modelValue: '你好:miku:' } });
+		const editor = view.getByRole('textbox');
+		editor.focus();
+		editor.dispatchEvent(new CompositionEvent('compositionstart'));
+		editor.dispatchEvent(new CompositionEvent('compositionend'));
+		const enter = () => editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, cancelable: true }));
+		enter();
+		assert.isFalse(editor.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertLineBreak', cancelable: true })));
+		assert.isUndefined(view.emitted().keydown);
+		assert.deepEqual(view.emitted()['update:modelValue'], [['你好:miku:']]);
+		await new Promise(resolve => window.setTimeout(resolve, 0));
+		enter();
+		assert.lengthOf(view.emitted().keydown, 1);
+	});
+
+	test('keeps a writable caret at a new line before custom and unicode emoji', async () => {
+		const { default: Editor } = await import('@/components/MkPostFormTextEditor.vue');
+		for (const emoji of [':miku:', '😀']) {
+			const view = render(Editor, { props: { modelValue: '中文' + emoji } });
+			const editor = view.getByRole('textbox');
+			editor.focus();
+			window.getSelection()!.collapse(editor.firstChild, 2);
+			editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
+			await nextTick();
+			const anchor = editor.querySelector('[data-raw]')!.previousSibling!;
+			assert.strictEqual(window.getSelection()!.anchorNode, anchor.firstChild);
+			assert.strictEqual(window.getSelection()!.anchorOffset, 1);
+			editor.dispatchEvent(new CompositionEvent('compositionstart'));
+			anchor.firstChild!.textContent += '你好';
+			editor.dispatchEvent(new CompositionEvent('compositionend'));
+			assert.deepEqual(view.emitted()['update:modelValue'].at(-1), ['中文\n你好' + emoji]);
+			view.unmount();
+		}
+	});
+
+	test('preserves the selected range when a touch toolbar takes focus before click', async () => {
+		const { default: Editor } = await import('@/components/MkPostFormTextEditor.vue');
+		const editorRef = ref<InstanceType<typeof Editor> | null>(null);
+		const view = render(defineComponent({
+			components: { Editor },
+			setup: () => ({ editorRef }),
+			template: '<Editor ref="editorRef" modelValue="今天晴天！" />',
+		}));
+		const editor = view.getByRole('textbox');
+		editor.focus();
+		editorRef.value!.setSelectionRange(2, 4);
+		editor.blur();
+		window.getSelection()!.collapse(editor, 0);
+		assert.deepEqual(editorRef.value!.getSelectionRange(), { start: 2, end: 4 });
+	});
+
 	test('keeps canonical work links intact as single tokens and leaves external links editable', async () => {
 		const { default: Editor } = await import('@/components/MkPostFormTextEditor.vue');
 		const path = '/works/09cfa81e-7b92-40ac-bb81-706320a70182';

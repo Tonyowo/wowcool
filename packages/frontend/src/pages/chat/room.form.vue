@@ -165,15 +165,10 @@ const sendError = ref(pending.value ? i18n.ts._communityContent.chatFailed : '')
 let unmounted = false;
 const sending = ref(false);
 const composing = ref(false);
-let justComposed = false;
-let compositionTimer = 0;
 let caretFrame = 0;
 
 function finishComposition() {
 	composing.value = false;
-	justComposed = true;
-	window.clearTimeout(compositionTimer);
-	compositionTimer = window.setTimeout(() => { justComposed = false; }, 0);
 	revealCaret();
 }
 
@@ -346,30 +341,12 @@ function onDrop(ev: DragEvent): void {
 }
 
 function onKeydown(ev: KeyboardEvent) {
-	if (ev.isComposing) return;
-	if (composing.value || justComposed || ev.key === 'Process' || ev.keyCode === 229) {
-		if (ev.key === 'Enter') ev.preventDefault();
-		return;
-	}
-	if (ev.key === 'Enter') {
-		if (window.matchMedia('(pointer: coarse)').matches) {
-			if (ev.ctrlKey || ev.metaKey) {
-				ev.preventDefault();
-				send();
-			}
-			return;
-		}
-		if (prefer.s['chat.sendOnEnter']) {
-			if (!(ev.ctrlKey || ev.metaKey || ev.shiftKey)) {
-				ev.preventDefault();
-				send();
-			}
-		} else {
-			if ((ev.ctrlKey || ev.metaKey)) {
-				ev.preventDefault();
-				send();
-			}
-		}
+	if (ev.defaultPrevented || ev.key !== 'Enter' || composing.value || ev.isComposing || ev.keyCode === 229) return;
+	const modifier = ev.ctrlKey || ev.metaKey;
+	const sendOnEnter = !window.matchMedia('(pointer: coarse)').matches && prefer.s['chat.sendOnEnter'];
+	if (sendOnEnter ? !modifier && !ev.shiftKey : modifier) {
+		ev.preventDefault();
+		if (!ev.repeat) send();
 	}
 }
 
@@ -520,7 +497,6 @@ onBeforeUnmount(() => {
 	window.removeEventListener('online', onOnline);
 	window.removeEventListener('storage', onStorage);
 	window.removeEventListener('pageshow', checkSession);
-	window.clearTimeout(compositionTimer);
 	window.cancelAnimationFrame(caretFrame);
 	if (autocompleteInstance) {
 		autocompleteInstance.detach();

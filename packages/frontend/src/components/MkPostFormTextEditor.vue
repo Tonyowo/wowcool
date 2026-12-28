@@ -37,7 +37,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { nextTick, onMounted, ref, useAttrs, useTemplateRef, watch } from 'vue';
+import { nextTick, onBeforeUnmount, onMounted, ref, useAttrs, useTemplateRef, watch } from 'vue';
 import { parse as parseTwemoji } from '@twemoji/parser';
 import { char2fluentEmojiFilePath, char2twemojiFilePath } from '@@/js/emoji-base.js';
 import type { AutocompleteTarget } from '@/utility/autocomplete.js';
@@ -97,6 +97,15 @@ const attrs = useAttrs();
 const editorEl = useTemplateRef<HTMLDivElement>('editorEl');
 const renderedText = ref(props.modelValue ?? '');
 const composing = ref(false);
+// WebKit can deliver the confirmation Enter after compositionend, without a keyup on tap.
+let confirmationTimer: number | undefined;
+
+function clearConfirmation() {
+	window.clearTimeout(confirmationTimer);
+	confirmationTimer = undefined;
+}
+
+onBeforeUnmount(clearConfirmation);
 const focused = ref(false);
 const lastSelectionRange = ref<SelectionRange>({ start: renderedText.value.length, end: renderedText.value.length });
 let skipInputNormalizationUntilRender = false;
@@ -395,7 +404,7 @@ function createTokenCaretAnchorNode() {
 	return span;
 }
 
-function getTokenCaretAnchorPoint(node: HTMLElement): { node: Node; offset: number } | null {
+function getTokenCaretAnchorPoint(node: Node): { node: Node; offset: number } | null {
 	const nextSibling = node.nextSibling;
 	if (nextSibling?.nodeType === Node.TEXT_NODE) {
 		const text = nextSibling.textContent ?? '';
@@ -473,6 +482,11 @@ function renderEditorContent(selection: SelectionRange | null = focused.value ? 
 	// A final newline alone has no visible caret position in contenteditable.
 	// Reuse the zero-length token anchor so serialization and offsets stay in sync.
 	if (renderedText.value.endsWith('\n')) fragment.append(createTokenCaretAnchorNode());
+	// Chromium cannot start an IME session against a non-editable token at line start.
+	for (const token of fragment.querySelectorAll('[data-raw]')) {
+		const previous = token.previousSibling;
+		if (previous?.textContent?.endsWith('\n')) token.before(createTokenCaretAnchorNode());
+	}
 
 	const scrollLeft = editorEl.value.scrollLeft;
 	const scrollTop = editorEl.value.scrollTop;
@@ -577,7 +591,8 @@ function getPointOffset(container: Node, offset: number): number {
 }
 
 function getSelectionRange(): SelectionRange {
-	if (skipInputNormalizationUntilRender) {
+	// Touch browsers collapse the DOM selection between pointerdown and toolbar click.
+	if (!focused.value || skipInputNormalizationUntilRender) {
 		return lastSelectionRange.value;
 	}
 
@@ -618,6 +633,9 @@ function getPointForOffset(targetOffset: number): { node: Node; offset: number }
 		if (node.nodeType === Node.TEXT_NODE) {
 			const text = node.textContent ?? '';
 			const length = getRawTextLength(text);
+			if (remaining === length && text.endsWith('\n') && node.nextSibling instanceof HTMLElement && node.nextSibling.dataset.caretAnchor) {
+				return getTokenCaretAnchorPoint(node);
+			}
 			if (remaining <= length) {
 				return { node, offset: getDomOffsetForRawTextOffset(text, remaining) };
 			}
@@ -817,15 +835,22 @@ function deleteForward(options: ApplyTextUpdateOptions = {}) {
 	replaceRange(start, deleteEnd, '', options);
 }
 
-function normalizeFromDom() {
+function normalizeFromDom(afterComposition = false) {
 	const selection = focused.value ? getSelectionRange() : lastSelectionRange.value;
 	const nextText = getCurrentText();
 	renderedText.value = nextText;
 	emit('update:modelValue', nextText);
 
-	nextTick(() => {
-		renderEditorContent(selection);
-	});
+	// Commit the model immediately, but let the browser finish placing the IME caret.
+	if (afterComposition) {
+		requestAnimationFrame(() => {
+			if (focused.value && !composing.value && renderedText.value === nextText && getCurrentText() === nextText) {
+				renderEditorContent(getSelectionRange());
+			}
+		});
+	} else {
+		nextTick(() => renderEditorContent(selection));
+	}
 }
 
 function getSelectedText() {
@@ -896,8 +921,9 @@ function onFocus() {
 }
 
 function onBlur() {
+	rememberSelection();
 	focused.value = false;
-	if (!composing.value) {
+	if (!composing.value && getCurrentText() !== renderedText.value) {
 		normalizeFromDom();
 	}
 }
@@ -942,7 +968,7 @@ function onPointerUp(ev: PointerEvent) {
 }
 
 function onBeforeInput(ev: InputEvent) {
-	if (props.disabled || props.readonly || composing.value) return;
+	if (props.disabled || props.readonly || composing.value || ev.isComposing) return;
 
 	const selection = getSelectionRange();
 	const start = Math.min(selection.start, selection.end);
@@ -965,6 +991,7 @@ function onBeforeInput(ev: InputEvent) {
 		case 'insertParagraph':
 		case 'insertLineBreak':
 			ev.preventDefault();
+			if (confirmationTimer != null) return;
 			replaceSelection('\n', { skipNextInputNormalization: true });
 			return;
 
@@ -990,10 +1017,19 @@ function onBeforeInput(ev: InputEvent) {
 }
 
 function onKeydown(ev: KeyboardEvent) {
+	if (composing.value || ev.isComposing || ev.keyCode === 229 || ev.key === 'Process') {
+		ev.stopImmediatePropagation();
+		return;
+	}
+	if (confirmationTimer != null && (ev.key === 'Enter' || ev.key === 'Escape')) {
+		ev.preventDefault();
+		ev.stopImmediatePropagation();
+		return;
+	}
 	emit('keydown', ev);
 	if (ev.defaultPrevented || props.disabled || props.readonly) return;
 
-	if (!ev.isComposing && getEmojiStyle() !== 'native' && (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') && !ev.shiftKey && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+	if (getEmojiStyle() !== 'native' && (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') && !ev.shiftKey && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
 		const selection = getSelectionRange();
 		if (selection.start === selection.end) {
 			ev.preventDefault();
@@ -1006,18 +1042,19 @@ function onKeydown(ev: KeyboardEvent) {
 		}
 	}
 
-	if (!ev.isComposing && ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) {
+	if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) {
 		ev.preventDefault();
 		return;
 	}
 
-	if (!ev.isComposing && ev.key === 'Enter' && !ev.ctrlKey && !ev.metaKey) {
+	if (ev.key === 'Enter' && !ev.ctrlKey && !ev.metaKey) {
 		ev.preventDefault();
 		replaceSelection('\n', { skipNextInputNormalization: true });
 	}
 }
 
 function onKeyup(ev: KeyboardEvent) {
+	clearConfirmation();
 	emit('keyup', ev);
 	rememberSelection();
 }
@@ -1049,6 +1086,7 @@ function onCut(ev: ClipboardEvent) {
 }
 
 function onCompositionStart() {
+	clearConfirmation();
 	composing.value = true;
 }
 
@@ -1058,8 +1096,10 @@ function onCompositionUpdate(ev: CompositionEvent) {
 
 function onCompositionEnd(ev: CompositionEvent) {
 	composing.value = false;
+	clearConfirmation();
+	confirmationTimer = window.setTimeout(clearConfirmation, 0);
 	emit('compositionend', ev);
-	normalizeFromDom();
+	normalizeFromDom(true);
 }
 
 defineExpose({

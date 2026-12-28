@@ -354,6 +354,7 @@ function onMousedown(event: MouseEvent) {
 }
 
 function onKeydown(event: KeyboardEvent) {
+	if (event.isComposing || event.keyCode === 229 || event.defaultPrevented) return;
 	const cancel = () => {
 		event.preventDefault();
 		event.stopPropagation();

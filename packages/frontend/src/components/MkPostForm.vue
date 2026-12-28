@@ -121,21 +121,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button class="_button" :aria-pressed="useCw" @click="toggleEssaySpoiler"><i class="ti ti-eye-off" aria-hidden="true"></i> {{ i18n.ts._kuping.spoiler }}</button>
 			<small>{{ visibility === 'public' ? i18n.ts._kuping.essayPublic : i18n.ts._kuping.essayPrivate }}</small>
 			<small v-if="useCw">{{ i18n.ts._kuping.spoilerHint }}</small>
-			<input v-model="essayTitle" :disabled="submitting || restoringDraft || restoreFailed" :placeholder="i18n.ts._kuping.essayTitle" :aria-label="i18n.ts._kuping.essayTitle" @keydown.enter="onEssayEnter" @keyup="onKeyup" @compositionend="onCompositionEnd"/>
+			<input v-model="essayTitle" :disabled="submitting || restoringDraft || restoreFailed" :placeholder="i18n.ts._kuping.essayTitle" :aria-label="i18n.ts._kuping.essayTitle" @keydown.enter="onEssayEnter" @keyup="clearConfirmation" @compositionend="onCompositionEnd"/>
 		</div>
 		<div v-if="useCw" :class="$style.cwOuter">
-			<input ref="cwInputEl" v-model="cw" :class="$style.cw" :placeholder="cwInputPlaceholder" :aria-label="cwInputPlaceholder" :aria-invalid="cwTextLength > maxCwTextLength" required @keydown="onKeydown" @keyup="onKeyup" @compositionend="onCompositionEnd">
+			<input ref="cwInputEl" v-model="cw" :class="$style.cw" :placeholder="cwInputPlaceholder" :aria-label="cwInputPlaceholder" :aria-invalid="cwTextLength > maxCwTextLength" required @keydown="onKeydown" @keyup="clearConfirmation" @compositionend="onCompositionEnd">
 			<div v-if="maxCwTextLength - cwTextLength < 20" :class="['_acrylic', $style.cwTextCount, { [$style.cwTextOver]: cwTextLength > maxCwTextLength }]">{{ maxCwTextLength - cwTextLength }}</div>
 		</div>
 		<div :class="[$style.textOuter, { [$style.withCw]: useCw, [$style.withGallery]: attachmentCount >= 4, [$style.fill]: dialogMode && !withHashtags && !poll && !attachmentCount }]">
 			<div v-if="targetChannel" :class="$style.colorBar" :style="{ background: targetChannel.color }"></div>
-			<MkPostFormTextEditor ref="textEditorEl" v-model="text" :class="$style.text" :disabled="posting || posted" :readonly="restoringDraft || restoreFailed" :placeholder="placeholder" :aria-label="placeholder" :aria-invalid="textLength > maxTextLength" :aria-describedby="dialogMode || textLength ? textCountId : undefined" data-testid="post-form-text" @keydown="onKeydown" @keyup="onKeyup" @paste="onPaste" @compositionupdate="onCompositionUpdate" @compositionend="onCompositionEnd" @replyVisibleEdit="editReplyVisible"/>
+			<MkPostFormTextEditor ref="textEditorEl" v-model="text" :class="$style.text" :disabled="posting || posted" :readonly="restoringDraft || restoreFailed" :placeholder="placeholder" :aria-label="placeholder" :aria-invalid="textLength > maxTextLength" :aria-describedby="dialogMode || textLength ? textCountId : undefined" data-testid="post-form-text" @keydown="onKeydown" @keyup="clearConfirmation" @paste="onPaste" @compositionstart="editingCandidate = true" @compositionupdate="onCompositionUpdate" @compositionend="editingCandidate = false; imeText = ''" @replyVisibleEdit="editReplyVisible"/>
 		</div>
 		<div v-if="dialogMode && withHashtags && !editingTopics && canShowChips" :class="$style.topicChips">
 			<button v-for="tag in selectedTopics" :key="tag" class="_button" :aria-label="i18n.ts.remove + ' #' + discussionLabel(tag)" @click="removeTopic(tag)"># {{ discussionLabel(tag) }} <i class="ti ti-x" aria-hidden="true"></i></button>
 		</div>
 		<div @focusout="onTopicBlur">
-			<input v-show="withHashtags && (!dialogMode || editingTopics || !canShowChips)" ref="hashtagsInputEl" v-model="hashtags" :aria-label="dialogMode ? i18n.ts._community.topic : i18n.ts.hashtags" :class="$style.hashtags" :placeholder="dialogMode ? i18n.ts._communityLayout.topicEntry : i18n.ts.hashtags" list="hashtags" @keydown.enter="!$event.isComposing && hashtagsInputEl?.blur()">
+			<input v-show="withHashtags && (!dialogMode || editingTopics || !canShowChips)" ref="hashtagsInputEl" v-model="hashtags" :aria-label="dialogMode ? i18n.ts._community.topic : i18n.ts.hashtags" :class="$style.hashtags" :placeholder="dialogMode ? i18n.ts._communityLayout.topicEntry : i18n.ts.hashtags" list="hashtags" @keydown.enter="!$event.isComposing && $event.keyCode !== 229 && hashtagsInputEl?.blur()">
 			<div v-if="withHashtags && (!dialogMode || editingTopics || !canShowChips) && suggestions.length" :class="$style.trends">
 				<span><i class="ti ti-hash" aria-hidden="true"></i> {{ i18n.ts._communityViewing.suggestTopics }}</span>
 				<button v-for="tag in suggestions" :key="tag" class="_button" @pointerdown="preserveTextSelection" @click="addTopic(tag)">#{{ discussionLabel(tag) }}</button>
@@ -375,7 +375,9 @@ const imeText = ref('');
 const showingOptions = ref(false);
 const offline = useComposerOffline();
 const { emojiOpen, pinnedEmojis, toggleEmoji, chooseEmoji, dismissEmoji } = useComposerEmoji(textEditorEl, text);
-const justEndedComposition = ref(false);
+let confirmationTimer: number | undefined;
+onBeforeUnmount(clearConfirmation);
+const editingCandidate = ref(false);
 const renoteTargetNote: ShallowRef<PostFormProps['renote'] | null> = shallowRef(props.renote);
 const replyTargetNote: ShallowRef<PostFormProps['reply'] | null> = shallowRef(props.reply);
 const targetChannel = shallowRef(props.channel);
@@ -461,7 +463,7 @@ const draftKey = computed((): string => {
 });
 
 function onEssayEnter(ev: KeyboardEvent) {
-	if (ev.isComposing || justEndedComposition.value) return;
+	if (ev.isComposing || ev.keyCode === 229 || confirmationTimer != null) return;
 	ev.preventDefault();
 	textEditorEl.value?.focus();
 }
@@ -569,7 +571,7 @@ const maxCwTextLength = 100;
 // Preserve the original audience when reopening old drafts. Never silently publish them to the square.
 const retiredDestination = computed(() => targetChannel.value != null && !isEditing.value && !replyTargetNote.value);
 const canPost = computed((): boolean => {
-	if (retiredDestination.value || (replyTargetNote.value && privateAudience.value !== replyTargetNote.value.privateAudience)) return false;
+	if (editingCandidate.value || retiredDestination.value || (replyTargetNote.value && privateAudience.value !== replyTargetNote.value.privateAudience)) return false;
 	if (visibility.value === 'specified' && !privateAudience.value && !visibleUsers.value.length && !replyTargetNote.value) return false;
 	if (props.workEssay && !text.value.trim()) return false;
 	return !confirmDraftAuthor.value && !restoringDraft.value && !restoreFailed.value && !props.mock && !submitting.value && !publishUnknown.value && !posting.value && !posted.value && !uploader.uploading.value && (uploader.items.value.length === 0 || uploader.readyForUpload.value) &&
@@ -1188,24 +1190,26 @@ function clear(options: { resetHashtags?: boolean } = {}) {
 }
 
 function onKeydown(ev: KeyboardEvent) {
-	// justEndedComposition.value is for Safari, which keyDown occurs after compositionend.
+	// Safari may deliver the confirmation keydown after compositionend.
 	// ev.isComposing is for another browsers.
-	if (justEndedComposition.value || ev.isComposing || ev.keyCode === 229 || ev.defaultPrevented || ev.repeat) return;
+	if (confirmationTimer != null || ev.isComposing || ev.keyCode === 229 || ev.defaultPrevented || ev.repeat) return;
 	if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey) && canPost.value) post();
 	if (ev.key === 'Escape') emit('esc');
 }
 
-function onKeyup(ev: KeyboardEvent) {
-	justEndedComposition.value = false;
+function clearConfirmation() {
+	window.clearTimeout(confirmationTimer);
+	confirmationTimer = undefined;
 }
 
 function onCompositionUpdate(ev: CompositionEvent) {
 	imeText.value = ev.data;
 }
 
-function onCompositionEnd(ev: CompositionEvent) {
+function onCompositionEnd() {
 	imeText.value = '';
-	justEndedComposition.value = true;
+	clearConfirmation();
+	confirmationTimer = window.setTimeout(clearConfirmation, 0);
 }
 
 const pastedFileName = 'yyyy-MM-dd HH-mm-ss [{{number}}]';
