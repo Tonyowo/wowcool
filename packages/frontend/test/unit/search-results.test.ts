@@ -102,8 +102,8 @@ test('combines mixed failures and retries only failed sections without losing su
 
 test.each([
 	['@alice', ['users/search', 'notes/search']],
-	['#画展#', ['hashtags/search', 'notes/search-by-tag', 'works/search']],
-	['《画展》', ['users/search', 'hashtags/search', 'notes/search', 'works/search']],
+	['#画展#', ['hashtags/search', 'notes/search-by-tag']],
+	['《画展》', ['hashtags/search', 'notes/search', 'works/search']],
 ] as const)('directs %s to relevant sections and hides redundant see-all actions', async (query, paths) => {
 	search.mockImplementation(async path => path.startsWith('notes/') ? [{ id: '72' }] : []);
 	const view = render(SearchResults, {
@@ -113,4 +113,19 @@ test.each([
 	await view.findByText('72');
 	expect(search.mock.calls.map(([path]) => path)).toEqual(paths);
 	expect(view.queryByText(i18n.ts._communitySearch.seeAll)).toBeNull();
+});
+
+test('previews distinct posts while keeping all matches available in the posts tab', async () => {
+	const note = { id: 'first', userId: 'a', text: '摄影' };
+	search.mockResolvedValue([note, { ...note, id: 'second' }, { ...note, id: 'third', userId: 'b' }]);
+	const view = render(SearchResults, {
+		props: { query: '摄影', filter: 'latest', tab: 'all', tabs: [{ key: 'notes', title: 'Notes' }] },
+		global: { stubs: { MkLoading: true, MkError: true, MkResult: true } },
+	});
+	await view.findByText('third');
+	expect(view.queryByText('second')).toBeNull();
+	await fireEvent.click(view.getByText(i18n.ts._communitySearch.seeAll));
+	expect(view.emitted('select')).toEqual([['notes']]);
+	view.unmount();
+	await mount('latest', '摄影').findByText('second');
 });

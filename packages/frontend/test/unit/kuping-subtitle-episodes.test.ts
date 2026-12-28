@@ -13,7 +13,8 @@ import Subtitles from '@/pages/kuping-subtitles.vue';
 const { api, post, write, replace, confirm } = vi.hoisted(() => ({
 	api: vi.fn(), post: vi.fn(), write: vi.fn(), replace: vi.fn(), confirm: vi.fn(),
 }));
-vi.mock('@/i.js', () => ({ $i: { id: 'group', canPublishSubtitles: true } }));
+const account = vi.hoisted(() => ({ id: 'group', canPublishSubtitles: true }));
+vi.mock('@/i.js', () => ({ $i: account }));
 vi.mock('@/router.js', () => ({ mainRouter: {}, useRouter: () => ({ replace }) }));
 vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: api }));
 vi.mock('@/os.js', () => ({ post, apiWithDialog: write, confirm }));
@@ -45,48 +46,48 @@ function openPage(props: { workId?: string; subtitleId?: string; editionId?: str
 }
 
 afterEach(() => {
+	account.canPublishSubtitles = true;
 	cleanup();
 	vi.resetAllMocks();
 });
 
-function preview() {
+function subtitleTab() {
+	account.canPublishSubtitles = false;
 	return render(defineComponent({
 		components: { SubtitleList },
 		props: ['active', 'workId'],
-		emits: ['all'],
-		template: '<KeepAlive><SubtitleList v-if="active" :workId="workId" compact @showAll="$emit(\'all\')"/></KeepAlive>',
+		template: '<KeepAlive><SubtitleList v-if="active" :workId="workId"/></KeepAlive>',
 	}), { props: { active: true, workId: row.work.id }, global: { stubs: {
 		MkA: { props: ['to'], template: '<a :href="to"><slot/></a>' },
 		MkUserName: true, MkAvatar: true, MkTime: true, MkLoading: true, MkError: true,
 	} } });
 }
 
-test('work previews link to the exact public file batch and video episode without starting playback or editing', async () => {
+test('work subtitle tabs link to the exact public file batch and video episode without starting playback or editing', async () => {
 	api.mockResolvedValue([
 		{ ...row, state: 'draft' }, { ...row, state: 'hidden' }, { ...row, work: { id: 'sibling' } },
 		row, { ...row, id: 'video', format: 'Video/Hardsub', latest: 3 }, { ...row, id: 'other' },
 	]);
-	const view = preview();
+	const view = subtitleTab();
 	const links = await view.findAllByRole('link');
 	expect(links.map(link => link.getAttribute('href'))).toEqual([
-		'/works/subtitles/edition?episode=0', '/works/subtitles/video?episode=3',
+		'/works/subtitles/edition?episode=0', '/works/subtitles/video?episode=3', '/works/subtitles/other?episode=0',
 	]);
 	expect(links[0].textContent).toContain(labels.batch);
 	expect(links[1].textContent).toContain(labels.video);
 	expect(links[1].textContent).toContain(i18n.tsx._watchlist.episode({ n: 3 }));
 	expect(api).toHaveBeenCalledOnce();
 	expect(api).toHaveBeenCalledWith('works/subtitles', { workId: row.work.id, mine: false, state: 'public', offset: 0 }, undefined, expect.any(AbortSignal));
-	await fireEvent.click(view.getByRole('button', { name: i18n.ts.showMore }));
-	expect(view.emitted('all')).toHaveLength(1);
+	expect(view.queryByRole('button')).toBeNull();
 	expect(write).not.toHaveBeenCalled();
 	expect(post).not.toHaveBeenCalled();
 });
 
-test('work previews never keep another season, a late response or inaccessible entries on return', async () => {
+test('work subtitle tabs never keep another season, a late response or inaccessible entries on return', async () => {
 	const pending = Promise.withResolvers<unknown>();
 	api.mockReturnValueOnce(pending.promise).mockResolvedValueOnce([{ ...row, id: 'season2', work: { id: 'two' } }])
 		.mockResolvedValueOnce([]).mockRejectedValueOnce(new Error('offline'));
-	const view = preview();
+	const view = subtitleTab();
 	await view.rerender({ workId: 'two' });
 	expect(api.mock.calls[0][3].aborted).toBe(true);
 	pending.resolve([row]);

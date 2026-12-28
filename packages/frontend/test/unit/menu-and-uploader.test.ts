@@ -308,7 +308,7 @@ describe('menu and uploader regressions', () => {
 		const other = { ...item, id: 'item-2', name: 'other.jpg' };
 		await view.rerender({ items: [item, other], composer: true });
 		const [first, last] = view.container.querySelectorAll<HTMLElement>('[data-grid-sort-id]');
-		const box = view.container;
+		const box = view.container as HTMLElement;
 		box.style.overflowY = 'auto';
 		Object.defineProperties(box, { scrollHeight: { value: 200 }, clientHeight: { value: 100 } });
 		box.scrollTop = 100;

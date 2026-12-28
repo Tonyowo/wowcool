@@ -5,7 +5,7 @@
 
 import { editionTitle } from './work-path.js';
 
-type Post = { id: string; userId: string; tags?: string[]; text?: string | null; user?: { isBot?: boolean; verification?: { kind: string } | null } };
+type Post = { id: string; userId: string; tags?: string[]; text?: string | null; user?: { host?: string | null; username?: string; isBot?: boolean; verification?: { kind: string } | null } };
 type TimedPost = Post & {
 	createdAt: string; repliesCount: number;
 	replyId?: string | null; renoteId?: string | null; hasReplyVisibleContent?: boolean;
@@ -43,7 +43,9 @@ function keys(post: Post, allSources = false) {
 	const result = ['id:' + post.id];
 	if (text.length >= 32) result.push('text:' + text);
 	const links = text.match(/https?:\/\/[^\s<>]+/giu) ?? [];
-	if (!allSources && links.length !== 1) return result;
+	// Official posts often include both the source and a catalogue link.
+	const sources: string[] = [];
+	if (!allSources && links.length !== 1 && !newsDesk(post)) return result;
 	for (const link of links) {
 		try {
 			const url = new URL(link);
@@ -52,10 +54,16 @@ function keys(post: Post, allSources = false) {
 			for (const key of [...url.searchParams.keys()]) {
 				if (/^(utm_.+|fbclid|gclid)$/i.test(key)) url.searchParams.delete(key);
 			}
-			if (url.pathname !== '/' || url.search) result.push('url:' + url.href);
+			if (url.pathname !== '/' || url.search) sources.push('url:' + url.href);
 		} catch { /* Ignore malformed links. */ }
 	}
+	if (allSources || sources.length === 1) result.push(...sources);
 	return result;
+}
+
+function newsDesk(post: Post) {
+	const user = post.user;
+	return !!user?.username && user.host === null && isEditorial({ ...user, username: user.username, host: user.host });
 }
 
 // Keep the API's order within each group. Only promote alternatives when available.
@@ -63,7 +71,7 @@ export function discussionPicks<T extends Post>(pool: readonly T[], { displayed 
 	const excluded = new Set(hidden);
 	const seen = new Set(displayed.flatMap(post => keys(post)));
 	const pending = pool.map(post => ({
-		post, keys: keys(post), tags: post.tags?.map(tag => tag.normalize('NFKC').toLowerCase()) ?? [],
+		post, news: newsDesk(post), keys: keys(post), tags: post.tags?.map(tag => tag.normalize('NFKC').toLowerCase()) ?? [],
 		priority: (viewed?.has(post.id) ? 16 : 0) + (post.tags?.some(tag => matches(tag, reduced)) ? 8 : 0),
 	})).filter(row => !row.tags.some(tag => matches(tag, excluded)))
 		.sort((a, b) => a.priority - b.priority)
@@ -76,7 +84,10 @@ export function discussionPicks<T extends Post>(pool: readonly T[], { displayed 
 	while (pending.length && result.length < limit) {
 		const last = result.at(-1);
 		const previous = result.at(-2);
-		const cost = (row: typeof pending[number]) => row.priority +
+		const streak = last && previous && newsDesk(last) && newsDesk(previous);
+		// Break a run across different desks only within the same preference tier.
+		const cost = (row: typeof pending[number]) => row.priority * 2 +
+			(streak && (row.news || row.post.user?.isBot) ? 6 : 0) +
 			(row.post.userId === last?.userId ? 4 : 0) +
 			(row.priority === 0 && row.post.user?.verification?.kind === 'official' && row.post.userId === previous?.userId ? 2 : 0) +
 			(row.tags.some(tag => last?.tags?.includes(tag)) ? 1 : 0);

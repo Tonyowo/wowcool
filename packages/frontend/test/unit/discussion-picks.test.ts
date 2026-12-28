@@ -151,3 +151,21 @@ test.each([
 	}));
 	expect(fillRecommendations([], rows, { hidden: [], viewed: new Set(), reduced: new Set() })).toEqual(rows);
 });
+
+test('interleaves different news desks without dropping stories or promoting read entries', () => {
+	const news = ['movie', 'game', 'anime', 'movie', 'game', 'anime'].map((username, i) => ({
+		id: 'news' + i, userId: username, user: { username, host: null, verification: { kind: 'official' } },
+	}));
+	const rows = [...news, ...pool.slice(0, 2)];
+	const order = discussionPicks(rows, { limit: 8 });
+	expect(order).toEqual([news[0], news[1], pool[0], news[2], news[3], pool[1], news[4], news[5]]);
+	expect(discussionPicks(rows, { limit: 6, viewed: new Set(['0', '1']) })).toEqual(news);
+});
+
+test('deduplicates a news source even with a catalogue link but keeps distinct episodes', () => {
+	const rows = ['1&utm_medium=social', '1', '2'].map((ep, i) => ({
+		id: String(i), userId: 'movie', user: { username: 'movie', host: null, verification: { kind: 'official' } },
+		text: 'https://news.example/story?ep=' + ep + ' https://wowcool.moe/works/12345678-1234-1234-1234-123456789abc',
+	}));
+	expect(discussionPicks(rows, { limit: 3 })).toEqual([rows[0], rows[2]]);
+});

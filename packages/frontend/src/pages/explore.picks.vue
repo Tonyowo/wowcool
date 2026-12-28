@@ -44,6 +44,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkA v-for="tag in suggestions" :key="tag" :to="topicPath(tag)" class="_nowrap">#{{ tag }}</MkA>
 			</div>
 		</template>
+		<MkA v-if="!sidebar && $i?.policies?.chatAvailability === 'available'" to="/explore#groups" :class="$style.rooms">
+			<i class="ti ti-users-group" aria-hidden="true"></i>{{ topics.publicRooms }} <i class="ti ti-chevron-right" aria-hidden="true"></i>
+		</MkA>
 	</template>
 </section>
 <div v-if="browse" @keydown.esc="closeSearch">
@@ -83,6 +86,7 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 
 const props = defineProps<{ subscribed: string[]; disabled: boolean; activity: entities.HashtagsDiscoverResponse; trends: string[]; preferred: string[]; searching: boolean; searchFailed: boolean }>();
 const emit = defineEmits<{ subscribe: [tag: string]; retry: [] }>();
+const sidebar = inject('communitySidebarSearch', ref(false));
 const communityHome = inject('communityHome', ref(false));
 const labels = i18n.ts._communityGrowth;
 const topics = i18n.ts._community;
@@ -224,6 +228,16 @@ onUnmounted(() => request?.abort());
 		}
 		button:hover, button[aria-expanded=true] { color: var(--MI_THEME-accent); }
 	}
+}
+
+.rooms {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 44px;
+	color: var(--MI_THEME-accent);
+	border-top: 1px solid var(--MI_THEME-divider);
+	i:last-child { margin-inline-start: auto; }
 }
 
 .ranking {

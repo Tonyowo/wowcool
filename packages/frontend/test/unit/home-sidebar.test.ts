@@ -58,6 +58,9 @@ describe('topic room links', () => {
 		expect(roomMatchesTopic('哇酷《鬼灭之刃》交流群', '鬼灭之刃第二季')).toBe(false);
 		expect(roomMatchesTopic('哇酷《鬼灭之刃无限城篇》交流群', '鬼灭之刃')).toBe(false);
 		expect(roomMatchesTopic('哇酷《鬼灭之刃》交流群', '鬼灭')).toBe(false);
+		expect(roomMatchesTopic('夏日摄影社', '摄影')).toBe(true);
+		expect(roomMatchesTopic('夏日摄影社', '夏日')).toBe(false);
+		expect(roomMatchesTopic('哇酷《鬼灭之刃第二季》交流群', '鬼灭之刃')).toBe(false);
 		expect(roomMatchesTopic('讨论群', '')).toBe(false);
 	});
 
@@ -207,7 +210,7 @@ describe('community home sidebar', () => {
 		expect(view.queryByText('Drawing')).toBeNull();
 		route.value = { route: { path: '/explore' }, props: new Map([['initialTab', 'topics']]) };
 		await nextTick();
-		expect(view.queryByText('art')).toBeNull();
+		expect(view.getByText('art')).toBeTruthy();
 		expect(view.queryByText(i18n.ts._community.myTopics)).toBeNull();
 		route.value = { route: { path: '/' }, props: new Map() };
 		await nextTick();

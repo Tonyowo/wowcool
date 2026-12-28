@@ -15,11 +15,12 @@ export function useCreatorSuggestions(source: () => readonly string[] | null, st
 	const items = shallowRef<entities.UsersDiscoveryResponse>([]);
 	const busy = ref(false);
 	const error = ref(false);
+	const unfollowed = ref(new Set<string>());
 	const rules = hideList()?.rules;
 	const people = computed(() => {
 		const seen = new Set<string>();
 		return items.value.filter(({ user, note, tag }) => {
-			if (!$i || user.id === $i.id || user.isFollowing || user.hasPendingFollowRequestFromYou || user.isBlocking || user.isBlocked || user.isMuted) return false;
+			if (unfollowed.value.has(user.id) || !$i || user.id === $i.id || user.isFollowing || user.hasPendingFollowRequestFromYou || user.isBlocking || user.isBlocked || user.isMuted) return false;
 			const filters = rules?.value ?? [];
 			if (filters.some(rule => (rule.kind === 'author' && rule.value === user.id) || (rule.kind === 'topic' && rule.value === tag))) return false;
 			if (note && (matchHiddenNote(note, $i.id, filters) ||
@@ -99,6 +100,7 @@ export function useCreatorSuggestions(source: () => readonly string[] | null, st
 
 	useGlobalEvent('authorExcluded', excludeUser);
 	useGlobalEvent('followConfirmed', excludeUser);
+	useGlobalEvent('unfollowConfirmed', id => { unfollowed.value.add(id); });
 	const timer = window.setInterval(() => {
 		if (!request && items.value.length) resume();
 	}, 120000);

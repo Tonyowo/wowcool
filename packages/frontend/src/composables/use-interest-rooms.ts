@@ -34,6 +34,9 @@ export function roomMatchesTopic(name: string, tag: string) {
 	if ([...title].length < 2) return false;
 	const group = name.trim().normalize('NFKC').toLowerCase();
 	const subject = group.replace(/^哇酷\s*/u, '').replace(/\s*(?:交流|同好|讨论|討論)群$/u, '').trim();
+	// Allow broad hobbies in club names, but never infer a work or season by substring.
+	if (/^(?:摄影|攝影|绘画|繪畫|插画|插畫|音乐|音樂|手作|cosplay)$/u.test(title) &&
+		(group.endsWith(title + '社') || subject.endsWith(title))) return true;
 	return group === title || subject === title || subject === '《' + title + '》' || subject === title + '影视';
 }
 

@@ -68,7 +68,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<template #empty><MkResult type="empty" :text="i18n.ts._community.roomsEmpty"/></template>
 			<template #default="{ items }">
 				<div :class="$style.cards">
-					<XRoom v-for="room in items" :key="room.id" :data-scroll-anchor="room.id" :room="room"/>
+					<div v-for="room in items" :key="room.id" :data-scroll-anchor="room.id" :class="$style.group">
+						<XRoom :room="room"/>
+						<MkA v-for="tag in relatedTopics(room.name)" :key="tag" :to="topicPath(tag)" class="_link _nowrap">#{{ tag }}</MkA>
+					</div>
 				</div>
 			</template>
 		</MkPagination>
@@ -89,8 +92,11 @@ import MkNotesTimeline from '@/components/MkNotesTimeline.vue';
 import MkPagination from '@/components/MkPagination.vue';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
-import { topicNames, topicPath, topicQuery } from '@/utility/community-topics.js';
-import { misskeyApiGet } from '@/utility/misskey-api.js';
+import { topicBoards, topicNames, topicPath, topicQuery } from '@/utility/community-topics.js';
+import { roomMatchesTopic } from '@/composables/use-interest-rooms.js';
+import { hiddenTopics } from '@/composables/use-search-suggestions.js';
+import { quickSearchTopics } from '@/utility/search-session.js';
+import { misskeyApi, misskeyApiGet } from '@/utility/misskey-api.js';
 import { useRouter } from '@/router.js';
 import type { Interest } from '@/utility/community-growth.js';
 import type { Category } from '@/utility/interest-directory.js';
@@ -164,6 +170,25 @@ const polls = markRaw(new Paginator('notes/polls/recommendation', {
 	offsetMode: true,
 	params: { excludeChannels: true },
 }));
+const publicTopics = ref<string[]>([]);
+watch(canBrowseGroups, (allowed, _, cleanup) => {
+	if (!allowed || !$i || section.value !== 'groups') return;
+	const controller = new AbortController();
+	cleanup(() => controller.abort());
+	const { signal } = controller;
+	void quickSearchTopics($i.id, async () => {
+		const rows = await misskeyApi('hashtags/discover', {}, undefined, signal);
+		return topicBoards(rows, []).hot.map(row => row.tag);
+	}, signal).then(names => {
+		const hidden = hiddenTopics();
+		if (!signal.aborted) publicTopics.value = names.filter(tag => !hidden.includes(tag));
+	}).catch(() => { /* Topic hints are optional. */ });
+}, { immediate: true });
+
+function relatedTopics(name: string) {
+	return publicTopics.value.filter(tag => roomMatchesTopic(name, tag)).slice(0, 1);
+}
+
 const input = ref('');
 const query = ref('');
 const rooms = computed(() => new Paginator('chat/rooms/discover', {
@@ -281,6 +306,24 @@ watch(input, value => {
 		--MI_SPACER-min: 10px;
 		--home-gap: 12px;
 		padding-block: var(--home-gap);
+	}
+}
+
+.group {
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	> :first-child { flex: 1; }
+	&:has(> a + a) {
+		border: 1px solid var(--MI_THEME-divider);
+		background: var(--MI_THEME-panel);
+		border-radius: 18px;
+		> :first-child { border: none; border-radius: 18px 18px 0 0; }
+		> a + a {
+			margin: 0 16px;
+			line-height: 44px;
+			border-top: 1px solid var(--MI_THEME-divider);
+		}
 	}
 }
 

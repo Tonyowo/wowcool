@@ -114,8 +114,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div v-if="related.length" :class="$style.related">
 				<MkA v-for="item in related" :key="item" class="_nowrap" :to="topicPath(item)">#{{ item }}</MkA>
 			</div>
-			<MkA v-if="topicRoom" :class="$style.room" :to="'/chat/room/' + topicRoom.id">
-				<i class="ti ti-messages" aria-hidden="true"></i>
+			<MkA v-for="topicRoom in groups.slice(0, 2)" :key="topicRoom.id" :class="$style.room" :to="'/chat/room/' + topicRoom.id">
+				<i class="ti ti-users-group" aria-hidden="true"></i>
 				<strong class="_nowrap">{{ topicRoom.name }}</strong>
 				<small>{{ i18n.tsx.nUsers({ n: topicRoom.memberCount }) }} · {{ roomStatus(topicRoom) }}</small>
 				<i class="ti ti-chevron-right" aria-hidden="true"></i>
@@ -248,7 +248,6 @@ const groups = useInterestRooms(() => {
 	if ($i?.policies.chatAvailability !== 'available' || props.role || part.value || match.value?.character || !tag || [...tag].length < 2 || tag.length > 100) return null;
 	return tag;
 });
-const topicRoom = computed(() => groups.value[0]);
 const tags = computed<string[]>(previous => {
 	const next = match.value && !episode.value && !match.value.character ? match.value.tags : [tagName.value ?? props.tag];
 	return previous?.length === next.length && previous.every((tag, i) => tag === next[i]) ? previous : next;

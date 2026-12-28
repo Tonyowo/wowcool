@@ -5,7 +5,7 @@
 
 import { afterEach, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/vue';
-import { nextTick, ref } from 'vue';
+import { ref } from 'vue';
 import Welcome from '@/pages/timeline.welcome.vue';
 import Plaza from '@/pages/plaza-discussion.vue';
 import { globalEvents } from '@/events.js';
@@ -40,7 +40,7 @@ function show(sidebar = true) {
 	return render(Welcome, {
 		global: {
 			provide: { communitySidebarSearch: ref(sidebar) },
-			stubs: { XArt: true, MkA: { template: '<a><slot/></a>' }, MkLoading: true },
+			stubs: { MkA: { props: ['to'], template: '<a :href="to"><slot/></a>' }, MkLoading: true },
 		},
 	});
 }
@@ -57,41 +57,29 @@ afterEach(() => {
 	localStorage.removeItem('topicPicks:me');
 });
 
-test('keeps the desktop sidebar as the sole people list and respects exclusions', async () => {
+test('empty following never loads unrelated posts or duplicates the desktop people list', () => {
 	localStorage.setItem('topicPicks:me', JSON.stringify({ hidden: ['skip'] }));
-	api.mockResolvedValueOnce([
-		note('mine', 'me'), { ...note('hidden'), tags: ['skip'] }, note('muted'),
-		note('fresh', 'bob'), note('other', 'alice'),
-	]);
 	const view = show();
-	await view.findByText('fresh');
-	expect(api).toHaveBeenCalledTimes(1);
+	expect(api).not.toHaveBeenCalled();
 	expect(view.getByText('#anime')).toBeTruthy();
-	for (const text of ['#skip', 'mine', 'hidden', 'muted']) expect(view.queryByText(text)).toBeNull();
-	globalEvents.emit('authorExcluded', 'bob');
-	globalEvents.emit('noteDeleted', 'other');
-	await nextTick();
-	expect(view.queryByText('fresh')).toBeNull();
-	expect(view.queryByText('other')).toBeNull();
+	expect(view.queryByText('#skip')).toBeNull();
+	expect(view.getByText(i18n.ts._community.recommended).getAttribute('href')).toBe('/explore');
 });
 
-test('mobile can retry discussions independently without sending opted-out interests', async () => {
+test('mobile can retry people without sending opted-out interests or loading posts', async () => {
 	localStorage.setItem('topicPicks:me', JSON.stringify({ personal: false }));
-	recent.add('recent');
-	localStorage.setItem('recommendationFeedback:me', JSON.stringify([{ post: 'skipped', until: Date.now() + 60000 }]));
-	api.mockResolvedValueOnce([{ user: { id: 'author' } }]).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([note('skipped'), note('recent')]);
+	api.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([{ user: { id: 'author' } }]);
 	const view = show(false);
+	await fireEvent.click(await view.findByRole('button'));
 	await view.findByText('creator');
 	expect(view.queryByText('#anime')).toBeNull();
-	expect(api.mock.calls[0][1].interests).toEqual([]);
-	expect(api.mock.calls[1][1].personalize).toBe(false);
-	await fireEvent.click(view.getByRole('button'));
-	await view.findByText('recent');
-	expect(view.queryByText('skipped')).toBeNull();
-	expect(view.getByText(i18n.ts._communityLayout.discussions)).toBeTruthy();
+	expect(api.mock.calls.map(([path, params]) => [path, params.interests])).toEqual([['users/discovery', []], ['users/discovery', []]]);
+	globalEvents.emit('unfollowConfirmed', 'author');
+	await view.findByText(i18n.ts._community.emptyFollowing);
+	expect(view.queryByText('creator')).toBeNull();
 });
 
-test('empty following avoids recently seen, excluded, restricted and spoiler content', async () => {
+test('plaza avoids recently seen, excluded, restricted and spoiler content', async () => {
 	recent.add('screen');
 	authorFilter.setBlocked('blocked', true);
 	localStorage.setItem('feedSeen:me', JSON.stringify({ ids: ['read'] }));
@@ -104,9 +92,8 @@ test('empty following avoids recently seen, excluded, restricted and spoiler con
 		{ ...note('sensitive'), files: [{ isSensitive: true }] }, { ...note('reply'), replyId: 'parent' },
 		{ ...note('official'), user: { host: null, verification: { kind: 'official' } } }, note('ok'),
 	]);
-	const view = show();
-	await view.findByText('ok');
-	expect(view.container.querySelectorAll('[data-scroll-anchor]')).toHaveLength(1);
+	const view = plaza();
+	expect((await view.findByRole('link')).getAttribute('href')).toBe('/notes/ok');
 });
 
 test('plaza comment opens the right top-level editor without following the post link', async () => {
@@ -147,10 +134,10 @@ test('a single discussion update keeps one clear link to its thread and a compac
 	expect(view.queryByRole('link')).toBeNull();
 });
 
-test.each(['plaza', 'following'])('a late %s request cannot restore a deleted note', async surface => {
+test('a late plaza request cannot restore a deleted note', async () => {
 	const pending = Promise.withResolvers<unknown>();
 	api.mockReturnValueOnce(pending.promise);
-	const view = surface === 'plaza' ? plaza() : show();
+	const view = plaza();
 	globalEvents.emit('noteDeleted', 'removed');
 	pending.resolve([note('removed', 'gone'), note('surviving', 'author')]);
 	await view.findByText('surviving');

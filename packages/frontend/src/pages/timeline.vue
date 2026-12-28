@@ -92,7 +92,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:sound="true"
 		>
 			<template v-if="communityHome && src === 'local' && !onlyFiles" #afterFirst="{ notes }">
-				<XArt :notes="notes"/>
 				<XPlazaDiscussion
 					v-if="$i && (continuation || editorialRun(notes))"
 					:notes="notes"

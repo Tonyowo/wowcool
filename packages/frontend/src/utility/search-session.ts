@@ -63,7 +63,7 @@ export function searchTerms(input: string) {
 	const title = raw.match(/^《([^《》]+)》$/u)?.[1].trim();
 	const tag = handle ? null : topicName(hashtag && !raw.endsWith('#') ? raw : (title || raw).replace(/\s+/gu, ''));
 	const text = hashtag && tag ? tag : title || raw;
-	return { tag, handle, hashtag, workQuery: title ? raw : text, text: text === '@' || text === '#' ? '' : text };
+	return { tag, handle, hashtag, quoted: !!title, workQuery: title ? raw : text, text: text === '@' || text === '#' ? '' : text };
 }
 
 export function matchingHistory(items: HistoryEntry[], input: string) {

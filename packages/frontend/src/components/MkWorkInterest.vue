@@ -36,7 +36,10 @@ useRecentInterests(() => !!$i && !!catalogueCategory(props.work.category, props.
 function add(event: MouseEvent) {
 	const { id, category, parent, title } = props.work;
 	const previous = status.value;
-	if (!previous) return save(id, 'want');
+	if (!previous) {
+		void save(id, 'want');
+		return;
+	}
 	const labels = journalLabels(category, parent);
 	const options = ['want', 'doing', 'done'] as const;
 	os.popupMenu([...options.map((state, index) => ({

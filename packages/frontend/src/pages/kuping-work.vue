@@ -10,7 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button class="_button" :aria-label="i18n.ts.goBack" @click="back"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
 			<strong>{{ work?.categoryName ? fmt.mediaProfileTitle({ name: catalogueName(work.category, work.categoryName, work.parent) }) : kp.detailTitle }}</strong>
 			<div>
-				<button v-if="work" class="_button" :aria-label="i18n.ts.share" @click="shareUrl(url + '/works/' + work.id)"><i class="ti ti-share" aria-hidden="true"></i></button>
+				<button v-if="work" class="_button" :aria-label="i18n.ts.share" @click="shareUrl(url + '/works/' + work.id + shareQuery)"><i class="ti ti-share" aria-hidden="true"></i></button>
 				<MkA v-if="$i" to="/works/library" :aria-label="kp.library" :title="kp.library"><i class="ti ti-books" aria-hidden="true"></i></MkA>
 			</div>
 		</div>
@@ -22,7 +22,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<p>{{ kp.missing }}</p>
 			<MkA class="_link" to="/works">{{ kp.explore }}</MkA>
 		</section>
-		<XRatings v-else :key="work.id + review + reply + initialSection" :initialSection="initialSection" :work="work" :review="review" :reply="reply">
+		<XRatings v-else ref="ratings" :key="work.id + review + reply + initialSection" :initialSection="initialSection" :work="work" :review="review" :reply="reply">
 			<template #intro>
 				<div :class="$style.intro">
 					<h1>{{ work.title }}</h1>
@@ -100,6 +100,11 @@ import feed from './community-feed.module.scss';
 const props = defineProps<{ workId: string; initialSection?: string; review?: string; reply?: string }>();
 const router = useRouter();
 const kp = i18n.ts._kuping;
+const ratings = useTemplateRef<InstanceType<typeof XRatings>>('ratings');
+const shareQuery = computed(() => {
+	const section = ratings.value?.section;
+	return section === 'discussion' || section === 'subtitles' ? '?section=' + section : '';
+});
 const fmt = i18n.tsx._kuping;
 const work = shallowRef<entities.WorksShowResponse>();
 const category = computed(() => work.value && catalogueCategory(work.value.category, work.value.parent));

@@ -18,7 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span class="_nowrap">#{{ tag }}</span><i class="ti ti-chevron-right" aria-hidden="true"></i>
 		</MkA>
 	</section>
-	<section v-else-if="!embedded && !discovering && trends.length" class="_panel" :class="$style.panel">
+	<section v-else-if="!embedded && trends.length" class="_panel" :class="$style.panel">
 		<header>
 			<i class="ti ti-flame" aria-hidden="true"></i>
 			<strong>{{ i18n.ts._communityContent.trending }}</strong>

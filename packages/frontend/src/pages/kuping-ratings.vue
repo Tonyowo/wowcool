@@ -109,9 +109,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</button>
 		<slot name="alerts"/>
 	</div>
-	<div v-if="allowSubtitles && $i && !focus && section === 'reviews'" v-show="!editing">
-		<XSubtitles :key="work.id" :workId="work.id" compact @showAll="selectSection('subtitles', true)"/>
-	</div>
 	<slot name="description"/>
 </section>
 <slot/>
@@ -124,17 +121,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 <MkError v-else-if="failed && !summary" @retry="loadReviews()"/>
 <XEssays v-else-if="summary" ref="essays" :work="work" :order="sort">
 	<template #default="{ notes, busy: fetching, failed: error, more: hasMore, load: loadMore, footer }">
-		<section v-if="summary" class="_panel" :class="$style.panel">
+		<section v-if="summary && (!editing || summary.reviews.length || notes.length || summary.more || hasMore || failed || error || sort !== 'latest' || focus)" class="_panel" :class="$style.panel">
 			<MkError v-if="failed" @retry="loadReviews(true)"/>
 			<div :class="[$style.line, $style.reviewActions]">
 				<button v-if="!editing" class="_button" :class="feed.pill" :disabled="locked" @click="writeReview"><i class="ti ti-writing-sign" aria-hidden="true"></i> {{ kp.writeShortReview }}</button>
-				<button v-for="key in visibleSorts" :key="key" class="_button" :class="$style.sort" :aria-pressed="sort === key" :disabled="busy || loading" @click="changeSort(key)">{{ sortLabels[key] }}</button>
+				<button v-for="key in (summary.reviews.length || notes.length || summary.more || hasMore || sort !== 'latest' ? visibleSorts : [])" :key="key" class="_button" :class="$style.sort" :aria-pressed="sort === key" :disabled="busy || loading" @click="changeSort(key)">{{ sortLabels[key] }}</button>
 			</div>
 			<div v-if="sort === 'following'" :class="$style.hint">
 				<small>{{ summary.reviews.length || notes.length || fetching || hasMore || error ? kp.friendsHint : kp.friendsEmpty }}</small>
 				<MkA class="_link" to="/works/peers" @click.capture.exact="returnToFriends = true">{{ kp.peersTitle }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 			</div>
-			<p v-else-if="!summary.reviews.length && !notes.length && !fetching && !hasMore && !error"><small>{{ kp.noReviews }}</small></p>
+			<p v-else-if="!editing && !summary.reviews.length && !notes.length && !fetching && !hasMore && !error"><small>{{ kp.noReviews }}</small></p>
 			<small v-if="sort !== 'following' && focus && !summary.reviews.some(matches)">{{ kp.reviewGone }}</small>
 		</section>
 		<template v-for="row in merged(notes, hasMore && !(error && !notes.length)).items" :key="row.key">
@@ -194,6 +191,7 @@ const allowSubtitles = computed(() => catalogueCategory(props.work.category, pro
 const sections = { reviews: kp.threadTitle, discussion: kp.discussion, subtitles: i18n.ts._subtitles.title };
 const visibleSections = computed(() => allowSubtitles.value ? sections : { reviews: sections.reviews, discussion: sections.discussion });
 const section = ref<keyof typeof sections>('reviews');
+defineExpose({ section });
 const essays = ref<InstanceType<typeof XEssays>>();
 const reviewInput = ref<HTMLTextAreaElement>();
 const expanded = ref(false);
@@ -202,11 +200,11 @@ const sorts = ['latest', 'hot', 'following'] as const;
 const visibleSorts = $i ? sorts : sorts.slice(0, 2);
 const thread = shallowRef<HTMLElement | null>(null);
 
-async function selectSection(key: keyof typeof sections, focusTab = false) {
-	if (section.value === key && !focusTab) return;
+async function selectSection(key: keyof typeof sections) {
+	if (section.value === key) return;
+	if (key === 'subtitles' && (!allowSubtitles.value || !await pleaseLogin())) return;
 	section.value = key;
 	await nextTick();
-	if (focusTab) thread.value?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')?.focus({ preventScroll: true });
 	// Keep the heading and first action visible when switching below a long synopsis.
 	thread.value?.scrollIntoView({ block: 'start' });
 }

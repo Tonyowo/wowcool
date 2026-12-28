@@ -24,7 +24,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 	<section v-for="section in sections" :key="section.key" class="_gaps_s" :class="section.key === 'topics' || section.key === 'users' || section.key === 'works' ? ['_panel', $style.panel] : $style.list">
 		<div v-if="mixed" :class="$style.row">
-			<strong><i class="ti" :class="section.icon" aria-hidden="true"></i>{{ section.key === 'notes' ? i18n.ts._communityLayout.relatedPosts : section.title }}</strong>
+			<strong><i class="ti" :class="section.icon" aria-hidden="true"></i>{{ section.key === 'notes' ? i18n.ts._communityLayout.relatedPosts : section.key === 'topics' && !tags.items.length ? i18n.ts._community.publicRooms : section.title }}</strong>
 			<button v-if="section.more" class="_textButton" @click="emit('select', section.key)">{{ labels.seeAll }} <i class="ti ti-chevron-right" aria-hidden="true"></i></button>
 		</div>
 		<template v-if="section.key === 'topics'">
@@ -42,6 +42,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 					{{ topics.includes(tag) ? i18n.ts._community.followingTopic : i18n.ts._community.subscriptions }}
 				</button>
 			</div>
+			<MkA v-for="room in rooms.slice(0, 2)" :key="room.id" :class="$style.room" :to="'/chat/room/' + room.id">
+				<i class="ti ti-users-group" aria-hidden="true"></i><strong class="_nowrap">{{ room.name }}</strong>
+				<small>{{ i18n.ts._community.publicRooms }} · {{ roomStatus(room) }}</small>
+			</MkA>
 		</template>
 		<template v-else-if="section.key === 'users'">
 			<div v-for="user in users.items" :key="user.id" :data-scroll-anchor="user.id" :class="$style.item">
@@ -70,7 +74,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkA v-if="work.tag && (!mixed || !tags.items.includes(work.tag))" :to="topicPath(work.tag)" :class="$style.discuss">{{ i18n.ts._kuping.discussion }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 			</div>
 		</template>
-		<MkError v-if="section.error" @retry="section.load"/>
+		<MkError v-if="!mixed && section.error" @retry="section.load"/>
 		<MkButton v-else-if="!mixed && section.more" rounded center :disabled="section.busy" @click="section.load">{{ section.key !== 'notes' ? i18n.ts.loadMore : labels.morePosts }}</MkButton>
 	</section>
 </div>
@@ -92,6 +96,7 @@ import MkNote from '@/components/MkNote.vue';
 import { catalogueName } from '@/utility/interest-directory.js';
 import MkFollowButton from '@/components/MkFollowButton.vue';
 import { useTopicSubscriptions } from '@/composables/use-topic-subscriptions.js';
+import { useInterestRooms, roomStatus } from '@/composables/use-interest-rooms.js';
 import { searchTerms } from '@/utility/search-session.js';
 import { topicNames, topicQuery, topicPath } from '@/utility/community-topics.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -108,7 +113,12 @@ const labels = i18n.ts._communitySearch;
 const mixed = props.tab === 'all';
 const limit = mixed ? 3 : 15;
 const { topics, failed, saving, loading, refresh, toggle } = useTopicSubscriptions(() => mixed || props.tab === 'topics');
-const { tag, text: query, workQuery, handle: explicitUser, hashtag: explicitTopic } = searchTerms(props.query);
+const { tag, text: query, workQuery, handle: explicitUser, hashtag: explicitTopic, quoted } = searchTerms(props.query);
+const rooms = useInterestRooms(() => mixed && !props.topicFeed && $i?.policies?.chatAvailability === 'available' && tag && tag.length <= 100 && [...tag].length >= 2 ? tag : null);
+const scopes = explicitUser ? ['users', 'notes']
+	: explicitTopic ? ['topics', 'notes']
+		: quoted ? ['works', 'topics', 'notes']
+			: ['works', 'topics', 'users', 'notes'];
 const filters = [
 	{ key: 'latest', title: labels.latest },
 	{ key: 'popular', title: labels.popular },
@@ -116,7 +126,7 @@ const filters = [
 	{ key: 'poll', title: i18n.ts.poll },
 ] as const;
 
-function section<T extends string | { id: string }>(key: string, fetchPage: (offset: number, last?: T) => Promise<T[]>) {
+function section<T extends string | { id: string }>(key: string, fetchPage: (offset: number, last?: T) => Promise<T[]>, preview?: (rows: T[]) => T[]) {
 	const icon = key === 'topics' ? 'ti-hash' : key === 'works' ? 'ti-star' : key === 'users' ? 'ti-users' : 'ti-notes';
 	const title = props.tabs.find(t => t.key === key)?.title;
 	let offset = 0;
@@ -133,7 +143,8 @@ function section<T extends string | { id: string }>(key: string, fetchPage: (off
 				offset += limit;
 				// A user may match both their name and their profile.
 				const unique = new Map([...state.items, ...page].map(item => [typeof item === 'string' ? item : item.id, item]));
-				state.items = [...unique.values()].slice(0, mixed ? limit - 1 : undefined);
+				const rows = [...unique.values()];
+				state.items = mixed ? (preview ? preview(rows) : rows).slice(0, limit - 1) : rows;
 				state.more = mixed ? unique.size > state.items.length : page.length >= limit;
 			} catch {
 				state.error = true;
@@ -142,7 +153,7 @@ function section<T extends string | { id: string }>(key: string, fetchPage: (off
 			}
 		},
 	});
-	const relevant = mixed ? !(explicitUser && (key === 'works' || key === 'topics')) && !(explicitTopic && key === 'users') : props.tab === key;
+	const relevant = mixed ? scopes.includes(key) : props.tab === key;
 	if (query && title && relevant) void state.load();
 	return state;
 }
@@ -162,15 +173,25 @@ const notes = section<entities.Note>('notes', (_, last) => {
 		limit, searchMode, untilId: last?.id,
 		untilScore: searchMode === 'popular' ? last?.searchScore : undefined,
 	};
-	return props.query.startsWith('#') && tag
+	return explicitTopic && tag
 		? misskeyApi('notes/search-by-tag', props.topicTags ? { query: topicQuery(props.topicTags), ...params } : { tag, ...params })
 		: misskeyApi('notes/search', {
 			query, ...params, ...(mixed ? {} : props.constraints), host: instance.noteSearchableScope === 'local' || instance.federation === 'none' ? '.' : undefined,
 		});
+}, page => {
+	// Keep every post in the full results. Use the spare third hit for a distinct preview.
+	const seen = new Set<string>();
+	return page.filter(note => {
+		if (!note.text || note.fileIds?.length || note.files?.length || note.poll || note.renoteId || note.replyId || note.cw != null) return true;
+		const key = JSON.stringify([note.userId, note.text.trim()]);
+		if (seen.has(key)) return false;
+		seen.add(key);
+		return true;
+	});
 });
 const works = section('works', offset => misskeyApi('works/search', { query: workQuery, limit, offset }));
 const results = explicitUser ? [users, notes, tags, works] : explicitTopic ? [tags, works, notes, users] : [works, tags, users, notes];
-const sections = computed(() => results.filter(s => s.items.length));
+const sections = computed(() => results.filter(s => s.items.length || (s.key === 'topics' && rooms.value.length)));
 const failures = computed(() => results.filter(s => s.error));
 
 function retryFailures() {
@@ -209,6 +230,15 @@ useReadingPosition(useTemplateRef('rootEl'), () => props.session, () => {
 .list .row { margin: -6px 16px -10px; }
 .row strong i { margin-inline-end: 7px; color: var(--MI_THEME-accent); }
 
+.room {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	min-height: 44px;
+	i { color: var(--MI_THEME-accent); }
+	small { margin-inline-start: auto; flex: none; color: var(--MI_THEME-muted); }
+}
+.item + .room { border-top: 1px solid var(--MI_THEME-divider); }
 .poster { flex: none; width: 60px; }
 .work {
 	min-width: 0;

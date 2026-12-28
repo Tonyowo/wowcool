@@ -9,7 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<template v-if="work">
 			<XCover :work="work" :class="$style.cover"/>
 			<div>
-				<small>{{ kp.name }} · {{ work.categoryName }} {{ work.year || '' }}</small>
+				<small>{{ kp.name }} · {{ work.categoryName }} {{ work.year || '' }}<template v-if="path.endsWith('?section=discussion')"> · {{ kp.discussion }}</template><template v-else-if="path.endsWith('?section=subtitles') && catalogueCategory(work.category, work.parent) !== 'game'"> · {{ i18n.ts._subtitles.title }}</template></small>
 				<strong>{{ work.title }}</strong>
 				<b v-if="work.count >= minimumRatings">★ {{ work.average.toFixed(1) }}</b>
 				<small>{{ work.count ? i18n.tsx._kuping.voters({ n: work.count }) : kp.noScore }}</small>
@@ -32,6 +32,7 @@ import type { entities } from 'misskey-js';
 import MkWorkInterest from '@/components/MkWorkInterest.vue';
 import XCover from '@/pages/kuping-cover.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { catalogueCategory } from '@/utility/interest-directory.js';
 import { minimumRatings } from '@/utility/work-rating-display.js';
 import { i18n } from '@/i18n.js';
 

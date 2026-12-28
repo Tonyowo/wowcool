@@ -218,3 +218,13 @@ test.each([true, false])('film shortcuts retain an existing watching status: %s'
 	expect(view.queryByText(kp.doing)?.getAttribute('aria-pressed')).toBe(existing ? 'true' : undefined);
 	expect(view.getByText(kp.done)).toBeTruthy();
 });
+
+test('empty reviews skip sorting and subtitle requests and hide the empty message while writing', async () => {
+	api.mockImplementation(async path => path === 'works/library' ? { items: [] } : summary);
+	const view = renderWork();
+	await view.findByText(kp.noReviews);
+	expect(view.queryByText(kp.popularReviews)).toBeNull();
+	expect(api.mock.calls.some(([path]) => path === 'works/subtitles')).toBe(false);
+	await fireEvent.click(view.getByText(kp.writeShortReview));
+	expect(view.queryByText(kp.noReviews)).toBeNull();
+});

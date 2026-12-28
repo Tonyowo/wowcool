@@ -31,7 +31,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<XWorkAlerts v-if="$i && !featured && !category && !searchTerm"/>
 		<section v-if="$i && !featured && !category && !searchTerm && recentShelf.length" class="_panel" :class="$style.resume" :aria-label="kp.library">
-			<MkA to="/works/library" :class="$style.shelfLink"><i class="ti ti-books" aria-hidden="true"></i> {{ kp.journalRecent }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+			<strong :class="$style.shelfLink"><i class="ti ti-books" aria-hidden="true"></i> {{ kp.library }} · {{ kp.journalRecent }}</strong>
 			<div v-for="item in recentShelf" :key="item.id">
 				<MkA class="_nowrap" :to="'/works/' + item.id">{{ item.title }}</MkA>
 				<MkWorkInterest :work="item"/>
@@ -64,19 +64,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 		</section>
 		<XRecommendations v-if="$i && !featured && !category && !searchTerm" :hotIds="shelfIds"/>
-		<section v-if="discovery?.fresh?.length" class="_panel" :class="$style.section">
+		<section v-if="fresh.length" class="_panel" :class="$style.section">
 			<div :class="$style.heading">
 				<h2><i class="ti ti-new-section" aria-hidden="true"></i> {{ kp.freshShelf }}</h2>
 				<small class="_nowrap" :class="$style.rule">{{ kp.freshRule }}</small>
 			</div>
 			<div :class="$style.fresh">
-				<div v-for="work in discovery.fresh" :key="work.id" :data-scroll-anchor="'fresh-' + work.id" :class="$style.release">
+				<div v-for="work in fresh" :key="work.id" :data-scroll-anchor="'fresh-' + work.id" :class="$style.release">
 					<MkA :to="'/works/' + work.id">
 						<XCover :work="work"/>
 						<div>
 							<strong class="_nowrap" :title="work.title">{{ work.title }}</strong>
 							<small>{{ catalogueName(work.category, work.categoryName, work.parent) }} · <time :datetime="work.releaseDate" :title="work.releaseDate">{{ work.releaseDate }}</time></small>
-							<p v-if="discovery.fresh.length < 3 && (mediaLine(work.mediaInfo) || work.description)">{{ mediaLine(work.mediaInfo) || work.description }}</p>
+							<p v-if="fresh.length < 3 && (mediaLine(work.mediaInfo) || work.description)">{{ mediaLine(work.mediaInfo) || work.description }}</p>
 						</div>
 					</MkA>
 					<MkWorkInterest v-if="$i" :work="work"/>
@@ -296,6 +296,11 @@ const catalogueTiles = computed(() => {
 	const unranked = ranks.size + 1;
 	return [...works.value].sort((a, b) => (ranks.get(a.id) ?? unranked) - (ranks.get(b.id) ?? unranked));
 });
+const fresh = computed(() => {
+	const recent = !category.value && !props.featured && !searchTerm.value ? recentShelf.value : [];
+	const shown = new Set([...recent, ...spotlight.value].map(item => item.id));
+	return (discovery.value?.fresh ?? []).filter(work => !shown.has(work.id));
+});
 const season = computed(() => {
 	const rows = discovery.value?.season ?? [];
 	if (!$i || category.value || props.featured || searchTerm.value) return rows;
@@ -446,8 +451,7 @@ definePage(() => ({ title: kp.name, icon: 'ti ti-star' }));
 	> div, a { display: flex; align-items: center; gap: 5px; }
 	> div { gap: 12px; @media (max-width: 480px) { gap: 6px; button { font-size: 12px; flex: none; } } }
 	a { min-height: 42px; font-size: 13px; color: var(--MI_THEME-accent); flex: none; }
-	.shelfLink { font-weight: bold; color: var(--MI_THEME-fg); font-size: 14px; }
-	.shelfLink i:last-child { margin-left: auto; }
+	.shelfLink { display: flex; align-items: center; gap: 6px; min-height: 36px; color: var(--MI_THEME-fg); font-size: 14px; }
 	> div > a:first-child { display: block; flex: 1; min-width: 0; line-height: 42px; color: var(--MI_THEME-fg); font-size: 14px; }
 }
 .subtitleManager.subtitleManager { left: 0; right: auto; }

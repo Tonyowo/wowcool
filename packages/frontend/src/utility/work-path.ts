@@ -7,7 +7,7 @@
 export function workPath(value: string, origin = window.location.origin): string {
 	if (!value.startsWith(origin + '/works/')) return '';
 	const path = value.slice(origin.length);
-	return /^\/works\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}(?:\?review=[a-zA-Z0-9-]{1,36}(?:&reply=[a-f0-9-]{36})?)?$/.test(path) ? path : '';
+	return /^\/works\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}(?:\?(?:section=(?:discussion|subtitles)|review=[a-zA-Z0-9-]{1,36}(?:&reply=[a-f0-9-]{36})?))?$/.test(path) ? path : '';
 }
 
 // Keep the lead source and original order. Any displaced URL stays in the post.
@@ -65,7 +65,7 @@ function conflictingEdition(topic: string, body: string) {
 	return mentioned.length > 0 && requested.some(label => !mentioned.includes(label));
 }
 
-export function editionTitle(title: string, tail: string) {
+export function editionTitle(title: string, tail: string): string {
 	// A translated name may separate the title from the season, e.g. 《朱音落语》（あかね噺）第二季.
 	const aside = /^[ \t]*[（(]([^（）()\n]{1,90})[）)]/u.exec(tail);
 	if (aside && !edition.test(aside[1] + ')')) tail = tail.slice(aside[0].length);

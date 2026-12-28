@@ -39,7 +39,7 @@ export function useSearchSuggestions(input: () => string, scope: () => string, t
 		const signal = controller.signal;
 		const timer = window.setTimeout(() => {
 			// Each source can fail independently. Never reuse results from an older input.
-			if (allowed && !hashtag && (tab === 'all' || tab === 'users')) {
+			if (allowed && (tab === 'users' || (tab === 'all' && !hashtag && !term.quoted))) {
 				const origin = instance.federation === 'none' || !handle ? 'local' : 'combined';
 				void misskeyApi('users/search', { query: text, origin, limit: 3, detail: false }, undefined, signal).then(rows => {
 					if (!signal.aborted) users.value = rows;

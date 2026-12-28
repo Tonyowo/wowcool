@@ -14,6 +14,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<p>{{ i18n.ts._community.emptyFollowing }}</p>
 		<div :class="$style.tags">
 			<MkA v-for="tag in interests.slice(0, 3)" :key="tag" class="_nowrap" :to="topicPath(tag)">#{{ tag }}</MkA>
+			<MkA to="/explore">{{ i18n.ts._community.recommended }}</MkA>
 			<MkA to="/explore#topics">{{ i18n.ts._community.findTopics }}</MkA>
 		</div>
 		<template v-if="!sidebar">
@@ -22,32 +23,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkCreatorRow v-for="item in people.slice(0, 2)" :key="item.user.id" :item="item" compact/>
 		</template>
 	</section>
-	<XArt :interests="interests" :notes="posts"/>
-	<template v-if="posts.length">
-		<header>
-			<i class="ti ti-messages" aria-hidden="true"></i>
-			<strong>{{ prefs.personalize ? labels.suggestedDiscussions : labels.discussions }}</strong>
-			<MkA to="/explore#topics">{{ i18n.ts.more }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
-		</header>
-		<MkNote v-for="post in posts" :key="post.id" :data-scroll-anchor="post.id" :note="post" class="_panel" homeCard withHardMute/>
-	</template>
-	<button v-else-if="failed" type="button" class="_textButton" @click="load">{{ labels.discussions }} · {{ i18n.ts.retry }}</button>
 </div>
 </template>
 
 <script lang="ts" setup>
-import XArt from './gallery/discovery.vue';
-import { computed, inject, onActivated, onDeactivated, onMounted, onUnmounted, ref, shallowRef } from 'vue';
-import type { entities } from 'misskey-js';
-import MkNote from '@/components/MkNote.vue';
+import { computed, inject, onActivated, ref, shallowRef } from 'vue';
 import MkCreatorRow from '@/components/MkCreatorRow.vue';
 import { useTopicSubscriptions } from '@/composables/use-topic-subscriptions.js';
 import { useCreatorSuggestions } from '@/composables/use-creator-suggestions.js';
 import { useGlobalEvent } from '@/events.js';
 import { i18n } from '@/i18n.js';
-import { discussionPreferences, selectDiscussions } from '@/utility/discussion-selection.js';
+import { discussionPreferences } from '@/utility/discussion-selection.js';
 import { topicPath } from '@/utility/community-topics.js';
-import { misskeyApi } from '@/utility/misskey-api.js';
 
 const labels = i18n.ts._communityLayout;
 const sidebar = inject('communitySidebarSearch', ref(false));
@@ -55,62 +42,13 @@ const prefs = shallowRef(discussionPreferences());
 const { topics, loading } = useTopicSubscriptions();
 const interests = computed(() => prefs.value.personalize ? topics.value.filter(tag => !prefs.value.hidden.includes(tag)) : []);
 const { people, busy, error, recommend } = useCreatorSuggestions(() => sidebar.value || loading.value ? null : interests.value);
-const candidates = shallowRef<entities.Note[]>([]);
-const failed = ref(false);
-const posts = computed(() => selectDiscussions(candidates.value, [], prefs.value));
-let request: AbortController | undefined;
-const removed = new Set<string>();
-let active = false;
-let initialized = false;
 
-async function load() {
-	request?.abort();
-	removed.clear();
-	const controller = new AbortController();
-	request = controller;
-	failed.value = false;
-	const timeout = window.setTimeout(() => controller.abort(), 15000);
-	try {
-		const result = await misskeyApi('notes/featured', { discussions: true, personalize: prefs.value.personalize, limit: 8 }, undefined, controller.signal);
-		if (request === controller) candidates.value = result.filter(note => !removed.has(note.id));
-	} catch {
-		if (request === controller) failed.value = true;
-	} finally {
-		window.clearTimeout(timeout);
-		if (request === controller) request = undefined;
-	}
+function refreshPreferences() {
+	prefs.value = discussionPreferences();
 }
 
-function activate() {
-	if (active) return;
-	active = true;
-	if (initialized) prefs.value = discussionPreferences();
-	initialized = true;
-	void load();
-}
-
-function stop() {
-	active = false;
-	request?.abort();
-	request = undefined;
-	candidates.value = [];
-}
-
-function drop(id: string) {
-	if (request) removed.add(id);
-	candidates.value = candidates.value.filter(note => note.id !== id);
-}
-
-useGlobalEvent('noteDeleted', drop);
-useGlobalEvent('noteUpdated', note => drop(note.id));
-useGlobalEvent('authorExcluded', id => {
-	candidates.value = candidates.value.filter(note => note.userId !== id);
-	if (request) void load();
-});
-onMounted(activate);
-onActivated(activate);
-onDeactivated(stop);
-onUnmounted(stop);
+onActivated(refreshPreferences);
+useGlobalEvent('communityTopicPreferencesChanged', refreshPreferences);
 </script>
 
 <style lang="scss" module>
@@ -119,8 +57,7 @@ onUnmounted(stop);
 	flex-direction: column;
 	gap: var(--home-gap);
 
-	> header { padding: 4px 12px 0; }
-	> header, .panel > header {
+	.panel > header {
 		display: flex;
 		align-items: center;
 		gap: 8px;

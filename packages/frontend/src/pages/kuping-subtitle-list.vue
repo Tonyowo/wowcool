@@ -4,21 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<section v-if="compact && rows.length" :class="$style.preview" :aria-label="l.title">
-	<div :class="$style.heading">
-		<strong><i class="ti ti-badge-cc" aria-hidden="true"></i> {{ i18n.ts._kuping.subtitleVersions }}</strong>
-		<button v-if="rows.length > 2" type="button" class="_textButton" @click="emit('showAll')">{{ i18n.ts.showMore }} <i class="ti ti-chevron-right" aria-hidden="true"></i></button>
-	</div>
-	<div :class="$style.editions">
-		<MkA v-for="row in rows.slice(0, 2)" :key="row.id" :to="editionPath(row, false)" :class="$style.edition">
-			<strong class="_nowrap"><MkUserName :user="row.user" :interactiveBadge="false"/></strong>
-			<span>{{ row.latest ? i18n.tsx._watchlist.episode({ n: row.latest }) : l.batch }}</span>
-			<small>{{ row.language }} · {{ subtitleFormatLabel(row.format) }} · {{ row.source }}</small>
-			<i class="ti ti-chevron-right" aria-hidden="true"></i>
-		</MkA>
-	</div>
-</section>
-<section v-else-if="!compact" class="_panel" :class="$style.panel">
+<section class="_panel" :class="$style.panel">
 	<div v-if="$i?.canPublishSubtitles" :class="$style.toolbar">
 		<MkA v-if="workId" to="/works/subtitles/manage"><i class="ti ti-badge-cc" aria-hidden="true"></i> {{ l.manage }}</MkA>
 		<div v-else :class="[feed.tabs, $style.tabs]">
@@ -61,8 +47,7 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import XCover from './kuping-cover.vue';
 import feed from './community-feed.module.scss';
 
-const props = defineProps<{ workId?: string; drafts?: boolean; compact?: boolean }>();
-const emit = defineEmits<{ showAll: [] }>();
+const props = defineProps<{ workId?: string; drafts?: boolean }>();
 const router = useRouter();
 const base = '/works/subtitles/';
 const l = i18n.ts._subtitles;
@@ -79,9 +64,9 @@ function editionPath(row: entities.WorksSubtitlesResponse[number], editing: bool
 }
 
 async function load() {
-	if (busy.value || (props.compact && (!props.workId || !$i))) return;
+	if (busy.value) return;
 	const current = request = new AbortController();
-	const timeout = window.setTimeout(() => current.abort(), props.compact ? 3500 : 15000);
+	const timeout = window.setTimeout(() => current.abort(), 15000);
 	busy.value = true;
 	failed.value = false;
 	try {
@@ -138,38 +123,6 @@ onBeforeUnmount(() => request?.abort());
 </script>
 
 <style lang="scss" module>
-.preview {
-	margin: 8px 0 12px;
-	font-size: 14px;
-}
-.heading {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	min-height: 36px;
-	i { color: var(--MI_THEME-accent); }
-	button { min-height: 40px; font-size: 13px; }
-}
-.editions {
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
-	gap: 8px;
-}
-.edition {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr) auto auto;
-	align-items: center;
-	gap: 4px 8px;
-	background: var(--MI_THEME-bg);
-	border-radius: 12px;
-	padding: 10px 12px;
-	line-height: 1.45;
-	> span { font-size: 13px; color: var(--MI_THEME-accent); }
-	small { grid-column: 1 / 3; font-size: 13px; overflow-wrap: anywhere; color: var(--home-muted, var(--MI_THEME-fg)); }
-	> i { grid-column: 3; grid-row: 1 / 3; color: var(--MI_THEME-accent); }
-	&:focus-visible { outline: 2px solid var(--MI_THEME-accent); outline-offset: 2px; }
-	@media (hover: hover) { &:hover { background: var(--MI_THEME-accentedBg); text-decoration: none; } }
-}
 .panel { padding: 0 clamp(12px, 4vw, 20px); }
 .tools, .toolbar {
 	display: flex;
