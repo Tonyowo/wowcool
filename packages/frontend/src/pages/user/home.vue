@@ -79,9 +79,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<Mfm :text="user.description" :isNote="false" :author="user" class="_selectable"/>
 							</MkOmit>
 						</div>
-						<details v-if="user.fields.length > 0" :class="card.fields">
-							<summary>{{ i18n.ts._communityProfile.fieldsTitle }}</summary>
-							<dl v-for="(field, i) in user.fields" :key="i" class="field">
+						<dl v-if="highlights.length" :class="card.highlights" class="_selectable">
+							<div v-for="(field, i) in highlights" :key="i">
+								<dt>{{ field.name }}</dt>
+								<dd><Mfm :text="field.value" :author="user" :colored="false"/></dd>
+							</div>
+						</dl>
+						<details v-if="extraFields.length" :class="card.fields">
+							<summary>{{ i18n.ts._communityProfile.fieldsTitle }} <i class="ti ti-chevron-down" aria-hidden="true"></i></summary>
+							<dl v-for="(field, i) in extraFields" :key="i" class="field">
 								<dt class="name">
 									<Mfm :text="field.name" :author="user" :plain="true" :colored="false" class="_selectable"/>
 								</dt>
@@ -165,6 +171,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { defineAsyncComponent, inject, computed, onMounted, onUnmounted, onActivated, onDeactivated, nextTick, watch, ref, useTemplateRef } from 'vue';
+import { profileHighlights } from './profile-highlights.js';
 import MyShortcuts from '../my.vue';
 import card from '../profile-card.module.scss';
 import feed from '../community-feed.module.scss';
@@ -250,6 +257,8 @@ const router = useRouter();
 const mobile = inject('communityMobileLayout', ref(false));
 
 const user = ref(props.user);
+const highlights = computed(() => profileHighlights(user.value));
+const extraFields = computed(() => user.value.fields.slice(highlights.value.length));
 // Refresh restricted media and posts only when the viewer's access changes.
 const visibilityKey = computed(() => [user.value.isFollowing, user.value.isBlocked].join(':'));
 const approved = ref(false);

@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div v-if="tabs.some(item => item.key !== current)" :class="$style.tabs">
 	<button v-for="item in tabs" :key="item.key" class="_button" :aria-pressed="current === item.key" @click="current !== item.key && router.replaceByPath(item.to)">
-		{{ item.title }}
+		{{ item.title }}<small v-if="item.count != null" :title="number(item.count)">{{ kmg(item.count, 1) }}</small>
 		<i v-if="current !== 'requests' && item.key === 'requests' && $i?.hasPendingReceivedFollowRequest" class="ti ti-point-filled" role="img" :aria-label="i18n.ts.followRequests"></i>
 	</button>
 </div>
@@ -18,18 +18,21 @@ import type { entities } from 'misskey-js';
 import { userPage } from '@@/js/user.js';
 import { useRouter } from '@/router.js';
 import { i18n } from '@/i18n.js';
+import kmg from '@/filters/kmg.js';
+import number from '@/filters/number.js';
 import { $i } from '@/i.js';
 import { isFollowersVisibleForMe, isFollowingVisibleForMe } from '@/utility/isFfVisibleForMe.js';
 
-const props = defineProps<{ user: entities.UserDetailed; current: 'following' | 'followers' | 'mutual' | 'requests' }>();
+const props = defineProps<{ user: entities.UserDetailed; hideCounts?: boolean; current: 'following' | 'followers' | 'mutual' | 'requests' }>();
 const router = useRouter();
 const labels = i18n.ts._communityRelations;
 const tabs = computed(() => {
 	const user = props.user;
+	const own = user.id === $i?.id && !props.hideCounts;
 	const following = userPage(user, 'following');
 	return [
-		{ key: 'following', title: i18n.ts._communityProfile.following, to: following, visible: isFollowingVisibleForMe(user) },
-		{ key: 'followers', title: i18n.ts._communityProfile.followers, to: userPage(user, 'followers'), visible: isFollowersVisibleForMe(user) },
+		{ key: 'following', count: own ? user.followingCount : undefined, title: i18n.ts._communityProfile.following, to: following, visible: isFollowingVisibleForMe(user) },
+		{ key: 'followers', count: own ? user.followersCount : undefined, title: i18n.ts._communityProfile.followers, to: userPage(user, 'followers'), visible: isFollowersVisibleForMe(user) },
 		{ key: 'mutual', title: labels.mutual, to: following + '#mutual', visible: user.id === $i?.id },
 		{ key: 'requests', title: labels.requests, to: '/my/follow-requests', visible: user.id === $i?.id },
 	].filter(item => item.visible);
@@ -66,6 +69,13 @@ const tabs = computed(() => {
 				border-radius: 3px;
 			}
 		}
+	}
+
+	small {
+		display: inline-block;
+		margin-inline-start: .35em;
+		font-variant-numeric: tabular-nums;
+		font-weight: normal;
 	}
 
 	i { position: absolute; inset: 0 0 auto auto; color: var(--MI_THEME-accent); }

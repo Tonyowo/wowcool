@@ -36,68 +36,74 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<template #caption>{{ labels.bioHint }}</template>
 				</MkTextarea>
 			</SearchMarker>
-			<details v-reveal-search :class="[ui.details, $style.optional]" :open="initialDetails">
-				<summary><span>{{ labels.location }} · {{ i18n.ts.birthday }} <small>{{ i18n.ts.optional }}</small></span></summary>
-				<p :class="ui.hint">{{ labels.publicHint }}</p>
-				<div :class="$style.details">
-					<SearchMarker :keywords="['location', 'locale']">
-						<MkInput v-model="basic.location" :ariaLabel="labels.location" :disabled="saving">
-							<template #label><SearchLabel>{{ i18n.ts._communityProfile.location }}</SearchLabel></template>
-						</MkInput>
+			<div :class="$style.publicDetails">
+				<details v-reveal-search :class="[ui.details, $style.optional]" :open="initialDetails">
+					<summary>
+						<span>{{ labels.location }} · {{ i18n.ts.birthday }} <small>{{ i18n.ts.optional }}</small></span>
+						<small v-if="'location' in changes || 'birthday' in changes" :class="$style.pending">{{ i18n.ts.modified }}</small>
+					</summary>
+					<p :class="ui.hint">{{ labels.publicHint }}</p>
+					<div :class="$style.details">
+						<SearchMarker :keywords="['location', 'locale']">
+							<MkInput v-model="basic.location" :ariaLabel="labels.location" :disabled="saving">
+								<template #label><SearchLabel>{{ i18n.ts._communityProfile.location }}</SearchLabel></template>
+							</MkInput>
+						</SearchMarker>
+						<SearchMarker :keywords="['birthday', 'birthdate', 'age']">
+							<MkInput v-model="basic.birthday" :ariaLabel="i18n.ts.birthday" :disabled="saving" type="date">
+								<template #label><SearchLabel>{{ i18n.ts.birthday }}</SearchLabel></template>
+							</MkInput>
+						</SearchMarker>
+					</div>
+				</details>
+				<details v-reveal-search :class="[ui.details, $style.optional]" :open="restoredFields != null">
+					<summary>
+						<span>{{ labels.fieldsTitle }} <small>{{ filledFields.length }} / 16</small></span>
+						<small v-if="incompleteFields || fieldsChanged" :class="$style.pending">{{ incompleteFields ? i18n.ts._profile.completeField : i18n.ts.modified }}</small>
+					</summary>
+					<SearchMarker :keywords="['metadata', 'fields']">
+						<span hidden><SearchLabel>{{ i18n.ts._communityProfile.fieldsTitle }}</SearchLabel><SearchText>{{ i18n.ts._profile.metadataEdit }}</SearchText></span>
+						<div :class="$style.metadataRoot" class="_gaps_s" :inert="saving">
+							<p :class="ui.hint">{{ labels.fieldsHint }}</p>
+
+							<MkDraggable
+								v-model="fields"
+								direction="vertical"
+								withGaps
+								manualDragStart
+							>
+								<template #default="{ item, index, dragStart }">
+									<div v-panel :class="$style.fieldDragItem">
+										<button v-if="fields.length > 1" class="_button" :class="$style.dragItemHandle" :aria-label="i18n.ts.rearrange + ' ' + item.name" :draggable="true" @click="moveField($event, item.id)" @dragstart.stop="dragStart"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
+										<div :class="$style.dragItemForm">
+											<FormSplit :minWidth="200">
+												<MkInput v-model="item.name" small :ariaLabel="i18n.ts._profile.metadataLabel + ' ' + (index + 1)" :placeholder="i18n.ts._profile.metadataLabel">
+												</MkInput>
+												<MkInput v-model="item.value" small :ariaLabel="i18n.ts._profile.metadataContent + ' ' + (index + 1)" :placeholder="i18n.ts._profile.metadataContent">
+												</MkInput>
+											</FormSplit>
+											<div v-if="incomplete(item)" role="status" :class="$style.incomplete">{{ i18n.ts._profile.completeField }}</div>
+										</div>
+										<button :disabled="fields.length === 1 && !item.name && !item.value" class="_button" :class="$style.dragItemRemove" :aria-label="i18n.ts.delete + ' ' + item.name" @click="deleteField(item.id)"><i class="ti ti-trash" aria-hidden="true"></i></button>
+									</div>
+								</template>
+							</MkDraggable>
+						</div>
+						<div class="_buttons" :class="$style.addRow">
+							<MkButton :disabled="saving || fields.length >= 16" @click="addField"><i class="ti ti-plus" aria-hidden="true"></i> {{ i18n.ts.add }}</MkButton>
+						</div>
 					</SearchMarker>
-					<SearchMarker :keywords="['birthday', 'birthdate', 'age']">
-						<MkInput v-model="basic.birthday" :ariaLabel="i18n.ts.birthday" :disabled="saving" type="date">
-							<template #label><SearchLabel>{{ i18n.ts.birthday }}</SearchLabel></template>
-						</MkInput>
-					</SearchMarker>
-				</div>
-			</details>
+				</details>
+			</div>
 			<div :class="$style.editorActions">
-				<span v-if="offline && Object.keys(changes).length" role="status"><i class="ti ti-wifi-off" aria-hidden="true"></i> {{ i18n.ts._communityRecovery.offline }}</span>
-				<span v-else role="status">{{ saved && !Object.keys(changes).length ? i18n.ts.saved : '' }}</span>
-				<button class="_buttonPrimary" :class="$style.save" :disabled="offline || saving || !Object.keys(changes).length" @click="saveBasic">{{ i18n.ts.save }}</button>
+				<span v-if="offline && profileChanged" role="status"><i class="ti ti-wifi-off" aria-hidden="true"></i> {{ i18n.ts._communityRecovery.offline }}</span>
+				<span v-else role="status">{{ saved && !profileChanged ? i18n.ts.saved : '' }}</span>
+				<button class="_buttonPrimary" :class="$style.save" :disabled="offline || saving || incompleteFields || !profileChanged" @click="saveProfile">{{ i18n.ts.save }}</button>
 			</div>
 		</div>
 
 		<div class="_panel" :class="[ui.organized, $style.extras]">
-			<details v-reveal-search :class="ui.details" :open="restoredFields != null">
-				<summary>{{ labels.fieldsTitle }}</summary>
-				<SearchMarker :keywords="['metadata', 'fields']">
-					<span hidden><SearchLabel>{{ i18n.ts._communityProfile.fieldsTitle }}</SearchLabel><SearchText>{{ i18n.ts._profile.metadataEdit }}</SearchText></span>
-					<div :class="$style.metadataRoot" class="_gaps_s">
-						<p :class="ui.hint">{{ labels.fieldsHint }}</p>
-
-						<MkDraggable
-							v-model="fields"
-							direction="vertical"
-							withGaps
-							manualDragStart
-						>
-							<template #default="{ item, dragStart }">
-								<div v-panel :class="$style.fieldDragItem">
-									<button v-if="fields.length > 1" class="_button" :class="$style.dragItemHandle" :aria-label="i18n.ts.rearrange + ' ' + item.name" :draggable="true" @click="moveField($event, item.id)" @dragstart.stop="dragStart"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
-									<div :class="$style.dragItemForm">
-										<FormSplit :minWidth="200">
-											<MkInput v-model="item.name" small :ariaLabel="i18n.ts._profile.metadataLabel" :placeholder="i18n.ts._profile.metadataLabel">
-											</MkInput>
-											<MkInput v-model="item.value" small :ariaLabel="i18n.ts._profile.metadataContent" :placeholder="i18n.ts._profile.metadataContent">
-											</MkInput>
-										</FormSplit>
-										<div v-if="incomplete(item)" role="status" :class="$style.incomplete">{{ i18n.ts._profile.completeField }}</div>
-									</div>
-									<button :disabled="fields.length === 1 && !item.name && !item.value" class="_button" :class="$style.dragItemRemove" :aria-label="i18n.ts.delete + ' ' + item.name" @click="deleteField(item.id)"><i class="ti ti-trash" aria-hidden="true"></i></button>
-								</div>
-							</template>
-						</MkDraggable>
-					</div>
-					<div class="_buttons">
-						<span v-if="offline && fieldsChanged" role="status">{{ i18n.ts._communityRecovery.offline }}</span>
-						<MkButton primary :disabled="offline || savingFields || incompleteFields || !fieldsChanged" @click="saveFields"><i class="ti ti-check"></i> {{ i18n.ts.save }}</MkButton>
-						<MkButton :disabled="fields.length >= 16" @click="addField"><i class="ti ti-plus"></i> {{ i18n.ts.add }}</MkButton>
-					</div>
-				</SearchMarker>
-			</details>
-			<details v-reveal-search :class="ui.details">
+			<details v-reveal-search :class="ui.details" :open="restoredMessage">
 				<summary>{{ i18n.ts._communityPreferences.aboutMe }}</summary>
 				<div class="_gaps_m">
 					<SearchMarker :keywords="['language', 'locale']">
@@ -135,26 +141,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</MkSelect>
 					</SearchMarker>
 
-					<SearchMarker v-slot="advanced">
-						<MkFolder :canPage="!advanced.isParentOfTarget" :defaultOpen="advanced.isParentOfTarget">
-							<template #label><SearchLabel>{{ i18n.ts.advancedSettings }}</SearchLabel></template>
+					<SearchMarker :keywords="['cat']">
+						<MkSwitch v-model="profile.isCat" @update:modelValue="saveOption('isCat')">
+							<template #label><SearchLabel>{{ i18n.ts.flagAsCat }}</SearchLabel></template>
+							<template #caption>{{ i18n.ts.flagAsCatDescription }}</template>
+						</MkSwitch>
+					</SearchMarker>
 
-							<div class="_gaps_m">
-								<SearchMarker :keywords="['cat']">
-									<MkSwitch v-model="profile.isCat" @update:modelValue="saveOption('isCat')">
-										<template #label><SearchLabel>{{ i18n.ts.flagAsCat }}</SearchLabel></template>
-										<template #caption>{{ i18n.ts.flagAsCatDescription }}</template>
-									</MkSwitch>
-								</SearchMarker>
-
-								<SearchMarker :keywords="['bot']">
-									<MkSwitch v-model="profile.isBot" @update:modelValue="saveOption('isBot')">
-										<template #label><SearchLabel>{{ i18n.ts.flagAsBot }}</SearchLabel></template>
-										<template #caption>{{ i18n.ts.flagAsBotDescription }}</template>
-									</MkSwitch>
-								</SearchMarker>
-							</div>
-						</MkFolder>
+					<SearchMarker :keywords="['bot']">
+						<MkSwitch v-model="profile.isBot" @update:modelValue="saveOption('isBot')">
+							<template #label><SearchLabel>{{ i18n.ts.flagAsBot }}</SearchLabel></template>
+							<template #caption>{{ i18n.ts.flagAsBotDescription }}</template>
+						</MkSwitch>
 					</SearchMarker>
 				</div>
 			</details>
@@ -185,7 +183,6 @@ import MkInput from '@/components/MkInput.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
 import MkSelect from '@/components/MkSelect.vue';
 import FormSplit from '@/components/form/split.vue';
-import MkFolder from '@/components/MkFolder.vue';
 import MkDraggable from '@/components/MkDraggable.vue';
 import { chooseDriveFile } from '@/utility/drive.js';
 import * as os from '@/os.js';
@@ -227,7 +224,7 @@ const original = reactive<ProfileFields>({
 	birthday: $i.birthday,
 });
 const basic = reactive({ ...original, ...drafts.get($i) });
-const initialDetails = !!(basic.location || basic.birthday);
+const initialDetails = !!(original.location || original.birthday || basic.location || basic.birthday);
 const changes = computed(() => {
 	const patch: Partial<ProfileFields> = {};
 	for (const key of Object.keys(original) as (keyof ProfileFields)[]) {
@@ -245,14 +242,14 @@ for (const key of Object.keys(original) as (keyof ProfileFields)[]) {
 }
 
 function beforeUnload(event: BeforeUnloadEvent) {
-	if (Object.keys(changes.value).length === 0 && !fieldsChanged.value && !incompleteFields.value && !messageChanged.value) return;
+	if (!profileChanged.value && !incompleteFields.value && !messageChanged.value) return;
 	event.preventDefault();
 	event.returnValue = '';
 }
 
 watch(changes, patch => {
-	if (Object.keys(patch).length) saved.value = false;
-	drafts.set($i, patch);
+	if (Object.keys(patch).length) drafts.set($i, patch);
+	else drafts.delete($i);
 });
 window.addEventListener('beforeunload', beforeUnload);
 onUnmounted(() => window.removeEventListener('beforeunload', beforeUnload));
@@ -274,6 +271,7 @@ const pendingOptions = new Map<OptionKey, symbol>();
 let optionQueue = Promise.resolve();
 
 const savingMessage = ref(false);
+const restoredMessage = messageDrafts.has($i);
 const welcomeMessage = ref(messageDrafts.get($i) ?? $i.followedMessage ?? '');
 const messageChanged = computed(() => welcomeMessage.value !== ($i.followedMessage ?? ''));
 watch(() => $i.followedMessage, (value, previous) => {
@@ -316,6 +314,7 @@ function editableFields(rows: PublicField[]) {
 const fields = ref(editableFields(restoredFields ?? $i.fields));
 
 function addField() {
+	if (fields.value.length >= 16) return;
 	fields.value.push({
 		id: genId(),
 		name: '',
@@ -334,7 +333,7 @@ function moveField(event: MouseEvent, id: string) {
 	function move(delta: number) {
 		const from = fields.value.findIndex(item => item.id === id);
 		const to = from + delta;
-		if (from < 0 || to < 0 || to >= fields.value.length) return;
+		if (saving.value || from < 0 || to < 0 || to >= fields.value.length) return;
 		const [item] = fields.value.splice(from, 1);
 		fields.value.splice(to, 0, item);
 	}
@@ -350,8 +349,6 @@ function deleteField(itemId: string) {
 	if (!fields.value.length) addField();
 }
 
-const savingFields = ref(false);
-
 function incomplete(field: { name: string; value: string }) {
 	return !!field.name.trim() !== !!field.value.trim();
 }
@@ -361,10 +358,10 @@ const incompleteFields = computed(() => fields.value.some(incomplete));
 const filledFields = computed(() => fields.value.filter(field => field.name.trim() && field.value.trim()).map(({ name, value }) => ({ name: name.trim(), value: value.trim() })));
 const originalFields = ref($i.fields);
 const fieldsChanged = computed(() => filledFields.value.length !== originalFields.value.length ||
-	filledFields.value.some(({ name, value }, i) => name !== originalFields.value[i].name || value !== originalFields.value[i].value));
+	filledFields.value.some(({ name, value }, i) => name !== originalFields.value[i].name.trim() || value !== originalFields.value[i].value.trim()));
 
 watch(() => $i.fields, incoming => {
-	const pristine = !fieldsChanged.value && !incompleteFields.value && !savingFields.value;
+	const pristine = !fieldsChanged.value && !incompleteFields.value;
 	const changed = incoming.length !== originalFields.value.length ||
 		incoming.some((field, i) => field.name !== originalFields.value[i].name || field.value !== originalFields.value[i].value);
 	originalFields.value = incoming;
@@ -379,19 +376,10 @@ watch([() => fields.value.map(({ name, value }) => ({ name, value })), fieldsCha
 	else fieldDrafts.delete($i);
 }, { flush: 'post' });
 
-async function saveFields() {
-	if (offline.value || savingFields.value || !fieldsChanged.value || incompleteFields.value || !checkSession()) return;
-	savingFields.value = true;
-	const result = await os.apiWithDialog('i/update', {
-		fields: filledFields.value,
-	}).catch(() => null);
-	savingFields.value = false;
-	if (result && checkSession()) {
-		originalFields.value = result.fields;
-		if (!fieldsChanged.value && !incompleteFields.value) fieldDrafts.delete($i);
-		updateCurrentAccount({ fields: result.fields });
-	}
-}
+const profileChanged = computed(() => fieldsChanged.value || Object.keys(changes.value).length > 0);
+watch([profileChanged, incompleteFields], ([changed, invalid]) => {
+	if (changed || invalid) saved.value = false;
+});
 
 function saveOption(key: OptionKey) {
 	const version = Symbol();
@@ -412,8 +400,8 @@ function saveOption(key: OptionKey) {
 	});
 }
 
-async function saveBasic() {
-	if (offline.value || saving.value) return;
+async function saveProfile() {
+	if (offline.value || saving.value || incompleteFields.value || !profileChanged.value) return;
 	for (const [value, max, label] of [
 		[basic.name, 50, i18n.ts._profile.name],
 		[basic.description, 1500, i18n.ts._profile.description],
@@ -425,24 +413,41 @@ async function saveBasic() {
 		}
 	}
 	const patch = changes.value;
-	if (Object.keys(patch).length === 0 || !checkSession()) return;
+	const editedFields = fieldsChanged.value ? filledFields.value : undefined;
+	if (editedFields?.some(field => Array.from(field.name).length > 256 || Array.from(field.value).length > 1500)) {
+		await os.alert({ type: 'error', title: i18n.ts.tooLong, text: i18n.ts._profile.metadataLabel + ' (256) · ' + i18n.ts._profile.metadataContent + ' (1500)' });
+		return;
+	}
+	if (!checkSession()) return;
 	saving.value = true;
 	try {
-		const account = await os.apiWithDialog('i/update', patch, undefined, {
+		const account = await os.apiWithDialog('i/update', editedFields ? { ...patch, fields: editedFields } : patch, undefined, {
 			'0b3f9f6a-2f4d-4b1f-9fb4-49d3a2fd7191': {
 				title: i18n.ts.yourNameContainsProhibitedWords,
 				text: i18n.ts.yourNameContainsProhibitedWordsDescription,
 			},
 		});
 		if (!checkSession()) return;
-		for (const key of Object.keys(patch) as (keyof ProfileFields)[]) {
+		const keys = Object.keys(patch) as (keyof ProfileFields)[];
+		for (const key of keys) {
 			original[key] = basic[key] = account[key];
+		}
+		if (editedFields) {
+			originalFields.value = account.fields;
+			fields.value = editableFields(account.fields);
+			if (!fields.value.length) addField();
+			fieldDrafts.delete($i);
 		}
 		saved.value = true;
 		if (!Object.keys(changes.value).length) drafts.delete($i);
-		updateCurrentAccount(Object.fromEntries((Object.keys(patch) as (keyof ProfileFields)[]).map(key => [key, account[key]])));
-		claimAchievement('profileFilled');
-		if (basic.name === 'syuilo' || basic.name === 'しゅいろ') claimAchievement('setNameToSyuilo');
+		updateCurrentAccount({
+			...Object.fromEntries(keys.map(key => [key, account[key]])),
+			...(editedFields ? { fields: account.fields } : {}),
+		});
+		if (keys.length) {
+			claimAchievement('profileFilled');
+			if (basic.name === 'syuilo' || basic.name === 'しゅいろ') claimAchievement('setNameToSyuilo');
+		}
 	} catch {
 		// Keep the draft on failure. apiWithDialog displays errors.
 	} finally {
@@ -625,8 +630,7 @@ definePage(() => ({
 <style lang="scss" module>
 .extras {
 	padding: 0 18px;
-	> details:first-child, > details:last-child {
-		& + details { border-top: 1px solid var(--MI_THEME-divider); }
+	> details:only-child {
 		margin: 0;
 		&[open] { padding-bottom: 18px; }
 	}
@@ -724,7 +728,25 @@ definePage(() => ({
 	}
 }
 
-.editor .optional {
+.editor .publicDetails .optional {
+	&[open] + .optional { margin-block-start: 14px; }
+	.pending {
+		margin-inline-start: auto;
+		color: var(--MI_THEME-accent);
+	}
+	&[open] .pending { display: none; }
+	summary::after { flex-shrink: 0; }
+	summary > span small { white-space: nowrap; }
+
+	@container (max-width: 540px) {
+		summary:has(.pending) {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) auto;
+			gap: 4px 8px;
+			&::after { grid-column: 2; grid-row: 1; }
+			.pending { margin-inline-start: 0; }
+		}
+	}
 	margin-top: 0;
 	border-block-start: 1px solid var(--MI_THEME-divider);
 
@@ -803,16 +825,22 @@ definePage(() => ({
 
 .metadataRoot {
 	container-type: inline-size;
+	> p:first-child { margin-bottom: 0; }
+}
+
+.addRow {
+	margin-block-start: 10px;
 }
 
 .fieldDragItem {
 	display: flex;
 	padding: 10px;
-	align-items: flex-end;
-	border-radius: 6px;
+	align-items: center;
+	border-radius: var(--MI-controlRadius);
 
 	@container (max-width: 484px) {
-		align-items: center;
+		padding-inline: 0;
+		.dragItemHandle { margin-inline: 0; }
 	}
 }
 

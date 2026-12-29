@@ -18627,7 +18627,7 @@ export interface Locale extends ILocale {
          */
         "legacyData": string;
         /**
-         * その他のプロフィール情報
+         * 交流とアカウント表示
          */
         "aboutMe": string;
         /**
@@ -19257,6 +19257,10 @@ export interface Locale extends ILocale {
     };
     "_communityRelations": {
         /**
+         * フォローとフォロワー
+         */
+        "title": string;
+        /**
          * フォロー設定
          */
         "preferences": string;
@@ -19519,11 +19523,11 @@ export interface Locale extends ILocale {
          */
         "publicHint": string;
         /**
-         * プロフィール項目
+         * 趣味・その他の情報
          */
         "fieldsTitle": string;
         /**
-         * 「好きなアニメ」「プレイ中のゲーム」など、公開項目を16件まで追加できます。
+         * ここに入力した内容は公開されます。「推し」や「プレイ中のゲーム」など、先頭の短い項目は最大3件までプロフィールに表示され、残りは展開して確認できます。
          */
         "fieldsHint": string;
         /**

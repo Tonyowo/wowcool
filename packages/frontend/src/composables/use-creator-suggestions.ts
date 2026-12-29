@@ -20,7 +20,7 @@ export function useCreatorSuggestions(source: () => readonly string[] | null, st
 	const rules = hideList()?.rules;
 	const people = computed(() => {
 		const seen = new Set<string>();
-		return items.value.filter(({ user, note, tag }) => {
+		const eligible = items.value.filter(({ user, note, tag }) => {
 			if (authorFilter.excludes(user.id) || unfollowed.value.has(user.id) || !$i || user.id === $i.id || user.isFollowing || user.hasPendingFollowRequestFromYou || user.isBlocking || user.isBlocked || user.isMuted) return false;
 			const filters = rules?.value ?? [];
 			if (filters.some(rule => (rule.kind === 'author' && rule.value === user.id) || (rule.kind === 'topic' && rule.value === tag))) return false;
@@ -30,6 +30,22 @@ export function useCreatorSuggestions(source: () => readonly string[] | null, st
 			seen.add(user.id);
 			return true;
 		});
+		// Keep every author and their post link, but avoid adjacent copies of the same teaser.
+		const previews = new Set<string>();
+		const repeated: typeof eligible = [];
+		const unique = eligible.filter(item => {
+			const { note, tag } = item;
+			if (!tag || !note?.text || note.files?.length || note.cw) return true;
+			const text = note.text.normalize('NFKC').replace(/\s+/gu, ' ').trim();
+			if (!text) return true;
+			if (previews.has(text)) {
+				repeated.push(item);
+				return false;
+			}
+			previews.add(text);
+			return true;
+		});
+		return [...unique, ...repeated.map(item => ({ ...item, repeatedPreview: true }))];
 	});
 
 	let active = true;

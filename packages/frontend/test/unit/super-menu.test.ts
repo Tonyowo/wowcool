@@ -75,12 +75,13 @@ test('clearing search preserves expanded groups and follows a changed destinatio
 
 test('Chinese settings shortcuts lead to available destinations only', async () => {
 	const def = [{ title: 'Settings', items: [
+		{ to: '/settings/privacy', text: 'Privacy', active: false },
 		{ to: '/settings/accounts', text: 'Accounts', active: false },
 		{ to: '/settings/notifications', text: 'Notifications', active: false },
 	] }];
 	const page = render(MkSuperMenu, { global, props: { def, searchIndex: [] } });
 	const input = page.getByRole('searchbox');
-	for (const [query, label] of [['多账号', 'Accounts'], ['消息合并', 'Notifications']]) {
+	for (const [query, label] of [['谁能看我的关注', 'Privacy'], ['多账号', 'Accounts'], ['消息合并', 'Notifications']]) {
 		await fireEvent.input(input, { target: { value: query } });
 		expect(page.getByText(label)).toBeTruthy();
 	}
@@ -97,10 +98,19 @@ test('admin task search respects the available destinations', async () => {
 	];
 	const page = render(MkSuperMenu, { global, props: { def: [{ title: 'Admin', items }], searchIndex: [] } });
 	const input = page.getByRole('searchbox');
-	for (const [query, label] of [['兴趣群', 'Rooms'], ['历史补录', 'Categories'], ['字幕管理', 'Verification']]) {
+	for (const [query, label] of [['管理字幕组', 'Verification'], ['兴趣群', 'Rooms'], ['历史补录', 'Categories'], ['字幕管理', 'Verification']]) {
 		await fireEvent.input(input, { target: { value: query } });
 		expect(page.getByText(label)).toBeTruthy();
 	}
 	await page.rerender({ def: [{ title: 'Staff', items: items.slice(0, 1) }], searchIndex: [] });
 	expect(page.queryByText('Verification')).toBeNull();
+});
+
+test('repeated anchors with the same path and breadcrumb get one menu result', async () => {
+	const page = render(MkSuperMenu, { global, props: {
+		def: groups(), searchIndex: [...searchIndex, { ...searchIndex[1], id: 'copy' }],
+	} });
+	const input = page.getByRole('searchbox');
+	await fireEvent.input(input, { target: { value: 'Mail host' } });
+	expect(page.getAllByText('Mail host', { exact: false }).filter(item => !item.closest('[role=status]'))).toHaveLength(1);
 });

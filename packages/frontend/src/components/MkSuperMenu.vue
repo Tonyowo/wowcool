@@ -194,6 +194,7 @@ function execSearch(value: string) {
 
 	// Some control panel pages do not contain searchable fields.
 	const menuPaths = new Set<string>();
+	const destinations = new Set<string>();
 	for (const group of props.def) {
 		for (const item of group.items) {
 			if (newResult.length >= maxSearchResult) break;
@@ -219,6 +220,9 @@ function execSearch(value: string) {
 			}
 
 			if (!path || (item.parentId == null && menuPaths.has(path))) return;
+			const key = JSON.stringify([path, parentLabels, item.label]);
+			if (destinations.has(key)) return;
+			destinations.add(key);
 			newResult.push({
 				id: item.id,
 				path,

@@ -32,6 +32,7 @@ export type ChatRoomCollectionsInvalidatedPayload = {
 };
 
 export type ChatHomeInvalidationPayload = {
+	deletedMessageId?: string;
 	reason: string;
 	roomId?: string;
 	scopes?: ChatCollectionScope[];

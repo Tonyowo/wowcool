@@ -49,6 +49,9 @@ test('relationship tabs stay stable across requests and do not disclose private 
 	expect(router.replaceByPath).toHaveBeenCalledExactlyOnceWith('/@me/following#mutual');
 	await view.rerender({ current: 'requests' });
 	expect(labels()).toEqual(initial);
+	expect(labels()[0]).toContain('582');
+	await view.rerender({ hideCounts: true });
+	expect(labels()[0]).not.toContain('582');
 	await view.rerender({ current: 'followers', user: { ...user, id: 'other', followingVisibility: 'private', followersVisibility: 'public' } });
 	expect(view.queryByRole('button')).toBeNull();
 	await view.rerender({ current: 'following' });

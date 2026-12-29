@@ -28,6 +28,12 @@ export function insertChatMessage<T extends WithId & { createdAt: string }>(item
 	return true;
 }
 
+export function visibleMessageResults(messages: Misskey.entities.ChatMessage[], deleted?: ReadonlySet<string>) {
+	if (!deleted?.size) return messages;
+	return messages.filter(message => !deleted.has(message.id)).map(message =>
+		message.replyId && deleted.has(message.replyId) ? { ...message, replyPreview: null } : message);
+}
+
 export function emitChatRoomUpdated(roomId: string, patch: Partial<Misskey.entities.ChatRoom>): void {
 	globalEvents.emit('chatRoomUpdated', {
 		roomId,

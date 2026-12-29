@@ -89,13 +89,13 @@ const search = ref('');
 const version = ref(0);
 const listKey = computed(() => JSON.stringify([props.type, current.value, search.value, oldest.value, version.value]));
 const title = computed(() => {
-	if (current.value === 'mutual') return labels.mutual;
+	if (mine.value) return labels.title;
 	const target = user.value;
 	const name = i18n.ts._communityProfile[props.type];
 	if (!target) return name;
 	const count = props.type === 'followers' ? target.followersCount : target.followingCount;
 	const heading = visible.value && count != null ? name + ' ' + number(count) : name;
-	return mine.value ? heading : heading + ' · @' + props.acct;
+	return heading + ' · @' + props.acct;
 });
 const list = computed(() => {
 	const target = user.value;
@@ -139,7 +139,7 @@ function manage(ev: MouseEvent, person: Misskey.entities.UserDetailed) {
 			action: () => { os.post({ specified: person, initialText: '@' + formatAccount(person) + ' ' }); },
 		} : null,
 		...getProtectionMenu(person),
-		person.isFollowed ? { icon: 'ti ti-link-off', text: labels.removeFollower, action: () => removeFollower(person) } : null,
+		current.value === 'followers' && person.isFollowed ? { icon: 'ti ti-link-off', text: labels.removeFollower, action: () => removeFollower(person) } : null,
 	], ev.currentTarget as HTMLElement);
 }
 
@@ -150,7 +150,7 @@ function canChat(person: Misskey.entities.UserDetailed) {
 function menu(ev: MouseEvent) {
 	os.popupMenu([
 		{ icon: 'ti ti-refresh', text: i18n.ts.reload, action: () => load(props.acct) },
-		user.value ? { type: 'link', icon: 'ti ti-user', text: i18n.ts.profile, to: userPage(user.value) } : null,
+		user.value && !mine.value ? { type: 'link', icon: 'ti ti-user', text: i18n.ts.profile, to: userPage(user.value) } : null,
 		{ type: 'link', icon: 'ti ti-user-search', text: i18n.ts._communityLayout.peers, to: '/explore#users' },
 		{ type: 'link', icon: 'ti ti-ban', text: i18n.ts._communityLayout.mute, to: '/settings/mute-block' },
 	], ev.currentTarget as HTMLElement);

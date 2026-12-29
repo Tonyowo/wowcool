@@ -37,11 +37,11 @@ import { useEpisodeWarning } from '@/composables/use-watchlist.js';
 import { i18n } from '@/i18n.js';
 import { getNoteSummary } from '@/utility/get-note-summary.js';
 
-const props = defineProps<{ item: entities.UsersDiscoveryResponse[number]; compact?: boolean }>();
+const props = defineProps<{ item: entities.UsersDiscoveryResponse[number] & { repeatedPreview?: boolean }; compact?: boolean }>();
 const warning = useEpisodeWarning(() => props.item.note?.tags, ref(false));
 const showPreview = computed(() => {
 	const note = props.item.note;
-	return note && (warning.value || !!note.files?.length || note.text?.replace(/#[^\s#]+/gu, '').trim());
+	return !props.item.repeatedPreview && note && (warning.value || !!note.files?.length || note.text?.replace(/#[^\s#]+/gu, '').trim());
 });
 const reason = computed(() => {
 	const tag = props.item.tag ?? '';

@@ -199,3 +199,15 @@ test('plaza picks prefer subscriptions, keep the current summary stable and resp
 	await anonymous.rerender({ topics: ['music'] });
 	expect(anonymous.queryByText('music')).toBeNull();
 });
+
+test('same-text suggestions give other posts a turn without discarding creators or their links', async () => {
+	api.mockResolvedValueOnce(['photo', 'ｐｈｏｔｏ', 'photo ', 'art'].map((text, index) => ({
+		user: { id: String(index) }, tag: 'summer', note: { ...note(String(index)), text },
+	})));
+	const view = render({
+		setup: () => useCreatorSuggestions(() => []),
+		template: '<div v-for="item in people" :key="item.user.id">{{ item.note.id }}{{ item.repeatedPreview ? "*" : "" }}</div>',
+	});
+	await view.findByText('3');
+	expect(view.container.textContent).toBe('031*2*');
+});

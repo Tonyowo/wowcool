@@ -6,12 +6,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <PageWithHeader>
 	<template #header>
-		<MkProfileHeader :class="frame.bar" :title="i18n.ts.followRequests" fallback="/my">
-			<button class="_button" :aria-label="i18n.ts.more" @click="menu"><i class="ti ti-dots" aria-hidden="true"></i></button>
+		<MkProfileHeader :class="frame.bar" :title="labels.title" fallback="/my">
+			<button class="_button" aria-haspopup="menu" :aria-label="i18n.ts.more" @click="menu"><i class="ti ti-dots" aria-hidden="true"></i></button>
 		</MkProfileHeader>
 	</template>
 	<div v-if="$i" :class="frame.body">
-		<XRelationTabs :user="$i" current="requests"/>
+		<XRelationTabs :user="person ?? $i" :hideCounts="!person" current="requests"/>
 		<div :class="$style.direction">
 			<button v-for="item in directions" :key="item.key" class="_button" :aria-pressed="tab === item.key" @click="tab = item.key">{{ item.title }}<i v-if="item.key === 'list' && tab !== 'list' && $i.hasPendingReceivedFollowRequest" class="ti ti-point-filled" :aria-label="i18n.ts.followRequests" role="img"></i></button>
 		</div>
@@ -35,7 +35,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, ref } from 'vue';
+import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref, shallowRef } from 'vue';
 import type { entities } from 'misskey-js';
 import { acct } from '@@/js/user.js';
 import { invalidateRelationships, useRelationshipRefresh } from './user/relationship-cache.js';
@@ -48,6 +48,7 @@ import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { $i } from '@/i.js';
+import { misskeyApi } from '@/utility/misskey-api.js';
 import { Paginator } from '@/utility/paginator.js';
 
 type Request = entities.FollowingRequestsListResponse[number];
@@ -60,12 +61,42 @@ const tab = ref<'list' | 'sent'>($i?.isLocked || $i?.hasPendingReceivedFollowReq
 const pending = ref(new Set<string>());
 const paginator = computed(() => new Paginator(tab.value === 'list' ? 'following/requests/list' : 'following/requests/sent', { limit: 20 }));
 
+const person = shallowRef<entities.UserDetailed>();
+let controller: AbortController | undefined;
+
+function stopCounts() {
+	controller?.abort();
+	controller = undefined;
+	person.value = undefined;
+}
+
+async function refreshCounts() {
+	if (!$i) return;
+	controller?.abort();
+	const current = controller = new AbortController();
+	try {
+		const user = await misskeyApi('users/show', { userId: $i.id }, undefined, current.signal);
+		if (controller === current) person.value = user;
+	} catch {
+		if (controller === current) person.value = undefined;
+	} finally {
+		if (controller === current) controller = undefined;
+	}
+}
+
+onMounted(refreshCounts);
+onDeactivated(stopCounts);
+onUnmounted(stopCounts);
+
 // Keep the confirmed row available when a dialog spans an app resume.
 let refreshPending = false;
 
 function refreshRequests() {
 	refreshPending = pending.value.size > 0;
-	if (!refreshPending) void paginator.value.reload();
+	if (!refreshPending) {
+		void paginator.value.reload();
+		void refreshCounts();
+	}
 }
 
 function displayUser(req: Request) {
@@ -98,10 +129,14 @@ async function handle(req: Request, action: 'accept' | 'reject' | 'cancel') {
 }
 
 useRelationshipRefresh(refreshRequests, true);
+onActivated(() => {
+	if (!controller && !person.value) void refreshCounts();
+	if ($i?.hasPendingReceivedFollowRequest && !pending.value.size) tab.value = 'list';
+});
 
 function menu(ev: MouseEvent) {
 	os.popupMenu([
-		{ icon: 'ti ti-refresh', text: i18n.ts.reload, action: () => paginator.value.reload() },
+		{ icon: 'ti ti-refresh', text: i18n.ts.reload, action: refreshRequests },
 		{ type: 'link', icon: 'ti ti-lock', text: i18n.ts.privacy, to: '/settings/privacy' },
 	], ev.currentTarget as HTMLElement);
 }

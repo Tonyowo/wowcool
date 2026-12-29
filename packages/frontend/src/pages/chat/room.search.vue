@@ -40,6 +40,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { i18n } from '@/i18n.js';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import type * as Misskey from 'misskey-js';
+import { visibleMessageResults } from './state.js';
 import XMessage from './XMessage.vue';
 import MkButton from '@/components/MkButton.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -56,8 +57,7 @@ const emit = defineEmits<{ deleted: [id: string]; locate: [id: string] }>();
 const searchQuery = ref('');
 const searched = ref(false);
 const results = ref<Misskey.entities.ChatMessage[]>([]);
-const searchResults = computed(() => results.value.filter(m => !props.deletedIds?.has(m.id)).map(m =>
-	m.replyId && props.deletedIds?.has(m.replyId) ? { ...m, replyPreview: null } : m));
+const searchResults = computed(() => visibleMessageResults(results.value, props.deletedIds));
 
 const mine = ref(false);
 const files = ref(false);

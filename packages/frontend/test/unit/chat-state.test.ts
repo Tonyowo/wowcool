@@ -16,11 +16,19 @@ import {
 	removeById,
 	shouldRefreshChatCollections,
 	upsertById,
+	visibleMessageResults,
 } from '@/pages/chat/state.js';
 
 describe('chat state helpers', () => {
 	afterEach(() => {
 		globalEvents.removeAllListeners();
+	});
+
+	test('removing a search hit also hides its quoted preview without mutating the original reply', () => {
+		const messages = [{ id: 'gone' }, { id: 'reply', replyId: 'gone', replyPreview: { author: 'a', text: 'removed' } }, { id: 'keep' }];
+		const visible = visibleMessageResults(messages as Parameters<typeof visibleMessageResults>[0], new Set(['gone']));
+		expect(visible).toEqual([{ id: 'reply', replyId: 'gone', replyPreview: null }, { id: 'keep' }]);
+		expect(messages[1].replyPreview?.text).toBe('removed');
 	});
 
 	test.each(['stream', 'receipt'])('merges duplicate message deliveries when %s arrives first', source => {

@@ -128,6 +128,12 @@ const tab = computed({
 	},
 });
 
+// Each tab mounts its own paginator with fresh controls.
+watch(() => props.page, () => {
+	showSort.value = false;
+	timelineControls.value = false;
+});
+
 const error = ref<any>(null);
 
 // 初回読込時専用（使える場合はサーバーコンテキストから取得する）
@@ -198,7 +204,7 @@ function refreshProfile() {
 
 const me = $i;
 if (me) {
-	watch(() => [me.name, me.description, me.avatarUrl, me.bannerUrl, me.location, me.birthday, me.fields], () => {
+	watch(() => [me.name, me.description, me.avatarUrl, me.bannerUrl, me.location, me.birthday, me.fields, me.followedMessage, me.isCat, me.isBot], () => {
 		if (own.value) refreshProfile();
 	});
 	useRelationshipRefresh(refreshProfile, true);
@@ -273,9 +279,9 @@ const headerTabs = computed(() => {
 	if (user.value?.isBlocking) return [];
 	const localTabs = ['home', 'replies', 'files', 'achievements'];
 	const primary = local.value ? allTabs.value.filter(item => localTabs.includes(item.key)) : allTabs.value.filter(item => item.key === 'home' || item.key === 'achievements' ||
-		(item.key === 'files' && (user.value?.host == null || hasMedia.value !== false || $i?.id === user.value?.id || tab.value === 'files')))
-		.map(item => item.key === 'files' && user.value?.host == null && tab.value !== 'files' ? { ...item, key: 'gallery' } : item);
-	return primary.map(({ key, title }) => ({ key, title }));
+		(item.key === 'files' && (user.value?.host == null || hasMedia.value !== false || $i?.id === user.value?.id || tab.value === 'files')));
+	const gallery = local.value ? tab.value === 'gallery' : user.value?.host == null && tab.value !== 'files';
+	return primary.map(({ key, title }) => ({ key: gallery && key === 'files' ? 'gallery' : key, title }));
 });
 
 definePage(() => ({

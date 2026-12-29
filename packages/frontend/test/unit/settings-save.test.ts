@@ -353,3 +353,62 @@ test('follow welcome text survives a failed save, a server refresh and changing 
 	await fireEvent.click(next.closest('details')!.querySelector('button')!);
 	await waitFor(() => expect(updateCurrentAccount).toHaveBeenCalledWith({ followedMessage: 'Hello!' }));
 });
+
+const fieldControls = {
+	...controls,
+	MkInput: { props: ['modelValue', 'ariaLabel'], template: `<input :aria-label="ariaLabel" :value="modelValue" @input="$emit('update:modelValue', $event.target.value)"/>` },
+	MkDraggable: { props: ['modelValue'], template: '<div><slot v-for="(row, index) in modelValue" :item="row" :index="index"/></div>' },
+	FormSplit: { template: '<div><slot/></div>' },
+};
+
+test('profile submits public edits together and keeps incomplete or failed fields for retry', async () => {
+	const options = { global: { stubs: fieldControls, directives: { panel: {} } } };
+	const view = render(Profile, options);
+	const name = view.getByLabelText(i18n.ts._profile.name);
+	const submit = view.getByRole('button', { name: i18n.ts.save }) as HTMLButtonElement;
+	const label = view.getByPlaceholderText(i18n.ts._profile.metadataLabel);
+	label.closest('details')!.open = true;
+	await fireEvent.update(name, 'Alice');
+	await fireEvent.update(label, '本命');
+	expect(submit.disabled).toBe(true);
+	expect(save).not.toHaveBeenCalled();
+	await fireEvent.update(view.getByPlaceholderText(i18n.ts._profile.metadataContent), ' 千寻 ');
+	const patch = { name: 'Alice', fields: [{ name: '本命', value: '千寻' }] };
+	save.mockRejectedValueOnce(new Error('offline'));
+	await fireEvent.click(submit);
+	await waitFor(() => expect(submit.disabled).toBe(false));
+	expect(save.mock.calls[0][1]).toEqual(patch);
+	view.unmount();
+	const restored = render(Profile, options);
+	expect(restored.getByDisplayValue('本命').closest('details')!.open).toBe(true);
+	save.mockResolvedValueOnce(patch);
+	await fireEvent.click(restored.getByRole('button', { name: i18n.ts.save }));
+	await waitFor(() => expect(updateCurrentAccount).toHaveBeenCalledExactlyOnceWith(patch));
+	expect(save.mock.calls[1][1]).toEqual(patch);
+});
+
+test('deleting the last field clears only fields and leaves remote basic changes intact', async () => {
+	Object.assign(account, { fields: [{ name: '游戏', value: '星露谷物语' }] });
+	const view = render(Profile, { global: { stubs: fieldControls, directives: { panel: {} } } });
+	const field = view.getByDisplayValue('游戏');
+	field.closest('details')!.open = true;
+	await fireEvent.click(view.getByRole('button', { name: i18n.ts.delete + ' 游戏' }));
+	Object.assign(account, { name: 'New name' });
+	await nextTick();
+	save.mockResolvedValueOnce({ fields: [] });
+	await fireEvent.click(view.getByRole('button', { name: i18n.ts.save }));
+	await waitFor(() => expect(updateCurrentAccount).toHaveBeenCalledExactlyOnceWith({ fields: [] }));
+	expect(save.mock.calls[0][1]).toEqual({ fields: [] });
+	expect(account.name).toBe('New name');
+});
+
+test('reopening profile reveals a pending deletion of location before saving other edits', async () => {
+	Object.assign(account, { location: '杭州' });
+	const view = render(Profile, { global: { stubs: controls } });
+	await fireEvent.update(view.getByDisplayValue('杭州'), '');
+	await nextTick();
+	view.unmount();
+	const restored = render(Profile, { global: { stubs: controls } });
+	expect(restored.getByText(i18n.ts.modified).closest('details')?.open).toBe(true);
+	expect(save).not.toHaveBeenCalled();
+});

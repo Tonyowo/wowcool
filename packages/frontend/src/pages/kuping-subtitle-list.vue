@@ -26,12 +26,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</MkA>
 		<div v-if="!workId && row.state === 'public'" :class="$style.tools">
 			<MkA :to="editionPath(row, true)"><i class="ti ti-edit" aria-hidden="true"></i> {{ l.edit }}</MkA>
-			<button class="_button" :disabled="busy" @click="hide(row)"><i class="ti ti-eye-off" aria-hidden="true"></i> {{ l.hide }}</button>
+			<button class="_button" :disabled="busy || hiding.has(row.id)" @click="hide(row)"><i class="ti ti-eye-off" aria-hidden="true"></i> {{ l.hide }}</button>
 		</div>
 	</article>
 	<MkError v-if="failed" @retry="load"/>
 	<MkLoading v-else-if="busy"/>
-	<MkResult v-else-if="!rows.length" type="empty" emptyIcon="ti-badge-cc" :text="l.empty"/>
+	<MkResult v-else-if="!rows.length && !more" type="empty" emptyIcon="ti-badge-cc" :text="l.empty"/>
 	<button v-else-if="more" class="_textButton" @click="load">{{ i18n.ts.loadMore }}</button>
 </section>
 </template>
@@ -60,6 +60,9 @@ const rows = shallowRef<entities.WorksSubtitlesResponse>([]);
 const busy = ref(false);
 const failed = ref(false);
 const more = ref(false);
+// Pagination counts source rows even if an edition moved between requests.
+let offset = 0;
+const hiding = ref(new Set<string>());
 let request: AbortController | undefined;
 
 function episodeLabel(row: entities.WorksSubtitlesResponse[number]) {
@@ -79,12 +82,18 @@ async function load() {
 	failed.value = false;
 	try {
 		const result = await misskeyApi('works/subtitles', {
-			workId: props.workId, episode: props.selectedEpisode, mine: !props.workId, state: state.value, offset: rows.value.length,
+			workId: props.workId, episode: props.selectedEpisode, mine: !props.workId, state: state.value, offset,
 		}, undefined, current.signal);
-		if (current.signal.aborted) return;
+		if (current.signal.aborted || request !== current) return;
+		offset += result.length;
 		more.value = result.length === 20;
-		const matches = props.workId ? result.filter(item => item.state === 'public' && item.work.id === props.workId) : result;
-		rows.value = [...rows.value, ...matches.filter(item => !rows.value.some(row => row.id === item.id))];
+		const seen = new Set(rows.value.map(row => row.id));
+		const matches = result.filter(item => {
+			if (seen.has(item.id) || item.state !== state.value || (props.workId && item.work.id !== props.workId)) return false;
+			seen.add(item.id);
+			return true;
+		});
+		rows.value = [...rows.value, ...matches];
 	} catch {
 		if (request === current) failed.value = true;
 	} finally {
@@ -99,16 +108,23 @@ async function load() {
 function reload() {
 	request?.abort();
 	busy.value = false;
+	offset = 0;
+	more.value = false;
 	rows.value = [];
 	void load();
 }
 
 async function hide(row: entities.WorksSubtitlesResponse[number]) {
-	if ((await os.confirm({ type: 'warning', text: l.confirmHide })).canceled) return;
+	if (hiding.value.has(row.id)) return;
+	hiding.value.add(row.id);
 	try {
+		if ((await os.confirm({ type: 'warning', text: l.confirmHide })).canceled) return;
+		if (returning || !rows.value.includes(row)) return;
 		await os.apiWithDialog('works/save-subtitle', { workId: row.work.id, id: row.id, revision: row.revision, state: 'hidden' });
-		reload();
-	} catch { /* shown by apiWithDialog */ }
+		if (!returning && !props.workId && state.value !== 'draft') reload();
+	} catch { /* shown by apiWithDialog */ } finally {
+		hiding.value.delete(row.id);
+	}
 }
 
 function start() {
@@ -130,7 +146,10 @@ onActivated(() => {
 	if (returning) reload();
 	returning = false;
 });
-onBeforeUnmount(() => request?.abort());
+onBeforeUnmount(() => {
+	returning = true;
+	request?.abort();
+});
 </script>
 
 <style lang="scss" module>

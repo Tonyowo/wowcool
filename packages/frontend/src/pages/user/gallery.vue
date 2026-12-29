@@ -6,8 +6,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div class="_spacer" style="--MI_SPACER-w: 700px;">
 	<div class="_buttons" :class="$style.actions">
+		<strong v-if="local">{{ i18n.ts._portfolio.gallery }}</strong>
 		<MkA v-if="user.id === $i?.id" class="_link" to="/gallery/new"><i class="_publishIcon" aria-hidden="true"></i> {{ i18n.ts._creator.publish }}</MkA>
-		<MkA class="_link" to="/gallery">{{ i18n.ts._portfolio.open }}</MkA>
+		<MkA v-if="local" class="_link" :to="userPage(user, 'files')">{{ i18n.ts._portfolio.media }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+		<MkA v-else class="_link" to="/gallery">{{ i18n.ts._portfolio.open }}</MkA>
 	</div>
 	<XKinds v-model="kind"/>
 	<MkPagination v-slot="{items}" :paginator="paginator">
@@ -32,6 +34,8 @@ import MkGalleryPostPreview from '@/components/MkGalleryPostPreview.vue';
 import MkPagination from '@/components/MkPagination.vue';
 import { useGlobalEvent } from '@/events.js';
 import { $i } from '@/i.js';
+import { userPage } from '@@/js/user.js';
+import { instance } from '@/instance.js';
 import { i18n } from '@/i18n.js';
 import { Paginator } from '@/utility/paginator.js';
 
@@ -40,6 +44,7 @@ const props = withDefaults(defineProps<{
 }>(), {
 });
 
+const local = computed(() => instance.federation === 'none' && !props.user.host);
 const kind = ref<ArtKind>();
 const paginator = markRaw(new Paginator('users/gallery/posts', {
 	limit: 12,

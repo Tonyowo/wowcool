@@ -279,6 +279,7 @@ function applyFilter() {
 
 const historyEl = useTemplateRef('historyEl');
 let refreshQueued = false;
+let deletionRevision = 0;
 
 async function fetchHistory() {
 	if (fetching.value) {
@@ -291,12 +292,13 @@ async function fetchHistory() {
 	fetchError.value = false;
 
 	try {
+		const revision = deletionRevision;
 		const load = (room: boolean) => collectChatHistory(
 			untilId => misskeyApi('chat/history', { room, limit: 100, untilId }, undefined, AbortSignal.timeout?.(15000)),
 			$i.id, () => isActivated,
 		);
 		const [direct, groups] = await Promise.allSettled([load(false), load(true)]);
-		if (!isActivated) return;
+		if (!isActivated || revision !== deletionRevision) return;
 
 		const cached = (room: boolean) => conversationItems.value.filter(item => Boolean(item.message.toRoomId) === room).map(item => item.message);
 		const userMessages = direct.status === 'fulfilled' ? direct.value : cached(false);
@@ -441,7 +443,13 @@ useInterval(() => {
 	afterMounted: true,
 });
 
-useGlobalEvent('chatHomeInvalidated', () => {
+useGlobalEvent('chatHomeInvalidated', ({ deletedMessageId }) => {
+	if (deletedMessageId) {
+		// A failed refresh must not restore a deleted last-message preview.
+		deletionRevision++;
+		conversationItems.value = conversationItems.value.filter(item => item.id !== deletedMessageId);
+		applyFilter();
+	}
 	if (isActivated) void fetchHistory();
 });
 

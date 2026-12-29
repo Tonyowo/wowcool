@@ -397,3 +397,25 @@ test('new file and video editions share the initial selection but keep their own
 	await fireEvent.submit(view.container.querySelector('form')!);
 	expect(write.mock.calls[0][1]).toMatchObject({ format: 'Video/Hardsub', episode: 0, language: 'JA', url: 'https://example.org/batch.mp4' });
 });
+
+test('subtitle pagination advances by source rows even with duplicates or a mismatched season', async () => {
+	api.mockResolvedValueOnce([
+		row, row, { ...row, id: 'other', work: { id: 'another-season' } },
+		...Array.from({ length: 17 }, (_, index) => ({ ...row, id: String(index) })),
+	]).mockResolvedValueOnce([row, { ...row, id: 'next' }]);
+	const view = subtitleTab();
+	expect(await view.findAllByRole('link')).toHaveLength(18);
+	await fireEvent.click(view.getByText(i18n.ts.loadMore));
+	await waitFor(() => expect(view.getAllByRole('link')).toHaveLength(19));
+	expect(api.mock.calls[1][1].offset).toBe(20);
+	expect(view.queryByText(i18n.ts.loadMore)).toBeNull();
+});
+
+test('a full page of unrelated editions does not block later matching subtitles', async () => {
+	api.mockResolvedValueOnce(Array.from({ length: 20 }, () => ({ ...row, work: { id: 'another-season' } })))
+		.mockResolvedValueOnce([row]);
+	const view = subtitleTab();
+	await fireEvent.click(await view.findByText(i18n.ts.loadMore));
+	expect((await view.findByRole('link')).getAttribute('href')).toBe('/works/subtitles/edition?episode=0');
+	expect(api.mock.calls[1][1].offset).toBe(20);
+});

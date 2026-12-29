@@ -99,7 +99,7 @@ import type { MenuItem } from '@/types/menu.js';
 import type { NormalizedChatMessage } from './room.vue';
 import { attachmentLabel, broadcastBody, chatExcerpt, formatChatSystemEventText, isSystemChatMessage } from '@/utility/chat-system-event-text.js';
 import MkContentHidden from '@/components/MkContentHidden.vue';
-import { chatReplyChain } from './state.js';
+import { chatReplyChain, emitChatHomeInvalidated } from './state.js';
 import { hideList, useTemporaryHide } from '@/utility/temporary-hide.js';
 import { i18n } from '@/i18n.js';
 import { ensureSignin } from '@/i.js';
@@ -358,6 +358,7 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 				try {
 					await misskeyApi('chat/messages/delete', { messageId });
 					emit('deleted', messageId);
+					emitChatHomeInvalidated({ reason: 'message-deleted', deletedMessageId: messageId });
 				} catch {
 					os.toast(i18n.ts._communityContent.failed);
 				}

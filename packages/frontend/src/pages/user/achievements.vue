@@ -5,9 +5,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div :class="[feed.feed, $style.honors]">
-	<header :class="$style.heading">
-		<strong>{{ i18n.ts.achievements }}</strong>
-		<MkA v-if="$i?.id === user.id" to="/my/achievements?tab=display" class="_link">{{ i18n.ts._honors.manage }}</MkA>
+	<header v-if="$i?.id === user.id" :class="$style.heading">
+		<MkA to="/my/achievements?tab=display" class="_link">{{ i18n.ts._honors.manage }}</MkA>
 	</header>
 	<MkAchievements :user="user" :withLocked="false" :withDescription="true" :records="publicRecords"/>
 </div>
@@ -70,8 +69,8 @@ onDeactivated(() => {
 .heading {
 	display: flex;
 	align-items: center;
-	justify-content: space-between;
+	justify-content: flex-end;
 	padding-inline: 12px;
-	a { display: inline-flex; align-items: center; min-height: 42px; }
+	a { display: inline-flex; align-items: center; min-height: 44px; }
 }
 </style>

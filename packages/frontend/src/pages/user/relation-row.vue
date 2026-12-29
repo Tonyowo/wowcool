@@ -10,7 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<span :class="$style.identity">
 			<strong class="_nowrap"><MkUserName :user="user" :interactiveBadge="false"/></strong>
 			<small dir="ltr" :title="'@' + acct(user)">@{{ user.username }}<span v-if="user.host"><wbr/>@{{ user.host }}</span></small>
-			<small v-if="user.host == null && user.verification?.description" :class="$style.verification">{{ displayVerification(user.verification.kind, user.verification.description) }}</small>
+			<small v-if="user.host == null && user.verification" :class="$style.verification">{{ user.verification.description ? displayVerification(user.verification.kind, user.verification.description) : i18n.ts._accountVerification[user.verification.kind] }}</small>
 		</span>
 	</MkA>
 	<slot/>
@@ -20,6 +20,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import type { entities } from 'misskey-js';
 import { acct, userPage } from '@@/js/user.js';
+import { i18n } from '@/i18n.js';
 import { displayVerification } from '@/utility/verification-description.js';
 
 defineProps<{ user: entities.UserLite }>();

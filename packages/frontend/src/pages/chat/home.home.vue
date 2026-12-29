@@ -89,6 +89,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import XMessage from './XMessage.vue';
+import { visibleMessageResults } from './state.js';
 import XRoom from './XRoom.vue';
 import { showChatFilter } from './history-items.js';
 import type { ChatConversationFilter, ChatHistoryStats } from './history-items.js';
@@ -281,6 +282,7 @@ function activate() {
 function deactivate() {
 	active = false;
 	cancelSearch();
+	clearSearchState();
 }
 
 onMounted(activate);
@@ -288,7 +290,8 @@ onActivated(activate);
 onDeactivated(deactivate);
 onBeforeUnmount(deactivate);
 
-useGlobalEvent('chatHomeInvalidated', ({ reason }) => {
+useGlobalEvent('chatHomeInvalidated', ({ reason, deletedMessageId }) => {
+	if (deletedMessageId) searchResults.value = visibleMessageResults(searchResults.value, new Set([deletedMessageId]));
 	// A busy room must not continually cancel a search the user just started.
 	if (reason !== 'chat-unread-changed' && active && searchMode.value) scheduleSearch();
 });

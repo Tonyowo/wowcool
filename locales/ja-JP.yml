@@ -4930,7 +4930,7 @@ _communityPreferences:
   dataArchive: "アカウントデータのインポート・エクスポート"
   dataHelp: "投稿、お気に入り、フォローなどをエクスポートできます。インポート前にファイルの入手元をご確認ください。"
   legacyData: "その他のデータ"
-  aboutMe: "その他のプロフィール情報"
+  aboutMe: "交流とアカウント表示"
   aboutLang: "プロフィールの言語"
   aboutReactions: "投稿で受け付けるリアクションの初期設定"
   exitAccount: "ログアウト"
@@ -5092,6 +5092,7 @@ _communityProtection:
   spam: "スパム"
 
 _communityRelations:
+  title: "フォローとフォロワー"
   preferences: "フォロー設定"
   privateMemo: "自分だけのメモ"
   incomingEmpty: "届いた申請はありません"
@@ -5162,8 +5163,8 @@ _communityProfile:
   bioExample: "好きなアニメやゲーム、創作のことをひとこと。"
   bioHint: "#作品名 で同じ作品が好きな人とつながろう。"
   publicHint: "入力した項目は公開されます。誕生日から年齢も表示されます。"
-  fieldsTitle: "プロフィール項目"
-  fieldsHint: "「好きなアニメ」「プレイ中のゲーム」など、公開項目を16件まで追加できます。"
+  fieldsTitle: "趣味・その他の情報"
+  fieldsHint: "ここに入力した内容は公開されます。「推し」や「プレイ中のゲーム」など、先頭の短い項目は最大3件までプロフィールに表示され、残りは展開して確認できます。"
   following: "フォロー"
   followers: "フォロワー"
   publicPage: "プロフィール"

@@ -54,8 +54,8 @@ useGlobalEvent('galleryDeleted', id => {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		margin-bottom: 12px;
-		a { font-size: .9em; }
+		margin-block: -8px 4px;
+		a { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; font-size: .9em; }
 	}
 }
 .grid {
