@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div :class="[$style.pane, { [$style.enter]: prefer.s.animation && initialized }]">
+<div data-chat-pane :class="[$style.pane, { [$style.enter]: prefer.s.animation && initialized }]">
 	<header :class="$style.bar">
 		<button type="button" class="_button" :class="$style.tool" :aria-label="i18n.ts.goBack" @click="back"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
 		<template v-if="tab === 'chat'">
@@ -111,7 +111,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							:leaveActiveClass="prefer.s.animation ? $style.transition_x_leaveActive : ''"
 							:enterFromClass="prefer.s.animation ? $style.transition_x_enterFrom : ''"
 							:leaveToClass="prefer.s.animation ? $style.transition_x_leaveTo : ''"
-							:moveClass="prefer.s.animation ? $style.transition_x_move : ''"
+							:moveClass="prefer.s.animation && !awayFromLatest ? $style.transition_x_move : ''"
 							tag="div" :class="$style.messages"
 						>
 							<template v-for="item in timeline.toReversed()" :key="item.id">
@@ -253,6 +253,7 @@ import MkInfo from '@/components/MkInfo.vue';
 import MkAcct from '@/components/global/MkAcct.vue';
 import { mainRouter, useRouter } from '@/router.js';
 import { nearLatest } from './mobile-layout.js';
+import { useRelationshipRefresh } from '../user/relationship-cache.js';
 import { useGlobalEvent } from '@/events.js';
 import { makeDateSeparatedTimelineComputedRef } from '@/utility/timeline-date-separate.js';
 import { canWriteInDirectChat } from './direct-chat-availability.js';
@@ -695,6 +696,7 @@ async function loadPinnedMessage() {
 }
 
 let directRequest = 0;
+if (props.userId) useRelationshipRefresh(() => { void refreshPermission(); }, true);
 
 async function refreshPermission() {
 	if (!props.userId) return refreshRoomState();

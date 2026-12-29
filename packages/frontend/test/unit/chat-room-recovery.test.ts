@@ -9,7 +9,8 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import ChatRoom from '@/pages/chat/room.vue';
 
 const channel = Object.assign(new EventEmitter(), { id: 'active', send: vi.fn(), dispose: vi.fn() });
-const stream = Object.assign(new EventEmitter(), { state: 'connected', useChannel: () => channel });
+const main = Object.assign(new EventEmitter(), { id: 'main', dispose: vi.fn() });
+const stream = Object.assign(new EventEmitter(), { state: 'connected', useChannel: (name: string) => name === 'main' ? main : channel });
 const timeline = vi.fn();
 const room = { id: 'room', isJoined: true, memberCount: 3, joinPolicy: 'invite_only' };
 const showRoom = vi.fn(async () => ({ ...room }));
@@ -66,6 +67,7 @@ beforeEach(() => {
 afterEach(() => {
 	cleanup();
 	channel.removeAllListeners();
+	main.removeAllListeners();
 	stream.removeAllListeners();
 	timeline.mockReset();
 	showRoom.mockReset();
@@ -220,6 +222,7 @@ test('keeps a read receipt pending when HTTP recovers before the channel and sto
 	view.unmount();
 	await vi.advanceTimersByTimeAsync(60000);
 	expect(timeline).toHaveBeenCalledTimes(4);
+	expect(main.dispose).toHaveBeenCalledOnce();
 	expect(stream.listenerCount('_connected_')).toBe(0);
 	expect(stream.listenerCount('connected')).toBe(0);
 	expect(stream.listenerCount('_disconnected_')).toBe(0);

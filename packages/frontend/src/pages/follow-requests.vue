@@ -60,6 +60,14 @@ const tab = ref<'list' | 'sent'>($i?.isLocked || $i?.hasPendingReceivedFollowReq
 const pending = ref(new Set<string>());
 const paginator = computed(() => new Paginator(tab.value === 'list' ? 'following/requests/list' : 'following/requests/sent', { limit: 20 }));
 
+// Keep the confirmed row available when a dialog spans an app resume.
+let refreshPending = false;
+
+function refreshRequests() {
+	refreshPending = pending.value.size > 0;
+	if (!refreshPending) void paginator.value.reload();
+}
+
 function displayUser(req: Request) {
 	return tab.value === 'list' ? req.follower : req.followee;
 }
@@ -76,7 +84,7 @@ async function handle(req: Request, action: 'accept' | 'reject' | 'cancel') {
 				type: 'question',
 				text: action === 'reject' ? i18n.tsx.rejectFollowRequestConfirm({ name }) : i18n.tsx.cancelFollowRequestConfirm({ name }),
 			});
-			if (canceled) return;
+			if (canceled || paginator.value !== source || !source.items.value.some(item => item.id === req.id)) return;
 		}
 		await os.apiWithDialog(`following/requests/${action}`, { userId: user.id });
 		invalidateRelationships();
@@ -85,10 +93,11 @@ async function handle(req: Request, action: 'accept' | 'reject' | 'cancel') {
 		// apiWithDialog displays the error. Keep the request available for retry.
 	} finally {
 		pending.value.delete(req.id);
+		if (refreshPending) refreshRequests();
 	}
 }
 
-useRelationshipRefresh(() => paginator.value.reload(), 'requests');
+useRelationshipRefresh(refreshRequests, true);
 
 function menu(ev: MouseEvent) {
 	os.popupMenu([

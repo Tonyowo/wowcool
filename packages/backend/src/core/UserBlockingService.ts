@@ -86,6 +86,7 @@ export class UserBlockingService implements OnModuleInit {
 		this.cacheService.userBlockingCache.refresh(blocker.id);
 		this.cacheService.userBlockedCache.refresh(blockee.id);
 
+		if (!silent && this.userEntityService.isLocalUser(blocker)) this.globalEventService.publishMainStream(blocker.id, 'relationshipsChanged');
 		this.globalEventService.publishInternalEvent('blockingCreated', {
 			blockerId: blocker.id,
 			blockeeId: blockee.id,
@@ -108,12 +109,10 @@ export class UserBlockingService implements OnModuleInit {
 			return;
 		}
 
-		await this.followRequestsRepository.delete({
-			followeeId: followee.id,
-			followerId: follower.id,
-		});
+		if (!(await this.followRequestsRepository.delete(request.id)).affected) return;
 
 		if (this.userEntityService.isLocalUser(followee)) {
+			if (!silent) this.globalEventService.publishMainStream(followee.id, 'followRequestResolved', { userId: follower.id });
 			this.userEntityService.pack(followee, followee, {
 				schema: 'MeDetailed',
 			}).then(packed => this.globalEventService.publishMainStream(followee.id, 'meUpdated', packed));
@@ -180,6 +179,7 @@ export class UserBlockingService implements OnModuleInit {
 		this.cacheService.userBlockingCache.refresh(blocker.id);
 		this.cacheService.userBlockedCache.refresh(blockee.id);
 
+		if (this.userEntityService.isLocalUser(blocker)) this.globalEventService.publishMainStream(blocker.id, 'relationshipsChanged');
 		this.globalEventService.publishInternalEvent('blockingDeleted', {
 			blockerId: blocker.id,
 			blockeeId: blockee.id,

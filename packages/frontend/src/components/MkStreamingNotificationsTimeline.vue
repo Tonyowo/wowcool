@@ -284,13 +284,49 @@ function canRecover() {
 	return active && !window.document.hidden && navigator.onLine !== false;
 }
 
+// A newer cursor cannot repair withdrawals missed while offline. Validate
+// only the requests already on screen or queued, without resetting scroll.
+async function reconcileRequests() {
+	const requests = new Map<string, string>();
+	const collect = (item: Misskey.entities.Notification) => {
+		if (item.type === 'receiveFollowRequest') requests.set(item.id, item.user.id);
+	};
+	paginator.items.value.forEach(collect);
+	paginator.updateQueued(collect);
+	if (!requests.size) return;
+	const relations = await misskeyApi('users/relation', { userId: [...new Set(requests.values())] }).catch(() => null);
+	if (!relations || !active) return;
+	const resolved = new Set([relations].flat().filter(r => !r.hasPendingFollowRequestToYou).map(r => r.id));
+	for (const [id, userId] of requests) if (resolved.has(userId)) paginator.removeItem(id);
+	refillIfEmpty();
+}
+
+// Removing the last loaded request also removes the cursor for older pages.
+function refillIfEmpty() {
+	if (paginator.items.value.length || !paginator.canFetchOlder.value || fetching.value || !canRecover()) return;
+	paginator.releaseQueue(true);
+	if (!paginator.items.value.length) void reload();
+}
+
+let checkAfterFetch = false;
+const fetching = computed(() => paginator.fetching.value || paginator.fetchingOlder.value || paginator.fetchingNewer.value);
+watch(fetching, busy => {
+	if (!busy && checkAfterFetch) {
+		checkAfterFetch = false;
+		if (canRecover()) void reconcileRequests();
+		refillIfEmpty();
+	}
+});
+
 async function recoverNotifications() {
 	if (!canRecover()) return;
 	resumeRead();
-	if (paginator.error.value) return paginator.init();
+	if (paginator.error.value || (!paginator.items.value.length && paginator.canFetchOlder.value && !fetching.value)) return paginator.init();
 	// Use the confirmed HTTP cursor. A live arrival can be newer than a missed notification.
 	await paginator.fetchNewer({ timeline: true, canContinue: canRecover });
 	if (canRecover() && isTop()) paginator.releaseQueue(true);
+	if (fetching.value) checkAfterFetch = true;
+	else if (canRecover()) void reconcileRequests();
 }
 
 onDeactivated(() => {
@@ -325,6 +361,15 @@ onMounted(() => {
 	if (store.s.realtimeMode) {
 		connection.on('notification', onNotification);
 	}
+	connection.on('followRequestResolved', ({ userId }) => {
+		if (fetching.value) checkAfterFetch = true;
+		const remove = (item: Misskey.entities.Notification) => {
+			if (item.type === 'receiveFollowRequest' && item.user.id === userId) paginator.removeItem(item.id);
+		};
+		paginator.items.value.slice().forEach(remove);
+		paginator.updateQueued(remove);
+		refillIfEmpty();
+	});
 	connection.on('notificationFlushed', reload);
 	connection.on('notificationsRead', ({ notificationIds }) => {
 		receiptVersion++;

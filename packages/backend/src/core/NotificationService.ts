@@ -197,6 +197,9 @@ export class NotificationService implements OnApplicationShutdown {
 		// XADD retries can change the final ID after the mute check.
 		if (preview != null) packed.id = notification.id;
 
+		// A request can be withdrawn while the notification is being packed.
+		if (notification.type === 'receiveFollowRequest' && (await this.notificationReadService.hiddenIds(notifieeId, [notification])).size) return null;
+
 		// Publish notification event
 		this.globalEventService.publishMainStream(notifieeId, 'notification', packed);
 
@@ -206,6 +209,7 @@ export class NotificationService implements OnApplicationShutdown {
 		trackPromise(setTimeout(interval, 'unread notification', { signal: this.#shutdownController.signal }).then(async () => {
 			const readState = await this.notificationReadService.getState(notifieeId, 'raw');
 			if (readState.states[notification.id] !== false) return;
+			if (notification.type === 'receiveFollowRequest' && (await this.notificationReadService.hiddenIds(notifieeId, [notification])).size) return;
 
 			this.globalEventService.publishMainStream(notifieeId, 'unreadNotification', packed);
 			if (!inAppOnly.has(type)) {

@@ -21,7 +21,7 @@ test('a pending request for another recipient cannot revive an approved request'
 		{} as never,
 		{ find: async () => [user] } as never,
 		{ find: async ({ where }: { where: { followeeId?: string } }) =>
-			where.followeeId === 'approved' ? [] : [{ followerId: user.id, followeeId: 'pending' }] } as never,
+			where.followeeId === 'approved' ? [] : [{ id: 'current', followerId: user.id, followeeId: 'pending' }] } as never,
 		cache as never,
 	);
 	service.onModuleInit();
@@ -29,6 +29,9 @@ test('a pending request for another recipient cannot revive an approved request'
 	expect(await service.packMany([request], 'approved')).toEqual([]);
 	expect(await service.packGroupedMany([request], 'approved')).toEqual([]);
 	expect(await service.packMany([request], 'pending')).toHaveLength(1);
+	const stale = { ...request, followRequestId: 'withdrawn' };
+	const latest = { ...request, id: 'latest', followRequestId: 'current' };
+	expect(await service.packMany([latest, stale], 'pending')).toMatchObject([{ id: 'latest' }]);
 });
 
 async function notify(type: 'reply' | 'mention' | 'quote' | 'note' | 'pollEnded', fields: object, retry = false) {

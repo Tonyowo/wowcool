@@ -8,8 +8,9 @@ import { defineComponent, h, KeepAlive, nextTick, ref } from 'vue';
 import { render } from '@testing-library/vue';
 import { invalidateRelationships, useRelationshipRefresh } from '@/pages/user/relationship-cache.js';
 
-const channel = vi.hoisted(() => ({ on: vi.fn(), dispose: vi.fn() }));
-vi.mock('@/stream.js', () => ({ useStream: () => ({ useChannel: () => channel }) }));
+const channel = vi.hoisted(() => ({ id: 'main', on: vi.fn(), dispose: vi.fn() }));
+const stream = vi.hoisted(() => ({ on: vi.fn(), off: vi.fn(), useChannel: () => channel }));
+vi.mock('@/stream.js', () => ({ useStream: () => stream }));
 
 test('refreshes cached relationships once on changes and preserves other visits', async () => {
 	const visible = ref(true);
@@ -82,7 +83,7 @@ test('new incoming requests refresh the open inbox in one batch', () => {
 	const refresh = vi.fn();
 	const view = render(defineComponent({
 		setup() {
-			useRelationshipRefresh(refresh, 'requests');
+			useRelationshipRefresh(refresh, true);
 			return () => h('div');
 		},
 	}));
@@ -96,6 +97,40 @@ test('new incoming requests refresh the open inbox in one batch', () => {
 		view.unmount();
 		vi.advanceTimersByTime(200);
 		expect(refresh).toHaveBeenCalledOnce();
+	} finally {
+		vi.useRealTimers();
+	}
+});
+
+test('withdrawals, relationship changes and main-channel recovery coalesce and dispose', () => {
+	vi.useFakeTimers();
+	channel.on.mockClear();
+	stream.on.mockClear();
+	const refresh = vi.fn();
+	const view = render(defineComponent({
+		setup() {
+			useRelationshipRefresh(refresh, true);
+			return () => h('div');
+		},
+	}));
+	try {
+		const dispatch = (event: string) => channel.on.mock.calls.find(([type]) => type === event)![1]();
+		const disconnect = stream.on.mock.calls.find(([type]) => type === '_disconnected_')![1];
+		const connect = stream.on.mock.calls.find(([type]) => type === 'connected')![1];
+		dispatch('followRequestResolved');
+		dispatch('relationshipsChanged');
+		vi.advanceTimersByTime(200);
+		expect(refresh).toHaveBeenCalledOnce();
+		disconnect();
+		connect({ id: 'different' });
+		vi.advanceTimersByTime(200);
+		expect(refresh).toHaveBeenCalledOnce();
+		connect({ id: 'main' });
+		vi.advanceTimersByTime(200);
+		expect(refresh).toHaveBeenCalledTimes(2);
+		view.unmount();
+		expect(stream.off).toHaveBeenCalledWith('connected', connect);
+		expect(stream.off).toHaveBeenCalledWith('_disconnected_', disconnect);
 	} finally {
 		vi.useRealTimers();
 	}

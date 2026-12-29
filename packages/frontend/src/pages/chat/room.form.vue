@@ -28,6 +28,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<i class="ti ti-wifi-off" aria-hidden="true"></i>
 		{{ draftFailed || (!text && !file && !pending) ? i18n.ts._communityRecovery.offline : i18n.ts._communityContent.chatOffline }}
 	</div>
+	<div v-else-if="broadcastForbidden && !composing" :class="$style.sendError" role="status">{{ i18n.ts._communityContent.chatAllForbidden }}</div>
 	<div v-else-if="sendError && !(isSpeakMuted && sendError === i18n.ts._communityContent.chatMuted)" :class="$style.sendError" role="alert">{{ sendError }}</div>
 	<button v-if="file" class="_button" :class="$style.file" :aria-label="i18n.ts.remove + ' ' + file.name" @click="file = null">
 		<img v-if="thumbnail" :src="thumbnail" alt="">
@@ -66,7 +67,7 @@ import { caretScrollDelta } from './mobile-layout.js';
 import { i18n } from '@/i18n.js';
 import { toASCII } from 'punycode.js';
 import { formatTimeString } from '@/utility/format-time-string.js';
-import { attachmentLabel } from '@/utility/chat-system-event-text.js';
+import { attachmentLabel, mentionsEveryone } from '@/utility/chat-system-event-text.js';
 import { selectFile } from '@/utility/drive.js';
 import * as os from '@/os.js';
 import { useComposerOffline } from '@/composables/use-composer-offline.js';
@@ -202,10 +203,11 @@ const attachmentHint = computed(() => {
 		? `${i18n.ts.selectFile} (${i18n.ts.image} / ${i18n.ts.video})`
 		: i18n.ts.selectFile;
 });
-const canSend = computed(() => !pending.value && !isSpeakMuted.value && !replyUnavailable.value && (!!text.value.trim() || file.value != null));
+const canMentionAll = computed(() => props.room?.myRole === 'owner' || props.room?.myRole === 'admin');
+const broadcastForbidden = computed(() => props.room != null && !canMentionAll.value && mentionsEveryone(text.value));
+const canSend = computed(() => !broadcastForbidden.value && !pending.value && !isSpeakMuted.value && !replyUnavailable.value && (!!text.value.trim() || file.value != null));
 const textareaPlaceholder = computed(() => isSpeakMuted.value ? i18n.ts._groupChat.mutedHint : props.room ? i18n.ts._messageCenter.typeGroup : i18n.ts._messageCenter.typeMessage);
 const sendButtonTitle = computed(() => isSpeakMuted.value ? i18n.ts._groupChat.mutedHint : i18n.ts._groupChat.send);
-const canMentionAll = computed(() => props.room?.myRole === 'owner' || props.room?.myRole === 'admin');
 
 // A pending delivery and the next draft are separate, including after reload.
 function persistDraft() {

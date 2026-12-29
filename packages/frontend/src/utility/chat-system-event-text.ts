@@ -134,6 +134,19 @@ export function attachmentLabel(type?: string) {
 	return i18n.ts.file;
 }
 
+// Keep the token boundaries aligned with ChatService. Never rewrite stored chat text.
+const broadcastToken = /(^|[\s\u3000])@(all|everyone|全员|全体成员|全體成員|全員)(?=$|[\s\u3000.,!?，。！？:：;；])/i;
+
+export function mentionsEveryone(text: string): boolean {
+	return broadcastToken.test(text);
+}
+
+export function broadcastBody(text: string): string {
+	const trimmed = text.trimStart();
+	const match = broadcastToken.exec(trimmed);
+	return match?.index === 0 ? trimmed.slice(match[0].length).trimStart() : text;
+}
+
 export function formatChatMessagePreviewText(message: ChatMessageLike): string {
 	if (isSystemChatMessage(message)) {
 		return formatChatSystemEventText(message);

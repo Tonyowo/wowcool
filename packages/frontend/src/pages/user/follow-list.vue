@@ -19,7 +19,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div :class="$style.tools">
 					<label :class="$style.search">
 						<i class="ti ti-search" aria-hidden="true"></i>
-						<input v-model="query" type="search" maxlength="320" :placeholder="i18n.ts.searchUser" :title="labels.search" :aria-label="labels.search" @keydown.esc="query = ''"/>
+						<input v-model="query" type="search" maxlength="320" :placeholder="labels.search" :title="labels.search" :aria-label="labels.search" @keydown.esc="query = ''"/>
 					</label>
 					<MkA v-if="mine && current !== 'mutual'" :class="$style.scope" to="/settings/privacy" :aria-label="labels.visibility + ' · ' + visibilityLabel" :title="labels.visibility + ' · ' + visibilityLabel">
 						<i class="ti" :class="scope === 'public' ? 'ti-world' : scope === 'followers' ? 'ti-users' : 'ti-lock'" aria-hidden="true"></i>

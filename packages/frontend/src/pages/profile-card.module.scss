@@ -123,7 +123,7 @@
 
 .actions > .chat {
 	color: var(--MI_THEME-accent);
-	@container (max-width: 430px) {
+	@container (max-width: 350px) {
 		padding: 0;
 		span { display: none; }
 	}

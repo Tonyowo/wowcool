@@ -42,7 +42,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					:video="media"
 					:positionLabel="count > 1 ? (index + 1) + '/' + count : undefined"
 					:cover="count > 1"
-					@ratio="videoPoster = { id: media.id, ratio: $event }"
+					@ratio="rememberRatio(media, $event)"
 					@mediaClick="onMediaClick(media, $event)"
 				/>
 				<XImage
@@ -67,6 +67,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 </div>
 </template>
+
+<script lang="ts">
+// A chat timeline remounts after search. Reuse the measured poster ratio until
+// the corresponding file object is released, without retaining chat history.
+const posterRatios = new WeakMap<object, number>();
+</script>
 
 <script lang="ts" setup>
 import { computed, ref, markRaw, onMounted, onUnmounted, useTemplateRef } from 'vue';
@@ -113,13 +119,19 @@ const visibleMediaList = computed(() => medias.value.previewable.slice(0, 9));
 const overflowCount = computed(() => Math.max(0, count.value - visibleMediaList.value.length));
 const markerId = genId();
 const videoPoster = ref<{ id: string; ratio: number }>();
+
+function rememberRatio(file: Misskey.entities.DriveFile, ratio: number) {
+	posterRatios.set(file, ratio);
+	videoPoster.value = { id: file.id, ratio };
+}
+
 const singleRatio = computed(() => {
 	const file = medias.value.previewable[0];
 	if (count.value !== 1 || prefer.s.mediaListWithOneImageAppearance !== 'expand') return null;
 	if (file.type.startsWith('video/')) {
 		const { width, height } = file.properties;
 		if (width && height && width > 0 && height > 0) return width / height;
-		return videoPoster.value?.id === file.id ? videoPoster.value.ratio : 16 / 9;
+		return videoPoster.value?.id === file.id ? videoPoster.value.ratio : posterRatios.get(file) ?? 16 / 9;
 	}
 	if (!file.type.startsWith('image/')) return null;
 	const { width, height } = file.properties;

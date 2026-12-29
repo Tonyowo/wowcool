@@ -255,7 +255,7 @@ export class NotificationEntityService implements OnModuleInit {
 					followerId: In(followRequestNotifications.map(x => x.notifierId)),
 				},
 			});
-			validNotifications = validNotifications.filter(x => (x.type !== 'receiveFollowRequest') || reqs.some(r => r.followerId === x.notifierId));
+			validNotifications = validNotifications.filter(x => (x.type !== 'receiveFollowRequest') || reqs.some(r => r.followerId === x.notifierId && (x.followRequestId == null || x.followRequestId === r.id)));
 		}
 
 		const packPromises = validNotifications.map(x => {

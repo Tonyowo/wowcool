@@ -37,7 +37,8 @@ export function groupNotifications(items: entities.Notification[], enabled: bool
 	for (const item of items) {
 		if (seen.has(item.id)) continue;
 		seen.add(item.id);
-		const key = notificationKey(item);
+		// Only one request per sender can be pending. Retain every source ID for read receipts.
+		const key = item.type === 'receiveFollowRequest' ? 'request:' + item.user.id : notificationKey(item);
 		const existing = byEvent.get(key);
 		if (existing) {
 			const primary = existing.notification.type === 'mention' ? item : existing.notification;

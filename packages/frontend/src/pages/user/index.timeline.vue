@@ -51,10 +51,12 @@ const featuredPaginator = markRaw(new Paginator('users/featured-notes', {
 	},
 }));
 
+// A new profile snapshot must not reset pagination when the account is unchanged.
+const userId = computed(() => props.user.id);
 const notesPaginator = markRaw(new Paginator('users/notes', {
 	limit: 10,
 	computedParams: computed(() => ({
-		userId: props.user.id,
+		userId: userId.value,
 		profileView: local.value ? (props.view === 'replies' ? 'replies' as const : 'posts' as const) : undefined,
 		withRenotes: tab.value === 'all',
 		withReplies: local.value ? props.view === 'replies' : tab.value === 'all',

@@ -5,7 +5,7 @@
 
 import { describe, expect, test } from 'vitest';
 import { i18n } from '@/i18n.js';
-import { attachmentLabel, formatChatMessagePreviewText, shouldShowChatHistorySenderSubline } from '@/utility/chat-system-event-text.js';
+import { attachmentLabel, broadcastBody, mentionsEveryone, formatChatMessagePreviewText, shouldShowChatHistorySenderSubline } from '@/utility/chat-system-event-text.js';
 
 describe('shouldShowChatHistorySenderSubline', () => {
 	test('returns false for group system events to avoid duplicate actor labels', () => {
@@ -52,4 +52,18 @@ test('attachment labels match the conversation preview with and without a captio
 		expect(formatChatMessagePreviewText({ file: { type } })).toBe(label);
 		expect(formatChatMessagePreviewText({ file: { type }, text: 'sample' })).toBe(`[${label}] sample`);
 	}
+});
+
+describe('broadcast mentions', () => {
+	test.each(['全体成员', '全員', '全體成員', '全员', 'All', 'EVERYONE'])('recognizes @%s without repeating the prefix', token => {
+		expect(mentionsEveryone(`@${token} 明天见`)).toBe(true);
+		expect(broadcastBody(`  @${token}　明天见 :wave:`)).toBe('明天见 :wave:');
+		expect(broadcastBody(`@${token}`)).toBe('');
+	});
+	test('preserves inline mentions and similar usernames', () => {
+		expect(mentionsEveryone('再见 @all！')).toBe(true);
+		expect(broadcastBody('再见 @all！')).toBe('再见 @all！');
+		expect(mentionsEveryone('foo@all @allen @全员集合')).toBe(false);
+		expect(broadcastBody('@allen 你好')).toBe('@allen 你好');
+	});
 });

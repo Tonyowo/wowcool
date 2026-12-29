@@ -26,15 +26,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<span v-else-if="local" :class="$style.sort" aria-hidden="true"></span>
 			</div>
 		</template>
-		<XTimeline v-if="local && (tab === 'replies' || tab === 'featured')" ref="subTimeline" :key="tab" :withControl="timelineControls" :user="user" :view="tab"/>
-		<XNotes v-else-if="tab === 'notes'" :user="user"/>
+		<XTimeline v-if="local && (tab === 'replies' || tab === 'featured')" ref="subTimeline" :key="tab + visibilityKey" :withControl="timelineControls" :user="user" :view="tab"/>
+		<XNotes v-else-if="tab === 'notes'" :key="visibilityKey" :user="user"/>
 		<template v-else-if="tab === 'files' || tab === 'gallery'">
 			<div v-if="!local && user.host == null" :class="feed.tabs">
 				<button type="button" class="_button" :aria-pressed="tab === 'gallery'" @click="tab = 'gallery'">{{ i18n.ts._portfolio.gallery }}</button>
 				<button type="button" class="_button" :aria-pressed="tab === 'files'" @click="tab = 'files'">{{ i18n.ts._communityLayout.mediaTab }}</button>
 			</div>
-			<XGallery v-if="tab === 'gallery'" :user="user"/>
-			<XFiles v-else :user="user" :withControl="showSort"/>
+			<XGallery v-if="tab === 'gallery'" :key="visibilityKey" :user="user"/>
+			<XFiles v-else :key="visibilityKey" :user="user" :withControl="showSort"/>
 		</template>
 		<XActivity v-else-if="tab === 'activity'" :user="user"/>
 		<XAchievements v-else-if="tab === 'achievements'" :user="user"/>
@@ -107,7 +107,7 @@ const own = computed(() => !!$i && user.value?.id === $i.id);
 const profileOwner = inject<ShallowRef<Misskey.entities.User | null> | null>('profileOwner', null);
 const active = ref(true);
 onActivated(() => {
-	if (!active.value && own.value) void refreshUser().catch(() => undefined);
+	if (!active.value && user.value) refreshProfile();
 	active.value = true;
 });
 onDeactivated(() => { active.value = false; });
@@ -131,7 +131,10 @@ const tab = computed({
 const error = ref<any>(null);
 
 // 初回読込時専用（使える場合はサーバーコンテキストから取得する）
+let generation = 0;
+
 function fetchUser(): void {
+	const ticket = ++generation;
 	if (props.userId) {
 		const id = props.userId;
 		void misskeyApi('users/show', { userId: id }).then(account => {
@@ -160,9 +163,9 @@ function fetchUser(): void {
 		username,
 		host,
 	}).then(u => {
-		if (account === props.acct) user.value = u;
+		if (ticket === generation && account === props.acct) user.value = u;
 	}).catch(err => {
-		if (account === props.acct) error.value = err;
+		if (ticket === generation && account === props.acct) error.value = err;
 	});
 }
 
@@ -170,28 +173,38 @@ watch([() => props.acct, () => props.userId], fetchUser, {
 	immediate: true,
 });
 
-// 再読込時専用（強制fetch）
-async function refreshUser(): Promise<void> {
-	if (props.acct == null) return;
-
-	const account = props.acct;
-	const { username, host } = Misskey.acct.parse(account);
+// Keep the current tabs, filters and scroll position when only the profile changes.
+async function refreshUser(reloadTimeline = true): Promise<void> {
+	if (!user.value || props.acct == null) return;
+	const ticket = ++generation;
+	const id = user.value.id;
 	const [updated] = await Promise.all([
-		misskeyApi('users/show', { username, host }),
-		subTimeline.value?.reload().catch(() => undefined),
+		misskeyApi('users/show', { userId: id }, undefined, AbortSignal.timeout?.(15000)),
+		reloadTimeline ? subTimeline.value?.reload().catch(() => undefined) : undefined,
 	]);
-	if (props.acct === account) user.value = updated;
+	if (ticket === generation && user.value?.id === id) user.value = updated;
+}
+
+let queued = false;
+
+function refreshProfile() {
+	if (!user.value || queued) return;
+	queued = true;
+	queueMicrotask(() => {
+		queued = false;
+		if (active.value) void refreshUser(false).catch(() => undefined);
+	});
 }
 
 const me = $i;
-if (me) watch(() => [me.name, me.description, me.avatarUrl, me.bannerUrl, me.location, me.birthday, me.fields], () => {
-	if (user.value?.id === me.id) void refreshUser().catch(() => undefined);
-});
+if (me) {
+	watch(() => [me.name, me.description, me.avatarUrl, me.bannerUrl, me.location, me.birthday, me.fields], () => {
+		if (own.value) refreshProfile();
+	});
+	useRelationshipRefresh(refreshProfile, true);
+}
 
-if ($i) useRelationshipRefresh(() => {
-	if (user.value) void refreshUser().catch(() => undefined);
-});
-
+const visibilityKey = computed(() => [user.value?.isFollowing, user.value?.isBlocked, user.value?.isBlocking].join(':'));
 const allTabs = computed(() => user.value ? [{
 	key: 'home',
 	title: labels.posts,
@@ -257,6 +270,7 @@ const sorting = computed({
 });
 
 const headerTabs = computed(() => {
+	if (user.value?.isBlocking) return [];
 	const localTabs = ['home', 'replies', 'files', 'achievements'];
 	const primary = local.value ? allTabs.value.filter(item => localTabs.includes(item.key)) : allTabs.value.filter(item => item.key === 'home' || item.key === 'achievements' ||
 		(item.key === 'files' && (user.value?.host == null || hasMedia.value !== false || $i?.id === user.value?.id || tab.value === 'files')))

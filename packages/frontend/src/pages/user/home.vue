@@ -25,11 +25,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 									<MkA to="/settings/profile" :class="card.home">{{ i18n.ts._community.editProfile }}</MkA>
 								</template>
 								<template v-else>
-									<button v-if="user.host && user.canFederate && !user.isBlocking && !user.isBlocked" class="_button" :class="[card.action, card.home]" :title="i18n.ts._communityViewing.contact" :aria-label="i18n.ts._communityViewing.contact" @click="os.post({ specified: user, initialText: '@' + user.username + '@' + user.host + ' ' })">
+									<button v-if="user.isBlocking" class="_button" :class="card.action" @click="toggleBlock(user)">{{ i18n.ts._communityProtection.unblock }}</button>
+									<button v-else-if="user.host && user.canFederate && !user.isBlocked" class="_button" :class="[card.action, card.home]" :title="i18n.ts._communityViewing.contact" :aria-label="i18n.ts._communityViewing.contact" @click="os.post({ specified: user, initialText: '@' + user.username + '@' + user.host + ' ' })">
 										<i class="ti ti-mail" aria-hidden="true"></i> {{ i18n.ts._communityRelations.contact }}
 									</button>
 									<MkA v-else-if="canChat" :class="card.chat" :to="`/chat/user/${user.id}`" :title="i18n.ts._communityRelations.direct" :aria-label="i18n.ts._communityRelations.direct"><i class="ti ti-message-circle" aria-hidden="true"></i><span>{{ i18n.ts._communityRelations.direct }}</span></MkA>
-									<MkFollowButton v-if="!user.isBlocking && !user.isBlocked" v-model:user="user" inline full suggested relation class="follow" :class="{ invite: !user.isFollowing && !user.hasPendingFollowRequestFromYou }" @changed="onRelationshipChange"/>
+									<MkFollowButton v-if="!user.isBlocking && !user.isBlocked" v-model:user="user" inline full suggested relation class="follow" :class="{ invite: !user.isFollowing && !user.hasPendingFollowRequestFromYou }"/>
 								</template>
 							</div>
 						</div>
@@ -67,7 +68,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<div class="heading">{{ i18n.ts._communityRelations.privateMemo }}</div>
 							<span class="_selectable">{{ user.memo }}</span>
 						</div>
-						<div v-if="user.isLocked || user.isBot" :class="$style.status">
+						<div v-if="user.isLocked || user.isBot || user.isMuted || user.isBlocking" :class="$style.status">
+							<span v-if="user.isBlocking"><i class="ti ti-ban" aria-hidden="true"></i> {{ i18n.ts._communityProtection.blocked }}</span>
+							<span v-else-if="user.isMuted"><i class="ti ti-eye-off" aria-hidden="true"></i> {{ i18n.ts._communityProtection.muted }}</span>
 							<span v-if="user.isLocked">{{ i18n.ts._honors.approval }}</span>
 							<span v-if="user.isBot">{{ i18n.ts._honors.bot }}</span>
 						</div>
@@ -112,13 +115,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<span>{{ i18n.ts._communityProfile.followers }}</span>
 							</MkA>
 						</div>
+						<MkA v-if="$i?.id === user.id && $i.hasPendingReceivedFollowRequest" :class="$style.requests" to="/my/follow-requests">
+							<i class="ti ti-user-plus" aria-hidden="true"></i>{{ i18n.ts._followRequest.recieved }}<i class="ti ti-chevron-right" aria-hidden="true"></i>
+						</MkA>
 						<MyShortcuts v-if="$i?.id === user.id" :user="user"/>
 					</div>
 				</div>
 
-				<slot name="tabs"/>
-				<slot/>
-				<div v-if="aboutOnly" class="_panel _gaps" :class="$style.details">
+				<slot v-if="!user.isBlocking" name="tabs"/>
+				<slot v-if="!user.isBlocking"/>
+				<div v-if="aboutOnly && !user.isBlocking" class="_panel _gaps" :class="$style.details">
 					<div class="fields system">
 						<dl v-if="user.location" class="field">
 							<dt class="name"><i class="ti ti-map-pin ti-fw"></i> {{ i18n.ts.location }}</dt>
@@ -134,7 +140,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</dl>
 					</div>
 				</div>
-				<div v-if="showTimeline && !aboutOnly" class="contents _gaps">
+				<div v-if="showTimeline && !aboutOnly && !user.isBlocking" :key="visibilityKey" class="contents _gaps">
 					<XPortfolio v-if="!user.host && !disableNotes" :key="'portfolio-' + user.id" :user="user"/>
 					<XShowcase v-if="!user.host && !disableNotes" :key="user.id" :userId="user.id"/>
 					<div v-if="user.pinnedNotes.length > 0" class="_gaps">
@@ -146,10 +152,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</MkLazy>
 					</div>
 				</div>
-				<XActivity v-else-if="aboutOnly && narrow" :key="user.id" :user="user"/>
+				<XActivity v-else-if="aboutOnly && narrow && !user.isBlocking" :key="user.id" :user="user"/>
 			</div>
-			<div v-if="!narrow && (aboutOnly || showTimeline)" class="sub _gaps" style="container-type: inline-size;">
-				<XFiles :key="user.id" :user="user" @showMore="emit('showMoreFiles')" @loaded="emit('mediaLoaded', $event)"/>
+			<div v-if="!user.isBlocking && !narrow && (aboutOnly || showTimeline)" class="sub _gaps" style="container-type: inline-size;">
+				<XFiles :key="visibilityKey" :user="user" @showMore="emit('showMoreFiles')" @loaded="emit('mediaLoaded', $event)"/>
 				<XActivity v-if="aboutOnly" :key="user.id" :user="user"/>
 			</div>
 		</div>
@@ -177,10 +183,9 @@ import MkInfo from '@/components/MkInfo.vue';
 import MkButton from '@/components/MkButton.vue';
 import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
 import { host as localHost } from '@@/js/config.js';
-import { getUserMenu } from '@/utility/get-user-menu.js';
+import { getUserMenu, toggleBlock } from '@/utility/get-user-menu.js';
 import number from '@/filters/number.js';
 import { instance } from '@/instance.js';
-import { invalidateRelationships } from './relationship-cache.js';
 import { canWriteInDirectChat } from '../chat/direct-chat-availability.js';
 import { acct, userPage } from '@@/js/user.js';
 import * as os from '@/os.js';
@@ -245,22 +250,31 @@ const router = useRouter();
 const mobile = inject('communityMobileLayout', ref(false));
 
 const user = ref(props.user);
-const canChat = computed(() => $i && canWriteInDirectChat({
+// Refresh restricted media and posts only when the viewer's access changes.
+const visibilityKey = computed(() => [user.value.isFollowing, user.value.isBlocked].join(':'));
+const approved = ref(false);
+const scopeAllowsChat = computed(() => $i && canWriteInDirectChat({
 	user: user.value,
 	myChatAvailability: $i.policies.chatAvailability,
 	hasApprovalFromOtherUser: false,
 }));
+const canChat = computed(() => $i && canWriteInDirectChat({
+	user: user.value,
+	myChatAvailability: $i.policies.chatAvailability,
+	hasApprovalFromOtherUser: approved.value,
+}));
 
-function onRelationshipChange() {
-	invalidateRelationships();
-	void props.refreshUser?.().catch(() => undefined);
-}
-
-watch(() => [user.value, user.value.isBlocking, user.value.isFollowed] as const, ([current], [previous]) => {
-	if (current === previous) {
-		void props.refreshUser?.().catch(() => undefined);
-	}
-});
+// A previous conversation may still permit replies outside the normal scope.
+watch(user, (peer, _, onCleanup) => {
+	approved.value = false;
+	if (!$i || peer.id === $i.id || scopeAllowsChat.value || !peer.canChat || peer.host != null ||
+		peer.isBlocking || peer.isBlocked || $i.policies.chatAvailability !== 'available') return;
+	const controller = new AbortController();
+	onCleanup(() => controller.abort());
+	void misskeyApi('chat/peer', { userId: peer.id }, undefined, controller.signal).then(result => {
+		if (!controller.signal.aborted && result.user.id === peer.id) approved.value = result.hasReplyApproval;
+	}).catch(() => undefined);
+}, { immediate: true });
 
 const titles = i18n.ts._achievements._types;
 const showcase = computed(() => {
@@ -504,6 +518,27 @@ onDeactivated(disposeBannerParallaxResizeObserver);
 	padding: 10px 16px 0;
 	gap: 8px;
 	font-size: .88rem;
+}
+
+.status span {
+	padding: 3px 9px;
+	border-radius: 99px;
+	background: var(--MI_THEME-bg);
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+}
+
+.requests {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin: 0 var(--inset) 10px;
+	padding-inline: 12px;
+	min-height: 44px;
+	background: var(--MI_THEME-accentedBg);
+	border-radius: 12px;
+	font-size: .93rem;
+	i { color: var(--MI_THEME-accent); }
+	i:last-child { margin-inline-start: auto; }
 }
 
 .showcase { flex-wrap: nowrap; }

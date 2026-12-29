@@ -50,6 +50,41 @@ const ROOM_MENTION_ALL_COOLDOWN_MS = 1000 * 60 * 10;
 const isCustomEmojiRegexp = /^:([\w+-]+)(?:@\.)?:$/;
 const mentionAllRegexp = /(^|[\s\u3000])@(all|everyone|全员|全体成员|全體成員|全員)(?=$|[\s\u3000.,!?，。！？:：;；])/i;
 
+// Keep the latest-ID keys for rolling upgrades. Index only outstanding IDs until
+// read: a fixed-size tail loses unread state after a batch of deletions.
+const recordUnread = `
+	local function track(key, tail)
+		local previous = redis.call('GET', key)
+		if not previous then
+			redis.call('UNLINK', tail)
+		else
+			redis.call('ZADD', tail, 0, previous)
+		end
+		redis.call('ZADD', tail, 0, ARGV[2])
+		redis.call('SET', key, redis.call('ZREVRANGE', tail, 0, 0)[1])
+	end
+	track(KEYS[2], KEYS[3])
+	if KEYS[4] then track(KEYS[4], KEYS[5]) end
+	redis.call('SADD', KEYS[1], ARGV[1])
+`;
+
+const forgetUnread = `
+	local function forget(key, tail)
+		redis.call('ZREM', tail, ARGV[2])
+		if redis.call('GET', key) ~= ARGV[2] then return end
+		local previous = redis.call('ZREVRANGE', tail, 0, 0)[1]
+		if previous then
+			redis.call('SET', key, previous)
+		else
+			redis.call('DEL', key)
+		end
+	end
+	forget(KEYS[2], KEYS[3])
+	if KEYS[4] then forget(KEYS[4], KEYS[5]) end
+	if redis.call('EXISTS', KEYS[2]) == 0 then redis.call('SREM', KEYS[1], ARGV[1]) end
+	return redis.call('SCARD', KEYS[1])
+`;
+
 // TODO: ReactionServiceのやつと共通化
 function normalizeEmojiString(x: string) {
 	const match = emojiRegex.exec(x);
@@ -141,6 +176,12 @@ export class ChatService implements OnApplicationShutdown {
 
 	private getUnreadConversationIndexKey(userId: MiUser['id']) {
 		return `newChatMessagesExists:${userId}`;
+	}
+
+	private unreadKeys(userId: string, marker: string, mention?: string) {
+		const keys = [this.getUnreadConversationIndexKey(userId), marker, marker + ':tail'];
+		if (mention) keys.push(mention, mention + ':tail');
+		return keys;
 	}
 
 	private getRoomMentionAllCooldownKey(userId: MiUser['id'], roomId: MiChatRoom['id']) {
@@ -340,19 +381,19 @@ export class ChatService implements OnApplicationShutdown {
 		const packedMessage = await this.chatEntityService.packMessageLiteFor1on1(inserted);
 
 		if (this.userEntityService.isLocalUser(toUser)) {
-			const redisPipeline = this.redisClient.pipeline();
-			redisPipeline.set(this.getUserUnreadMarkerKey(toUser.id, fromUser.id), message.id);
-			redisPipeline.sadd(this.getUnreadConversationIndexKey(toUser.id), `user:${fromUser.id}`);
-			await redisPipeline.exec();
+			const keys = this.unreadKeys(toUser.id, this.getUserUnreadMarkerKey(toUser.id, fromUser.id));
+			await this.redisClient.eval(recordUnread, keys.length, ...keys, `user:${fromUser.id}`, message.id);
 		}
 
 		if (this.userEntityService.isLocalUser(fromUser)) {
 			// 自分のストリーム
+			this.globalEventService.publishMainStream(fromUser.id, 'chatHistoryChanged');
 			this.globalEventService.publishChatUserStream(fromUser.id, toUser.id, 'message', packedMessage);
 		}
 
 		if (this.userEntityService.isLocalUser(toUser)) {
 			// 相手のストリーム
+			this.globalEventService.publishMainStream(toUser.id, 'chatHistoryChanged');
 			this.globalEventService.publishChatUserStream(toUser.id, fromUser.id, 'message', packedMessage);
 		}
 
@@ -361,7 +402,7 @@ export class ChatService implements OnApplicationShutdown {
 			setTimeout(3000, undefined, { signal: this.#shutdownController.signal }).then(async () => {
 				const marker = await this.redisClient.get(this.getUserUnreadMarkerKey(toUser.id, fromUser.id));
 
-				if (marker !== message.id) return;
+				if (marker !== message.id || !await this.chatMessagesRepository.existsBy({ id: message.id })) return;
 
 				const packedMessageForTo = await this.chatEntityService.packMessageDetailed(inserted, toUser);
 				this.globalEventService.publishMainStream(toUser.id, 'newChatMessage', packedMessageForTo);
@@ -477,14 +518,16 @@ export class ChatService implements OnApplicationShutdown {
 			const isMentionTarget = mentionTargetIds.has(membership.userId);
 			if (membership.isMuted && !isMentionTarget) continue;
 
-			redisPipeline.set(this.getRoomUnreadMarkerKey(membership.userId, toRoom.id), message.id);
-			redisPipeline.sadd(this.getUnreadConversationIndexKey(membership.userId), `room:${toRoom.id}`);
-			if (isMentionTarget) {
-				redisPipeline.set(this.getRoomMentionUnreadMarkerKey(membership.userId, toRoom.id), message.id);
-			}
+			const keys = this.unreadKeys(membership.userId, this.getRoomUnreadMarkerKey(membership.userId, toRoom.id),
+				isMentionTarget ? this.getRoomMentionUnreadMarkerKey(membership.userId, toRoom.id) : undefined);
+			redisPipeline.eval(recordUnread, keys.length, ...keys, `room:${toRoom.id}`, message.id);
 		}
 		await redisPipeline.exec();
 		this.globalEventService.publishChatRoomStream(toRoom.id, 'message', packedMessage);
+		// Refresh open lists on other devices without triggering a sound or changing mute state.
+		for (const { userId } of memberships) {
+			this.globalEventService.publishMainStream(userId, 'chatHistoryChanged');
+		}
 
 		// 3秒経っても既読にならなかったらイベント発行
 		setTimeout(3000, undefined, { signal: this.#shutdownController.signal }).then(async () => {
@@ -495,7 +538,8 @@ export class ChatService implements OnApplicationShutdown {
 			const markers = await redisPipeline.exec();
 			if (markers == null) throw new Error('redis error');
 
-			if (markers.every(marker => marker[1] == null)) return;
+			if (!markers.some(marker => marker[1] === message.id)) return;
+			if (!await this.chatMessagesRepository.existsBy({ id: message.id })) return;
 
 			const packedMessageForTo = await this.chatEntityService.packMessageDetailed(inserted);
 
@@ -520,13 +564,24 @@ export class ChatService implements OnApplicationShutdown {
 
 	// Compare and clear atomically. A late receipt must never clear a newer message.
 	private async readConversation(readerId: string, entry: string, marker: string, throughId: string, mention?: string) {
-		const keys = [this.getUnreadConversationIndexKey(readerId), marker];
-		if (mention) keys.push(mention);
+		const keys = this.unreadKeys(readerId, marker, mention);
 		const remaining = await this.redisClient.eval(`
 			local latest = redis.call('GET', KEYS[2])
-			if not latest or latest > ARGV[2] then return -1 end
-			redis.call('DEL', KEYS[2])
-			if KEYS[3] then redis.call('DEL', KEYS[3]) end
+			if not latest then return -1 end
+			if latest > ARGV[2] then
+				-- Retire the acknowledged prefix even when a newer message arrived.
+				redis.call('ZREMRANGEBYLEX', KEYS[3], '-', '[' .. ARGV[2])
+				if not KEYS[4] then return -1 end
+				local mention = redis.call('GET', KEYS[4])
+				if not mention then return -1 end
+				if mention > ARGV[2] then
+					redis.call('ZREMRANGEBYLEX', KEYS[5], '-', '[' .. ARGV[2])
+					return -1
+				end
+				redis.call('UNLINK', KEYS[4], KEYS[5])
+				return redis.call('SCARD', KEYS[1])
+			end
+			redis.call('UNLINK', unpack(KEYS, 2))
 			redis.call('SREM', KEYS[1], ARGV[1])
 			return redis.call('SCARD', KEYS[1])
 		`, keys.length, ...keys, entry, throughId);
@@ -558,10 +613,10 @@ export class ChatService implements OnApplicationShutdown {
 		for (const unreadEntry of unreadEntries) {
 			const [type, targetId] = unreadEntry.split(':');
 			if (type === 'user' && targetId) {
-				redisPipeline.del(this.getUserUnreadMarkerKey(readerId, targetId));
+				redisPipeline.unlink(...this.unreadKeys(readerId, this.getUserUnreadMarkerKey(readerId, targetId)).slice(1));
 			} else if (type === 'room' && targetId) {
-				redisPipeline.del(this.getRoomUnreadMarkerKey(readerId, targetId));
-				redisPipeline.del(this.getRoomMentionUnreadMarkerKey(readerId, targetId));
+				redisPipeline.unlink(...this.unreadKeys(readerId, this.getRoomUnreadMarkerKey(readerId, targetId),
+					this.getRoomMentionUnreadMarkerKey(readerId, targetId)).slice(1));
 			}
 		}
 
@@ -585,6 +640,36 @@ export class ChatService implements OnApplicationShutdown {
 		return this.isRoomMember(room, meId);
 	}
 
+	private async forgetDeletedMessage(message: MiChatMessage) {
+		const roomId = message.toRoomId;
+		const recipients: string[] = [];
+		if (roomId) {
+			const [room, members] = await Promise.all([
+				this.chatRoomsRepository.findOneBy({ id: roomId }),
+				this.chatRoomMembershipsRepository.find({ where: { roomId }, select: { userId: true } }),
+			]);
+			if (!room) return;
+			recipients.push(room.ownerId, ...members.map(m => m.userId));
+		} else if (message.toUserId) {
+			recipients.push(message.toUserId);
+		}
+
+		const pipeline = this.redisClient.pipeline();
+		for (const userId of recipients) {
+			const keys = roomId
+				? this.unreadKeys(userId, this.getRoomUnreadMarkerKey(userId, roomId), this.getRoomMentionUnreadMarkerKey(userId, roomId))
+				: this.unreadKeys(userId, this.getUserUnreadMarkerKey(userId, message.fromUserId));
+			pipeline.eval(forgetUnread, keys.length, ...keys, roomId ? `room:${roomId}` : `user:${message.fromUserId}`, message.id);
+		}
+		const results = await pipeline.exec();
+		if (!results) throw new Error('redis error');
+		for (const [i, userId] of recipients.entries()) {
+			const remaining = results[i][1];
+			if (typeof remaining === 'number') this.globalEventService.publishMainStream(userId, 'chatRead', { hasUnread: remaining > 0 });
+		}
+		if (!roomId) this.globalEventService.publishMainStream(message.fromUserId, 'chatHistoryChanged');
+	}
+
 	@bindThis
 	public async deleteMessage(message: MiChatMessage, review?: { actor: MiUser; reason: string }) {
 		if (message.type !== 'message') {
@@ -602,7 +687,10 @@ export class ChatService implements OnApplicationShutdown {
 				}, manager);
 				return true;
 			});
-			if (removed) this.globalEventService.publishChatRoomStream(roomId, 'deleted', message.id);
+			if (removed) {
+				this.globalEventService.publishChatRoomStream(roomId, 'deleted', message.id);
+				await this.forgetDeletedMessage(message);
+			}
 			return removed;
 		}
 
@@ -630,6 +718,7 @@ export class ChatService implements OnApplicationShutdown {
 			});
 			this.globalEventService.publishChatRoomStream(message.toRoomId, 'deleted', message.id);
 		}
+		await this.forgetDeletedMessage(message);
 		return true;
 	}
 
@@ -961,6 +1050,30 @@ export class ChatService implements OnApplicationShutdown {
 		return false;
 	}
 
+	private async endRoomMemberships(roomId: string, userIds: string[], deleted = false) {
+		// Invalidate existing subscriptions before sending any further room events.
+		if (deleted) {
+			this.globalEventService.publishChatRoomStream(roomId, 'membershipEnded', { userId: null });
+		} else {
+			for (const userId of userIds) {
+				this.globalEventService.publishChatRoomStream(roomId, 'membershipEnded', { userId });
+			}
+		}
+
+		const transaction = this.redisClient.multi();
+		for (const userId of userIds) {
+			transaction.unlink(...this.unreadKeys(userId, this.getRoomUnreadMarkerKey(userId, roomId), this.getRoomMentionUnreadMarkerKey(userId, roomId)).slice(1));
+			transaction.srem(this.getUnreadConversationIndexKey(userId), `room:${roomId}`);
+			transaction.scard(this.getUnreadConversationIndexKey(userId));
+		}
+		const results = await transaction.exec();
+		if (!results) throw new Error('redis error');
+		for (const [index, userId] of userIds.entries()) {
+			const count = results[index * 3 + 2][1];
+			if (typeof count === 'number') this.globalEventService.publishMainStream(userId, 'chatRead', { hasUnread: count > 0 });
+		}
+	}
+
 	@bindThis
 	public async deleteRoom(room: MiChatRoom, deleter?: MiUser) {
 		const memberships = (await this.chatRoomMembershipsRepository.findBy({ roomId: room.id })).map(m => ({
@@ -983,14 +1096,7 @@ export class ChatService implements OnApplicationShutdown {
 		});
 		if (!deleted) return false;
 
-		// 未読フラグ削除
-		const redisPipeline = this.redisClient.pipeline();
-		for (const membership of memberships) {
-			redisPipeline.del(this.getRoomUnreadMarkerKey(membership.userId, room.id));
-			redisPipeline.del(this.getRoomMentionUnreadMarkerKey(membership.userId, room.id));
-			redisPipeline.srem(this.getUnreadConversationIndexKey(membership.userId), `room:${room.id}`);
-		}
-		await redisPipeline.exec();
+		await this.endRoomMemberships(room.id, memberships.map(member => member.userId), true);
 		return true;
 	}
 
@@ -1704,12 +1810,7 @@ export class ChatService implements OnApplicationShutdown {
 			await memberships.delete(membership.id);
 		});
 
-		// 未読フラグを消す (「既読にする」というわけでもないのでreadメソッドは使わないでおく)
-		const redisPipeline = this.redisClient.pipeline();
-		redisPipeline.del(this.getRoomUnreadMarkerKey(userId, roomId));
-		redisPipeline.del(this.getRoomMentionUnreadMarkerKey(userId, roomId));
-		redisPipeline.srem(this.getUnreadConversationIndexKey(userId), `room:${roomId}`);
-		await redisPipeline.exec();
+		await this.endRoomMemberships(roomId, [userId]);
 
 		await this.createRoomSystemMessage(userId, roomId, {
 			type: 'member_left',
@@ -1877,10 +1978,7 @@ export class ChatService implements OnApplicationShutdown {
 			await memberships.delete(targetMembership.id);
 		});
 
-		const redisPipeline = this.redisClient.pipeline();
-		redisPipeline.del(this.getRoomUnreadMarkerKey(userId, roomId));
-		redisPipeline.srem(this.getUnreadConversationIndexKey(userId), `room:${roomId}`);
-		await redisPipeline.exec();
+		await this.endRoomMemberships(roomId, [userId]);
 
 		await this.createRoomSystemMessage(actorId, roomId, {
 			type: 'member_kicked',
@@ -1914,10 +2012,7 @@ export class ChatService implements OnApplicationShutdown {
 			await manager.getRepository(this.chatRoomJoinRequestsRepository.target).delete({ roomId, userId });
 		});
 
-		const redisPipeline = this.redisClient.pipeline();
-		redisPipeline.del(this.getRoomUnreadMarkerKey(userId, roomId));
-		redisPipeline.srem(this.getUnreadConversationIndexKey(userId), `room:${roomId}`);
-		await redisPipeline.exec();
+		await this.endRoomMemberships(roomId, [userId]);
 
 		await this.createRoomSystemMessage(actorId, roomId, {
 			type: 'member_banned',

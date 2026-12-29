@@ -139,7 +139,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<template v-else-if="notification.type === 'receiveFollowRequest'">
 				<span :class="$style.text" style="opacity: 0.6;">{{ i18n.ts.receiveFollowRequest }}</span>
 				<div v-if="full && !followRequestDone" :class="$style.followRequestCommands">
-					<MkButton :class="$style.followRequestCommandButton" rounded primary :disabled="pending" @click="decide('accept')"><i class="ti ti-check"></i> {{ i18n.ts.accept }}</MkButton>
+					<MkButton :class="$style.followRequestCommandButton" rounded primary :disabled="pending" @click="decide('accept')"><i class="ti ti-check"></i> {{ i18n.ts._communityRelations.approve }}</MkButton>
 					<MkButton :class="$style.followRequestCommandButton" rounded danger :disabled="pending" @click="decide('reject')"><i class="ti ti-x"></i> {{ i18n.ts.reject }}</MkButton>
 				</div>
 			</template>
@@ -173,7 +173,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, ref } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkReactionIcon from '@/components/MkReactionIcon.vue';
 import MkButton from '@/components/MkButton.vue';
@@ -261,12 +261,14 @@ const exportEntityName = {
 } as const satisfies Record<ExportCompletedNotification['exportedEntity'], string>;
 
 const followRequestDone = ref(false);
+let disposed = false;
+onBeforeUnmount(() => { disposed = true; });
 
 const pending = ref(false);
 
 async function decide(action: 'accept' | 'reject') {
 	if (pending.value || followRequestDone.value || props.notification.type !== 'receiveFollowRequest') return;
-	const user = props.notification.user;
+	const { user, id } = props.notification;
 	pending.value = true;
 	try {
 		if (action === 'reject') {
@@ -274,7 +276,7 @@ async function decide(action: 'accept' | 'reject') {
 				type: 'warning',
 				text: i18n.tsx.rejectFollowRequestConfirm({ name: user.name || user.username }),
 			});
-			if (canceled) return;
+			if (canceled || disposed || props.notification.id !== id) return;
 		}
 		await os.apiWithDialog(`following/requests/${action}`, { userId: user.id });
 		followRequestDone.value = true;

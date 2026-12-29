@@ -16,8 +16,8 @@ vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: vi.fn().mockResolvedVal
 vi.mock('@/accounts.js', () => ({ updateCurrentAccount: vi.fn() }));
 vi.mock('@/preferences.js', () => ({ prefer: { s: {} } }));
 vi.mock('@/store.js', () => ({ store: { s: { realtimeMode: true } } }));
-const resume = vi.hoisted(() => ({ fetchNewer: vi.fn(), releaseQueue: vi.fn(), on: vi.fn(), off: vi.fn() }));
-vi.mock('@/stream.js', () => ({ useStream: () => ({ on: resume.on, off: resume.off, useChannel: () => ({ on: vi.fn(), dispose: vi.fn() }) }) }));
+const resume = vi.hoisted(() => ({ removeItem: vi.fn(), channel: vi.fn(), fetchNewer: vi.fn(), releaseQueue: vi.fn(), on: vi.fn(), off: vi.fn() }));
+vi.mock('@/stream.js', () => ({ useStream: () => ({ on: resume.on, off: resume.off, useChannel: () => ({ on: resume.channel, dispose: vi.fn() }) }) }));
 vi.mock('@/components/MkNote.vue', () => ({ default: {} }));
 vi.mock('@/components/MkPullToRefresh.vue', () => ({ default: {} }));
 vi.mock('@/components/MkNotification.vue', () => ({ default: { template: '<span/>' } }));
@@ -32,6 +32,11 @@ vi.mock('@/utility/paginator.js', async () => {
 			error = ref(null);
 			canFetchOlder = ref(false);
 			fetchingOlder = ref(false);
+			fetchingNewer = ref(false);
+			removeItem = resume.removeItem;
+			prepend(item: typeof this.items.value[number]) {
+				this.items.value.unshift(item);
+			}
 			fetchOlderFailed = ref(false);
 			items = ref<{ id: string; type: string; isRead: boolean; createdAt: string }[]>([]);
 			init() {
@@ -94,6 +99,27 @@ test('recovers missing notifications once and releases them in ID order without 
 	view.unmount();
 	expect(canContinue()).toBe(false);
 	expect(resume.off).toHaveBeenCalledWith('_connected_', resume.on.mock.calls[0][1]);
+});
+
+test('recovering a missed withdrawal clears only the resolved request, even after a reconnect', async () => {
+	vi.clearAllMocks();
+	vi.useFakeTimers();
+	vi.stubGlobal('IntersectionObserver', class {
+		observe() {}
+		unobserve() {}
+		disconnect() {}
+	});
+	render(Timeline, { global: { directives: { appear: {} }, stubs: { MkResult: true, MkLoading: true, MkError: true } } });
+	await nextTick();
+	const receive = resume.channel.mock.calls.find(([name]) => name === 'notification')![1];
+	for (const id of ['a', 'b']) receive({ id, type: 'receiveFollowRequest', user: { id }, createdAt: '2026-12-01T10:00:00Z', isRead: false });
+	vi.mocked(misskeyApi).mockResolvedValueOnce([
+		{ id: 'a', hasPendingFollowRequestToYou: false },
+		{ id: 'b', hasPendingFollowRequestToYou: true },
+	] as never);
+	window.dispatchEvent(new Event('online'));
+	await vi.advanceTimersByTimeAsync(500);
+	expect(resume.removeItem).toHaveBeenCalledExactlyOnceWith('a');
 });
 
 const event = (id: string, user: string, type: 'reaction' | 'renote', target: string) => ({
@@ -166,4 +192,14 @@ test('merges interleaved actions on one day without mixing dates or event types'
 		event('c', '3', 'reaction', 'post'), { ...event('d', '4', 'reaction', 'post'), createdAt: '2026-11-30T12:00:00Z' }];
 	expect(groupNotifications(rows, true).map(row => row.sourceIds)).toEqual([['a', 'c'], ['b'], ['d']]);
 	expect(groupNotifications(rows, false)).toHaveLength(4);
+});
+
+test('one pending follow request per sender, retaining all unread source IDs', () => {
+	const request = (id: string, userId: string) => ({ id, type: 'receiveFollowRequest', user: { id: userId }, isRead: id === 'new' } as entities.Notification);
+	const entries = [request('new', 'alice'), request('other', 'bob'), request('old', 'alice')];
+	for (const enabled of [true, false]) {
+		const rows = groupNotifications(entries, enabled);
+		expect(rows.map(row => row.sourceIds)).toEqual([['new', 'old'], ['other']]);
+		expect(rows[0].notification).toMatchObject({ id: 'new', isRead: false });
+	}
 });

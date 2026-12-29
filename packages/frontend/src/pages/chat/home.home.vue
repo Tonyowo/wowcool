@@ -288,8 +288,9 @@ onActivated(activate);
 onDeactivated(deactivate);
 onBeforeUnmount(deactivate);
 
-useGlobalEvent('chatHomeInvalidated', () => {
-	if (active && searchMode.value) scheduleSearch();
+useGlobalEvent('chatHomeInvalidated', ({ reason }) => {
+	// A busy room must not continually cancel a search the user just started.
+	if (reason !== 'chat-unread-changed' && active && searchMode.value) scheduleSearch();
 });
 
 watch(() => props.filter, (value) => {

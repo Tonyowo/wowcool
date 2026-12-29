@@ -171,6 +171,9 @@ if ($i) {
 	if (store.s.realtimeMode) {
 		const connection = useStream().useChannel('main');
 		connection.on('notification', onNotification);
+		connection.on('followRequestResolved', ({ userId }) => {
+			notifications.value = notifications.value.filter(item => item.type !== 'receiveFollowRequest' || item.user.id !== userId);
+		});
 	}
 	globalEvents.on('clientNotification', onNotification);
 
@@ -382,6 +385,15 @@ if ($i) {
 			width: 250px;
 			flex-shrink: 0;
 		}
+	}
+}
+
+// Keep both the composer and its replacement permission notice unobstructed.
+:global(body:has([data-chat-pane])) .notifications {
+	&.notificationsPosition_leftBottom,
+	&.notificationsPosition_rightBottom {
+		top: calc(env(safe-area-inset-top, 0px) + var(--community-header-height, 54px) + var(--MI-margin));
+		bottom: auto;
 	}
 }
 

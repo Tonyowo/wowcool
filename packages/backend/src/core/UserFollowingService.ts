@@ -349,6 +349,7 @@ export class UserFollowingService implements OnModuleInit {
 				this.webhookService.enqueueUserWebhook(followee.id, 'followed', { user: packed });
 			});
 
+			if (pendingId) this.globalEventService.publishMainStream(followee.id, 'followRequestResolved', { userId: follower.id });
 			// 通知を作成
 			this.notificationService.createNotification(followee.id, 'follow', {
 			}, follower.id);
@@ -386,6 +387,11 @@ export class UserFollowingService implements OnModuleInit {
 		this.cacheService.userFollowingsCache.refresh(follower.id);
 
 		await this.afterUnfollow(following.follower, following.followee);
+
+		// Invalidate the other side without identifying who unfollowed or sending an alert.
+		if (!silent && this.userEntityService.isLocalUser(followee)) {
+			this.globalEventService.publishMainStream(followee.id, 'relationshipsChanged');
+		}
 
 		if (!silent && this.userEntityService.isLocalUser(follower)) {
 			// Publish unfollow event
@@ -486,6 +492,10 @@ export class UserFollowingService implements OnModuleInit {
 			followeeSharedInbox: this.userEntityService.isRemoteUser(followee) ? followee.sharedInbox : undefined,
 		});
 
+		if (this.userEntityService.isLocalUser(follower)) {
+			this.globalEventService.publishMainStream(follower.id, 'relationshipsChanged');
+		}
+
 		// Publish receiveRequest event
 		if (this.userEntityService.isLocalUser(followee)) {
 			this.userEntityService.pack(follower.id, followee).then(packed => this.globalEventService.publishMainStream(followee.id, 'receiveFollowRequest', packed));
@@ -496,6 +506,7 @@ export class UserFollowingService implements OnModuleInit {
 
 			// 通知を作成
 			this.notificationService.createNotification(followee.id, 'receiveFollowRequest', {
+				followRequestId: followRequest.id,
 			}, follower.id);
 		}
 
@@ -519,27 +530,27 @@ export class UserFollowingService implements OnModuleInit {
 			followerId: follower.id,
 		});
 
+		// A concurrent approval or a newer request must not be undone.
+		if (!request || !(await this.followRequestsRepository.delete(request.id)).affected) {
+			throw new IdentifiableError('17447091-ce07-46dd-b331-c1fd4f15b1e7', 'request not found');
+		}
+		if (this.userEntityService.isLocalUser(follower)) {
+			this.globalEventService.publishMainStream(follower.id, 'relationshipsChanged');
+		}
+
 		if (this.userEntityService.isRemoteUser(followee)) {
-			const followActivityId = request != null ? this.apRendererService.getLocalFollowRequestActivityId(request) : undefined;
+			const followActivityId = this.apRendererService.getLocalFollowRequestActivityId(request);
 			const content = this.apRendererService.addContext(this.apRendererService.renderUndo(this.apRendererService.renderFollow(follower as MiPartialLocalUser | MiPartialRemoteUser, followee as MiPartialRemoteUser, followActivityId), follower));
 
 			if (this.userEntityService.isLocalUser(follower)) { // 本来このチェックは不要だけどTSに怒られるので
 				this.queueService.deliver(follower, content, followee.inbox, false);
 			}
+		} else {
+			this.globalEventService.publishMainStream(followee.id, 'followRequestResolved', { userId: follower.id });
+			this.userEntityService.pack(followee.id, followee, {
+				schema: 'MeDetailed',
+			}).then(packed => this.globalEventService.publishMainStream(followee.id, 'meUpdated', packed)).catch(err => logger.error(err));
 		}
-
-		if (request == null) {
-			throw new IdentifiableError('17447091-ce07-46dd-b331-c1fd4f15b1e7', 'request not found');
-		}
-
-		await this.followRequestsRepository.delete({
-			followeeId: followee.id,
-			followerId: follower.id,
-		});
-
-		this.userEntityService.pack(followee.id, followee, {
-			schema: 'MeDetailed',
-		}).then(packed => this.globalEventService.publishMainStream(followee.id, 'meUpdated', packed));
 	}
 
 	@bindThis
@@ -644,6 +655,7 @@ export class UserFollowingService implements OnModuleInit {
 		} else if (this.userEntityService.isLocalUser(follower)) {
 			this.publishUnfollow(user, follower);
 		}
+		this.globalEventService.publishMainStream(user.id, 'followRequestResolved', { userId: follower.id });
 		this.userEntityService.pack(user.id, user, {
 			schema: 'MeDetailed',
 		}).then(packed => this.globalEventService.publishMainStream(user.id, 'meUpdated', packed)).catch(err => logger.error(err));

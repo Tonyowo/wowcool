@@ -20,6 +20,8 @@ export class ChatRoomChannel extends Channel {
 	public static requireCredential = true as const;
 	public static kind = 'read:chat';
 	private roomId: string;
+	private active = false;
+	private closed = false;
 
 	constructor(
 		@Inject(REQUEST)
@@ -40,28 +42,35 @@ export class ChatRoomChannel extends Channel {
 
 		this.roomId = params.roomId;
 
-		const room = await this.chatRoomsRepository.findOneBy({
-			id: this.roomId,
-		});
-
-		if (room == null) return false;
-		if (!(await this.chatService.hasPermissionToViewRoomTimeline(this.user.id, room))) return false;
-
 		this.subscriber.on(`chatRoomStream:${this.roomId}`, this.onEvent);
-
-		return true;
+		try {
+			const room = await this.chatRoomsRepository.findOneBy({ id: this.roomId });
+			if (!room || !(await this.chatService.hasPermissionToViewRoomTimeline(this.user.id, room)) || this.closed) return false;
+			this.active = true;
+			return true;
+		} finally {
+			if (!this.active) this.dispose();
+		}
 	}
 
 	@bindThis
 	private async onEvent(data: GlobalEvents['chatRoom']['payload']) {
-		this.send(data.type, data.body);
+		if (data.type === 'membershipEnded') {
+			if (data.body.userId === null || data.body.userId === this.user?.id) {
+				const notify = this.active;
+				this.dispose();
+				if (notify) this.send('roomModerated', null);
+			}
+			return;
+		}
+		if (this.active) this.send(data.type, data.body);
 	}
 
 	@bindThis
 	public onMessage(type: string, body: any) {
 		switch (type) {
 			case 'read':
-				if (this.roomId && typeof body?.id === 'string') {
+				if (this.active && typeof body?.id === 'string') {
 					this.chatService.readRoomChatMessage(this.user!.id, this.roomId, body.id);
 				}
 				break;
@@ -70,6 +79,8 @@ export class ChatRoomChannel extends Channel {
 
 	@bindThis
 	public dispose() {
+		this.closed = true;
+		this.active = false;
 		this.subscriber.off(`chatRoomStream:${this.roomId}`, this.onEvent);
 	}
 }

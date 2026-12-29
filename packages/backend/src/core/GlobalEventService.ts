@@ -55,6 +55,8 @@ export interface MainEventTypes {
 	follow: Packed<'UserDetailedNotMe'>;
 	followed: Packed<'UserLite'>;
 	unfollow: Packed<'UserDetailedNotMe'>;
+	relationshipsChanged: undefined;
+	followRequestResolved: { userId: MiUser['id'] };
 	meUpdated: Packed<'MeDetailed'>;
 	pageEvent: {
 		pageId: MiPage['id'];
@@ -73,6 +75,7 @@ export interface MainEventTypes {
 	unreadNotification: Packed<'Notification'>;
 	unreadAntenna: MiAntenna;
 	newChatMessage: Packed<'ChatMessage'>;
+	chatHistoryChanged: undefined;
 	chatRead: { hasUnread: boolean };
 	chatJoinRequestResolved: { roomId: string; accepted: boolean };
 	readAllAnnouncements: undefined;
@@ -174,6 +177,7 @@ export interface AdminEventTypes {
 }
 
 export interface ChatEventTypes {
+	membershipEnded: { userId: string | null };
 	roomModerated: null;
 	message: Packed<'ChatMessageLite'>;
 	deleted: Packed<'ChatMessageLite'>['id'];

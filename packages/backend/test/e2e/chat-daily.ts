@@ -59,3 +59,47 @@ test('discovery, approval, announcements, mute and history respect room membersh
 	expect((await api('chat/messages/search', search, viewer)).status).toBe(400);
 	expect((await api('chat/messages/search', { query: '水彩' }, viewer)).body).toEqual([]);
 });
+
+test('a rejoined member does not inherit old room mentions or unread state', async () => {
+	const owner = await signup();
+	const member = await signup();
+	const { id: roomId } = await successfulApiCall({ endpoint: 'chat/rooms/create', parameters: { name: '摄影小组' }, user: owner });
+	const userId = member.id;
+	const join = async () => {
+		await successfulApiCall({ endpoint: 'chat/rooms/invitations/create', parameters: { roomId, userId }, user: owner });
+		await successfulApiCall({ endpoint: 'chat/rooms/join', parameters: { roomId }, user: member });
+	};
+	await join();
+	await successfulApiCall({ endpoint: 'chat/rooms/mute', parameters: { roomId, mute: true }, user: member });
+	await successfulApiCall({ endpoint: 'chat/messages/create-to-room', parameters: { toRoomId: roomId, text: '@全体成员 合照' }, user: owner });
+	const history = async () => (await api('chat/history', { room: true }, member)).body;
+	expect(await history()).toMatchObject([{ hasUnreadMention: true }]);
+	await successfulApiCall({ endpoint: 'chat/rooms/members/kick', parameters: { roomId, userId }, user: owner });
+	expect(await history()).toEqual([]);
+	await join();
+	expect(await history()).toMatchObject([{ hasUnreadMention: false, mentionMessageId: null }]);
+	expect((await api('chat/summary', {}, member)).body).toMatchObject({ unreadGroupConversations: 0, unreadMentionConversations: 0 });
+});
+
+test('deletion only removes the affected unread messages and restores earlier mentions', async () => {
+	const owner = await signup();
+	const member = await signup();
+	const { id: roomId } = await successfulApiCall({ endpoint: 'chat/rooms/create', parameters: { name: '夏日' }, user: owner });
+	await successfulApiCall({ endpoint: 'chat/rooms/invitations/create', parameters: { roomId, userId: member.id }, user: owner });
+	await successfulApiCall({ endpoint: 'chat/rooms/join', parameters: { roomId }, user: member });
+	const send = (text: string) => successfulApiCall({ endpoint: 'chat/messages/create-to-room', parameters: { toRoomId: roomId, text }, user: owner });
+	const remove = async (messageId: string) => expect((await api('chat/messages/delete', { messageId }, owner)).status).toBe(204);
+	const summary = async () => (await api('chat/summary', {}, member)).body;
+	await successfulApiCall({ endpoint: 'following/create', parameters: { userId: owner.id }, user: member });
+	await successfulApiCall({ endpoint: 'following/create', parameters: { userId: member.id }, user: owner });
+	const direct = await successfulApiCall({ endpoint: 'chat/messages/create-to-user', parameters: { toUserId: member.id, text: '你好' }, user: owner });
+	const first = await send('@全员 晚上好');
+	const last = await send('@' + member.username + ' 你好');
+	expect(await summary()).toMatchObject({ unreadConversations: 2, unreadMentionConversations: 1 });
+	await remove(last.id);
+	expect((await api('chat/history', { room: true }, member)).body).toMatchObject([{ mentionMessageId: first.id }]);
+	await remove(first.id);
+	expect(await summary()).toMatchObject({ unreadConversations: 1, unreadMentionConversations: 0 });
+	await remove(direct.id);
+	expect(await summary()).toMatchObject({ unreadConversations: 0 });
+});

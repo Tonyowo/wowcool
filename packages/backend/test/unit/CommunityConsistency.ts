@@ -122,6 +122,22 @@ describe('community consistency with PostgreSQL transactions', () => {
 		await chat.readAllChatMessages(c.id);
 	});
 
+	test('deleting a backlog preserves older unread messages but never revives a read prefix', async () => {
+		const { owner, b, c, room } = await createRoom();
+		const first = await chat.createMessageToRoom(owner, room, { text: '@全员 first' });
+		const messages = [];
+		for (let i = 0; i < 65; i++) {
+			messages.push(await chat.createMessageToRoom(owner, room, { text: String(i) }));
+		}
+		await chat.readRoomChatMessage(b.id, room.id, first.id);
+		expect(await chat.getUnreadConversationBreakdown(b.id)).toMatchObject({ unreadMentionConversations: 0 });
+		for (const message of messages.reverse()) await chat.deleteMessage(message);
+		expect(await chat.hasUnreadMessages(b.id)).toBe(false);
+		expect(await chat.getUnreadMarker(c.id, 'room', room.id)).toBe(first.id);
+		await chat.deleteMessage(first);
+		expect(await chat.hasUnreadMessages(c.id)).toBe(false);
+	});
+
 	test('commits discussion counts immediately and repairs stale repost counts on undo', async () => {
 		const owner = await createUser();
 		const reader = await createUser();

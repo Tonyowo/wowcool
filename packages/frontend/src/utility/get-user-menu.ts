@@ -29,6 +29,32 @@ import { getPluginHandlers } from '@/plugin.js';
 
 type ProtectionTarget = Pick<Misskey.entities.UserDetailed, 'id' | 'username' | 'host' | 'isMuted' | 'isBlocking' | 'isRenoteMuted'>;
 
+export async function toggleBlock(user: ProtectionTarget) {
+	const protection = i18n.ts._communityProtection;
+	const blocking = !user.isBlocking;
+	const { canceled } = await os.confirm({
+		type: 'warning',
+		title: '@' + acct(user),
+		text: user.isBlocking ? protection.undoBlock : [
+			protection.blockConfirm,
+			protection.blockEffect,
+			user.host && instance.federation === 'none' ? i18n.ts._communityRelations.limitedWarning : '',
+		].filter(Boolean).join('\n'),
+		danger: !user.isBlocking,
+		okText: user.isBlocking ? protection.unblock : protection.block,
+	});
+	if (canceled || user.isBlocking === blocking) return;
+
+	os.apiWithDialog(blocking ? 'blocking/create' : 'blocking/delete', {
+		userId: user.id,
+	}).then(() => {
+		user.isBlocking = blocking;
+		invalidateRelationships();
+		authorFilter.setBlocked(user.id, user.isBlocking);
+		if (user.isBlocking) globalEvents.emit('authorExcluded', user.id);
+	}).catch(() => { /* apiWithDialog reports failures */ });
+}
+
 export function getProtectionMenu(user: ProtectionTarget): MenuItem[] {
 	const protection = i18n.ts._communityProtection;
 
@@ -87,30 +113,6 @@ export function getProtectionMenu(user: ProtectionTarget): MenuItem[] {
 		}).catch(() => { /* apiWithDialog reports failures */ });
 	}
 
-	async function toggleBlock() {
-		const { canceled } = await os.confirm({
-			type: 'warning',
-			title: '@' + acct(user),
-			text: user.isBlocking ? protection.undoBlock : [
-				protection.blockConfirm,
-				protection.blockEffect,
-				user.host && instance.federation === 'none' ? i18n.ts._communityRelations.limitedWarning : '',
-			].filter(Boolean).join('\n'),
-			danger: !user.isBlocking,
-			okText: user.isBlocking ? protection.unblock : protection.block,
-		});
-		if (canceled) return;
-
-		os.apiWithDialog(user.isBlocking ? 'blocking/delete' : 'blocking/create', {
-			userId: user.id,
-		}).then(() => {
-			user.isBlocking = !user.isBlocking;
-			invalidateRelationships();
-			authorFilter.setBlocked(user.id, user.isBlocking);
-			if (user.isBlocking) globalEvents.emit('authorExcluded', user.id);
-		}).catch(() => { /* apiWithDialog reports failures */ });
-	}
-
 	return [{
 		icon: user.isMuted ? 'ti ti-eye' : 'ti ti-eye-off',
 		text: user.isMuted ? protection.unmute : protection.mute,
@@ -125,7 +127,7 @@ export function getProtectionMenu(user: ProtectionTarget): MenuItem[] {
 		icon: 'ti ti-ban',
 		text: user.isBlocking ? protection.unblock : protection.block,
 		caption: user.isBlocking ? undefined : protection.blockEffect,
-		action: toggleBlock,
+		action: () => toggleBlock(user),
 	}];
 }
 
@@ -281,7 +283,7 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 		});
 	}
 
-	if (notesSearchAvailable.value && (user.host == null || canSearchNonLocalNotes.value)) {
+	if (!user.isBlocking && notesSearchAvailable.value && (user.host == null || canSearchNonLocalNotes.value)) {
 		menuItems.push({
 			icon: 'ti ti-search',
 			text: i18n.ts.searchThisUsersNotes,
@@ -358,18 +360,16 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 			});
 		}
 
-		menuItems.push({ type: 'divider' }, {
-			type: 'parent',
-			icon: 'ti ti-shield',
-			text: i18n.ts._communityProtection.title,
-			children: getProtectionMenu(user),
-		});
-
-		if (user.isFollowed) {
-			menuItems.push({
-				icon: 'ti ti-link-off',
-				text: i18n.ts._communityRelations.removeFollower,
-				action: () => removeFollower(user),
+		if (!profile || !user.isBlocking) {
+			const protection = getProtectionMenu(user);
+			if (user.isFollowed && !user.isBlocking && !user.isBlocked) {
+				protection.push({ icon: 'ti ti-link-off', text: i18n.ts._communityRelations.removeFollower, action: () => removeFollower(user) });
+			}
+			menuItems.push({ type: 'divider' }, {
+				type: 'parent',
+				icon: 'ti ti-shield',
+				text: i18n.ts._communityProtection.title,
+				children: protection,
 			});
 		}
 

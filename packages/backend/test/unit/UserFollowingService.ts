@@ -9,6 +9,7 @@ import { mockDeep, mockReset } from 'vitest-mock-extended';
 import type { FollowingsRepository, FollowRequestsRepository, MiFollowing, MiFollowRequest, MiMeta, UserProfilesRepository, UsersRepository } from '@/models/_.js';
 import type { MiLocalUser, MiRemoteUser, MiUser } from '@/models/User.js';
 import type { Config } from '@/config.js';
+import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { NotificationService } from '@/core/NotificationService.js';
 import { UserFollowingService } from '@/core/UserFollowingService.js';
 import { DI } from '@/di-symbols.js';
@@ -113,6 +114,7 @@ describe('Undo / Reject が元の Follow アクティビティの ID を参照�
 	const cache = mockDeep<CacheService>();
 	const blocking = mockDeep<UserBlockingService>();
 	const notifications = mockDeep<NotificationService>();
+	const events = mockDeep<GlobalEventService>();
 	const profiles = mockDeep<UserProfilesRepository>();
 	const ids = mockDeep<IdService>();
 
@@ -139,6 +141,7 @@ describe('Undo / Reject が元の Follow アクティビティの ID を参照�
 		mockReset(cache);
 		mockReset(blocking);
 		mockReset(notifications);
+		mockReset(events);
 		mockReset(profiles);
 		mockReset(ids);
 		ids.parse.mockReturnValue({ date: new Date() } as ReturnType<IdService['parse']>);
@@ -160,6 +163,7 @@ describe('Undo / Reject が元の Follow アクティビティの ID を参照�
 				{ provide: IdService, useValue: ids },
 				{ provide: DI.userProfilesRepository, useValue: profiles },
 				{ provide: NotificationService, useValue: notifications },
+				{ provide: GlobalEventService, useValue: events },
 				{ provide: 'UserBlockingService', useValue: blocking },
 			],
 		}).useMocker(() => mockDeep()).compile();
@@ -286,8 +290,28 @@ describe('Undo / Reject が元の Follow アクティビティの ID を参照�
 		expect(userEntity.pack).toHaveBeenCalledWith(localUser.id, localUser, { schema: 'MeDetailed' });
 	});
 
+	test.each([true, false])('unfollow invalidates only non-silent recipient lists (silent=%s)', async silent => {
+		followings.findOne.mockResolvedValue({ id: 'f1', follower: remoteUser, followee: localUser } as MiFollowing);
+		await service.unfollow(remoteUser, localUser, silent);
+		if (silent) expect(events.publishMainStream).not.toHaveBeenCalled();
+		else expect(events.publishMainStream).toHaveBeenCalledWith(localUser.id, 'relationshipsChanged');
+	});
+
+	test('only the exact withdrawn request can clear the receiver inbox', async () => {
+		const sender = { ...localUser, id: 'sender' };
+		requests.findOneBy.mockResolvedValue({ id: 'old' } as MiFollowRequest);
+		requests.delete.mockResolvedValueOnce({ affected: 0, raw: [] }).mockResolvedValueOnce({ affected: 1, raw: [] });
+		await expect(service.cancelFollowRequest(localUser, sender)).rejects.toThrow('request not found');
+		expect(requests.delete).toHaveBeenCalledWith('old');
+		expect(events.publishMainStream).not.toHaveBeenCalled();
+		await service.cancelFollowRequest(localUser, sender);
+		expect(events.publishMainStream).toHaveBeenCalledWith(localUser.id, 'followRequestResolved', { userId: sender.id });
+		expect(events.publishMainStream).toHaveBeenCalledWith(sender.id, 'relationshipsChanged');
+	});
+
 	test('フォローリクエストを取り消したときの Undo は、送信した Follow の ID を参照する', async () => {
 		requests.findOneBy.mockResolvedValue({ id: 'req1', requestId: null } as MiFollowRequest);
+		requests.delete.mockResolvedValueOnce({ affected: 1, raw: [] });
 
 		await service.cancelFollowRequest(remoteUser, localUser);
 

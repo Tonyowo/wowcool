@@ -49,10 +49,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<span>@{{ i18n.ts._groupChat.everyone }}</span>
 			</div>
 			<Mfm
-				v-if="message.text"
+				v-if="bodyText"
 				ref="text"
 				class="_selectable"
-				:text="message.text"
+				:text="bodyText"
 				:i="$i"
 				:nyaize="'respect'"
 				:enableEmojiMenu="true"
@@ -97,7 +97,7 @@ import * as Misskey from 'misskey-js';
 import { isLink } from '@@/js/is-link.js';
 import type { MenuItem } from '@/types/menu.js';
 import type { NormalizedChatMessage } from './room.vue';
-import { attachmentLabel, formatChatSystemEventText, isSystemChatMessage } from '@/utility/chat-system-event-text.js';
+import { attachmentLabel, broadcastBody, formatChatSystemEventText, isSystemChatMessage } from '@/utility/chat-system-event-text.js';
 import MkContentHidden from '@/components/MkContentHidden.vue';
 import { chatReplyChain } from './state.js';
 import { hideList, useTemporaryHide } from '@/utility/temporary-hide.js';
@@ -148,7 +148,8 @@ const chain = computed(() => chatReplyChain(props.message, props.sources ?? new 
 const time = computed(() => new Date(props.message.createdAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }));
 const { hidden, reveal } = useTemporaryHide(() => props.message.id);
 const isMe = computed(() => props.message.fromUserId === $i.id);
-const isMentionAll = computed(() => (props.message as { mentionAll?: boolean }).mentionAll === true);
+const bodyText = computed(() => props.message.mentionAll ? broadcastBody(props.message.text ?? '') : props.message.text);
+const isMentionAll = computed(() => props.message.mentionAll);
 const isRoomMessage = computed(() => {
 	return 'toRoomId' in props.message && props.message.toRoomId != null;
 });
@@ -634,7 +635,7 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 	display: inline-flex;
 	align-items: center;
 	gap: 4px;
-	margin: 0 0 6px;
+	margin: 0 6px 2px 0;
 	padding: 3px 7px;
 	border-radius: 999px;
 	font-size: 0.85em;

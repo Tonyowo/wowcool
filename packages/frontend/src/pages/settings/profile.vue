@@ -59,7 +59,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 
 		<div class="_panel" :class="[ui.organized, $style.extras]">
-			<details v-reveal-search :class="ui.details">
+			<details v-reveal-search :class="ui.details" :open="restoredFields != null">
 				<summary>{{ labels.fieldsTitle }}</summary>
 				<SearchMarker :keywords="['metadata', 'fields']">
 					<span hidden><SearchLabel>{{ i18n.ts._communityProfile.fieldsTitle }}</SearchLabel><SearchText>{{ i18n.ts._profile.metadataEdit }}</SearchText></span>
@@ -162,6 +162,8 @@ type ProfileFields = Record<'name' | 'description' | 'location' | 'birthday', st
 
 // Never persist unpublished profile information to disk or share it between accounts.
 const drafts = new WeakMap<object, Partial<ProfileFields>>();
+type PublicField = { name: string; value: string };
+const fieldDrafts = new WeakMap<object, PublicField[]>();
 </script>
 
 <script lang="ts" setup>
@@ -234,7 +236,7 @@ for (const key of Object.keys(original) as (keyof ProfileFields)[]) {
 }
 
 function beforeUnload(event: BeforeUnloadEvent) {
-	if (Object.keys(changes.value).length === 0) return;
+	if (Object.keys(changes.value).length === 0 && !fieldsChanged.value && !incompleteFields.value) return;
 	event.preventDefault();
 	event.returnValue = '';
 }
@@ -272,7 +274,13 @@ watch(profileOptions, values => {
 	}
 });
 
-const fields = ref($i.fields.map(field => ({ id: genId(), name: field.name, value: field.value })) ?? []);
+const restoredFields = fieldDrafts.get($i);
+
+function editableFields(rows: PublicField[]) {
+	return rows.map(({ name, value }) => ({ id: genId(), name, value }));
+}
+
+const fields = ref(editableFields(restoredFields ?? $i.fields));
 
 function addField() {
 	fields.value.push({
@@ -322,6 +330,22 @@ const originalFields = ref($i.fields);
 const fieldsChanged = computed(() => filledFields.value.length !== originalFields.value.length ||
 	filledFields.value.some(({ name, value }, i) => name !== originalFields.value[i].name || value !== originalFields.value[i].value));
 
+watch(() => $i.fields, incoming => {
+	const pristine = !fieldsChanged.value && !incompleteFields.value && !savingFields.value;
+	const changed = incoming.length !== originalFields.value.length ||
+		incoming.some((field, i) => field.name !== originalFields.value[i].name || field.value !== originalFields.value[i].value);
+	originalFields.value = incoming;
+	if (pristine && changed) {
+		fields.value = editableFields(incoming);
+		if (!fields.value.length) addField();
+	}
+});
+
+watch([() => fields.value.map(({ name, value }) => ({ name, value })), fieldsChanged, incompleteFields], ([rows]) => {
+	if (fieldsChanged.value || incompleteFields.value) fieldDrafts.set($i, rows);
+	else fieldDrafts.delete($i);
+}, { flush: 'post' });
+
 async function saveFields() {
 	if (savingFields.value || !fieldsChanged.value || incompleteFields.value || !checkSession()) return;
 	savingFields.value = true;
@@ -331,6 +355,7 @@ async function saveFields() {
 	savingFields.value = false;
 	if (result && checkSession()) {
 		originalFields.value = result.fields;
+		if (!fieldsChanged.value && !incompleteFields.value) fieldDrafts.delete($i);
 		updateCurrentAccount({ fields: result.fields });
 	}
 }

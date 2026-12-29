@@ -37,9 +37,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<span v-if="item.isMe && !isSystemChatMessage(item.message)">{{ i18n.ts.you }}: </span>
 					<span v-else-if="shouldShowChatHistorySenderSubline(item.message)">{{ item.message.fromUser.name ?? item.message.fromUser.username }}: </span>
 					<template v-if="hiddenMessages.has(item.message.id)">{{ i18n.ts._communitySafety.hidden }}</template>
-					<Mfm v-else :text="formatChatMessagePreviewText(item.message)" :plain="true" :nowrap="true"/>
+					<Mfm v-else :text="previewText(item)" :plain="true" :nowrap="true"/>
 				</span>
-				<span v-if="item.hasUnreadMention" :class="$style.badgeMention">{{ i18n.ts._community.mentionedMe }}</span>
+				<span v-if="item.hasUnreadMention" :class="$style.badgeMention">{{ mentionLabel(item) }}</span>
 				<span v-else-if="item.isUnread" :class="$style.dot" role="img" :aria-label="i18n.ts.unread"></span>
 				<i v-if="item.message.toRoom?.isMuted" class="ti ti-bell-off" role="img" :aria-label="i18n.ts._chat.muteThisRoom"></i>
 				<span v-if="item.message.toRoom?.pendingRequestCount" :title="i18n.ts._community.approvals"><i class="ti ti-shield-check"></i>{{ item.message.toRoom.pendingRequestCount }}</span>
@@ -55,7 +55,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<i class="ti ti-users-group"></i>
 							{{ item.message.toRoom.memberCount }}
 						</span>
-						<span v-if="item.hasUnreadMention" :class="[$style.badge, $style.badgeMention]">{{ i18n.ts._community.mentionedMe }}</span>
+						<span v-if="item.hasUnreadMention" :class="[$style.badge, $style.badgeMention]">{{ mentionLabel(item) }}</span>
 						<span v-else-if="item.isUnread" :class="[$style.badge, $style.badgeUnread]">{{ i18n.ts.unread }}</span>
 						<span v-if="item.message.toRoom.isMuted" :class="$style.badge" :title="i18n.ts._chat.muteThisRoom">
 							<i class="ti ti-bell-off"></i>
@@ -106,10 +106,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 				{{ item.message.fromUser.name ?? item.message.fromUser.username }}
 			</div>
 			<div :class="$style.messageBodyText">
-				<span v-if="item.hasUnreadMention" :class="$style.mentionPreview">{{ i18n.ts._community.mentionedMe }}</span>
 				<span v-if="item.isMe && !isSystemChatMessage(item.message)" :class="$style.youSaid">{{ i18n.ts.you }}:</span>
 				<template v-if="hiddenMessages.has(item.message.id)">{{ i18n.ts._communitySafety.hidden }}</template>
-				<Mfm v-else :text="formatChatMessagePreviewText(item.message)" :plain="true" :nowrap="true"/>
+				<Mfm v-else :text="previewText(item)" :plain="true" :nowrap="true"/>
 			</div>
 		</div>
 	</MkA>
@@ -135,7 +134,7 @@ import { collectChatHistory, conversationKey, filterChatHistoryItems, getChatHis
 import { emitChatHomeInvalidated, emitChatRoomUpdated } from '@/pages/chat/state.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { hideList } from '@/utility/temporary-hide.js';
-import { formatChatMessagePreviewText, isSystemChatMessage, shouldShowChatHistorySenderSubline } from '@/utility/chat-system-event-text.js';
+import { broadcastBody, formatChatMessagePreviewText, isSystemChatMessage, shouldShowChatHistorySenderSubline } from '@/utility/chat-system-event-text.js';
 import { i18n } from '@/i18n.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { ensureSignin } from '@/i.js';
@@ -154,6 +153,22 @@ type ChatHistoryViewItem = ChatHistoryItem & {
 	hasUnreadMention: boolean;
 	mentionMessageId: string | null;
 };
+
+function mentionLabel(item: ChatHistoryViewItem): string {
+	// An older mention may be a broadcast, even if the latest message isn't.
+	if (item.mentionMessageId !== item.message.id) return i18n.ts.mentions;
+	return item.message.mentionAll ? `@${i18n.ts._groupChat.everyone}` : i18n.ts._community.mentionedMe;
+}
+
+function previewText(item: ChatHistoryViewItem): string {
+	const message = item.message;
+	if (item.hasUnreadMention && message.mentionAll && item.mentionMessageId === message.id && message.text) {
+		const text = broadcastBody(message.text);
+		if (!text && !message.fileId) return '';
+		return formatChatMessagePreviewText({ ...message, text });
+	}
+	return formatChatMessagePreviewText(message);
+}
 
 const props = withDefaults(defineProps<{
 	inbox?: boolean;
@@ -609,12 +624,6 @@ watch(() => props.filter, () => {
 	margin-right: 0.45em;
 }
 
-.mentionPreview {
-	color: var(--MI_THEME-mentionMe);
-	font-weight: 700;
-	margin-right: 0.45em;
-}
-
 .badges {
 	display: inline-flex;
 	flex-wrap: wrap;
@@ -640,6 +649,10 @@ watch(() => props.filter, () => {
 }
 
 .badgeMention {
+	flex-shrink: 0;
+	border-radius: 6px;
+	padding: 2px 5px;
+	white-space: nowrap;
 	color: var(--MI_THEME-mentionMe);
 	border-color: color(from var(--MI_THEME-mentionMe) srgb r g b / 0.26);
 	background: color(from var(--MI_THEME-mentionMe) srgb r g b / 0.12);

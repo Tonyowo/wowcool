@@ -398,6 +398,8 @@ export async function mainBoot() {
 				}, 250);
 			}
 
+			main.on('chatHistoryChanged', scheduleChatRefresh);
+
 			main.on('chatRead', ({ hasUnread }) => {
 				updateCurrentAccount({ hasUnreadChatMessages: hasUnread });
 				scheduleChatRefresh();

@@ -53,7 +53,7 @@ for _, row in ipairs(rows) do
     if not seen then
       unread = unread + 1
       if ARGV[1] ~= 'raw' and (data.noteId or data.notifierId or data.roleId or data.invitationId) then
-        table.insert(targets, {id=data.id, type=data.type, noteId=data.noteId, notifierId=data.notifierId, roleId=data.roleId, invitationId=data.invitationId})
+        table.insert(targets, {id=data.id, type=data.type, noteId=data.noteId, notifierId=data.notifierId, roleId=data.roleId, invitationId=data.invitationId, followRequestId=data.followRequestId})
       end
     end
   end
@@ -81,14 +81,15 @@ export class NotificationReadService {
 		if (!items.length) return new Set();
 		const rows = await this.db.query<{ id: string }[]>(`
 			SELECT n.id FROM jsonb_to_recordset($1::jsonb) AS n(
-				id text, type text, "notifierId" text, "noteId" text, "roleId" text, "invitationId" text)
+				id text, type text, "notifierId" text, "noteId" text, "roleId" text, "invitationId" text, "followRequestId" text)
 			LEFT JOIN "user" u ON u.id = n."notifierId"
 			WHERE (n."noteId" IS NOT NULL AND NOT EXISTS (SELECT 1 FROM note WHERE id = n."noteId"))
 				OR (n."notifierId" IS NOT NULL AND (u.id IS NULL OR u."isSuspended"
 					OR EXISTS (SELECT 1 FROM muting WHERE "muterId" = $2 AND "muteeId" = u.id)
 					OR (u.host IS NOT NULL AND EXISTS (SELECT 1 FROM user_profile WHERE "userId" = $2 AND "mutedInstances" ? u.host))))
 				OR (n.type = 'receiveFollowRequest' AND NOT EXISTS (
-					SELECT 1 FROM follow_request WHERE "followeeId" = $2 AND "followerId" = n."notifierId"))
+					SELECT 1 FROM follow_request WHERE "followeeId" = $2 AND "followerId" = n."notifierId"
+						AND (id = n."followRequestId" OR (n."followRequestId" IS NULL AND id COLLATE "C" <= n.id))))
 				OR (n.type = 'roleAssigned' AND NOT EXISTS (SELECT 1 FROM "role" WHERE id = n."roleId"))
 				OR (n.type = 'chatRoomInvitationReceived' AND NOT EXISTS (SELECT 1 FROM chat_room_invitation WHERE id = n."invitationId"))
 		`, [JSON.stringify(items), userId]);

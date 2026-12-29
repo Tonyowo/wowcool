@@ -4,6 +4,7 @@
  */
 
 import { onActivated, onDeactivated, onUnmounted, ref, watch } from 'vue';
+import { onAppResume } from '@/utility/app-resume.js';
 import { useStream } from '@/stream.js';
 
 const revision = ref(0);
@@ -14,11 +15,12 @@ export function invalidateRelationships() {
 
 // RouterView retains a separate instance for each relationship tab. Keep the
 // scroll position and loaded pages unless a relationship actually changed.
-export function useRelationshipRefresh(refresh: () => void, live: boolean | 'requests' = false) {
+export function useRelationshipRefresh(refresh: () => void, live = false) {
 	let active = true;
 	let dirty = false;
 	let timer: number | undefined;
-	const connection = useStream().useChannel('main');
+	const stream = useStream();
+	const connection = stream.useChannel('main');
 
 	function flush() {
 		window.clearTimeout(timer);
@@ -39,9 +41,30 @@ export function useRelationshipRefresh(refresh: () => void, live: boolean | 'req
 	connection.on('follow', mark);
 	connection.on('unfollow', mark);
 	connection.on('followed', mark);
-	if (live === 'requests') connection.on('receiveFollowRequest', mark);
+	connection.on('relationshipsChanged', mark);
+	connection.on('followRequestResolved', mark);
+	connection.on('receiveFollowRequest', mark);
+
+	// Resubscribe before reading changes missed while disconnected.
+	let interrupted = stream.state === 'reconnecting';
+
+	function disconnect() {
+		interrupted = true;
+	}
+
+	function subscribed({ id }: { id: string }) {
+		if (!interrupted || id !== connection.id) return;
+		interrupted = false;
+		mark();
+	}
+
+	stream.on('_disconnected_', disconnect);
+	stream.on('connected', subscribed);
+	if (live) onUnmounted(onAppResume(mark));
 	onUnmounted(() => {
 		window.clearTimeout(timer);
+		stream.off('_disconnected_', disconnect);
+		stream.off('connected', subscribed);
 		connection.dispose();
 	});
 	onDeactivated(() => {
