@@ -7,6 +7,15 @@ import * as Misskey from 'misskey-js';
 import { apiUrl, lang } from '@@/js/config.js';
 import { $i } from '@/i.js';
 
+// Chat responses go straight into normalizeMessage, including after a retry.
+// Reject incomplete rows before clearing a draft or advancing the read cursor.
+function validChatMessage(message: Misskey.entities.ChatMessageLite | null) {
+	return typeof message?.id === 'string' && message.id.length > 0 &&
+		typeof message.fromUserId === 'string' && typeof message.createdAt === 'string' &&
+		(message.type === 'message' || message.type === 'system') &&
+		Array.isArray(message.reactions) && message.reactions.every(item => typeof item?.reaction === 'string');
+}
+
 // Implements Misskey.api.ApiClient.request
 export function misskeyApi<
 	ResT = void,
@@ -29,7 +38,10 @@ export function misskeyApi<
 		const deadline = signal == null && (
 			endpoint.startsWith('notes/drafts/') || endpoint.startsWith('notes/favorites/') || endpoint === 'notes/state' ||
 			endpoint.startsWith('notes/reactions/') || endpoint === 'notes/create' || endpoint === 'notes/delete' ||
-			endpoint === 'notes/conversation' || endpoint === 'notes/replies' || endpoint === 'notes/replies-thread'
+			endpoint === 'notes/conversation' || endpoint === 'notes/replies' || endpoint === 'notes/replies-thread' ||
+			endpoint === 'admin/meta' || endpoint === 'admin/update-meta' || endpoint === 'admin/captcha/current' ||
+			endpoint === 'i/update' || endpoint === 'i/webhooks/show' || endpoint === 'users/show' || endpoint === 'users/lists/list' ||
+			endpoint === 'chat/messages/user-timeline' || endpoint === 'chat/messages/room-timeline'
 		) ? new AbortController() : undefined;
 		const timer = deadline && window.setTimeout(() => deadline.abort(), 30000);
 		window.fetch(`${apiUrl}/${endpoint}`, {
@@ -47,6 +59,33 @@ export function misskeyApi<
 			signal: signal ?? deadline?.signal,
 		}).then(async (res) => {
 			const body = res.status === 204 ? null : await res.json();
+
+			// A successful HTTP status alone must not clear a pending draft or profile.
+			if (res.ok) {
+				if (endpoint === 'notes/create' && !body?.createdNote?.id) throw new Error('Invalid post response');
+				if (endpoint === 'admin/update-meta' && res.status !== 204) throw new Error('Invalid settings confirmation');
+				if ((endpoint === 'chat/messages/create-to-user' || endpoint === 'chat/messages/create-to-room') && !validChatMessage(body)) {
+					throw new Error('Missing confirmation');
+				}
+				if (endpoint === 'i/update') {
+					if (!body?.id) throw new Error('Missing confirmation');
+					for (const key of ['hideOnlineStatus', 'publicReactions', 'isLocked', 'autoAcceptFollowed', 'isExplorable', 'followingVisibility', 'followersVisibility', 'chatScope'] as const) {
+						if (key in data && body[key] !== Reflect.get(data, key)) throw new Error('Unconfirmed privacy setting');
+					}
+					for (const key of ['name', 'description', 'location', 'birthday', 'followedMessage']) {
+						if (key in data && body[key] !== null && typeof body[key] !== 'string') throw new Error('Incomplete profile response');
+					}
+					if ('notificationConfigPatch' in data && (!body.notificationRecieveConfig || typeof body.notificationRecieveConfig !== 'object' || Array.isArray(body.notificationRecieveConfig))) {
+						throw new Error('Invalid notification preferences');
+					}
+					if ('fields' in data && (!Array.isArray(body.fields) || body.fields.some((field: { name?: unknown; value?: unknown } | null) =>
+						typeof field?.name !== 'string' || typeof field.value !== 'string'))) throw new Error('Invalid profile fields');
+				}
+				if (endpoint === 'admin/meta' && !body?.proxyAccountId) throw new Error('Invalid admin settings');
+				if ((endpoint === 'chat/messages/user-timeline' || endpoint === 'chat/messages/room-timeline') && (!Array.isArray(body) || !body.every(validChatMessage))) {
+					throw new Error('Invalid chat timeline');
+				}
+			}
 
 			if (res.ok && (endpoint === 'notes/drafts/create' || endpoint === 'notes/drafts/update')) {
 				const draft = endpoint === 'notes/drafts/create' ? body?.createdDraft : body?.updatedDraft;

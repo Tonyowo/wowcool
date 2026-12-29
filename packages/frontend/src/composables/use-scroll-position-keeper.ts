@@ -10,11 +10,16 @@ import type { Ref } from 'vue';
 // note render skippingがオンだとズレるため、遷移直前にスクロール範囲に表示されているdata-scroll-anchor要素を特定して、復元時に当該要素までスクロールするようにする
 
 // Most touches land on a visible card. Avoid measuring the offscreen tail
-// of a long feed. Gaps, overlays and non-list layouts use the normal scan.
+// of a long feed. Probe just above narrow card gaps before falling back to a full scan.
 export function visibleScrollAnchor(container: HTMLElement, rect: DOMRect): HTMLElement | null {
-	const hit = window.document.elementFromPoint?.(rect.left + rect.width / 2, rect.top + rect.height / 2);
-	const anchor = hit?.closest<HTMLElement>('[data-scroll-anchor]');
-	return anchor && container.contains(anchor) ? anchor : null;
+	const x = rect.left + rect.width / 2;
+	const y = rect.top + rect.height / 2;
+	for (const offset of [0, 16]) {
+		const hit = window.document.elementFromPoint?.(x, y - offset);
+		const anchor = hit?.closest<HTMLElement>('[data-scroll-anchor]');
+		if (anchor && container.contains(anchor)) return anchor;
+	}
+	return null;
 }
 
 export function isNavigationActivation(event: KeyboardEvent): boolean {

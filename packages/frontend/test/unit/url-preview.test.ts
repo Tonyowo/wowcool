@@ -10,6 +10,7 @@ import type { SummalyResult } from '@misskey-dev/summaly';
 import { components } from '@/components/index.js';
 import { directives } from '@/directives/index.js';
 import { editorialSources, editorialFooter, extractUrlFromMfm, linkedWorkIds, hasInlinePreview, withoutPreviewLines } from '@/utility/extract-url-from-mfm.js';
+import { fetchPreview } from '@/utility/url-preview.js';
 import MkUrlPreview from '@/components/MkUrlPreview.vue';
 
 describe('standalone note links', () => {
@@ -156,6 +157,47 @@ describe('MkUrlPreview', () => {
 	afterEach(() => {
 		fetchMock.resetMocks();
 		cleanup();
+	});
+
+	test('preview backoff expires, respects query strings and never caches transient errors', async () => {
+		vi.useFakeTimers();
+		const request = vi.spyOn(window, 'fetch')
+			.mockResolvedValueOnce(new Response(null, { status: 422 }))
+			.mockResolvedValueOnce(new Response(null, { status: 503 }))
+			.mockResolvedValue(new Response(null, { status: 200 }));
+		const signal = new AbortController().signal;
+		const load = (id: number) => fetchPreview('/url?url=test' + id, signal, false);
+		try {
+			assert.equal((await load(1))?.status, 422);
+			assert.isNull(await load(1));
+			assert.equal((await load(2))?.status, 503);
+			assert.equal((await load(2))?.status, 200);
+			vi.advanceTimersByTime(60000);
+			assert.equal((await load(1))?.status, 200);
+			assert.equal(request.mock.calls.length, 4);
+		} finally {
+			request.mockRestore();
+			vi.useRealTimers();
+		}
+	});
+
+	test('a failed preview keeps its link without refetching on every remount, and detail can retry', async () => {
+		const url = 'https://example.org/unavailable?id=1';
+		const fetch = vi.spyOn(window, 'fetch')
+			.mockResolvedValueOnce(new Response(null, { status: 422 }))
+			.mockResolvedValueOnce(Response.json({ url, title: 'Recovered' }));
+		try {
+			for (const detail of [false, false, true]) {
+				const view = render(MkUrlPreview, { props: { url, detail }, global: { directives, components } });
+				await vi.waitFor(() => assert.equal(view.container.querySelector('article')?.getAttribute('aria-busy'), 'false'));
+				assert.equal(view.container.querySelector('a')?.getAttribute('href'), url);
+				assert.equal(fetch.mock.calls.length, detail ? 2 : 1);
+				if (detail) assert.include(view.container.textContent, 'Recovered');
+				view.unmount();
+			}
+		} finally {
+			fetch.mockRestore();
+		}
 	});
 
 	test('keeps a clickable host without repeating the raw URL or exposing its query on failure', async () => {

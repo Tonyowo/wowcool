@@ -148,3 +148,24 @@ test('losing moderator access removes an open panel and its pending section', as
 		$i!.isModerator = true;
 	}
 });
+
+test('a failed panel read can retry on reconnect without replaying after success', async () => {
+	const read = vi.fn().mockRejectedValueOnce(new TypeError('offline')).mockResolvedValue('Loaded');
+	const panel = defineComponent({
+		async setup() {
+			const label = await read();
+			return () => h('span', label);
+		},
+		template: '<span/>',
+	});
+	const local = new Nirax([{ path: '/panel', component: panel }], '/panel', true, {});
+	const view = render(NestedRouterView, { global: { provide: { [DI.router]: local }, stubs: {
+		MkLoading: true, MkError: { template: '<div>Retry</div>' },
+	} } });
+	await view.findByText('Retry');
+	window.dispatchEvent(new Event('online'));
+	await view.findByText('Loaded');
+	window.dispatchEvent(new Event('online'));
+	await nextTick();
+	expect(read).toHaveBeenCalledTimes(2);
+});

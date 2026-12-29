@@ -30,9 +30,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</nav>
 	<div v-if="!(narrow && currentPage?.route.name == null)" class="main _pageContainer" style="height: 100%;">
 		<NestedRouterView>
-			<template v-if="loadingPage" #fallback>
+			<template v-if="loadingPage" #fallback="{ failed, retry }">
 				<PageWithHeader :overridePageMetadata="loadingPage">
-					<MkLoading/>
+					<MkError v-if="failed" @retry="retry"/>
+					<MkLoading v-else/>
 				</PageWithHeader>
 			</template>
 		</NestedRouterView>
@@ -53,6 +54,7 @@ import { useGlobalEvent } from '@/events.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { lookupUser, lookupUserByEmail, lookupFile } from '@/utility/admin-lookup.js';
 import { definePage, provideMetadataReceiver, provideReactiveMetadata } from '@/page.js';
+import { usePanelScroll } from '@/composables/use-panel-scroll.js';
 import { useRouter } from '@/router.js';
 import { canKeepPanelOpen, showPanelEntry } from '@/utility/admin-access.js';
 import { filterSearchIndexes, genSearchIndexes } from '@/utility/inapp-search.js';
@@ -90,6 +92,9 @@ useGlobalEvent('abuseReportCount', count => {
 	thereIsUnresolvedAbuseReport.value = count > 0;
 });
 const currentPage = computed(() => router.currentRef.value.child);
+usePanelScroll(router, '/admin', el, (panel, path) => path === '/admin'
+	? panel.querySelector<HTMLElement>(':scope > nav')
+	: panel.querySelector<HTMLElement>(':scope > .main ._pageScrollable'));
 
 misskeyApi('admin/abuse-user-reports', {
 	state: 'unresolved',

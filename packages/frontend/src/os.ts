@@ -48,7 +48,9 @@ export const apiWithDialog = (<E extends keyof Misskey.Endpoints>(
 	const promise = misskeyApi(endpoint, data, token, signal);
 	promiseDialog(promise, null, async (err) => {
 		if (typeof err?.code !== 'string') {
-			await alert({ type: 'error', text: window.navigator.onLine ? i18n.ts.somethingHappened : i18n.ts._communityRecovery.offline });
+			const save = endpoint === 'i/update' || endpoint === 'admin/update-meta';
+			const message = save ? i18n.ts._communityRecovery.saveUnconfirmed : i18n.ts.somethingHappened;
+			await alert({ type: 'error', text: window.navigator.onLine ? message : i18n.ts._communityRecovery.offline });
 			return;
 		}
 		let title: string | undefined;

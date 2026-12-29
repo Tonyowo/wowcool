@@ -30,3 +30,19 @@ export function transformPlayerUrl(url: string): string {
 
 	return urlObj.toString();
 }
+
+// Virtualized cards can mount repeatedly while scrolling. Back off only
+// on an explicit preview failure, never on network errors or cancellation.
+const failedPreviews = new Map<string, number>();
+export async function fetchPreview(endpoint: string, signal: AbortSignal, detail: boolean): Promise<Response | null> {
+	const until = failedPreviews.get(endpoint);
+	if (!detail && until && until > Date.now()) return null;
+	const response = await window.fetch(endpoint, { signal });
+	if (signal.aborted) return null;
+	failedPreviews.delete(endpoint);
+	if (response.status === 422) {
+		if (failedPreviews.size >= 64) failedPreviews.delete(failedPreviews.keys().next().value!);
+		failedPreviews.set(endpoint, Date.now() + 60000);
+	}
+	return response;
+}

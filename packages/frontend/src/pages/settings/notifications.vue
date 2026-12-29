@@ -29,7 +29,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</label>
 		</details>
 		<div v-if="edited.length" :class="ui.pendingSave">
-			<button type="submit" class="_buttonPrimary" :class="ui.save" :disabled="saving">{{ i18n.ts._communityAccount.save }}</button>
+			<span v-if="offline" role="status">{{ i18n.ts._communityRecovery.offline }}</span>
+			<button type="submit" class="_buttonPrimary" :class="ui.save" :disabled="offline || saving">{{ i18n.ts._communityAccount.save }}</button>
 		</div>
 	</form>
 	<SearchMarker :keywords="['group', i18n.ts.useGroupedNotifications]">
@@ -156,6 +157,7 @@ import { settingsSession } from './session.js';
 import { ensureSignin } from '@/i.js';
 import { updateCurrentAccount } from '@/accounts.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { useComposerOffline } from '@/composables/use-composer-offline.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import MkPushNotificationAllowButton from '@/components/MkPushNotificationAllowButton.vue';
@@ -312,6 +314,7 @@ function choicesFor(type: AlertType) {
 	return additionalTypes.includes(type) && binaryTypes.has(type) && (current.type === 'all' || current.type === 'never') ? binaryChoices : choices;
 }
 
+const offline = useComposerOffline();
 const saving = ref(false);
 const saved = ref({ ...draft.value });
 const edited = computed(() => alertTypes.filter(type => {
@@ -331,7 +334,7 @@ watch(() => $i.notificationRecieveConfig, config => {
 
 async function savePreferences() {
 	if (!checkSession()) return;
-	if (saving.value || !edited.value.length) return;
+	if (offline.value || saving.value || !edited.value.length) return;
 	const next: Partial<Record<AlertType, NotificationConfig>> = {};
 	for (const type of edited.value) next[type] = draft.value[type];
 	saving.value = true;

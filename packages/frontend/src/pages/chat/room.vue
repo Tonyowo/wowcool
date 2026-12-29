@@ -11,20 +11,25 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkA v-if="user" :class="$style.identity" :to="userProfilePath" :title="userChatScopeLabel ?? i18n.ts._messageCenter.viewProfile">
 				<MkAvatar :class="$style.portrait" :user="user" :preview="false"/>
 				<b class="_nowrap"><MkUserName :user="user"/></b>
-				<MkAcct class="_nowrap" :user="user"/>
+				<MkAcct v-if="!reconnecting" class="_nowrap" :user="user"/>
 			</MkA>
 			<button v-else-if="room" class="_button" :class="$style.identity" :title="i18n.ts._messageCenter.details" @click="tab = 'details'">
 				<img v-if="room.avatarUrl" :class="$style.portrait" :src="room.avatarUrl" alt="">
 				<b class="_nowrap">{{ room.name }}</b>
 				<i v-if="room.isMuted" class="ti ti-bell-off" role="img" :aria-label="i18n.ts._roomDaily.muted"></i>
-				<span>{{ i18n.tsx._messageCenter.people({ count: room.memberCount }) }} <i class="ti ti-chevron-right" aria-hidden="true"></i></span>
+				<span v-if="!reconnecting">{{ i18n.tsx._messageCenter.people({ count: room.memberCount }) }} <i class="ti ti-chevron-right" aria-hidden="true"></i></span>
 			</button>
 			<b v-else :class="$style.identity">{{ i18n.ts._communityContent.chat }}</b>
+			<span v-if="reconnecting" role="status" class="_nowrap" :class="$style.connectionStatus">{{ i18n.ts._communityRecovery.reconnecting }}</span>
 			<button v-if="user || room?.isJoined" class="_button" :class="$style.tool" :aria-label="i18n.ts.search" @click="tab = 'search'"><i class="ti ti-search" aria-hidden="true"></i></button>
 			<button v-if="user" class="_button" :class="$style.tool" :aria-label="i18n.ts.reportAbuse" :title="i18n.ts.reportAbuse" @click="reportTarget"><i class="ti ti-flag" aria-hidden="true"></i></button>
 		</template>
 		<b v-else :class="$style.pageTitle">{{ headerTabs.find(t => t.key === tab)?.title }}</b>
 	</header>
+	<div v-if="syncFailed && tab === 'chat'" role="status" :class="$style.bulletin">
+		<span>{{ i18n.ts._communityContent.syncFailed }}</span>
+		<button class="_textButton" @click="retrySync">{{ i18n.ts.retry }}</button>
+	</div>
 	<div v-if="tab === 'chat' && room?.isJoined && room.announcement && dismissed !== room.id + room.announcement" :class="$style.bulletin">
 		<button class="_button" :aria-label="i18n.ts._roomDaily.readNotice" @click="tab = 'details'">
 			<i class="ti ti-speakerphone" aria-hidden="true"></i>
@@ -520,6 +525,7 @@ async function initialize() {
 	pendingRead = null;
 	connection.value?.dispose();
 	connection.value = null;
+	clearConnectionNotice();
 	fetchError.value = null;
 
 	if (props.userId) {
@@ -545,14 +551,6 @@ async function initialize() {
 		if (messages.value.length === LIMIT) {
 			canFetchMore.value = true;
 		}
-
-		connection.value = useStream().useChannel('chatUser', {
-			otherId: user.value.id,
-		});
-		connection.value.on('message', onMessage);
-		connection.value.on('deleted', onDeleted);
-		connection.value.on('react', onReact);
-		connection.value.on('unreact', onUnreact);
 	} else if (props.roomId) {
 		const r = await misskeyApi('chat/rooms/show', { roomId: props.roomId }, undefined, AbortSignal.timeout?.(15000)).catch(err => {
 			fetchError.value = toFetchError(err);
@@ -600,25 +598,17 @@ async function initialize() {
 
 			messages.value = timeline.map(x => normalizeMessage(x));
 			canFetchMore.value = messages.value.length === LIMIT;
-			// The pinned-message watcher loads separately. Never delay the subscription.
-
-			connection.value = useStream().useChannel('chatRoom', {
-				roomId: room.value.id,
-			});
-			connection.value.on('roomModerated', refreshRoomState);
-			connection.value.on('message', onMessage);
-			connection.value.on('deleted', onDeleted);
-			connection.value.on('react', onReact);
-			connection.value.on('unreact', onUnreact);
 		}
 	}
 
 	initialized.value = true;
 	initializing.value = false;
+	subscribe();
 	// The first timeline page can predate the server's channel subscription.
 	if (connection.value) {
 		rememberCursor();
 		if (useStream().state === 'connected') onConnected();
+		else waitForConnection();
 	}
 	if (recheckMembership) {
 		recheckMembership = false;
@@ -724,6 +714,7 @@ function clearRoomTimeline() {
 	subscriptionReady = false;
 	connection.value?.dispose();
 	connection.value = null;
+	clearConnectionNotice();
 	pendingRead = null;
 	messages.value = [];
 	pinnedMessage.value = null;
@@ -949,7 +940,61 @@ async function recoverMessages(current: NormalizedChatMessage[], valid: () => bo
 let refreshingReplies = false;
 let refreshAgain = false;
 
+const reconnecting = ref(false);
+const syncFailed = ref(false);
+let connectionNotice: number | undefined;
+
+function clearConnectionNotice() {
+	window.clearTimeout(connectionNotice);
+	connectionNotice = undefined;
+	reconnecting.value = false;
+	syncFailed.value = false;
+}
+
+function waitForConnection() {
+	if (!connection.value || connectionNotice != null) return;
+	connectionNotice = window.setTimeout(() => {
+		reconnecting.value = true;
+	}, 1500);
+}
+
+function subscribe() {
+	if (user.value) {
+		connection.value = useStream().useChannel('chatUser', { otherId: user.value.id });
+		connection.value.on('message', onMessage);
+		connection.value.on('deleted', onDeleted);
+		connection.value.on('react', onReact);
+		connection.value.on('unreact', onUnreact);
+	} else if (room.value?.isJoined) {
+		connection.value = useStream().useChannel('chatRoom', { roomId: room.value.id });
+		connection.value.on('roomModerated', refreshRoomState);
+		connection.value.on('message', onMessage);
+		connection.value.on('deleted', onDeleted);
+		connection.value.on('react', onReact);
+		connection.value.on('unreact', onUnreact);
+	}
+}
+
+function retrySync() {
+	if (!syncFailed.value || !connection.value || navigator.onLine === false || !isActivated) return;
+	clearConnectionNotice();
+	if (subscriptionReady) {
+		void refreshReplies();
+		return;
+	}
+	// Replace only the unconfirmed subscription. Keep the conversation,
+	// pending read cursor and composer mounted.
+	cancelRecovery();
+	connection.value.dispose();
+	firstSubscription = false;
+	subscribe();
+	waitForConnection();
+	if (useStream().state === 'connected') onConnected();
+}
+
 function onDisconnected() {
+	syncFailed.value = false;
+	waitForConnection();
 	subscriptionReady = false;
 	firstSubscription = false;
 	cancelRecovery();
@@ -963,7 +1008,12 @@ function onConnected() {
 	// A denied subscription has no confirmation (e.g. removed from a room).
 	// Recheck permissions over HTTP without acknowledging any messages.
 	window.clearTimeout(subscriptionTimer);
-	subscriptionTimer = window.setTimeout(() => void refreshReplies(), 2500);
+	subscriptionTimer = window.setTimeout(() => {
+		if (subscriptionReady || !connection.value) return;
+		clearConnectionNotice();
+		syncFailed.value = true;
+		void refreshReplies();
+	}, 2500);
 }
 
 function onSubscribed({ id }: { id: string }) {
@@ -997,6 +1047,7 @@ async function refreshReplies(retry = false, initial = false) {
 	try {
 		if (!initial) await refreshPermission();
 		await recoverMessages(current, valid);
+		if (valid() && subscriptionReady && resumeCursor === undefined) clearConnectionNotice();
 		if (initial || !valid()) return;
 		formEl.value?.refreshReply();
 		const sources = new Set<string>();
@@ -1026,6 +1077,9 @@ async function refreshReplies(retry = false, initial = false) {
 			await refreshRoomState();
 		} else if (retryAttempt < retryDelays.length && (typeof code !== 'string' || code === 'INTERNAL_ERROR' || code === 'RATE_LIMIT_EXCEEDED')) {
 			retryTimer = window.setTimeout(() => void refreshReplies(true), retryDelays[retryAttempt++]);
+		} else if (resumeCursor !== undefined && subscriptionReady) {
+			clearConnectionNotice();
+			syncFailed.value = true;
 		}
 	} finally {
 		refreshingReplies = false;
@@ -1037,6 +1091,7 @@ async function refreshReplies(retry = false, initial = false) {
 }
 
 onBeforeUnmount(onAppResume(() => {
+	if (connection.value && !subscriptionReady && useStream().state === 'connected') onConnected();
 	void refreshReplies();
 	catchUp();
 }));
@@ -1076,6 +1131,7 @@ onActivated(() => {
 
 onBeforeUnmount(() => {
 	disposed = true;
+	clearConnectionNotice();
 	cancelRecovery();
 	window.removeEventListener('offline', cancelRecovery);
 	useStream().off('_disconnected_', onDisconnected);
@@ -1518,6 +1574,13 @@ definePage(computed(() => {
 	> img { border-radius: 12px; object-fit: cover; }
 }
 
+.connectionStatus {
+	flex: none;
+	max-width: 36%;
+	font-size: .88rem;
+	color: var(--MI_THEME-accent);
+}
+
 .portrait { width: 38px; height: 38px; flex: none; }
 .bulletin {
 	box-sizing: border-box;
@@ -1537,6 +1600,10 @@ definePage(computed(() => {
 	color: var(--MI_THEME-accent);
 	white-space: nowrap;
 	span { min-width: 0; flex: 1; text-align: start; }
+	&[role="status"] {
+		white-space: normal;
+		> button { flex: none; min-height: 44px; }
+	}
 }
 
 .stamp { color: var(--MI_THEME-muted, var(--MI_THEME-fg)); font-size: .86rem; text-align: center; }

@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div :class="[$style.shell, { [$style.side]: side || embedded }]">
-	<PageWithHeader v-model:tab="primaryTab" :class="$style.page" :actions="headerActions" :tabs="prefer.s.showPageTabBarBottom ? [] : headerTabs" :swipable="true" preserveTabContent>
+	<PageWithHeader v-model:tab="primaryTab" :class="[$style.page, { [$style.conversations]: tab === 'conversation' }]" :actions="headerActions" :tabs="prefer.s.showPageTabBarBottom ? [] : headerTabs" :swipable="true" preserveTabContent>
 		<template #header>
 			<div ref="bar" :class="$style.bar">
 				<button v-for="item in headerTabs" :key="item.key" type="button" class="_button" :class="$style.tab" :aria-pressed="primaryTab === item.key" :title="item.title" @click="primaryTab = item.key">
@@ -539,6 +539,14 @@ if (!props.side && !props.embedded) definePage(() => ({
 	background: var(--MI_THEME-panel);
 	overflow-y: auto;
 	scrollbar-gutter: stable;
+}
+
+@media (max-width: 960px) {
+	.conversations {
+		// WebKit compensates for the sticky header a second time when the
+		// mobile inbox reappears after a room closes.
+		overflow-anchor: none;
+	}
 }
 
 @media (min-width: 961px) {

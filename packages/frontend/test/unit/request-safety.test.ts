@@ -36,7 +36,9 @@ test('authenticated reads use the header and never cache account data or put a t
 });
 
 test('only aggregate exposure counters may finish after leaving the page', async () => {
-	const fetch = vi.spyOn(window, 'fetch').mockImplementation(async () => new Response(null, { status: 204 }));
+	const fetch = vi.spyOn(window, 'fetch')
+		.mockResolvedValueOnce(new Response(null, { status: 204 }))
+		.mockResolvedValueOnce(Response.json({ createdNote: { id: 'post' } }));
 	await misskeyApi('i/community-pulse', { impressions: 1, memberImpressions: 1 });
 	await misskeyApi('notes/create', { text: 'post' });
 	expect(fetch.mock.calls.map(([, options]) => options?.keepalive)).toEqual([true, false]);

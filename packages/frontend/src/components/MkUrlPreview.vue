@@ -97,7 +97,7 @@ import * as os from '@/os.js';
 import { deviceKind } from '@/utility/device-kind.js';
 import MkButton from '@/components/MkButton.vue';
 import { getProxiedImageUrl } from '@/utility/media-proxy.js';
-import { transformPlayerUrl } from '@/utility/url-preview.js';
+import { fetchPreview, transformPlayerUrl } from '@/utility/url-preview.js';
 import { store } from '@/store.js';
 import { prefer } from '@/preferences.js';
 
@@ -250,8 +250,9 @@ function checkIcon(event: Event) {
 
 // Keep the old immutable browser cache of retired fallback cards out of this layout.
 const previewTimeout = window.setTimeout(() => requestController.abort(), 10000);
-window.fetch(`/url?url=${encodeURIComponent(requestUrl.href)}&lang=${versatileLang}&preview=3`, { signal: requestController.signal })
+fetchPreview(`/url?url=${encodeURIComponent(requestUrl.href)}&lang=${versatileLang}&preview=3`, requestController.signal, props.detail)
 	.then(res => {
+		if (!res) return null;
 		if (!res.ok) {
 			if (res.status === 403) disabled.value = true;
 			if (_DEV_) {

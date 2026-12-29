@@ -53,8 +53,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</details>
 			<div :class="$style.editorActions">
-				<span role="status">{{ saved && !Object.keys(changes).length ? i18n.ts.saved : '' }}</span>
-				<button class="_buttonPrimary" :class="$style.save" :disabled="saving || !Object.keys(changes).length" @click="saveBasic">{{ i18n.ts.save }}</button>
+				<span v-if="offline && Object.keys(changes).length" role="status"><i class="ti ti-wifi-off" aria-hidden="true"></i> {{ i18n.ts._communityRecovery.offline }}</span>
+				<span v-else role="status">{{ saved && !Object.keys(changes).length ? i18n.ts.saved : '' }}</span>
+				<button class="_buttonPrimary" :class="$style.save" :disabled="offline || saving || !Object.keys(changes).length" @click="saveBasic">{{ i18n.ts.save }}</button>
 			</div>
 		</div>
 
@@ -90,7 +91,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</MkDraggable>
 					</div>
 					<div class="_buttons">
-						<MkButton primary :disabled="savingFields || incompleteFields || !fieldsChanged" @click="saveFields"><i class="ti ti-check"></i> {{ i18n.ts.save }}</MkButton>
+						<span v-if="offline && fieldsChanged" role="status">{{ i18n.ts._communityRecovery.offline }}</span>
+						<MkButton primary :disabled="offline || savingFields || incompleteFields || !fieldsChanged" @click="saveFields"><i class="ti ti-check"></i> {{ i18n.ts.save }}</MkButton>
 						<MkButton :disabled="fields.length >= 16" @click="addField"><i class="ti ti-plus"></i> {{ i18n.ts.add }}</MkButton>
 					</div>
 				</SearchMarker>
@@ -105,13 +107,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</SearchMarker>
 
 					<SearchMarker :keywords="['follow', 'message']">
-						<MkInput v-model="profile.followedMessage" :max="200" manualSave :mfmPreview="false" @savingStateChange="changed => editingMessage = changed" @update:modelValue="saveOption('followedMessage')">
+						<MkInput v-model="welcomeMessage" :maxLength="200" :disabled="savingMessage" :mfmPreview="false">
 							<template #label><SearchLabel>{{ i18n.ts._profile.followedMessage }}</SearchLabel></template>
 							<template #caption>
 								<div><SearchText>{{ i18n.ts._profile.followedMessageDescription }}</SearchText></div>
 								<div>{{ i18n.ts._profile.followedMessageDescriptionForLockedAccount }}</div>
 							</template>
 						</MkInput>
+						<div v-if="messageChanged" class="_buttons">
+							<span v-if="offline" role="status">{{ i18n.ts._communityRecovery.offline }}</span>
+							<MkButton primary :disabled="offline || savingMessage" @click="saveMessage"><i class="ti ti-check" aria-hidden="true"></i> {{ i18n.ts.save }}</MkButton>
+						</div>
 					</SearchMarker>
 
 					<SearchMarker :keywords="['reaction']">
@@ -163,6 +169,7 @@ type ProfileFields = Record<'name' | 'description' | 'location' | 'birthday', st
 // Never persist unpublished profile information to disk or share it between accounts.
 const drafts = new WeakMap<object, Partial<ProfileFields>>();
 type PublicField = { name: string; value: string };
+const messageDrafts = new WeakMap<object, string>();
 const fieldDrafts = new WeakMap<object, PublicField[]>();
 </script>
 
@@ -182,6 +189,7 @@ import MkFolder from '@/components/MkFolder.vue';
 import MkDraggable from '@/components/MkDraggable.vue';
 import { chooseDriveFile } from '@/utility/drive.js';
 import * as os from '@/os.js';
+import { useComposerOffline } from '@/composables/use-composer-offline.js';
 import { i18n } from '@/i18n.js';
 import { ensureSignin } from '@/i.js';
 import { langmap } from '@/utility/langmap.js';
@@ -210,6 +218,7 @@ function assertVaildLang(lang: string | null): lang is keyof typeof langmap {
 
 const labels = i18n.ts._communityProfile;
 const saving = ref(false);
+const offline = useComposerOffline();
 const saved = ref(false);
 const original = reactive<ProfileFields>({
 	name: $i.name,
@@ -236,7 +245,7 @@ for (const key of Object.keys(original) as (keyof ProfileFields)[]) {
 }
 
 function beforeUnload(event: BeforeUnloadEvent) {
-	if (Object.keys(changes.value).length === 0 && !fieldsChanged.value && !incompleteFields.value) return;
+	if (Object.keys(changes.value).length === 0 && !fieldsChanged.value && !incompleteFields.value && !messageChanged.value) return;
 	event.preventDefault();
 	event.returnValue = '';
 }
@@ -254,7 +263,6 @@ const languages = [
 ];
 
 const profileOptions = () => ({
-	followedMessage: $i.followedMessage,
 	lang: assertVaildLang($i.lang) ? $i.lang : null,
 	isBot: $i.isBot ?? false,
 	isCat: $i.isCat ?? false,
@@ -262,14 +270,39 @@ const profileOptions = () => ({
 
 const profile = reactive(profileOptions());
 type OptionKey = keyof typeof profile;
-const editingMessage = ref(false);
 const pendingOptions = new Map<OptionKey, symbol>();
 let optionQueue = Promise.resolve();
 
-// The manual-save input holds its own text until the user submits it.
+const savingMessage = ref(false);
+const welcomeMessage = ref(messageDrafts.get($i) ?? $i.followedMessage ?? '');
+const messageChanged = computed(() => welcomeMessage.value !== ($i.followedMessage ?? ''));
+watch(() => $i.followedMessage, (value, previous) => {
+	if (welcomeMessage.value === (previous ?? '')) welcomeMessage.value = value ?? '';
+});
+watch([welcomeMessage, messageChanged], ([value, changed]) => {
+	if (changed) messageDrafts.set($i, value);
+	else messageDrafts.delete($i);
+});
+
+async function saveMessage() {
+	if (offline.value || savingMessage.value || !messageChanged.value || !checkSession()) return;
+	savingMessage.value = true;
+	try {
+		const result = await os.apiWithDialog('i/update', { followedMessage: welcomeMessage.value || null });
+		if (!checkSession()) return;
+		welcomeMessage.value = result.followedMessage ?? '';
+		updateCurrentAccount({ followedMessage: result.followedMessage });
+		messageDrafts.delete($i);
+	} catch {
+		// Keep the unsent text for an explicit retry.
+	} finally {
+		savingMessage.value = false;
+	}
+}
+
 watch(profileOptions, values => {
 	for (const key of Object.keys(values) as OptionKey[]) {
-		if (pendingOptions.has(key) || (key === 'followedMessage' && editingMessage.value)) continue;
+		if (pendingOptions.has(key)) continue;
 		Object.assign(profile, { [key]: values[key] });
 	}
 });
@@ -325,7 +358,7 @@ function incomplete(field: { name: string; value: string }) {
 
 const incompleteFields = computed(() => fields.value.some(incomplete));
 
-const filledFields = computed(() => fields.value.filter(field => field.name.trim() && field.value.trim()).map(({ name, value }) => ({ name, value })));
+const filledFields = computed(() => fields.value.filter(field => field.name.trim() && field.value.trim()).map(({ name, value }) => ({ name: name.trim(), value: value.trim() })));
 const originalFields = ref($i.fields);
 const fieldsChanged = computed(() => filledFields.value.length !== originalFields.value.length ||
 	filledFields.value.some(({ name, value }, i) => name !== originalFields.value[i].name || value !== originalFields.value[i].value));
@@ -347,7 +380,7 @@ watch([() => fields.value.map(({ name, value }) => ({ name, value })), fieldsCha
 }, { flush: 'post' });
 
 async function saveFields() {
-	if (savingFields.value || !fieldsChanged.value || incompleteFields.value || !checkSession()) return;
+	if (offline.value || savingFields.value || !fieldsChanged.value || incompleteFields.value || !checkSession()) return;
 	savingFields.value = true;
 	const result = await os.apiWithDialog('i/update', {
 		fields: filledFields.value,
@@ -363,7 +396,7 @@ async function saveFields() {
 function saveOption(key: OptionKey) {
 	const version = Symbol();
 	pendingOptions.set(key, version);
-	const value = profile[key] === '' ? null : profile[key];
+	const value = profile[key];
 	optionQueue = optionQueue.then(async () => {
 		if (pendingOptions.get(key) !== version || !checkSession()) return;
 		const patch = { [key]: value };
@@ -372,7 +405,7 @@ function saveOption(key: OptionKey) {
 		if (key === 'isCat' && value) claimAchievement('markedAsCat');
 	}).catch(() => {
 		// apiWithDialog displays errors. Only revert the failed edit.
-		if (pendingOptions.get(key) !== version || (key === 'followedMessage' && editingMessage.value)) return;
+		if (pendingOptions.get(key) !== version) return;
 		Object.assign(profile, { [key]: profileOptions()[key] });
 	}).finally(() => {
 		if (pendingOptions.get(key) === version) pendingOptions.delete(key);
@@ -380,7 +413,7 @@ function saveOption(key: OptionKey) {
 }
 
 async function saveBasic() {
-	if (saving.value) return;
+	if (offline.value || saving.value) return;
 	for (const [value, max, label] of [
 		[basic.name, 50, i18n.ts._profile.name],
 		[basic.description, 1500, i18n.ts._profile.description],

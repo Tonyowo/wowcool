@@ -5,10 +5,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div v-if="form.modified.value" :class="$style.root">
-	<div :class="$style.text">{{ i18n.tsx.thereAreNChanges({ n: form.modifiedCount.value }) }}</div>
+	<div v-if="offline" role="status" :class="$style.text"><i class="ti ti-wifi-off" aria-hidden="true"></i> {{ i18n.ts._communityRecovery.offline }}</div>
+	<div v-else :class="$style.text">{{ i18n.tsx.thereAreNChanges({ n: form.modifiedCount.value }) }}</div>
 	<div style="margin-left: auto;" class="_buttons">
 		<MkButton danger rounded :disabled="form.saving.value" @click="form.discard"><i class="ti ti-x"></i> {{ i18n.ts.discard }}</MkButton>
-		<MkButton primary rounded :disabled="!canSaving || form.saving.value" @click="save"><i class="ti ti-check"></i> {{ i18n.ts.save }}</MkButton>
+		<MkButton primary rounded :disabled="offline || !canSaving || form.saving.value" @click="save"><i class="ti ti-check"></i> {{ i18n.ts.save }}</MkButton>
 	</div>
 </div>
 </template>
@@ -16,6 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import MkButton from './MkButton.vue';
 import type { useForm } from '@/composables/use-form.js';
+import { useComposerOffline } from '@/composables/use-composer-offline.js';
 import { i18n } from '@/i18n.js';
 
 const props = withDefaults(defineProps<{
@@ -25,7 +27,10 @@ const props = withDefaults(defineProps<{
 	canSaving: true,
 });
 
+const offline = useComposerOffline();
+
 async function save() {
+	if (offline.value || !props.canSaving) return;
 	try {
 		await props.form.save();
 	} catch {

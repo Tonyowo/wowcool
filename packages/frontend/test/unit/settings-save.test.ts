@@ -327,3 +327,24 @@ test('account email keeps verification separate from social notifications and pr
 	await waitFor(() => expect(updateCurrentAccount).toHaveBeenCalledWith({ email, emailVerified: false }));
 	expect(view.getByText(i18n.ts.verificationEmailSent)).toBeTruthy();
 });
+
+test('follow welcome text survives a failed save, a server refresh and changing settings panels', async () => {
+	const options = { global: { stubs: { ...controls, MkButton: { template: '<button><slot/></button>' } } } };
+	const view = render(Profile, options);
+	const field = view.getByLabelText(i18n.ts._profile.followedMessage) as HTMLInputElement;
+	await fireEvent.update(field, 'Hello!');
+	const submit = field.closest('details')!.querySelector('button')!;
+	save.mockRejectedValueOnce(new TypeError('failed'));
+	await fireEvent.click(submit);
+	expect(save).toHaveBeenCalledExactlyOnceWith('i/update', { followedMessage: 'Hello!' });
+	account.followedMessage = 'other device';
+	await nextTick();
+	expect(field.value).toBe('Hello!');
+	view.unmount();
+	const restored = render(Profile, options);
+	const next = restored.getByLabelText(i18n.ts._profile.followedMessage) as HTMLInputElement;
+	expect(next.value).toBe('Hello!');
+	save.mockResolvedValueOnce({ followedMessage: 'Hello!' });
+	await fireEvent.click(next.closest('details')!.querySelector('button')!);
+	await waitFor(() => expect(updateCurrentAccount).toHaveBeenCalledWith({ followedMessage: 'Hello!' }));
+});

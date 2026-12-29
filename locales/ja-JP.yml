@@ -6328,6 +6328,8 @@ _accountMail:
   inviteHint: "登録方式はコントロールパネルで変更できます。"
 
 _communityRecovery:
+  saveUnconfirmed: "保存結果を確認できませんでした。再保存する前に現在の設定をご確認ください。"
+  reconnecting: "再接続中…"
   noScript: "JavaScriptを有効にしてください。"
   title: "サービスを一時的に利用できません"
   serverError: "時間をおいて再試行してください。解決しない場合は管理者にエラーIDをお知らせください。"

@@ -326,3 +326,38 @@ test('returning from search retains the editor and does not acknowledge messages
 	expect(view.container.querySelector('[data-chat-form]')).toBe(form);
 	expect(channel.send).not.toHaveBeenCalled();
 });
+
+test.each([{ userId: 'peer' }, { roomId: 'room' }])('delays reconnect feedback until needed and keeps it through catch-up in %o', async props => {
+	const view = await openConversation(props);
+	const status = () => view.container.querySelector('header [role="status"]');
+	connect(false);
+	await vi.advanceTimersByTimeAsync(1200);
+	expect(status()).toBeNull();
+	await vi.advanceTimersByTimeAsync(300);
+	expect(status()).not.toBeNull();
+	timeline.mockRejectedValueOnce(new TypeError('offline')).mockResolvedValueOnce([message('b')]);
+	connect(true);
+	await flush();
+	expect(status()).not.toBeNull();
+	await vi.advanceTimersByTimeAsync(1500);
+	expect(status()).toBeNull();
+	expect(view.container.querySelector('[data-message-id="b"]')).not.toBeNull();
+});
+
+test('a missing channel confirmation offers resubscription without replacing the composer or the timeline', async () => {
+	const view = await openConversation({ roomId: 'room' });
+	const form = view.container.querySelector('[data-chat-form]');
+	timeline.mockResolvedValueOnce([]).mockResolvedValueOnce([message('b')]);
+	await vi.advanceTimersByTimeAsync(2500);
+	const retry = view.container.querySelector<HTMLButtonElement>('[role="status"] button')!;
+	retry.click();
+	retry.click();
+	await flush();
+	expect(channel.dispose).toHaveBeenCalledOnce();
+	stream.emit('connected', { id: channel.id });
+	await flush();
+	expect(view.container.querySelector('[role="status"] button')).toBeNull();
+	expect(view.container.querySelector('[data-chat-form]')).toBe(form);
+	expect(timeline.mock.calls.map(([page]) => page.sinceId)).toEqual([undefined, 'a', 'a']);
+	expect(view.container.querySelector('[data-message-id="b"]')).not.toBeNull();
+});

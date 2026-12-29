@@ -38,9 +38,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<NestedRouterView/>
 						</AccountPanel>
 						<NestedRouterView v-else>
-							<template v-if="panelPage" #fallback>
+							<template v-if="panelPage" #fallback="{ failed, retry }">
 								<AccountPanel :title="pendingSection?.title ?? sectionTitle" :parentPath="pendingSection?.parentPath" :securityChild="currentPage?.route.name === 'email'">
-									<MkLoading/>
+									<MkError v-if="failed" @retry="retry"/>
+									<MkLoading v-else/>
 								</AccountPanel>
 							</template>
 						</NestedRouterView>
@@ -71,6 +72,7 @@ import { hideList } from '@/utility/temporary-hide.js';
 import { visibleSettings } from '@/utility/settings-visibility.js';
 import { instance } from '@/instance.js';
 import { definePage, provideMetadataReceiver, provideReactiveMetadata } from '@/page.js';
+import { usePanelScroll } from '@/composables/use-panel-scroll.js';
 import { useRouter } from '@/router.js';
 import { store } from '@/store.js';
 import { filterSearchIndexes, genSearchIndexes } from '@/utility/inapp-search.js';
@@ -107,6 +109,7 @@ const NARROW_THRESHOLD = 710;
 const narrow = ref(window.innerWidth < NARROW_THRESHOLD);
 
 const currentPage = computed(() => router.currentRef.value.child);
+usePanelScroll(router, '/settings', el, panel => getScrollContainer(panel));
 const pendingSection = computed(() => accountSection(currentPage.value?.route.path, currentPage.value?.props.get('section')));
 
 const desktopProfile = computed(() => !narrow.value && currentPage.value?.route.name === 'profile');

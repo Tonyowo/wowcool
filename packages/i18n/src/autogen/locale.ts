@@ -24098,6 +24098,14 @@ export interface Locale extends ILocale {
     };
     "_communityRecovery": {
         /**
+         * 保存結果を確認できませんでした。再保存する前に現在の設定をご確認ください。
+         */
+        "saveUnconfirmed": string;
+        /**
+         * 再接続中…
+         */
+        "reconnecting": string;
+        /**
          * JavaScriptを有効にしてください。
          */
         "noScript": string;

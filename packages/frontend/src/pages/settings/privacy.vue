@@ -68,7 +68,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</SearchMarker>
 			<p :class="ui.hint">{{ i18n.ts._communityRelations.scopeHint }}</p>
 			<div v-if="Object.keys(mainChanges).length" :class="ui.pendingSave">
-				<button type="submit" class="_buttonPrimary" :class="ui.save" :disabled="busy">{{ i18n.ts._communityAccount.save }}</button>
+				<span v-if="offline" role="status">{{ i18n.ts._communityRecovery.offline }}</span>
+				<button type="submit" class="_buttonPrimary" :class="ui.save" :disabled="offline || busy">{{ i18n.ts._communityAccount.save }}</button>
 			</div>
 		</form>
 		<SearchMarker :label="i18n.ts.advancedSettings" :keywords="['advanced']">
@@ -261,6 +262,7 @@ import MkSelect from '@/components/MkSelect.vue';
 import FormSection from '@/components/form/section.vue';
 import { changedSettings } from '@/utility/changed-settings.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { useComposerOffline } from '@/composables/use-composer-offline.js';
 import { i18n } from '@/i18n.js';
 import { invalidateRelationships } from '../user/relationship-cache.js';
 import { instance } from '@/instance.js';
@@ -533,6 +535,7 @@ async function update_requireSigninToViewContents(value: boolean) {
 	save();
 }
 
+const offline = useComposerOffline();
 const busy = ref(false);
 
 const main = reactive({
@@ -555,7 +558,7 @@ for (const key of Object.keys(main) as (keyof typeof main)[]) {
 }
 
 async function saveMain() {
-	if (busy.value) return;
+	if (offline.value || busy.value) return;
 	const changes = mainChanges.value;
 	if (!Object.keys(changes).length) return;
 	busy.value = true;
@@ -564,7 +567,7 @@ async function saveMain() {
 			const { canceled } = await os.confirm({ type: 'warning', text: i18n.ts._communityAccount.unlock });
 			if (canceled) return;
 		}
-		if (!checkSession()) return;
+		if (offline.value || !checkSession()) return;
 		await os.apiWithDialog('i/update', changes);
 		if (!checkSession()) return;
 		Object.assign(savedMain, changes);

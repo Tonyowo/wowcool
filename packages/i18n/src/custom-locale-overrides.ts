@@ -2735,6 +2735,8 @@ export const customLocaleOverrides = {
 			inviteHint: 'Change registration settings in the control panel.',
 		},
 		_communityRecovery: {
+			saveUnconfirmed: 'Could not confirm the save. Check your current settings before saving again.',
+			reconnecting: 'Reconnecting…',
 			noScript: 'Please enable JavaScript.',
 			title: 'Service temporarily unavailable',
 			serverError: 'Please try again later. If the problem persists, send the error ID to an administrator.',
@@ -5579,6 +5581,8 @@ export const customLocaleOverrides = {
 			inviteHint: '如需更改注册方式，请进入控制面板。',
 		},
 		_communityRecovery: {
+			saveUnconfirmed: '未能确认保存结果，请先核对当前设置，再决定是否重新保存。',
+			reconnecting: '正在重连…',
 			noScript: '请启用 JavaScript。',
 			title: '服务暂时不可用',
 			serverError: '请稍后再试。如果仍然打不开，可以把错误编号发给管理员。',
@@ -8343,6 +8347,8 @@ export const customLocaleOverrides = {
 			inviteHint: '如需更改註冊方式，請進入控制面板。',
 		},
 		_communityRecovery: {
+			saveUnconfirmed: '未能確認儲存結果，請先核對目前的設定，再決定是否重新儲存。',
+			reconnecting: '正在重新連線…',
 			noScript: '請啟用 JavaScript。',
 			title: '服務暫時不可用',
 			serverError: '請稍後再試。如果仍然打不開，可以把錯誤編號發給管理員。',
