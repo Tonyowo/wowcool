@@ -28,7 +28,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</div>
 		</div>
-		<MkResult v-else-if="error?.code === 'NO_SUCH_NOTE'" type="notFound" :text="i18n.ts._communityViewing.unavailable">
+		<MkResult v-else-if="error?.code === 'NO_SUCH_NOTE'" class="_panel" type="notFound" :text="i18n.ts._communityViewing.unavailable">
 			<div class="_buttonsCenter">
 				<MkButton v-if="targetId" type="routerLink" rounded :to="'/notes/' + targetId">{{ i18n.ts._communityContent.viewComment }}</MkButton>
 				<MkButton v-if="!$i && isAvailableBasicTimeline('local')" type="routerLink" primary rounded to="/timeline">{{ i18n.ts._communityViewing.browse }}</MkButton>
@@ -36,7 +36,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkButton v-if="canGoBack" rounded @click="goBack">{{ i18n.ts.goBack }}</MkButton>
 			</div>
 		</MkResult>
-		<MkError v-else-if="error" @retry="fetchNote()"/>
+		<MkError v-else-if="error" class="_panel" @retry="fetchNote()"/>
 		<MkLoading v-else/>
 	</div>
 	<template #footer>

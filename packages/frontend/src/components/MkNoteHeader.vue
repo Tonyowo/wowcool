@@ -75,7 +75,7 @@ const isEdited = computed(() => props.note.updatedAt != null && props.note.updat
 	margin-inline: 4px;
 	padding: 1px 5px;
 	border-radius: 5px;
-	font-size: 0.78em;
+	font-size: var(--MI-captionSize);
 	color: color-mix(in srgb, var(--MI_THEME-accent) 85%, var(--MI_THEME-fg));
 	background: var(--MI_THEME-accentedBg);
 }

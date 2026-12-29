@@ -129,11 +129,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<button v-for="key in (summary.reviews.length || notes.length || summary.more || hasMore || sort !== 'latest' ? visibleSorts : [])" :key="key" class="_button" :class="$style.sort" :aria-pressed="sort === key" :disabled="busy || loading" @click="changeSort(key)">{{ sortLabels[key] }}</button>
 				</div>
 				<div v-if="sort === 'following'" :class="$style.hint">
-					<small>{{ summary.reviews.length || notes.length || fetching || hasMore || error ? kp.friendsHint : kp.friendsEmpty }}</small>
+					<small>{{ reviewsPendingOrPresent || notes.length || fetching || hasMore || error ? kp.friendsHint : kp.friendsEmpty }}</small>
 					<MkA class="_link" to="/works/peers" @click.capture.exact="returnToFriends = true">{{ kp.peersTitle }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 				</div>
-				<p v-else-if="!editing && !summary.reviews.length && !notes.length && !fetching && !hasMore && !error"><small>{{ kp.noReviews }}</small></p>
-				<small v-if="sort !== 'following' && focus && !summary.reviews.some(matches)">{{ kp.reviewGone }}</small>
+				<p v-else-if="!editing && !focus && !reviewsPendingOrPresent && !notes.length && !fetching && !hasMore && !error" role="status"><small>{{ kp.noReviews }}</small></p>
+				<small v-if="sort !== 'following' && focus && !failed && !loading && !summary.reviews.some(matches)">{{ kp.reviewGone }}</small>
 			</section>
 			<template v-for="row in merged(notes, hasMore && !(error && !notes.length)).items" :key="row.key">
 				<MkNote v-if="row.note" class="_panel" :data-scroll-anchor="row.note.id" :note="row.note" :workEssayFooter="footer" homeCard withHardMute/>
@@ -308,6 +308,8 @@ let libraryRequest: AbortController | undefined;
 let scoreChanged = false;
 const busy = ref(false);
 const failed = ref(false);
+// Short reviews and long essays load separately. Both must be settled before showing an empty state.
+const reviewsPendingOrPresent = computed(() => loading.value || failed.value || summary.value?.more || !!summary.value?.reviews.length);
 const stale = ref<'changed' | 'unknown' | null>(null);
 const editing = ref(false);
 const locked = computed(() => busy.value || !!stale.value || libraryLoading.value || libraryFailed.value);
@@ -671,7 +673,7 @@ void load();
 .panel {
 	padding: clamp(15px, 3vw, 21px);
 	overflow-wrap: anywhere;
-	small { color: var(--home-muted, var(--MI_THEME-fg)); }
+	small { font-size: var(--MI-captionSize); color: var(--home-muted, var(--MI_THEME-muted)); }
 	summary { cursor: pointer; }
 }
 .intro {
@@ -899,6 +901,15 @@ void load();
 	grid-template-columns: 38px minmax(0, 1fr);
 	gap: 10px;
 	padding-block: 16px;
+	> div { container-type: inline-size; }
+	@container (max-width: 280px) {
+		.line {
+			flex-wrap: wrap;
+			row-gap: 2px;
+			> :first-child { flex-basis: 100%; }
+			> small { margin-inline-end: auto; }
+		}
+	}
 	p { white-space: pre-wrap; line-height: var(--MI-readingLine); margin: 8px 0; overflow-wrap: anywhere; }
 }
 .avatar { width: 38px; height: 38px; }

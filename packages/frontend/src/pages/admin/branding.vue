@@ -232,6 +232,7 @@ definePage(() => ({
 	border-radius: 14px;
 	img { display: block; width: 100%; height: clamp(140px, 48cqw, 235px); object-fit: cover; }
 	div { display: grid; padding: 16px; gap: 7px; }
+	small { font-size: var(--MI-captionSize); color: var(--MI_THEME-muted); }
 	strong { font-size: 1.2rem; }
 }
 

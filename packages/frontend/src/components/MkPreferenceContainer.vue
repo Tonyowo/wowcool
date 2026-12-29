@@ -9,11 +9,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<slot></slot>
 	</div>
 	<div :class="$style.menu">
-		<i v-if="isSyncEnabled" class="ti ti-cloud-cog" style="color: var(--MI_THEME-accent); opacity: 0.7;"></i>
-		<i v-if="isAccountOverrided" class="ti ti-user-cog" style="color: var(--MI_THEME-accent); opacity: 0.7;"></i>
-		<div :class="$style.buttons">
-			<button class="_button" :aria-label="props.menuLabel ?? i18n.ts.more" style="color: var(--MI_THEME-fg)" @click="showMenu($event)"><i class="ti ti-dots"></i></button>
-		</div>
+		<i v-if="isSyncEnabled" class="ti ti-cloud-cog" aria-hidden="true"></i>
+		<i v-if="isAccountOverrided" class="ti ti-user-cog" aria-hidden="true"></i>
+		<button class="_button" :aria-label="props.menuLabel ?? i18n.ts.more" :aria-description="statusDescription" type="button" aria-haspopup="menu" @click="showMenu($event)"><i class="ti ti-dots" aria-hidden="true"></i></button>
 	</div>
 </div>
 </template>
@@ -34,6 +32,11 @@ const props = withDefaults(defineProps<{
 const isAccountOverrided = computed(() => prefer.isAccountOverrided(props.k));
 const isSyncEnabled = computed(() => prefer.isSyncEnabled(props.k));
 
+const statusDescription = computed(() => [
+	isSyncEnabled.value && i18n.ts.syncBetweenDevices,
+	isAccountOverrided.value && i18n.ts.overrideByAccount,
+].filter(Boolean).join(' · ') || undefined);
+
 function showMenu(ev: PointerEvent, contextmenu?: boolean) {
 	if (contextmenu) {
 		void os.contextMenu(prefer.getPerPrefMenu(props.k), ev);
@@ -48,26 +51,6 @@ function showMenu(ev: PointerEvent, contextmenu?: boolean) {
 	position: relative;
 	display: flex;
 
-	&:hover {
-		&::before {
-			content: '';
-			position: absolute;
-			top: -8px;
-			left: -8px;
-			width: calc(100% + 16px);
-			height: calc(100% + 16px);
-			border-radius: 8px;
-			background: light-dark(rgba(0, 0, 0, 0.02), rgba(255, 255, 255, 0.02));
-			pointer-events: none;
-		}
-
-		.menu {
-			.buttons {
-				opacity: 0.7;
-			}
-		}
-	}
-
 	.body {
 		min-width: 0;
 		flex: 1;
@@ -75,28 +58,30 @@ function showMenu(ev: PointerEvent, contextmenu?: boolean) {
 
 	.menu {
 		display: flex;
-		gap: 8px;
+		flex: none;
 		align-items: center;
-		margin-left: 12px;
-		font-size: 12px;
-		padding-left: 8px;
-		border-left: solid 1px var(--MI_THEME-divider);
+		gap: 4px;
+		margin-inline-start: 10px;
+		color: var(--MI_THEME-accent);
+		font-size: 1rem;
 
-		&:hover {
-			.buttons {
-				opacity: 1;
+		button {
+			display: grid;
+			place-items: center;
+			min-width: var(--MI-touchTarget);
+			min-height: var(--MI-touchTarget);
+			border-radius: 50%;
+			color: var(--MI_THEME-muted);
+
+			&:hover, &:focus-visible {
+				color: var(--MI_THEME-accent);
+				background: var(--MI_THEME-accentedBg);
 			}
-		}
-
-		.buttons {
-			opacity: 0.3;
 		}
 	}
 }
 
 .root.sync {
 	align-items: center;
-	.menu .buttons { opacity: 1; }
-	button { min-width: 44px; min-height: 44px; }
 }
 </style>

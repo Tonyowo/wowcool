@@ -232,9 +232,22 @@ definePage(() => ({ title: labels.title, icon: 'ti ti-rosette-discount-check' })
 
 <style lang="scss" module>
 .page { --MI_SPACER-w: 740px; container-type: inline-size; }
-.panel { padding: clamp(14px, 3vw, 22px); overflow-wrap: anywhere; }
+.panel {
+	padding: clamp(14px, 3vw, 20px);
+	border: 1px solid var(--MI_THEME-divider);
+	overflow-wrap: anywhere;
+	small { font-size: var(--MI-captionSize); color: var(--MI_THEME-muted); line-height: 1.55; }
+}
 .heading, .row, .search { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
-.search { align-items: end; > :first-child { flex: 1; min-width: 0; } }
+.search {
+	align-items: end;
+	> :first-child { flex: 1; min-width: 0; }
+	> button { --MI-controlHeight: var(--MI-formHeight); }
+	@container (max-width: 380px) {
+		gap: 8px;
+		> button { min-width: 5.5rem; }
+	}
+}
 .kinds {
 	display: grid;
 	grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -254,6 +267,9 @@ definePage(() => ({ title: labels.title, icon: 'ti ti-rosette-discount-check' })
 }
 .guide summary {
 	cursor: pointer;
+	min-height: var(--MI-touchTarget);
+	box-sizing: border-box;
+	line-height: 24px;
 	color: var(--MI_THEME-accent);
 	padding-block: 10px;
 }
@@ -263,10 +279,18 @@ definePage(() => ({ title: labels.title, icon: 'ti ti-rosette-discount-check' })
 	font-weight: 600;
 }
 
-.heading { flex-wrap: wrap; }
+.heading { flex-wrap: wrap; font-size: var(--MI-sectionTitle); }
 .heading > a { display: inline-flex; align-items: center; min-height: 40px; gap: 4px; }
 .buttons { flex-wrap: wrap; }
-.badge { display: flex; flex-wrap: wrap; gap: 0 .35em; overflow-wrap: anywhere; line-height: 1.6; }
+.badge {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 4px .35em;
+	overflow-wrap: anywhere;
+	font-size: .94rem;
+	line-height: 1.6;
+}
 .identities { white-space: pre-line; }
 .description { --MI-textareaMinHeight: 82px; }
 .exceeded { color: var(--MI_THEME-error); font-weight: bold; }

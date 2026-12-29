@@ -712,28 +712,7 @@ const keymap = {
 <style lang="scss" module>
 @use './note-actions.scss' as actions;
 
-.sourceLink {
-	display: inline-block;
-	max-width: 100%;
-	vertical-align: bottom;
-}
-
-.editorialTopics a[href^="/tags/"] {
-	margin-inline-end: .35em;
-	font-weight: 500;
-	display: inline-block;
-	max-width: 100%;
-	line-height: max(24px, 1.6em);
-	vertical-align: bottom;
-}
-
-.editorialSources,
-.editorialTopics {
-	margin-top: 8px;
-	font-size: .94em;
-	line-height: 1.6;
-	overflow-wrap: anywhere;
-}
+@include actions.editorial-footer;
 
 .root {
 	position: relative;
@@ -1384,13 +1363,15 @@ const keymap = {
 
 .miniReply {
 	display: block;
+	box-sizing: border-box;
+	min-height: var(--MI-touchTarget);
 	width: 100%;
 	margin-top: 10px;
 	padding: 10px 12px;
 	border-radius: 10px;
 	text-align: start;
 	background: var(--MI_THEME-bg);
-	line-height: 1.55;
+	line-height: var(--MI-replyLine);
 
 	> span {
 		display: -webkit-box;
@@ -1401,7 +1382,14 @@ const keymap = {
 	}
 
 	b { margin-inline-end: 6px; }
-	small { margin-inline-end: 12px; color: var(--MI_THEME-accent); }
+	small {
+		margin-inline-end: 8px;
+		padding: 1px 5px;
+		border-radius: 5px;
+		color: var(--MI_THEME-accent);
+		background: var(--MI_THEME-accentedBg);
+		font-size: var(--MI-captionSize);
+	}
 	&:hover { background: var(--MI_THEME-buttonHoverBg); }
 }
 
@@ -1563,6 +1551,14 @@ const keymap = {
 		font-size: 1rem;
 	}
 
+	@container (max-width: 500px) {
+		&:not(.channelCard) {
+			.article { display: grid; }
+			.main { display: contents; }
+			.text { margin-top: 0; font-size: 1.06rem; }
+		}
+	}
+
 	&.showActionsOnlyHover .footer {
 		right: 54px;
 		width: min(calc(100% - 80px), 380px);
@@ -1602,7 +1598,7 @@ const keymap = {
 		}
 
 		.footer {
-			margin: 2px -5px 0 2px;
+			margin: 2px -5px 0;
 		}
 
 		.footerButton {
@@ -1654,7 +1650,7 @@ const keymap = {
 	display: none;
 	@container (min-width: 164px) {
 		display: inline;
-		font-size: .86rem;
+		font-size: var(--MI-captionSize);
 		white-space: nowrap;
 	}
 }

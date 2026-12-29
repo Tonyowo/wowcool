@@ -31,7 +31,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</article>
 	<MkError v-if="failed" @retry="load"/>
 	<MkLoading v-else-if="busy"/>
-	<div v-else-if="!rows.length" :class="$style.empty">{{ l.empty }}</div>
+	<MkResult v-else-if="!rows.length" type="empty" emptyIcon="ti-badge-cc" :text="l.empty"/>
 	<button v-else-if="more" class="_textButton" @click="load">{{ i18n.ts.loadMore }}</button>
 </section>
 </template>
@@ -188,5 +188,4 @@ onBeforeUnmount(() => request?.abort());
 }
 .avatar.avatar { width: 44px; height: 44px; flex: none; }
 .cover { width: 54px; flex: none; }
-.empty { padding: 40px 0; text-align: center; color: var(--MI_THEME-muted); }
 </style>

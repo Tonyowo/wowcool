@@ -220,6 +220,13 @@ describe('MkMediaList', () => {
 		assert.strictEqual(view.container.querySelectorAll('[data-id]').length, visible);
 	});
 
+	test('a failed ninth thumbnail still reports the remaining images', () => {
+		const mediaList = Array.from({ length: 10 }, (_, i) => file(i, i === 8 ? { thumbnailUrl: null, url: '' } : {}));
+		const view = render(MkMediaList, { props: { mediaList }, global: { directives, components } });
+		assert.include(view.getByRole('status').textContent, '+1');
+		assert.lengthOf(view.container.querySelectorAll('[data-media-failed] button'), 1);
+	});
+
 	test.each([false, true])('overflowing media opens all eighteen files at the ninth tile (imageNewTab=%s)', async imageNewTab => {
 		preferState.imageNewTab = imageNewTab;
 		const view = renderMediaList(18);

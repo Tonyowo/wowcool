@@ -347,7 +347,7 @@ test('wowcool offers five distinct readable palettes per mode and hides legacy c
 				assert.equal(colors.brand, colors.accent);
 				assert.equal(colors.wallpaperTint, tinycolor(light.props.brand).toRgbString());
 			}
-			for (const [text, surface] of [['fg', 'panel'], ['fg', 'bg'], ['muted', 'panel'], ['muted', 'bg'], ['muted', 'accentedBg'], ['accent', 'panel'], ['accent', 'accentedBg'], ['link', 'panel'], ['link', 'bg'], ['fgOnAccent', 'accent'], ['primaryButtonFg', 'primaryButton'], ['primaryButtonFg', 'primaryButtonHover']]) {
+			for (const [text, surface] of [['fg', 'panel'], ['fg', 'bg'], ['muted', 'panel'], ['muted', 'bg'], ['muted', 'accentedBg'], ['muted', 'buttonBg'], ['accent', 'buttonHoverBg'], ['accent', 'panel'], ['accent', 'accentedBg'], ['link', 'panel'], ['link', 'bg'], ['fgOnAccent', 'accent'], ['primaryButtonFg', 'primaryButton'], ['primaryButtonFg', 'primaryButtonHover']]) {
 				assert.isAtLeast(tinycolor.readability(colors[text], colors[surface]), 4.5, theme.name + ' ' + text);
 			}
 		}

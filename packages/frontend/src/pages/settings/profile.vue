@@ -54,7 +54,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</details>
 			<div :class="$style.editorActions">
 				<span role="status">{{ saved && !Object.keys(changes).length ? i18n.ts.saved : '' }}</span>
-				<button class="_button" :class="$style.save" :disabled="saving || !Object.keys(changes).length" @click="saveBasic">{{ i18n.ts.save }}</button>
+				<button class="_buttonPrimary" :class="$style.save" :disabled="saving || !Object.keys(changes).length" @click="saveBasic">{{ i18n.ts.save }}</button>
 			</div>
 		</div>
 
@@ -609,6 +609,7 @@ definePage(() => ({
 	box-shadow: var(--home-shadow);
 	color: var(--home-ink, var(--MI_THEME-fg));
 	--MI-formHeight: 50px;
+	--MI-formFieldBg: var(--MI_THEME-bg);
 	--MI-controlRadius: 11px;
 	--MI-formBorder: var(--MI_THEME-inputBorder);
 
@@ -701,6 +702,7 @@ definePage(() => ({
 	}
 
 	small {
+		font-size: var(--MI-captionSize);
 		margin-inline-start: 6px;
 		color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 	}
@@ -723,8 +725,6 @@ definePage(() => ({
 }
 
 .save {
-	background: var(--MI_THEME-accent);
-	color: var(--MI_THEME-fgOnAccent);
 	padding: 0 24px;
 	min-height: 44px;
 	border-radius: 99px;
@@ -732,12 +732,10 @@ definePage(() => ({
 	font-weight: bold;
 
 	&:disabled { opacity: .5; }
-	&:not(:disabled):hover { background: var(--MI_THEME-accentDarken); }
 }
 
 @container (max-width: 540px) {
 	.editor {
-		--MI-formFieldBg: var(--MI_THEME-bg);
 		padding: 0 17px 20px;
 		border-radius: 0;
 		@media (min-width: 961px) { border-radius: 0 0 var(--MI-radius) var(--MI-radius); overflow: clip; }

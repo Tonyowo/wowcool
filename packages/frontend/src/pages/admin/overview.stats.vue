@@ -138,7 +138,7 @@ onMounted(load);
 	}
 
 	header { flex-wrap: nowrap; }
-	header strong, .period strong { font-size: 1.08rem; color: var(--home-ink, var(--MI_THEME-fg)); }
+	header strong, .period strong { font-size: var(--MI-sectionTitle); color: var(--home-ink, var(--MI_THEME-fg)); }
 	header button {
 		margin-inline-start: auto;
 		flex: 0 0 44px;
@@ -151,9 +151,14 @@ onMounted(load);
 
 	.period {
 		justify-content: space-between;
+		@container adminForm (max-width: 26rem) {
+			flex-wrap: nowrap;
+			> div { flex-direction: column; align-items: start; gap: 2px; }
+			a { flex: none; }
+		}
 		a { font-size: .94rem; display: inline-flex; align-items: center; gap: 4px; min-height: 44px; margin-inline-start: auto; }
 	}
-	small { color: var(--home-muted, var(--MI_THEME-fg)); font-size: .88rem; }
+	small { color: var(--home-muted, var(--MI_THEME-fg)); font-size: var(--MI-captionSize); line-height: 1.5; }
 }
 
 .totals {
@@ -190,11 +195,14 @@ onMounted(load);
 }
 
 .card {
+	display: flex;
+	flex-direction: column;
+	justify-content: space-between;
 	padding: 12px;
 	border-radius: 12px;
 	background: var(--MI_THEME-bg);
 	overflow-wrap: anywhere;
-	span { display: flex; align-items: center; gap: 6px; font-size: .92rem; }
+	span { display: flex; align-items: center; gap: 6px; font-size: .92rem; text-wrap: balance; }
 	i { color: var(--MI_THEME-accent); font-size: 1.15rem; }
 	div { margin-top: 5px; font-variant-numeric: tabular-nums; }
 	b { font-size: 1.38rem; }
@@ -202,15 +210,21 @@ onMounted(load);
 	@container adminForm (max-width: 380px) { padding: 10px 8px; }
 }
 
+@container adminForm (width < 25rem) {
+	.grid { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+	.card { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 4px 8px; padding: 8px 12px; }
+	.card div { margin: 0 0 0 auto; }
+}
+
 @container adminForm (width < 22rem) {
-	.totals, .grid { grid-template-columns: minmax(0, 1fr); }
-	.totals > div, .card {
+	.totals { grid-template-columns: minmax(0, 1fr); }
+	.totals > div {
 		display: flex;
 		align-items: center;
 		flex-wrap: wrap;
 		gap: 4px 8px;
 	}
-	.totals dd, .card div { margin: 0 0 0 auto; }
+	.totals dd { margin: 0 0 0 auto; }
 	.totals small { flex-basis: 100%; }
 }
 </style>

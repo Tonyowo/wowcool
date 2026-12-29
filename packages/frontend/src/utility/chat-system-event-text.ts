@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import * as mfm from 'mfm-js';
 import { i18n } from '@/i18n.js';
 import { lang } from '@@/js/config.js';
 import * as Misskey from 'misskey-js';
@@ -147,12 +148,18 @@ export function broadcastBody(text: string): string {
 	return match?.index === 0 ? trimmed.slice(match[0].length).trimStart() : text;
 }
 
+// Keep bare URLs and code intact. Only named links have a shorter readable label.
+export function chatExcerpt(text: string): string {
+	if (!text.includes('](')) return text;
+	return mfm.toString(mfm.parse(text).flatMap<mfm.MfmNode>(node => node.type === 'link' ? node.children : [node]));
+}
+
 export function formatChatMessagePreviewText(message: ChatMessageLike): string {
 	if (isSystemChatMessage(message)) {
 		return formatChatSystemEventText(message);
 	}
 
-	const text = message.text?.trim();
+	const text = chatExcerpt(message.text?.trim() ?? '');
 	if (message.file) {
 		const label = attachmentLabel(message.file.type);
 		return text ? `[${label}] ${text}` : label;

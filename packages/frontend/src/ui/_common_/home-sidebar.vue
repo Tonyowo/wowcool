@@ -200,12 +200,12 @@ watch(authors, list => { if (offset.value >= list.length) offset.value = 0; });
 	}
 
 	header > i, .topic > i {
-		color: var(--MI_THEME-brand, var(--MI_THEME-accent));
+		color: var(--MI_THEME-accent);
 	}
 
 	header strong {
 		flex: 1;
-		font-size: 1.1rem;
+		font-size: var(--MI-sectionTitle);
 	}
 
 	header a, header button, small {

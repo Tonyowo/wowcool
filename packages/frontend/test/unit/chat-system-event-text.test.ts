@@ -7,6 +7,20 @@ import { describe, expect, test } from 'vitest';
 import { i18n } from '@/i18n.js';
 import { attachmentLabel, broadcastBody, mentionsEveryone, formatChatMessagePreviewText, shouldShowChatHistorySenderSubline } from '@/utility/chat-system-event-text.js';
 
+describe('chat excerpts', () => {
+	test('keeps the line break between a quotation and a named link', () => {
+		expect(formatChatMessagePreviewText({ text: '> hello\n[album](https://example.org/album)' })).toBe('> hello\nalbum');
+	});
+
+	test('keeps bare links and code but abbreviates named links in captions', () => {
+		const link = '[周末相册](https://example.org/album?day=1)';
+		const url = 'https://example.org/2';
+		expect(formatChatMessagePreviewText({ text: link + ' ' + url, file: { type: 'image/jpeg' } })).toBe('[' + i18n.ts.image + '] 周末相册 ' + url);
+		const code = '\x60' + link + '\x60';
+		expect(formatChatMessagePreviewText({ text: code })).toBe(code);
+	});
+});
+
 describe('shouldShowChatHistorySenderSubline', () => {
 	test('returns false for group system events to avoid duplicate actor labels', () => {
 		expect(shouldShowChatHistorySenderSubline({

@@ -519,7 +519,7 @@ definePage(() => ({ title: kp.name, icon: 'ti ti-star' }));
 	> :first-child { margin-right: auto; }
 	small, b { flex: none; }
 }
-.rule, .author small { color: var(--home-muted, var(--MI_THEME-fg)); font-size: 12px; }
+.rule, .author small { color: var(--MI_THEME-muted); font-size: var(--MI-captionSize); line-height: 1.5; }
 .section b { color: color-mix(in srgb, var(--MI_THEME-fg) 42%, var(--MI_THEME-warn)); margin-right: 3px; }
 .review {
 	display: grid;
@@ -754,7 +754,7 @@ definePage(() => ({ title: kp.name, icon: 'ti ti-star' }));
 	grid-template-columns: minmax(0, 1fr);
 	gap: 14px;
 	h2 { margin: 0; font-size: var(--MI-sectionTitle); }
-	i { color: var(--MI_THEME-brand, var(--MI_THEME-accent)); }
+	h2 i { color: var(--MI_THEME-accent); }
 }
 
 .selections {
@@ -815,7 +815,7 @@ definePage(() => ({ title: kp.name, icon: 'ti ti-star' }));
 		&:has(> :nth-child(4)) {
 			grid-auto-columns: calc((100% - 30px) / 3.4);
 			@media (max-width: 359px) {
-				grid-auto-columns: calc((100% - 20px) / 2.65);
+				grid-auto-columns: calc((100% - 20px) / 2.25);
 			}
 		}
 		overflow-x: auto;

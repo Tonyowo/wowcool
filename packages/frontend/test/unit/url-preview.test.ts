@@ -4,7 +4,7 @@
  */
 
 import * as mfm from 'mfm-js';
-import { describe, test, assert, afterEach } from 'vitest';
+import { describe, test, assert, afterEach, vi } from 'vitest';
 import { render, cleanup, type RenderResult } from '@testing-library/vue';
 import type { SummalyResult } from '@misskey-dev/summaly';
 import { components } from '@/components/index.js';
@@ -135,6 +135,13 @@ describe('MkUrlPreview', () => {
 
 		return result;
 	};
+
+	test('does not repeat a title in the compact description', async () => {
+		const url = 'https://example.org/news';
+		const { container } = await renderPreviewBy({ url, title: 'Weekend', description: ' Weekend ' }, 200, true);
+		assert.strictEqual(container.querySelector('article h1')?.textContent, 'Weekend');
+		assert.isNull(container.querySelector('article > p'));
+	});
 
 	const renderAndOpenPreview = async (summary: Partial<SummalyResult>): Promise<HTMLIFrameElement | null> => {
 		const mkUrlPreview = await renderPreviewBy(summary);
@@ -435,6 +442,25 @@ describe('MkUrlPreview', () => {
 		});
 		assert.exists(iframe, 'iframe should exist');
 		assert.strictEqual(iframe?.parentElement?.style.paddingTop, '200px');
+	});
+
+	test('a timed out detail preview needs explicit consent before loading X', async () => {
+		vi.useFakeTimers();
+		const url = 'https://x.com/i/web/status/1685072521782325249';
+		const fetch = vi.spyOn(window, 'fetch').mockImplementationOnce((_, options) => new Promise((_resolve, reject) => {
+			options?.signal?.addEventListener('abort', () => reject(new Error('timeout')));
+		}));
+		try {
+			const { container } = render(MkUrlPreview, { props: { url, detail: true }, global: { directives, components } });
+			await vi.advanceTimersByTimeAsync(10000);
+			assert.strictEqual(container.querySelector('article')?.getAttribute('aria-busy'), 'false');
+			assert.strictEqual(container.querySelector('a')?.getAttribute('href'), url);
+			assert.isNull(container.querySelector('iframe'));
+			assert.exists(container.querySelector('button'));
+		} finally {
+			fetch.mockRestore();
+			vi.useRealTimers();
+		}
 	});
 
 	test('Loading a tweet in iframe', async () => {

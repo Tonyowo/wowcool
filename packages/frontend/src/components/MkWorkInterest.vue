@@ -85,6 +85,6 @@ async function save(id: string, next: 'want' | 'doing' | 'done', previous?: NonN
 	&:hover { background: color-mix(in srgb, var(--MI_THEME-accent) 18%, var(--MI_THEME-panel)); }
 	&.saved { background: var(--MI_THEME-buttonBg); color: var(--MI_THEME-fg); }
 	i { color: inherit; }
-	@media (pointer: coarse) { min-height: 42px; padding-inline: 6px; }
+	@media (pointer: coarse) { min-height: var(--MI-touchTarget); padding-inline: 6px; }
 }
 </style>

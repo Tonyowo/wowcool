@@ -331,7 +331,7 @@ if (props.step === 'topics') {
 
 			&[aria-pressed=true] {
 				background: var(--MI_THEME-accentedBg);
-				box-shadow: inset 0 0 0 1px var(--MI_THEME-brand, var(--MI_THEME-accent));
+				box-shadow: inset 0 0 0 1px var(--MI_THEME-accent);
 			}
 
 			@media (max-width: 600px) {

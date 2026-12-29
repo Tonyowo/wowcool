@@ -89,14 +89,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</div>
 					</div>
 
-					<div v-else-if="messages.length === 0">
-						<div class="_gaps" style="text-align: center;">
-							<div>{{ i18n.ts._chat.noMessagesYet }}</div>
-							<template v-if="room">
-								<div>{{ i18n.ts._chat.inviteUserToChat }}</div>
-							</template>
-						</div>
-					</div>
+					<MkResult v-else-if="messages.length === 0" type="empty" emptyIcon="ti-messages" :text="i18n.ts._chat.noMessagesYet">
+						<div v-if="room?.canInvite && $i.policies.chatAvailability === 'available'">{{ i18n.ts._chat.inviteUserToChat }}</div>
+					</MkResult>
 
 					<div v-else ref="timelineEl" class="_gaps">
 						<div v-if="!canFetchMore && messages.length" :class="$style.stamp">
@@ -1757,11 +1752,11 @@ definePage(computed(() => {
 
 .dateDivider {
 	display: flex;
-	font-size: 85%;
+	font-size: var(--MI-captionSize);
 	align-items: center;
 	justify-content: center;
 	gap: 0.5em;
-	opacity: 0.75;
+	color: var(--MI_THEME-muted);
 	border: solid 0.5px var(--MI_THEME-divider);
 	border-radius: 999px;
 	width: fit-content;

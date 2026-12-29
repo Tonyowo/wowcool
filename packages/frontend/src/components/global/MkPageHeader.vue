@@ -384,7 +384,7 @@ onUnmounted(() => {
 		font-size: 1.07rem;
 		--home-tab-padding: 17px;
 		--home-underline-inset: 11px;
-		--home-underline: var(--MI_THEME-brand, var(--MI_THEME-accent));
+		--home-underline: var(--MI_THEME-accent);
 		--home-tab-color: var(--home-ink);
 		--home-tab-weight: 400;
 	}

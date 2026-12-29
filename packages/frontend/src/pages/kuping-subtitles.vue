@@ -12,7 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 	</template>
 	<div :class="feed.feed">
-		<MkError v-if="failed" @retry="load()"/>
+		<MkError v-if="failed" class="_panel" @retry="load()"/>
 		<MkLoading v-else-if="loading"/>
 		<div v-else-if="!subtitleId && !$i?.canPublishSubtitles" class="_panel" :class="$style.panel">{{ l.denied }}</div>
 		<XList v-else-if="manage" :key="initialState" :drafts="initialState === 'draft'"/>
@@ -43,11 +43,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<strong>{{ l.note }}</strong>
 					<div :class="$style.note">{{ entry.note }}</div>
 				</div>
+				<small v-if="hostname"><i class="ti ti-link" aria-hidden="true"></i> <bdi>{{ hostname }}</bdi></small>
 				<div :class="$style.actions">
 					<a :class="$style.primary" :href="entry.url" target="_blank" rel="noopener noreferrer nofollow ugc">{{ video ? l.openVideo : l.get }} <i class="ti ti-external-link" aria-hidden="true"></i></a>
 					<button class="_button" :disabled="sharing" :aria-busy="sharing" @click="share"><i class="ti ti-share" aria-hidden="true"></i> {{ l.share }}</button>
 				</div>
-				<small>{{ hostname }}</small>
 			</section>
 			<form v-else class="_panel _gaps" :class="$style.panel" @submit.prevent="save('public')">
 				<fieldset :disabled="saving" class="_gaps">
@@ -100,7 +100,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</fieldset>
 			</form>
 		</template>
-		<div v-else class="_panel" :class="$style.panel">{{ l.missing }}</div>
+		<div v-else class="_panel"><MkResult type="notFound" :text="l.missing"/></div>
 	</div>
 </PageWithHeader>
 </template>
@@ -369,7 +369,7 @@ definePage(() => ({ title: heading.value, icon: 'ti ti-badge-cc' }));
 .panel {
 	padding: clamp(16px, 4vw, 26px);
 	overflow-wrap: anywhere;
-	small { opacity: .75; }
+	small { font-size: var(--MI-captionSize); line-height: 1.55; color: var(--MI_THEME-muted); overflow-wrap: anywhere; }
 	fieldset {
 		border: 0;
 		margin: 0;
@@ -402,7 +402,6 @@ definePage(() => ({ title: heading.value, icon: 'ti ti-badge-cc' }));
 }
 .row {
 	> div { min-width: 0; overflow-wrap: anywhere; }
-	small { font-size: var(--MI-captionSize); line-height: 1.55; color: var(--MI_THEME-muted); }
 	display: flex;
 	align-items: center;
 	gap: 14px;
@@ -442,7 +441,19 @@ definePage(() => ({ title: heading.value, icon: 'ti ti-badge-cc' }));
 	}
 }
 .tags span { min-height: 30px; font-size: .9em; }
-.episodes { max-height: 188px; overflow-y: auto; }
+.episodes {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 5.2rem), 1fr));
+	max-height: 200px;
+	overflow-y: auto;
+	font-variant-numeric: tabular-nums;
+
+	> button {
+		min-height: var(--MI-touchTarget);
+		padding-inline: 4px;
+		&[aria-pressed=true] { box-shadow: inset 0 0 0 1px currentColor; }
+	}
+}
 .actions {
 	> * { flex: 1 auto; border-radius: 30px; min-height: 44px; }
 	.primary { background: var(--MI_THEME-accent); color: var(--MI_THEME-fgOnAccent); font-weight: 600; }

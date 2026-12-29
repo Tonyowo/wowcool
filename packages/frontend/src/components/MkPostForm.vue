@@ -3027,7 +3027,7 @@ defineExpose({
 		&:enabled:active { background: var(--MI_THEME-accentedBg); }
 		@container (max-width: 539px) {
 			gap: 3px;
-			span { font-size: clamp(11px, 3.4cqi, .9rem); }
+			span { font-size: clamp(12px, 3.4cqi, .9rem); }
 		}
 		@container (min-width: 540px) {
 			flex-direction: row;

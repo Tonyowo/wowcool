@@ -191,7 +191,7 @@ definePage(() => ({ title: title.value, icon: 'ti ti-shield-check' }));
 </script>
 
 <style lang="scss" module>
-.state { font-weight: 400; color: var(--MI_THEME-muted, var(--MI_THEME-fg)); }
+.state { font-size: var(--MI-captionSize); font-weight: 400; color: var(--MI_THEME-muted, var(--MI_THEME-fg)); }
 .log { padding-block: 12px; border-bottom: 1px solid var(--MI_THEME-divider); }
 .history {
 	display: flex;

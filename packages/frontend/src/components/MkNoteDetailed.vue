@@ -714,28 +714,7 @@ const keymap = {
 	gap: 4px 14px;
 }
 
-.sourceLink {
-	display: inline-block;
-	max-width: 100%;
-	vertical-align: bottom;
-}
-
-.editorialTopics a[href^="/tags/"] {
-	margin-inline-end: .35em;
-	font-weight: 500;
-	display: inline-block;
-	max-width: 100%;
-	line-height: max(24px, 1.6em);
-	vertical-align: bottom;
-}
-
-.editorialSources,
-.editorialTopics {
-	margin-top: 8px;
-	font-size: .94em;
-	line-height: 1.6;
-	overflow-wrap: anywhere;
-}
+@include actions.editorial-footer;
 
 .workSearch {
 	display: inline-flex;
@@ -1346,7 +1325,7 @@ const keymap = {
 			inset: auto 12px 0;
 			height: 3px;
 			border-radius: 3px;
-			background: var(--MI_THEME-brand, var(--MI_THEME-accent));
+			background: var(--MI_THEME-accent);
 		}
 	}
 	@container (max-width: 490px) {

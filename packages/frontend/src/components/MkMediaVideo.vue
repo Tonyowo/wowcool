@@ -151,9 +151,9 @@ defineExpose<MediaComponentExposes>({
 		outline-offset: -3px;
 	}
 
-	&:hover {
-		.playIcon {
-			scale: 1.2;
+	@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+		&:hover .playIcon {
+			scale: 1.08;
 		}
 	}
 }

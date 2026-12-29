@@ -213,32 +213,16 @@ function show() {
 </script>
 
 <style lang="scss" module>
-.label {
-	font-size: var(--MI-formLabelSize, 1rem);
-	font-weight: 600;
-	line-height: 1.5;
-	padding: 0 0 var(--MI-formLabelGap, 6px);
-	user-select: none;
+@use "./form/field.scss" as field;
 
-	&:empty {
-		display: none;
-	}
-}
+.label { @include field.label; }
 
-.caption {
-	font-size: var(--MI-captionSize, .9rem);
-	line-height: 1.55;
-	padding: var(--MI-formCaptionGap, 6px) 0 0;
-	color: var(--MI_THEME-muted);
-
-	&:empty {
-		display: none;
-	}
-}
+.caption { @include field.caption; }
 
 .input {
 	position: relative;
 	cursor: pointer;
+	border-radius: var(--MI-controlRadius);
 
 	&.inline {
 		display: inline-block;
@@ -248,7 +232,6 @@ function show() {
 	&.focused {
 		> .inputCore {
 			border-color: var(--MI_THEME-accent) !important;
-			//box-shadow: 0 0 0 4px var(--MI_THEME-focus);
 		}
 	}
 
@@ -261,10 +244,7 @@ function show() {
 		}
 	}
 
-	&:focus-visible {
-		border-radius: var(--MI-controlRadius);
-		outline-offset: 2px;
-	}
+	@include field.focus;
 
 	&:hover {
 		> .inputCore {

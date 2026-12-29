@@ -54,7 +54,7 @@ const links = [
 				transform: translateX(-50%);
 				width: 32px;
 				height: 3px;
-				background: var(--MI_THEME-brand, var(--MI_THEME-accent));
+				background: var(--MI_THEME-accent);
 				border-radius: 8px;
 			}
 		}

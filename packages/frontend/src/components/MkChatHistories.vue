@@ -636,7 +636,7 @@ watch(() => props.filter, () => {
 	gap: 4px;
 	padding: 4px 8px;
 	border-radius: 999px;
-	font-size: 0.74rem;
+	font-size: var(--MI-captionSize);
 	line-height: 1;
 	background: color-mix(in srgb, var(--MI_THEME-bg) 78%, var(--MI_THEME-panel) 22%);
 	border: solid 1px color-mix(in srgb, var(--MI_THEME-divider) 80%, transparent);

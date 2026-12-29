@@ -48,8 +48,9 @@ defineProps<{
 }
 
 .description {
-	font-size: 0.85em;
-	color: color(from var(--MI_THEME-fg) srgb r g b / 0.75);
+	font-size: var(--MI-captionSize);
+	line-height: 1.55;
+	color: var(--MI_THEME-muted);
 	margin: 0 0 8px 0;
 }
 </style>

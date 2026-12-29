@@ -7,6 +7,7 @@ import { defineComponent } from 'vue';
 import { afterEach, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/vue';
 import { i18n } from '@/i18n.js';
+import MkResult from '@/components/global/MkResult.vue';
 import SubtitleList from '@/pages/kuping-subtitle-list.vue';
 import Subtitles from '@/pages/kuping-subtitles.vue';
 
@@ -38,7 +39,7 @@ function openPage(props: { workId?: string; subtitleId?: string; editionId?: str
 		components: { Subtitles },
 		props: ['active', 'route'],
 		template: '<KeepAlive><Subtitles v-if="active" v-bind="route"/></KeepAlive>',
-	}), { props: { active: true, route: props }, global: { stubs: {
+	}), { props: { active: true, route: props }, global: { components: { MkResult }, stubs: {
 		PageWithHeader: { template: '<main><slot/></main>' },
 		MkA: { props: ['to'], template: '<a :href="to"><slot/></a>' },
 		MkUserName: true, MkAvatar: true, MkTime: true, MkLoading: true, MkError: true,
@@ -57,7 +58,7 @@ function subtitleTab() {
 		components: { SubtitleList },
 		props: ['active', 'workId', 'selectedEpisode'],
 		template: '<KeepAlive><SubtitleList v-if="active" :workId="workId" :selectedEpisode="selectedEpisode"/></KeepAlive>',
-	}), { props: { active: true, workId: row.work.id }, global: { stubs: {
+	}), { props: { active: true, workId: row.work.id }, global: { components: { MkResult }, stubs: {
 		MkA: { props: ['to'], template: '<a :href="to"><slot/></a>' },
 		MkUserName: true, MkAvatar: true, MkTime: true, MkLoading: true, MkError: true,
 	} } });
@@ -117,7 +118,7 @@ test('work subtitle tabs never keep another season, a late response or inaccessi
 		await view.rerender({ active: false });
 		await view.rerender({ active: true });
 		expect(api).toHaveBeenCalledTimes(attempts);
-		expect(view.container.textContent).toBe('');
+		expect(view.container.textContent).toBe(attempts === 3 ? labels.empty : '');
 	}
 });
 

@@ -48,7 +48,7 @@ onMounted(() => {
 	align-items: center;
 	padding: 16px;
 	background: var(--MI_THEME-panel);
-	border-radius: 8px;
+	border-radius: var(--MI-controlRadius);
 }
 
 .avatar {
@@ -61,12 +61,13 @@ onMounted(() => {
 .body {
 	flex: 1;
 	overflow: hidden;
-	font-size: 0.9em;
+	font-size: 1rem;
 	color: var(--MI_THEME-fg);
 	padding-right: 8px;
 }
 
 .name {
+	font-weight: 600;
 	display: block;
 	width: 100%;
 	white-space: nowrap;
@@ -78,7 +79,7 @@ onMounted(() => {
 .sub {
 	display: block;
 	width: 100%;
-	font-size: 95%;
+	font-size: var(--MI-captionSize);
 	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 	line-height: max(16px, 1.35em);
 	white-space: nowrap;

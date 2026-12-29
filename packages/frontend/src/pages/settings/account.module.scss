@@ -30,8 +30,8 @@
 		appearance: none;
 		flex: none;
 		margin: 0;
-		width: 39px;
-		height: 24px;
+		width: var(--MI-switchWidth);
+		height: var(--MI-switchHeight);
 		border-radius: 24px;
 		background: var(--MI_THEME-switchOffBg);
 		cursor: pointer;
@@ -40,15 +40,15 @@
 		&::before {
 			content: '';
 			display: block;
-			width: 18px;
-			height: 18px;
+			width: var(--MI-switchKnob);
+			height: var(--MI-switchKnob);
 			margin: 3px;
 			border-radius: 50%;
 			background: var(--MI_THEME-switchOffFg);
 		}
 
 		&:checked { background: var(--MI_THEME-switchOnBg); }
-		&:checked::before { margin-inline-start: 18px; background: var(--MI_THEME-switchOnFg); }
+		&:checked::before { margin-inline-start: calc(var(--MI-switchWidth) - var(--MI-switchKnob) - 3px); background: var(--MI_THEME-switchOnFg); }
 		@media (forced-colors: active) {
 			appearance: auto;
 			&::before { display: none; }
@@ -111,7 +111,10 @@ form:has(> .pendingSave) :is(input, select, summary) {
 }
 
 .hint {
-	margin: 18px 0 0;
+	margin: 10px 0 0;
+	line-height: 1.6;
+
+	&:first-child { margin: 0 0 16px; }
 	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 	font-size: .94rem;
 }
@@ -193,7 +196,7 @@ form:has(> .pendingSave) :is(input, select, summary) {
 		border-radius: var(--MI-controlRadius);
 		text-overflow: ellipsis;
 		cursor: pointer;
-		&:focus-visible { outline-offset: 2px; }
+		&:focus-visible { outline-offset: -2px; }
 		&:disabled { opacity: .65; cursor: default; }
 	}
 

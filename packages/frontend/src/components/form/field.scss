@@ -1,0 +1,31 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+@mixin label {
+	font-size: var(--MI-formLabelSize, 1rem);
+	font-weight: 600;
+	line-height: 1.5;
+	padding: 0 0 var(--MI-formLabelGap, 6px);
+	user-select: none;
+
+	&:empty { display: none; }
+}
+
+@mixin caption {
+	font-size: var(--MI-captionSize, .9rem);
+	line-height: 1.55;
+	padding: var(--MI-formCaptionGap, 6px) 0 0;
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+
+	&:empty { display: none; }
+}
+
+// Keep the keyboard indicator inside the control, including in clipped panels.
+@mixin focus {
+	&:focus-visible {
+		outline: 2px solid var(--MI_THEME-focus);
+		outline-offset: -2px;
+	}
+}

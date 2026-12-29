@@ -40,7 +40,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</button>
 				<button v-for="source in expanded ? chain : chain.slice(-1)" :key="source.id" class="_button" :class="$style.source" :disabled="!canLocate" :title="i18n.ts._communityContent.chatShowOriginal" @click="emit('locate', source.id)">
 					<bdi class="_nowrap">{{ source.author }}</bdi>
-					<span>{{ source.text || (attachmentLabel(sources?.get(source.id)?.file?.type)) }}</span>
+					<span>{{ source.text ? chatExcerpt(source.text) : attachmentLabel(sources?.get(source.id)?.file?.type) }}</span>
 				</button>
 				<span v-if="!chain.length">{{ i18n.ts._communityContent.chatReplyUnavailable }}</span>
 			</div>
@@ -97,7 +97,7 @@ import * as Misskey from 'misskey-js';
 import { isLink } from '@@/js/is-link.js';
 import type { MenuItem } from '@/types/menu.js';
 import type { NormalizedChatMessage } from './room.vue';
-import { attachmentLabel, broadcastBody, formatChatSystemEventText, isSystemChatMessage } from '@/utility/chat-system-event-text.js';
+import { attachmentLabel, broadcastBody, chatExcerpt, formatChatSystemEventText, isSystemChatMessage } from '@/utility/chat-system-event-text.js';
 import MkContentHidden from '@/components/MkContentHidden.vue';
 import { chatReplyChain } from './state.js';
 import { hideList, useTemporaryHide } from '@/utility/temporary-hide.js';
@@ -413,6 +413,7 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 }
 
 .systemChip {
+	box-sizing: border-box;
 	max-width: min(100%, 560px);
 	padding: 10px 14px;
 	border-radius: 999px;
@@ -426,8 +427,8 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 }
 
 .systemTime {
-	font-size: 0.75em;
-	opacity: 0.6;
+	font-size: var(--MI-captionSize);
+	color: var(--MI_THEME-muted);
 }
 
 .root {
@@ -499,7 +500,6 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 		-webkit-line-clamp: 2;
 		-webkit-box-orient: vertical;
 		overflow: hidden;
-		opacity: .8;
 	}
 }
 
@@ -507,7 +507,7 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 	position: relative;
 	margin-inline: 10px;
 	min-width: 0;
-	max-width: min(82%, calc(100% - 60px));
+	max-width: min(38rem, 82%, calc(100% - 60px));
 	&.fullWidth { width: min(100%, 240px); }
 }
 
@@ -530,7 +530,7 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 
 .owner {
 	flex: none;
-	font-size: 11px;
+	font-size: var(--MI-captionSize);
 	color: var(--MI_THEME-accent);
 	background: var(--MI_THEME-accentedBg);
 	padding: 1px 5px;
@@ -546,7 +546,7 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 	background: var(--MI_THEME-panel);
 	color: var(--MI_THEME-fg);
 	text-align: start;
-	font-size: 1rem;
+	font-size: 1.05rem;
 	line-height: var(--MI-replyLine);
 	overflow-wrap: anywhere;
 	box-shadow: 0 2px 6px color-mix(in srgb, var(--MI_THEME-fg) 3%, transparent);

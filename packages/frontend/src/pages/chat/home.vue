@@ -571,7 +571,9 @@ if (!props.side && !props.embedded) definePage(() => ({
 	position: relative;
 	flex: 0 1 112px;
 	min-width: 0;
-	padding-inline: 4px;
+	// Reserve the badge row even when all conversations have been read.
+	padding: 20px 4px 16px;
+	line-height: 1.25;
 	font-size: 1rem;
 	min-height: var(--community-header-height, 54px);
 	align-self: stretch;
@@ -586,7 +588,7 @@ if (!props.side && !props.embedded) definePage(() => ({
 			margin-inline: auto;
 			width: 42px;
 			height: 3px;
-			background: var(--MI_THEME-brand, var(--MI_THEME-accent));
+			background: var(--MI_THEME-accent);
 			border-radius: 4px;
 		}
 	}
@@ -594,15 +596,15 @@ if (!props.side && !props.embedded) definePage(() => ({
 
 .count {
 	position: absolute;
-	inset-block-start: 4px;
-	min-width: 16px;
-	padding-inline: 2px;
+	inset-block-start: 1px;
+	min-width: 18px;
+	padding-inline: 4px;
 	box-sizing: border-box;
 	border-radius: 10px;
 	background: var(--MI_THEME-accentedBg);
-	inset-inline-end: max(1px, 50% - 40px);
-	font-size: .72rem;
-	line-height: 16px;
+	inset-inline-end: max(0px, 50% - 45px);
+	font-size: 12px;
+	line-height: 18px;
 	font-weight: 600;
 	color: var(--MI_THEME-accent);
 	font-variant-numeric: tabular-nums;
@@ -681,7 +683,7 @@ if (!props.side && !props.embedded) definePage(() => ({
 	}
 }
 .tasks > button { flex-basis: auto; color: var(--MI_THEME-accent); }
-.unseen { font-size: .85em; color: var(--MI_THEME-accent); }
+.unseen { font-size: var(--MI-captionSize); color: var(--MI_THEME-accent); }
 .direct {
 	display: flex;
 	justify-content: flex-end;
@@ -711,7 +713,7 @@ if (!props.side && !props.embedded) definePage(() => ({
 	}
 	@container (max-width: 350px) {
 		gap: 2px;
-		> button { padding-inline: 3px; font-size: .85em; }
+		> button { padding-inline: 3px; font-size: var(--MI-captionSize); }
 	}
 }
 

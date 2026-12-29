@@ -57,6 +57,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					:showControls="false"
 					:positionLabel="count > 1 ? (index + 1) + '/' + count : undefined"
 					:hidePosition="count > 4"
+					:overflowCount="index === 8 ? overflowCount : 0"
 					:class="[$style.media, overflowCount > 0 && index === 8 ? $style.overflowTile : null]" :data-overflow-label="overflowCount > 0 && index === 8 ? `+${overflowCount}` : null"
 					:image="media"
 					:raw="raw"
@@ -321,7 +322,8 @@ defineExpose({
 		place-items: center;
 		background: var(--MI-mediaBadgeBg);
 		color: var(--MI-mediaBadgeFg);
-		font-size: 1rem;
+		font-size: 1.08rem;
+		font-variant-numeric: tabular-nums;
 		font-weight: 600;
 		pointer-events: none;
 	}
@@ -331,19 +333,5 @@ defineExpose({
 	overflow: hidden; // clipにするとバグる
 	border-radius: var(--MI-controlRadius);
 	cursor: zoom-in;
-}
-
-@container (min-width: 500px) {
-	.medias.gridInWideArea {
-		display: grid;
-		aspect-ratio: auto;
-		grid-template-columns: repeat(4, 1fr);
-		grid-template-rows: auto;
-		gap: clamp(4px, 1.2cqi, 8px);
-
-		> .media {
-			aspect-ratio: 1 / 1;
-		}
-	}
 }
 </style>

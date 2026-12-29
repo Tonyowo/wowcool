@@ -5,11 +5,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div v-if="!hide && (failed || !url)" :class="$style.failed" data-media-failed data-note-click-ignore>
-	<span role="status"><i class="ti ti-photo-off" aria-hidden="true"></i> {{ i18n.ts._communityViewing.imageUnavailable }}</span>
+	<span role="status"><i class="ti ti-photo-off" aria-hidden="true"></i> {{ i18n.ts._communityViewing.imageUnavailable }} <b v-if="overflowCount">+{{ overflowCount }}</b></span>
 	<div v-if="controls" :class="$style.failedActions">
-		<button v-if="url" class="_button" type="button" @click.stop.prevent="failed = false"><i class="ti ti-refresh" aria-hidden="true"></i> {{ i18n.ts.retry }}</button>
-		<button v-if="disableImageLink" class="_button" type="button" @click.stop.prevent="onClick"><i class="ti ti-photo" aria-hidden="true"></i> {{ i18n.ts._communityViewing.originalImage }}</button>
-		<a v-else-if="image.url" :href="image.url" target="_blank" rel="noopener noreferrer" @click.stop><i class="ti ti-photo" aria-hidden="true"></i> {{ i18n.ts._communityViewing.originalImage }}</a>
+		<button v-if="url" class="_button" type="button" :title="i18n.ts.retry" @click.stop.prevent="failed = false"><i class="ti ti-refresh" aria-hidden="true"></i> {{ i18n.ts.retry }}</button>
+		<button v-if="disableImageLink" class="_button" type="button" :title="i18n.ts._communityViewing.originalImage" @click.stop.prevent="onClick"><i class="ti ti-photo" aria-hidden="true"></i> {{ i18n.ts._communityViewing.originalImage }}</button>
+		<a v-else-if="image.url" :title="i18n.ts._communityViewing.originalImage" :href="image.url" target="_blank" rel="noopener noreferrer" @click.stop><i class="ti ti-photo" aria-hidden="true"></i> {{ i18n.ts._communityViewing.originalImage }}</a>
 	</div>
 </div>
 <div v-else :class="[hide ? $style.hidden : $style.visible, (image.isSensitive && prefer.s.highlightSensitiveMedia) && $style.sensitive]" :tabindex="disableImageLink ? 0 : undefined" :role="disableImageLink ? 'button' : undefined" :aria-label="mediaLabel" @click="onClick" @keydown.enter.self.prevent="onClick" @keydown.space.self.prevent="onClick" @contextmenu.stop="openFileMenu($event, true)">
@@ -102,6 +102,7 @@ import { getFileMenu } from '@/utility/get-file-menu.js';
 const props = withDefaults(defineProps<{
 	priority?: boolean;
 	image: Misskey.entities.DriveFile;
+	overflowCount?: number;
 	raw?: boolean;
 	cover?: boolean;
 	disableImageLink?: boolean;
@@ -198,7 +199,7 @@ defineExpose<MediaComponentExposes>({
 	height: 100%;
 	background: var(--MI_THEME-bg);
 	color: var(--MI_THEME-fg);
-	font-size: 0.85em;
+	font-size: var(--MI-captionSize);
 	text-align: center;
 	overflow: auto;
 	container-type: inline-size;
@@ -224,6 +225,7 @@ defineExpose<MediaComponentExposes>({
 @container (max-width: 136px) {
 	.failed > span {
 		font-size: 0;
+		> b { font-size: var(--MI-captionSize); margin-inline-start: 4px; }
 		> i { font-size: 18px; }
 	}
 

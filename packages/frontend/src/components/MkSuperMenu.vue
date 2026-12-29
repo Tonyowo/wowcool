@@ -337,7 +337,7 @@ function searchOnKeyDown(ev: KeyboardEvent) {
 		margin-inline-start: auto;
 		padding: 3px 7px;
 		border-radius: 1em;
-		font-size: .8em;
+		font-size: var(--MI-captionSize);
 		color: var(--MI_THEME-infoWarnFg);
 		background: var(--MI_THEME-infoWarnBg);
 		overflow-wrap: anywhere;

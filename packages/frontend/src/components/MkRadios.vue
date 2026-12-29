@@ -94,15 +94,9 @@ function toggle(o: MkRadiosOption): void {
 </script>
 
 <style lang="scss" module>
-.label {
-	font-size: 0.85em;
-	padding: 0 0 8px 0;
-	user-select: none;
+@use "./form/field.scss" as field;
 
-	&:empty {
-		display: none;
-	}
-}
+.label { @include field.label; }
 
 .body {
 	display: flex;
@@ -110,15 +104,7 @@ function toggle(o: MkRadiosOption): void {
 	flex-wrap: wrap;
 }
 
-.caption {
-	font-size: 0.85em;
-	padding: 8px 0 0 0;
-	color: var(--MI_THEME-muted);
-
-	&:empty {
-		display: none;
-	}
-}
+.caption { @include field.caption; }
 
 .vertical > .body {
 	flex-direction: column;
@@ -139,7 +125,7 @@ function toggle(o: MkRadiosOption): void {
 	background-color: var(--MI_THEME-panel);
 	background-clip: padding-box !important;
 	border: solid 1px var(--MI_THEME-panel);
-	border-radius: 6px;
+	border-radius: var(--MI-controlRadius);
 	font-size: 90%;
 	transition: all 0.2s;
 	user-select: none;
@@ -232,7 +218,8 @@ function toggle(o: MkRadiosOption): void {
 }
 
 .optionCaption {
-	font-size: 0.85em;
+	font-size: var(--MI-captionSize);
+	line-height: 1.55;
 	padding: 2px 0 0 0;
 	color: var(--MI_THEME-muted);
 	transition: all 0.2s;

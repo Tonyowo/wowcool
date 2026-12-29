@@ -231,6 +231,7 @@ definePage(() => ({
 }
 
 .scope, .current small {
+	font-size: var(--MI-captionSize);
 	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 	line-height: 1.6;
 }

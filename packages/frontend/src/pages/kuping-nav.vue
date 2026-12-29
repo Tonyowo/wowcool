@@ -85,7 +85,7 @@ function back() {
 			width: 32px;
 			height: 3px;
 			border-radius: 3px;
-			background: var(--MI_THEME-brand, var(--MI_THEME-accent));
+			background: var(--MI_THEME-accent);
 		}
 	}
 }

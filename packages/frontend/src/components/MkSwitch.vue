@@ -135,9 +135,10 @@ const toggle = () => {
 }
 
 .caption {
-	margin: 8px 0 0 0;
+	margin: var(--MI-formCaptionGap) 0 0;
 	color: var(--MI_THEME-muted);
-	font-size: 0.85em;
+	font-size: var(--MI-captionSize);
+	line-height: 1.55;
 
 	&:empty {
 		display: none;

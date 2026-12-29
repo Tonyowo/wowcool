@@ -161,28 +161,11 @@ onUnmounted(() => {
 </script>
 
 <style lang="scss" module>
-.label {
-	font-size: var(--MI-formLabelSize, 1rem);
-	font-weight: 600;
-	line-height: 1.5;
-	padding: 0 0 var(--MI-formLabelGap, 6px);
-	user-select: none;
+@use "./form/field.scss" as field;
 
-	&:empty {
-		display: none;
-	}
-}
+.label { @include field.label; }
 
-.caption {
-	font-size: var(--MI-captionSize, .9rem);
-	line-height: 1.55;
-	padding: var(--MI-formCaptionGap, 6px) 0 0;
-	color: var(--MI_THEME-muted);
-
-	&:empty {
-		display: none;
-	}
-}
+.caption { @include field.caption; }
 
 .textarea {
 	appearance: none;
@@ -210,9 +193,11 @@ onUnmounted(() => {
 	box-sizing: border-box;
 	transition: border-color 0.1s ease-out;
 
-	&:focus-visible {
-		outline: 2px solid var(--MI_THEME-focus);
-		outline-offset: 1px;
+	@include field.focus;
+
+	&::placeholder {
+		color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+		opacity: 1;
 	}
 
 	&:hover {

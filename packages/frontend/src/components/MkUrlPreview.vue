@@ -60,7 +60,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<header :class="$style.header">
 				<h1 :class="$style.title" :title="title">{{ title }}</h1>
 			</header>
-			<p v-if="description" :class="$style.text" :title="description">{{ description.length > 85 ? description.slice(0, 85) + '…' : description }}</p>
+			<p v-if="description" :class="$style.text" :title="description">{{ !compact && description.length > 85 ? description.slice(0, 85) + '…' : description }}</p>
 			<footer v-if="fetching || sourceLabel" :class="$style.footer">
 				<img v-if="cover && usableIcon" :class="$style.siteIcon" :src="usableIcon" alt="" loading="lazy" @error="iconFailed = true" @load="checkIcon"/>
 				<span v-if="fetching" :class="$style.placeholder" aria-hidden="true"></span>
@@ -170,7 +170,10 @@ const articleTitle = computed(() => {
 });
 const site = computed(() => summalyResult.value?.sitename?.trim() || originalUrl.host);
 const title = computed(() => articleTitle.value ?? site.value);
-const description = computed(() => basic.value ? null : summalyResult.value?.description?.trim());
+const description = computed(() => {
+	const text = summalyResult.value?.description?.trim();
+	return basic.value || text === title.value ? null : text;
+});
 const canReplaceSource = computed(() => !!articleTitle.value && !sensitive.value && !player.value.url && !tweetId.value);
 const sourceLabel = computed(() => {
 	const label = articleTitle.value ? site.value : originalUrl.host;
@@ -246,6 +249,7 @@ function checkIcon(event: Event) {
 }
 
 // Keep the old immutable browser cache of retired fallback cards out of this layout.
+const previewTimeout = window.setTimeout(() => requestController.abort(), 10000);
 window.fetch(`/url?url=${encodeURIComponent(requestUrl.href)}&lang=${versatileLang}&preview=3`, { signal: requestController.signal })
 	.then(res => {
 		if (!res.ok) {
@@ -266,10 +270,10 @@ window.fetch(`/url?url=${encodeURIComponent(requestUrl.href)}&lang=${versatileLa
 		return null;
 	})
 	.then((info: SummalyResult | null) => {
+		window.clearTimeout(previewTimeout);
 		if (disposed) return;
 		if (!info || info.url == null || /^(?:验证码|安全验证|人机验证|just a moment\.{3}|access denied)(?:$|[_ |—-])/iu.test(info.title?.trim() ?? '')) {
 			fetching.value = false;
-			if (!disabled.value) autoExpandTweet();
 			return;
 		}
 
@@ -320,6 +324,7 @@ window.addEventListener('message', adjustTweetHeight);
 
 onBeforeUnmount(() => {
 	disposed = true;
+	window.clearTimeout(previewTimeout);
 	requestController.abort();
 	emit('available', false);
 	window.removeEventListener('message', adjustTweetHeight);
@@ -553,11 +558,6 @@ onBeforeUnmount(() => {
 }
 
 @container (max-width: 400px) {
-	.link.compact > .body:has(> .text) .title {
-		display: block;
-		white-space: nowrap;
-	}
-
 	.link {
 		--preview-size: 84px;
 		font-size: 13px;

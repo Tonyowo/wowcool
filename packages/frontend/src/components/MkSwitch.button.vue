@@ -42,15 +42,13 @@ const toggle = () => {
 
 <style lang="scss" module>
 .button {
-	--height: 22px;
-
 	position: relative;
 	display: inline-flex;
 	flex-shrink: 0;
 	margin: 0;
 	box-sizing: border-box;
-	width: calc(var(--height) * 1.6);
-	height: calc(var(--height) + 2px); // 枠線
+	width: var(--MI-switchWidth);
+	height: var(--MI-switchHeight);
 	outline: none;
 	background: var(--MI_THEME-switchOffBg);
 	background-clip: content-box;
@@ -80,20 +78,20 @@ const toggle = () => {
 .knob {
 	position: absolute;
 	box-sizing: border-box;
-	top: 3px;
-	width: calc(var(--height) - 6px);
-	height: calc(var(--height) - 6px);
+	top: 2px;
+	width: var(--MI-switchKnob);
+	height: var(--MI-switchKnob);
 	border-radius: 999px;
 	transition: all 0.2s ease;
 
 	&:not(.knobChecked) {
-		left: 3px;
+		left: 2px;
 		background: var(--MI_THEME-switchOffFg);
 	}
 }
 
 .knobChecked {
-	left: calc(calc(100% - var(--height)) + 3px);
+	left: calc(100% - var(--MI-switchKnob) - 2px);
 	background: var(--MI_THEME-switchOnFg);
 }
 </style>

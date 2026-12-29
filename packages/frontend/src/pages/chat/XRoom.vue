@@ -116,8 +116,8 @@ defineProps<{
 	flex-wrap: wrap;
 	gap: 10px;
 	margin-top: 4px;
-	font-size: 0.85rem;
-	color: color-mix(in srgb, var(--MI_THEME-fg) 72%, transparent);
+	font-size: var(--MI-captionSize);
+	color: var(--MI_THEME-muted);
 }
 
 .description {
@@ -141,7 +141,7 @@ defineProps<{
 .badge {
 	padding: 6px 10px;
 	border-radius: 999px;
-	font-size: 0.78rem;
+	font-size: var(--MI-captionSize);
 	line-height: 1;
 	background: color-mix(in srgb, var(--MI_THEME-bg) 76%, var(--MI_THEME-panel) 24%);
 	border: solid 1px color-mix(in srgb, var(--MI_THEME-divider) 80%, transparent);

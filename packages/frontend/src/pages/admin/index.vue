@@ -409,7 +409,7 @@ definePage(() => INFO.value);
 		border-radius: 20px;
 		background: var(--MI_THEME-accentedBg);
 		color: var(--MI_THEME-accent);
-		font-size: .85rem;
+		font-size: var(--MI-captionSize);
 		padding: 5px 10px;
 	}
 
