@@ -16,21 +16,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<i class="ti" :class="feedback.kind === 'reply' ? 'ti-message-circle' : 'ti-heart'" aria-hidden="true"></i>
 					{{ feedback.kind === 'reply' ? weekLabels.replyTip : weekLabels.likeTip }}
 				</MkA>
-				<MkA v-else-if="publishedTopic" class="_link _nowrap" :class="$style.activity" :to="topicPath(publishedTopic)">#{{ publishedTopic }} · {{ i18n.ts._communityContent.discussion }}</MkA>
+				<MkA v-else-if="publishedTopic" class="_link _nowrap" :class="$style.activity" :to="topicPath(publishedTopic)">#{{ discussionLabel(publishedTopic) }} · {{ i18n.ts._communityContent.discussion }}</MkA>
 				<MkA v-else-if="!privatePost" :class="$style.activity" to="/my/messages?tab=interactions">{{ weekLabels.findActivity }}</MkA>
 			</div>
 			<button type="button" class="_button" :aria-label="i18n.ts.close" @click="published = ''"><i class="ti ti-x" aria-hidden="true"></i></button>
-		</div>
-		<div v-else-if="tip && communityHome && src === 'local' && !featured" :class="$style.tip" class="_panel">
-			<i class="ti ti-bulb" aria-hidden="true"></i>
-			<span>{{ i18n.ts._communityLayout.interactionTip }}</span>
-			<button type="button" class="_button" :aria-label="i18n.ts.close" @click="dismissTip"><i class="ti ti-x" aria-hidden="true"></i></button>
 		</div>
 		<div v-else-if="communityHome && src === 'local' && !featured && !continuation && recentTopics.length" class="_panel" :class="$style.tip">
 			<i class="ti ti-hash" aria-hidden="true"></i>
 			<div :class="$style.daily">
 				<strong>{{ weekLabels.yourTopics }}</strong>
-				<MkA v-for="tag in recentTopics" :key="tag" class="_link _nowrap" :to="topicPath(tag)">#{{ tag }}</MkA>
+				<MkA v-for="tag in recentTopics" :key="tag" class="_link _nowrap" :to="topicPath(tag)">#{{ discussionLabel(tag) }}</MkA>
 			</div>
 			<button type="button" class="_button" :aria-label="i18n.ts.close" @click="closeTopics"><i class="ti ti-x" aria-hidden="true"></i></button>
 		</div>
@@ -167,7 +162,7 @@ import MkNotesTimeline from '@/components/MkNotesTimeline.vue';
 import { deepMerge } from '@/utility/merge.js';
 import { resolveTimelineSource, availableBasicTimelines, hasWithReplies, isAvailableBasicTimeline, isBasicTimeline, basicTimelineIconClass } from '@/timelines.js';
 import { useGlobalEvent } from '@/events.js';
-import { miLocalStorage } from '@/local-storage.js';
+import { discussionLabel } from '@/utility/discussion-post.js';
 import { prefer } from '@/preferences.js';
 
 const props = defineProps<{ initialFeed?: string }>();
@@ -197,25 +192,6 @@ const homeLayout = inject('communityHome', ref(false));
 const communityHome = computed(() => !!$i && homeLayout.value);
 const XWelcome = defineAsyncComponent(() => import('./timeline.welcome.vue'));
 const suggestPeople = computed(() => communityHome.value && src.value === 'home' && $i?.followingCount === 0);
-const tipKey = `interactionTip:${$i?.id}` as const;
-const tip = ref(false);
-if ($i && !$i.notesCount && canGuide($i, 'published')) {
-	try {
-		tip.value = !miLocalStorage.getItem(tipKey);
-	} catch { /* Storage unavailable. */ }
-}
-
-function dismissTip() {
-	if (!tip.value) return;
-	tip.value = false;
-	try {
-		miLocalStorage.setItem(tipKey, '1');
-	} catch { /* Keep dismissed for this visit. */ }
-}
-
-useGlobalEvent('myReactionChanged', (_, reaction) => {
-	if (reaction) dismissTip();
-});
 const weekLabels = i18n.ts._communityLayout;
 const published = ref('');
 const privatePost = ref(false);
@@ -238,7 +214,7 @@ onDeactivated(() => {
 	activeTimeline = false;
 	published.value = '';
 });
-const showTopics = ref(!tip.value && canGuide($i, 'topics'));
+const showTopics = ref(canGuide($i, 'topics'));
 const day = ref(weekDay($i));
 const choices = ref(discussionPreferences());
 const recentTopics = computed(() => choices.value.personalize && showTopics.value
@@ -251,7 +227,7 @@ function closeTopics() {
 
 useGlobalEvent('notePosted', (note, receipt) => {
 	if (!$i || !note || note.userId !== $i.id) return;
-	dismissTip();
+	if (published.value !== note.id && !note.replyId && !note.renoteId) published.value = '';
 	if (!receipt || receipt.inline || !activeTimeline || !communityHome.value || featured.value ||
 		!rootEl.value?.isConnected || getScrollPosition(rootEl.value) > 2) return;
 	receipt.inline = true;
@@ -478,7 +454,6 @@ onActivated(() => {
 	activeTimeline = true;
 	day.value = weekDay($i);
 	choices.value = discussionPreferences();
-	if (day.value < 0) tip.value = false;
 	if (!canGuide($i, 'topics')) showTopics.value = false;
 	switchTlIfNeeded();
 });

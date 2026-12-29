@@ -163,6 +163,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<button class="_textButton" @click="confirmPublishChecked">{{ labels.unlockSend }}</button>
 			</div>
 		</MkInfo>
+		<MkInfo v-else-if="postError" role="alert" warn :class="$style.unknown">{{ postError }}</MkInfo>
 	</div>
 	<footer ref="footerEl" :class="$style.footer">
 		<div v-if="dialogMode || textLength" :class="$style.editorMeta">
@@ -209,7 +210,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 			<span v-else role="status">
 				<button v-if="draftStatus === 'failed'" class="_button" :disabled="submitting" @click="saveDraft">{{ labels.failed }} · {{ i18n.ts.retry }}</button>
-				<template v-else-if="offline"><i class="ti ti-wifi-off" aria-hidden="true"></i> {{ i18n.ts._communityRecovery.offline }}<template v-if="draftStatus === 'saved' && hasDraftContent"> · {{ labels.saved }}</template></template>
+				<template v-else-if="offline"><i class="ti ti-wifi-off" aria-hidden="true"></i> {{ i18n.ts._communityRecovery.offline }}<template v-if="draftSaved"> · {{ labels.saved }}</template></template>
 				<template v-else-if="uploader.uploading.value">{{ i18n.ts.uploading }} {{ uploadProgress }}%</template>
 				<template v-else-if="uploader.items.value.some(item => item.preprocessing)">{{ i18n.ts.processing }}<MkEllipsis/></template>
 				<button v-else-if="uploader.items.value.length" class="_button" :class="$style.uploadAction" :disabled="mock || submitting || restoringDraft || restoreFailed || !uploader.readyForUpload.value" @click="retryUpload"><i class="ti ti-cloud-upload" aria-hidden="true"></i> {{ instant ? i18n.tsx.uploadNFiles({ n: uploader.items.value.length }) : i18n.tsx._communityContent.uploadPending({ count: uploader.items.value.length }) }}</button>
@@ -333,6 +334,7 @@ const posting = ref(false);
 const submitting = ref(false);
 const savingCloudDraft = ref(false);
 const publishUnknown = ref(false);
+const postError = ref('');
 const posted = ref(false);
 const essayTitle = ref('');
 const text = ref(props.initialText ?? '');
@@ -343,7 +345,8 @@ const useCw = ref<boolean>(!!props.initialCw);
 const showAddMfmFunction = ref(prefer.s.enableQuickAddMfmFunction);
 watch(showAddMfmFunction, () => prefer.commit('enableQuickAddMfmFunction', showAddMfmFunction.value));
 const cw = ref<string | null>(props.initialCw ?? null);
-const localOnly = ref(props.initialLocalOnly ?? (prefer.s.rememberNoteVisibility ? store.s.localOnly : prefer.s.defaultNoteLocalOnly));
+const initialLocalOnly = props.initialLocalOnly ?? (prefer.s.rememberNoteVisibility ? store.s.localOnly : prefer.s.defaultNoteLocalOnly);
+const localOnly = ref(initialLocalOnly);
 const initialAudience = splitAudience(props.initialVisibility ?? (prefer.s.rememberNoteVisibility ? store.s.visibility : prefer.s.defaultNoteVisibility));
 const visibility = ref(initialAudience.visibility);
 const privateAudience = ref(props.specified || props.initialVisibleUsers?.length || props.channel ? undefined : props.reply?.visibility === 'specified' ? props.reply.privateAudience : initialAudience.privateAudience);
@@ -524,7 +527,18 @@ const confirmDraftAuthor = ref(false);
 const draftStatus = ref<'saved' | 'failed' | null>(null);
 const draftText = computed(() => withEssayFooter(authoredText.value, props.workEssay?.footer));
 const composedText = computed(() => appendTopics(draftText.value, withHashtags.value ? hashtags.value : ''));
-const draftSaved = computed(() => draftStatus.value === 'saved' && !!(composedText.value.trim() || files.value.length || poll.value || cw.value || quoteId.value));
+const hasDraftContent = computed(() => !!draftText.value.trim() || files.value.length > 0 || poll.value != null);
+// A topic shortcut preselects its tags and spoiler warning. Clearing the body
+// should not leave a draft containing only those defaults.
+const hasDraftInput = computed(() => {
+	const topicPreset = props.initialHashtags && props.localDraftKey?.startsWith('topic:') &&
+		visibility.value === initialAudience.visibility && privateAudience.value === initialAudience.privateAudience &&
+		localOnly.value === initialLocalOnly && !visibleUsers.value.length && !postAccount.value && !confirmDraftAuthor.value && !scheduledAt.value;
+	return !!(hasDraftContent.value || quoteId.value ||
+		(cw.value && (!topicPreset || cw.value !== props.initialCw)) ||
+		(withHashtags.value && hashtags.value.trim() && (!topicPreset || hashtags.value !== props.initialHashtags)));
+});
+const draftSaved = computed(() => draftStatus.value === 'saved' && (hasDraftInput.value || publishUnknown.value));
 const activeUpload = computed(() => uploader.items.value.find(item => item.uploading));
 const failedPosition = computed(() => uploader.items.value.findIndex(item => item.uploadFailed) + 1);
 const emojiDisabled = computed(() => submitting.value || restoringDraft.value || restoreFailed.value);
@@ -582,8 +596,6 @@ const canPost = computed((): boolean => {
 		(attachmentCount.value <= MAX_NOTE_FILES) &&
 		(!poll.value || poll.value.choices.length >= 2);
 });
-
-const hasDraftContent = computed(() => textLength.value > 0 || files.value.length > 0 || poll.value != null);
 
 // cannot save pure renote as draft
 const canSaveAsServerDraft = computed((): boolean => {
@@ -1398,6 +1410,7 @@ function finishPublication(success: boolean) {
 }
 
 function saveDraft() {
+	postError.value = '';
 	if (publication || props.instant || props.mock || restoringDraft.value || restoreFailed.value) return;
 
 	try {
@@ -1409,7 +1422,7 @@ function saveDraft() {
 }
 
 function writeDraft(publicationId?: string) {
-	if (!publicationId && !isEditing.value && !serverDraftId.value && !draftText.value.trim() && !cw.value && !files.value.length && !poll.value && !quoteId.value && !publishUnknown.value && !(withHashtags.value && hashtags.value)) {
+	if (!publicationId && !isEditing.value && !serverDraftId.value && !publishUnknown.value && !hasDraftInput.value) {
 		return draftSession.write(draftKey.value, null);
 	}
 
@@ -1498,6 +1511,35 @@ function readyToPublish() {
 		return false;
 	}
 	return !offline.value && window.navigator.onLine !== false;
+}
+
+function rejectionMessage(code: string): string {
+	switch (code) {
+		case 'TEMPORARILY_RESTRICTED': return i18n.ts._discipline.restricted;
+		case 'NOTE_VERSION_CONFLICT': return i18n.ts._community.versionConflict;
+		case 'RATE_LIMIT_EXCEEDED': return i18n.ts.cannotPerformTemporaryDescription;
+		case 'CONTAINS_PROHIBITED_WORDS': return i18n.ts._communityLayout.postBlockedWords;
+		case 'CONTAINS_TOO_MANY_MENTIONS': return i18n.ts._communityLayout.postMentionLimit;
+		case 'NO_SUCH_FILE': return i18n.ts._communityLayout.postFilesUnavailable;
+		case 'NO_SUCH_REPLY_TARGET':
+		case 'NO_SUCH_RENOTE_TARGET':
+		case 'CANNOT_REPLY_TO_AN_INVISIBLE_NOTE':
+		case 'NO_SUCH_NOTE': return i18n.ts._communityViewing.sourceUnavailable;
+		case 'CANNOT_REPLY_TO_SPECIFIED_VISIBILITY_NOTE_WITH_EXTENDED_VISIBILITY': return i18n.ts._community.chooseReplyAudience;
+		case 'CANNOT_CREATE_ALREADY_EXPIRED_POLL': return i18n.ts.poll + ' · ' + i18n.ts.expired;
+		case 'CANNOT_EDIT_IN_PLACE': return i18n.ts.edit + ' · ' + i18n.ts.unavailable;
+		case 'CANNOT_EDIT_POLL_IN_PLACE': return i18n.ts.poll + ' · ' + i18n.ts.cannotBeChangedLater;
+		case 'NO_SUCH_CHANNEL': return i18n.ts.channel + ' · ' + i18n.ts.unavailable;
+		case 'CANNOT_REPLY_TO_A_PURE_RENOTE': return i18n.ts.reply + ' · ' + i18n.ts.unavailable;
+		case 'CANNOT_RENOTE_TO_A_PURE_RENOTE': return i18n.ts.cantReRenote;
+		case 'CANNOT_RENOTE_OUTSIDE_OF_CHANNEL':
+		case 'CANNOT_RENOTE_DUE_TO_VISIBILITY': return i18n.ts.cantRenote;
+		case 'YOU_HAVE_BEEN_BLOCKED':
+		case 'ROLE_PERMISSION_DENIED':
+		case 'ACCESS_DENIED': return i18n.ts.permissionDeniedErrorDescription;
+		case 'INVALID_PARAM': return i18n.ts.invalidParamErrorDescription;
+		default: return i18n.ts._communityLayout.postRejected;
+	}
 }
 
 async function post(ev?: PointerEvent) {
@@ -1673,7 +1715,9 @@ async function post(ev?: PointerEvent) {
 				if (createdNote?.visibility === 'public' && !createdNote.renoteId && !createdNote.channelId) props.workEssay?.onPublished(createdNote.text ?? '');
 				emit('posted');
 
-				if (postData.text && postData.visibility === 'public' && !postData.cw && !postData.text.includes('$[replyVisible') && createdNote?.userId === $i.id) {
+				// Publishing as a different account must not consume this account's first post.
+				if (createdNote?.userId !== $i.id) return;
+				if (postData.text && postData.visibility === 'public' && !postData.cw && !postData.text.includes('$[replyVisible')) {
 					const hashtags_ = mfm.parse(postData.text).map(x => x.type === 'hashtag' && x.props.hashtag).filter(x => x) as string[];
 					recentHashtags.value = recentTopics($i.id, hashtags_);
 				}
@@ -1730,16 +1774,12 @@ async function post(ev?: PointerEvent) {
 			});
 		};
 
-		const handleError = (err: { message?: string; id?: string; code?: string }) => {
+		const handleError = (err: { code?: string } | null) => {
 			posting.value = false;
-			publishUnknown.value = typeof err?.code !== 'string' || err.code === 'INTERNAL_ERROR' || sendController.signal.aborted;
+			publishUnknown.value = typeof err?.code !== 'string' || !err.code || err.code === 'INTERNAL_ERROR' || sendController.signal.aborted;
 			finishPublication(false);
 			// The persistent inline warning also survives reloading the draft.
-			if (publishUnknown.value) return;
-			os.alert({
-				type: 'error',
-				text: err?.code === 'TEMPORARILY_RESTRICTED' ? i18n.ts._discipline.restricted : err?.code === 'NOTE_VERSION_CONFLICT' ? i18n.ts._community.versionConflict : err.message ?? i18n.ts.somethingHappened,
-			});
+			if (!publishUnknown.value && err?.code) postError.value = rejectionMessage(err.code);
 		};
 
 		const sendController = new AbortController();
@@ -1756,7 +1796,7 @@ async function post(ev?: PointerEvent) {
 			}).catch(handleError).finally(() => window.clearTimeout(sendTimeout));
 		} else {
 			await misskeyApi('notes/create', postData, token, sendController.signal).then((res) => {
-				if (!res?.createdNote?.id) throw new Error('Invalid create response');
+				if (!res?.createdNote?.id || res.createdNote.userId !== (postAccount.value?.id ?? $i.id)) throw new Error('Invalid create response');
 				handleSuccess(undefined, res.createdNote);
 			}).catch(handleError).finally(() => window.clearTimeout(sendTimeout));
 		}
@@ -2131,7 +2171,7 @@ watch(() => !props.mock && (submitting.value || posting.value || draftStatus.val
 	cleanup(() => window.removeEventListener('beforeunload', preventDraftLoss));
 }, { immediate: true });
 
-watch(publishUnknown, unknown => { if (unknown) revealEnd(); });
+watch([publishUnknown, postError], ([unknown, error]) => { if (unknown || error) revealEnd(); });
 
 onMounted(() => {
 	if (props.dialogMode) {

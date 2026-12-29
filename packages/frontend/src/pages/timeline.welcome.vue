@@ -13,14 +13,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</header>
 		<p>{{ i18n.ts._community.emptyFollowing }}</p>
 		<div :class="$style.tags">
-			<MkA v-for="tag in interests.slice(0, 3)" :key="tag" class="_nowrap" :to="topicPath(tag)">#{{ tag }}</MkA>
+			<MkA v-for="tag in interests.slice(0, 3)" :key="tag" class="_nowrap" :to="topicPath(tag)">#{{ discussionLabel(tag) }}</MkA>
 			<MkA to="/explore">{{ i18n.ts._community.recommended }}</MkA>
 			<MkA to="/explore#topics">{{ i18n.ts._community.findTopics }}</MkA>
 		</div>
 		<template v-if="!sidebar">
 			<MkLoading v-if="busy"/>
 			<button v-else-if="error" type="button" class="_textButton" @click="recommend">{{ i18n.ts.retry }}</button>
-			<MkCreatorRow v-for="item in people.slice(0, 2)" :key="item.user.id" :item="item" compact/>
+			<MkCreatorRow v-for="item in people.slice(0, 2)" :key="item.user.id" :item="item"/>
 		</template>
 	</section>
 </div>
@@ -34,6 +34,7 @@ import { useCreatorSuggestions } from '@/composables/use-creator-suggestions.js'
 import { useGlobalEvent } from '@/events.js';
 import { i18n } from '@/i18n.js';
 import { discussionPreferences } from '@/utility/discussion-selection.js';
+import { discussionLabel } from '@/utility/discussion-post.js';
 import { topicPath } from '@/utility/community-topics.js';
 
 const labels = i18n.ts._communityLayout;

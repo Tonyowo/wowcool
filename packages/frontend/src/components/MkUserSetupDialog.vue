@@ -14,7 +14,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	@esc="close"
 	@closed="emit('closed')"
 >
-	<template #header>{{ title }}</template>
+	<template #header><span aria-live="polite">{{ title }}</span></template>
 	<div :class="[$style.pageRoot, { [$style.privacy]: privacyVisible }]">
 		<button v-if="!privacyVisible" type="button" class="_button" :class="$style.more" :disabled="busy" :aria-label="i18n.ts.more" data-testid="user-setup-more" @click="more">
 			<i class="ti ti-dots" aria-hidden="true"></i>
@@ -28,15 +28,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<span v-for="step in 2" :key="step" :class="{ [$style.current]: step === 1 || page !== 0 }"></span>
 			</div>
 			<XProfile v-if="page === 1" ref="profile"/>
-			<XFollow v-else :people="page === 3" @selection="selectTopic" @compose="compose"/>
+			<XFollow v-else :people="page === 3" @selection="selectTopic" @unsaved="unsaved = $event" @compose="compose"/>
 		</div>
 	</div>
 	<template v-if="!privacyVisible" #footer>
 		<div :class="$style.actions">
-			<MkButton full large primary rounded :class="$style.primary" :disabled="busy" data-testid="user-setup-continue" @click="advance">
-				{{ page === 3 ? labels.enterHome : page === 1 ? i18n.ts.save : labels.meet }}
+			<MkButton full large primary rounded :class="$style.primary" :disabled="busy || unsaved || profile?.invalid" data-testid="user-setup-continue" @click="advance">
+				{{ page === 3 ? labels.enterHome : page === 1 ? i18n.ts.save : labels.nextPeople }}
 			</MkButton>
-			<button v-if="page === 0" type="button" class="_textButton" :class="$style.link" :disabled="busy" data-testid="user-setup-browse" @click="browse">{{ labels.enterHome }}</button>
+			<button v-if="page === 0" type="button" class="_textButton" :class="$style.link" :disabled="busy" data-testid="user-setup-browse" @click="browse">{{ unsaved ? i18n.ts.skip : topic ? labels.enterHome : labels.browseFirst }}</button>
 			<button v-else-if="page === 1" type="button" class="_textButton" :class="$style.link" :disabled="busy" data-testid="user-setup-skip" @click="skipProfile">{{ i18n.ts.cancel }}</button>
 			<div v-else :class="$style.links">
 				<button type="button" class="_textButton" :class="$style.link" :disabled="busy" data-testid="user-setup-back" @click="back">{{ labels.reselect }}</button>
@@ -50,7 +50,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { computed, ref, useTemplateRef, watch } from 'vue';
 import { $i } from '@/i.js';
-import { discussionPost } from '@/utility/discussion-post.js';
+import { instance } from '@/instance.js';
+import { completeSetup, saveSetupStep } from '@/utility/setup-progress.js';
+import { discussionLabel, starterDiscussionPost } from '@/utility/discussion-post.js';
 import { mainRouter } from '@/router.js';
 import { topicPath } from '@/utility/community-topics.js';
 import MkModalWindow from '@/components/MkModalWindow.vue';
@@ -79,6 +81,7 @@ const labels = i18n.ts._communityLayout;
 const title = computed(() => privacyVisible.value ? i18n.ts._initialAccountSetting.privacySetting
 	: page.value === 1 ? labels.introProfile : page.value === 3 ? labels.meet : labels.chooseInterests);
 const topic = ref<string>();
+const unsaved = ref(false);
 const saving = ref(false);
 const busy = computed(() => submitting.value || saving.value || profile.value?.saving === true || privacy.value?.saving === true);
 
@@ -92,7 +95,7 @@ function more(ev: PointerEvent) {
 			action: () => { editingPrivacy.value = true; },
 		},
 		page.value === 0 && topic.value ? {
-			icon: 'ti ti-hash', text: i18n.tsx._communityContent.visitTopic({ tag: topic.value }), action: visitTopic,
+			icon: 'ti ti-hash', text: i18n.tsx._communityContent.visitTopic({ tag: discussionLabel(topic.value) }), action: visitTopic,
 		} : null,
 		{
 			icon: 'ti ti-help-circle', text: i18n.ts._firstSteps.guide,
@@ -119,7 +122,7 @@ function selectTopic(tag: string | undefined, busy: boolean) {
 async function compose(tag?: string) {
 	if (!$i || !await setupComplete()) return;
 	mainRouter.push('/');
-	await os.post(tag ? discussionPost(tag, $i.id) : {});
+	await os.post(tag ? starterDiscussionPost(tag, $i.id, instance.interestCategories ?? []) : {});
 }
 
 async function browse() {
@@ -132,12 +135,24 @@ async function visitTopic() {
 	mainRouter.pushByPath(topicPath(selected));
 }
 
-watch(page, () => {
-	void store.set('accountSetupWizard', page.value).catch(() => { /* The next step retries persistence. */ });
+// A creator link is a valid exit. Opening a separate tab keeps this one intact.
+watch(() => mainRouter.currentRoute.value.path, () => {
+	if (page.value === 3 && !privacyVisible.value) void setupComplete();
+});
+
+watch([page, privacyVisible], () => {
+	const body = dialog.value?.body;
+	if (!body) return;
+	body.scrollTop = 0;
+	body.closest<HTMLElement>('[role="dialog"]')?.focus({ preventScroll: true });
+}, { flush: 'post' });
+
+watch(page, step => {
+	if ($i) void saveSetupStep($i.id, step).catch(() => { /* The next step retries persistence. */ });
 });
 
 async function advance() {
-	if (busy.value) return;
+	if (busy.value || unsaved.value) return;
 	if (page.value === 0) {
 		page.value = 3;
 		return;
@@ -177,13 +192,7 @@ async function close() {
 async function setupComplete(): Promise<boolean> {
 	if (busy.value) return false;
 	submitting.value = true;
-	try {
-		// Persist completion before the next page or tab reads the account registry.
-		await store.set('accountSetupWizard', -1);
-	} catch {
-		// The registry may be offline. The optional wizard must still be dismissible.
-		os.toast(labels.setupSyncFailed);
-	}
+	if ($i) void completeSetup($i.id).catch(() => os.toast(labels.setupSyncFailed));
 	dialog.value?.close();
 	return true;
 }
@@ -199,7 +208,7 @@ async function launchTutorial() {
 
 <style lang="scss" module>
 .pageRoot {
-	padding: 14px var(--MI-authPadding) 0;
+	padding: 9px var(--MI-authPadding) 0;
 }
 
 .privacy { padding-bottom: var(--MI-authBottom); }
@@ -217,11 +226,7 @@ async function launchTutorial() {
 	display: flex;
 	justify-content: center;
 	gap: 5px;
-	margin-bottom: 17px;
-
-	@media (max-width: 600px) {
-		margin-bottom: 7px;
-	}
+	margin-bottom: 8px;
 
 	> span {
 		width: 22px;
@@ -255,5 +260,17 @@ async function launchTutorial() {
 	min-height: 42px;
 	margin: 0 auto;
 	font-weight: 500;
+}
+@media (max-height: 540px) {
+	.actions {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		padding-block: 6px;
+	}
+
+	.links, .link { flex-shrink: 0; }
+	.actions .primary { margin: 0; }
+	.more { top: 0; }
 }
 </style>

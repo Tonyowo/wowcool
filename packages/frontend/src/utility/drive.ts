@@ -264,7 +264,7 @@ function select(anchorElement: HTMLElement | EventTarget | null, label: string |
 		} : null, {
 			text: i18n.ts.upload,
 			icon: 'ti ti-upload',
-			action: () => chooseFileFromPcAndUpload({ multiple, features }).then(files => res(files)),
+			action: () => chooseFileFromPcAndUpload({ multiple, features }).then(files => { if (files.length) res(files); }),
 		}, {
 			text: i18n.ts.fromDrive,
 			icon: 'ti ti-cloud',

@@ -8,12 +8,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div class="_gaps" :class="$style.root">
 		<div class="_gaps_s">
 			<div :class="$style.passkeyIcon">
-				<i class="ti ti-fingerprint"></i>
+				<i class="ti ti-fingerprint" aria-hidden="true"></i>
 			</div>
 			<div :class="$style.passkeyDescription">{{ i18n.ts.useSecurityKey }}</div>
 		</div>
 
-		<MkButton large primary rounded :disabled="queryingKey" style="margin: 0 auto;" @click="queryKey">{{ i18n.ts.retry }}</MkButton>
+		<MkButton large primary rounded :disabled="queryingKey" style="margin: 0 auto;" @click="!queryingKey && emit('retry')">{{ i18n.ts.retry }}</MkButton>
 
 		<MkButton v-if="isPerformingPasswordlessLogin !== true" transparent rounded :disabled="queryingKey" style="margin: 0 auto;" @click="emit('useTotp')">{{ i18n.ts.useTotp }}</MkButton>
 	</div>
@@ -21,8 +21,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue';
-import { startAuthentication } from '@simplewebauthn/browser';
+import { ref, onMounted, onBeforeUnmount, watch } from 'vue';
+import { startAuthentication, WebAuthnAbortService } from '@simplewebauthn/browser';
 
 import { i18n } from '@/i18n.js';
 
@@ -37,27 +37,33 @@ const props = defineProps<{
 
 const emit = defineEmits<{
 	(ev: 'done', credential: AuthenticationResponseJSON): void;
+	(ev: 'retry'): void;
 	(ev: 'useTotp'): void;
 }>();
 
-const queryingKey = ref(true);
+const queryingKey = ref(false);
+let disposed = false;
 
 async function queryKey() {
+	if (queryingKey.value) return;
 	queryingKey.value = true;
-	await startAuthentication({ optionsJSON: props.credentialRequest })
-		.catch(() => {
-			return Promise.reject(null);
-		})
-		.then((credential) => {
-			emit('done', credential);
-		})
-		.finally(() => {
-			queryingKey.value = false;
-		});
+	let credential: AuthenticationResponseJSON;
+	try {
+		credential = await startAuthentication({ optionsJSON: props.credentialRequest });
+	} catch {
+		// Dismissing the browser prompt leaves retry and alternate sign-in available.
+		return;
+	} finally {
+		queryingKey.value = false;
+	}
+	if (!disposed) emit('done', credential);
 }
 
-onMounted(() => {
-	queryKey();
+onMounted(queryKey);
+watch(() => props.credentialRequest, queryKey);
+onBeforeUnmount(() => {
+	disposed = true;
+	if (queryingKey.value) WebAuthnAbortService.cancelCeremony();
 });
 </script>
 

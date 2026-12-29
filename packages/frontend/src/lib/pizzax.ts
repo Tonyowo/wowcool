@@ -36,7 +36,7 @@ type PizzaxChannelMessage<T extends StateDef> = {
 
 export class Pizzax<T extends StateDef> {
 	public readonly ready: Promise<void>;
-	public readonly loaded: Promise<void>;
+	public readonly loaded: Promise<boolean>;
 
 	public readonly key: string;
 	public readonly deviceStateKeyName: `pizzax::${this['key']}`;
@@ -133,43 +133,39 @@ export class Pizzax<T extends StateDef> {
 				return;
 			}
 			const { where, key, value, userId } = ev.data;
-			// アカウント変更すればunisonReloadが効くため、このreturnが発火することは
-			// まずないと思うけど一応弾いておく
-			if (where === 'deviceAccount' && !($i && userId !== $i.id)) return;
+			// Older tabs can still broadcast while an account switch is reloading.
+			if (where === 'deviceAccount' && (!$i || userId !== $i.id)) return;
 			this.r[key].value = this.s[key] = value;
 		});
 	}
 
-	private load(): Promise<void> {
-		return new Promise((resolve, reject) => {
-			if ($i) {
-				// api関数と循環参照なので一応setTimeoutしておく
-				window.setTimeout(async () => {
-					await store.ready;
-
-					misskeyApi('i/registry/get-all', { scope: ['client', this.key] })
-						.then(kvs => {
-							const cache: Partial<T> = {};
-							for (const [k, v] of Object.entries(this.def) as [keyof T, T[keyof T]['default']][]) {
-								if (v.where === 'account') {
-									if (Object.prototype.hasOwnProperty.call(kvs, k)) {
-										this.r[k].value = this.s[k] = (kvs as Partial<T>)[k];
-										cache[k] = (kvs as Partial<T>)[k];
-									} else {
-										// 参照渡しになるのを防ぐためclone
-										this.r[k].value = this.s[k] = deepClone(v.default);
-									}
-								}
-							}
-
-							return set(this.registryCacheKeyName, cache);
-						})
-						.then(() => resolve());
-				}, 1);
-			} else {
-				resolve();
+	private async load(): Promise<boolean> {
+		if (!$i) return false;
+		// Allow cyclic module initialization to finish before reading the registry.
+		await new Promise<void>(resolve => window.setTimeout(resolve, 1));
+		await store.ready;
+		try {
+			const kvs = await misskeyApi('i/registry/get-all', { scope: ['client', this.key] }, undefined, AbortSignal.timeout?.(15000));
+			if (!kvs || typeof kvs !== 'object' || Array.isArray(kvs)) return false;
+			const cache: Partial<T> = {};
+			for (const [k, v] of Object.entries(this.def) as [keyof T, T[keyof T]['default']][]) {
+				if (v.where === 'account') {
+					if (Object.prototype.hasOwnProperty.call(kvs, k)) {
+						this.r[k].value = this.s[k] = (kvs as Partial<T>)[k];
+						cache[k] = (kvs as Partial<T>)[k];
+					} else {
+						// 参照渡しになるのを防ぐためclone
+						this.r[k].value = this.s[k] = deepClone(v.default);
+					}
+				}
 			}
-		});
+
+			await set(this.registryCacheKeyName, cache).catch(() => { /* The remote state is still usable. */ });
+			return true;
+		} catch {
+			// Keep the cached account settings. Defaults must not start a new setup.
+			return false;
+		}
 	}
 
 	// Always read the latest committed data, even if a tab missed a broadcast.
@@ -247,7 +243,7 @@ export class Pizzax<T extends StateDef> {
 						scope: ['client', this.key],
 						key: key.toString(),
 						value: rawValue,
-					});
+					}, undefined, AbortSignal.timeout?.(15000));
 					break;
 				}
 			}

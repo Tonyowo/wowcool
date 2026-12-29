@@ -13,7 +13,7 @@ export type Work = NonNullable<Category['works']>[number];
 
 export function workTags(work: Work) {
 	// The admin endpoint validates these as complete MFM hashtags before saving.
-	return [work.tag, ...work.characters.map(name => work.tag + '_' + name)].map(tag => tag.normalize('NFKC').toLowerCase());
+	return [work.tag, ...(work.characters ?? []).map(name => work.tag + '_' + name)].map(tag => tag.normalize('NFKC').toLowerCase());
 }
 
 export function findWork(rows: Category[], tag: string | null) {
@@ -22,7 +22,7 @@ export function findWork(rows: Category[], tag: string | null) {
 		for (const work of category.works ?? []) {
 			const tags = workTags(work);
 			const index = tags.indexOf(tag);
-			if (index >= 0) return { category, work, tags, character: work.characters[index - 1] };
+			if (index >= 0) return { category, work, tags, character: work.characters?.[index - 1] };
 		}
 	}
 	return undefined;

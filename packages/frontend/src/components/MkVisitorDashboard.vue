@@ -12,7 +12,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<span v-else :class="$style.name">{{ instanceName }}</span>
 			</span>
 		</h1>
-		<p :class="$style.description">{{ labels.tagline }}</p>
+		<p :class="$style.description">
+			{{ labels.tagline }}
+			<small v-if="entrance">{{ labels.guestIntro }}</small>
+		</p>
 		<MkInfo :class="$style.registrationNotice">{{ instance.disableRegistration ? i18n.ts.invitationRequiredToRegister : i18n.ts._communityLayout.publicTestingNotice }}</MkInfo>
 		<div :class="$style.actions">
 			<MkButton primary full rounded data-testid="signup" @click="signup">{{ lang === 'en-US' ? i18n.ts.signup : labels.newAccount }}</MkButton>
@@ -161,12 +164,12 @@ function changeLanguage(code: typeof languages[number][0]) {
 	line-height: 1.55;
 	overflow-wrap: anywhere;
 
-	p {
-		margin: .5em 0;
-	}
-
-	img {
-		max-width: 100%;
+	small {
+		display: block;
+		margin-top: 6px;
+		font-weight: normal;
+		font-size: .93rem;
+		color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 	}
 }
 
@@ -337,7 +340,7 @@ function changeLanguage(code: typeof languages[number][0]) {
 		column-gap: 24px;
 
 		.intro {
-			margin-top: clamp(96px, 19vh, 196px);
+			margin-top: clamp(56px, min(19vh, 100vh - 440px), 196px);
 		}
 
 		.feed {

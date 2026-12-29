@@ -13,11 +13,13 @@ import type { Component } from 'vue';
 import type { Keymap } from '@/utility/hotkey.js';
 import { i18n } from '@/i18n.js';
 import { toggleDarkMode } from '@/utility/toggle-dark-mode.js';
-import { alert, confirm, popup, post } from '@/os.js';
+import { alert, confirm, popup, popups, post } from '@/os.js';
 import { useStream } from '@/stream.js';
 import * as sound from '@/utility/sound.js';
 import { $i } from '@/i.js';
 import { store } from '@/store.js';
+import { canResumeSetup, retrySetup } from '@/utility/setup-progress.js';
+import { visibleModals } from '@/utility/feedback.js';
 import { isSetupEntry } from '@/utility/first-steps.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { claimAchievement, claimedAchievements } from '@/utility/achievements.js';
@@ -94,24 +96,26 @@ export async function mainBoot() {
 		const owner = $i.id;
 		void retryPublishedDrafts(owner);
 		window.addEventListener('online', () => { void retryPublishedDrafts(owner); });
-		store.loaded.then(async () => {
-			function openSetup() {
-				if (store.s.accountSetupWizard === -1) return;
+		store.loaded.then(loaded => {
+			if ($i?.id !== owner || $i.isDeleted) return;
+			window.addEventListener('online', () => retrySetup(owner));
+			if (retrySetup(owner)) return;
+			if (!loaded || !canResumeSetup(owner)) return;
+			// Wait for shared posts, announcements and other modal actions to finish.
+			const ready = () => isSetupEntry(mainRouter.currentRoute.value.path) && !popups.value.length && !visibleModals.value;
+			const openSetup = () => {
+				if (!canResumeSetup(owner)) return;
 				const { dispose } = popup(defineAsyncComponent(() => import('@/components/MkUserSetupDialog.vue')), {}, {
 					closed: () => dispose(),
 				});
-			}
-
-			if (store.s.accountSetupWizard === -1) return;
-			if (!isSetupEntry(mainRouter.currentRoute.value.path)) {
-				// Keep shared posts readable. Offer interests once the reader starts browsing.
-				const stop = watch(mainRouter.currentRoute, route => {
-					if (!isSetupEntry(route.path)) return;
+			};
+			if (ready()) openSetup();
+			else {
+				const stop = watch(ready, canOpen => {
+					if (!canOpen) return;
 					stop();
 					openSetup();
 				});
-			} else {
-				openSetup();
 			}
 		});
 
@@ -189,6 +193,26 @@ export async function mainBoot() {
 		if ($i.notesCount >= 80000) claimAchievement('notes80000');
 		if ($i.notesCount >= 90000) claimAchievement('notes90000');
 		if ($i.notesCount >= 100000) claimAchievement('notes100000');
+
+		// A successful request may still require approval. Only actual follows count.
+		watch(() => $i?.followingCount, count => {
+			if (!count) return;
+			for (const threshold of [1, 10, 50, 100, 300] as const) {
+				if (count >= threshold) claimAchievement(`following${threshold}`);
+			}
+		}, { immediate: true });
+
+		// Both HTTP confirmation and the live event can arrive for the same follow.
+		// Refresh once after a burst, including when realtime mode is disabled.
+		let followTimer: number | undefined;
+
+		function refreshFollowing() {
+			window.clearTimeout(followTimer);
+			followTimer = window.setTimeout(() => { void refreshCurrentAccount(true); }, 200);
+		}
+
+		globalEvents.on('followConfirmed', refreshFollowing);
+		globalEvents.on('unfollowConfirmed', refreshFollowing);
 
 		if ($i.followersCount > 0) claimAchievement('followers1');
 		if ($i.followersCount >= 10) claimAchievement('followers10');
@@ -352,11 +376,9 @@ export async function mainBoot() {
 
 			main.on('unfollow', user => {
 				globalEvents.emit('unfollowConfirmed', user.id);
-				if ($i?.followingCount === 1) void refreshCurrentAccount();
 			});
 
 			main.on('follow', (user) => {
-				if ($i?.followingCount === 0) void refreshCurrentAccount();
 				globalEvents.emit('followConfirmed', user.id);
 			});
 

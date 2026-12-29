@@ -4,12 +4,13 @@
  */
 
 import { expect, test, vi } from 'vitest';
-import { discussionLabel, discussionPost, pastedNoteId } from '@/utility/discussion-post.js';
+import { discussionLabel, discussionPost, pastedNoteId, starterDiscussionPost } from '@/utility/discussion-post.js';
+import { starterCategories } from '@/utility/interest-directory.js';
 import { appendTopics } from '@/utility/community-content.js';
 
 vi.mock('@/i18n.js', () => ({
 	i18n: {
-		ts: { _portfolio: { spoiler: '含有剧透' } },
+		ts: { _portfolio: { spoiler: '含有剧透' }, _starterInterest: {} },
 		tsx: { _watchlist: { episode: ({ n }: { n: number }) => '第 ' + n + ' 集' } },
 	},
 }));
@@ -24,6 +25,24 @@ test('episode chips keep the canonical post, warning and account-specific draft 
 	expect(initial.localDraftKey).toBe('topic:' + encodeURIComponent(tag) + ':a');
 	expect(initial.localDraftKey).not.toBe(discussionPost(tag, 'b').localDraftKey);
 	expect(initial.localDraftKey).not.toBe(discussionPost('星海旅人_ep5', 'a').localDraftKey);
+});
+
+test('the setup shortcut uses the same topic draft and spoiler warning as the episode page', () => {
+	const tag = '星海旅人第二季_ep6';
+	const initial = starterDiscussionPost(tag, 'a');
+	expect(initial).toEqual(discussionPost(tag, 'a', '星海旅人第二季', 6));
+	expect(appendTopics('好喜欢 #星海旅人第二季', initial.initialHashtags)).toBe('好喜欢 #星海旅人第二季 #星海旅人第二季_ep6');
+	expect(starterDiscussionPost('星海旅人_ep0', 'a').initialCw).toBeUndefined();
+});
+
+test('the setup shortcut keeps exact titles intact and only groups known characters', () => {
+	const rows = starterCategories();
+	rows[0].works = [{ tag: '夏天_ep1', characters: ['小满'], description: '' }];
+	expect(starterDiscussionPost('夏天_ep1', 'a', rows)).toEqual(discussionPost('夏天_ep1', 'a'));
+	expect(starterDiscussionPost('夏天_ep1_小满', 'a', rows)).toEqual(discussionPost('夏天_ep1_小满', 'a', '夏天_ep1'));
+	expect(starterDiscussionPost('夏天_晚风', 'a', rows)).toEqual(discussionPost('夏天_晚风', 'a'));
+	const oldRows = JSON.parse('[{"works":[{"tag":"夏天_ep1"}]}]');
+	expect(starterDiscussionPost('夏天_ep1', 'a', oldRows)).toEqual(discussionPost('夏天_ep1', 'a'));
 });
 
 test('regular topics and character discussions do not pick up an episode warning', () => {

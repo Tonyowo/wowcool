@@ -42,8 +42,8 @@ async function update(key: 'isLocked' | 'hideOnlineStatus' | 'noCrawle' | 'preve
 			if (canceled) return;
 		}
 		if (!checkSession()) return;
-		const updated = await apiWithDialog('i/update', { [key]: value });
-		updateCurrentAccount({ [key]: updated[key] });
+		const updated = await apiWithDialog('i/update', { [key]: value }, undefined, undefined, AbortSignal.timeout?.(30000));
+		if (checkSession()) updateCurrentAccount({ [key]: updated[key] });
 	} catch {
 		// apiWithDialog reports the failure. Keep the last confirmed setting.
 	} finally {

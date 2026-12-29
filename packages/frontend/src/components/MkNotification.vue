@@ -129,8 +129,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<span v-else :class="$style.text" style="opacity: 0.6;">{{ i18n.ts.youGotNewFollower }}</span>
 			</template>
 			<template v-else-if="notification.type === 'followRequestAccepted'">
-				<div :class="$style.text" style="opacity: 0.6;">{{ i18n.ts.followRequestAccepted }}</div>
-				<div v-if="notification.message" :class="$style.text" style="opacity: 0.6; font-style: oblique;">
+				<div :class="$style.text" style="opacity: 0.6;">{{ notification.message?.trim() ? i18n.ts._communityRelations.followed : i18n.ts.followRequestAccepted }}</div>
+				<div v-if="notification.message?.trim()" :class="$style.text" style="opacity: 0.6; font-style: oblique;">
 					<i class="ti ti-quote" :class="$style.quote"></i>
 					<Mfm :text="notification.message" :author="notification.user" :plain="true" :nowrap="true"/>
 					<i class="ti ti-quote" :class="$style.quote"></i>

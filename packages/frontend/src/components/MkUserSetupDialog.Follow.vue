@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div class="_gaps">
-	<XInterests :step="people ? 'people' : 'topics'" :searchable="!people" @compose="emit('compose', $event)" @selection="(topic, saving) => emit('selection', topic, saving)"/>
+	<XInterests :step="people ? 'people' : 'topics'" :searchable="!people" @compose="emit('compose', $event)" @unsaved="emit('unsaved', $event)" @selection="(topic, saving) => emit('selection', topic, saving)"/>
 </div>
 </template>
 
@@ -13,5 +13,5 @@ SPDX-License-Identifier: AGPL-3.0-only
 import XInterests from '@/pages/explore.interests.vue';
 
 defineProps<{ people?: boolean }>();
-const emit = defineEmits<{ compose: [tag?: string]; selection: [topic: string | undefined, saving: boolean] }>();
+const emit = defineEmits<{ compose: [tag?: string]; unsaved: [failed: boolean]; selection: [topic: string | undefined, saving: boolean] }>();
 </script>

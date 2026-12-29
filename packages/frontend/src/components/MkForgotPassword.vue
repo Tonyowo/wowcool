@@ -16,7 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 >
 	<template #header>{{ token ? labels.resetTitle : form?.sent ? labels.checkMail : labels.recoverTitle }}</template>
 
-	<MkForgotPasswordForm ref="form" :token="token" @back="dialog?.close()" @done="emit('done')"/>
+	<MkForgotPasswordForm ref="form" :token="token" :initialEmail="initialEmail" @back="dialog?.close()" @done="emit('done')"/>
 </MkModalWindow>
 </template>
 
@@ -26,7 +26,7 @@ import MkForgotPasswordForm from '@/components/MkForgotPassword.form.vue';
 import MkModalWindow from '@/components/MkModalWindow.vue';
 import { i18n } from '@/i18n.js';
 
-defineProps<{ token?: string }>();
+defineProps<{ token?: string; initialEmail?: string }>();
 const emit = defineEmits<{
 	(ev: 'done'): void;
 	(ev: 'closed'): void;

@@ -5,12 +5,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div>
-	<span v-if="!available">Loading<MkEllipsis/></span>
+	<div v-if="failed" role="alert">
+		{{ i18n.ts._captcha._error._requestFailed.title }}
+		<button type="button" class="_textButton" @click="load">{{ i18n.ts.retry }}</button>
+	</div>
+	<span v-else-if="!available" role="status">{{ i18n.ts.loading }}<MkEllipsis/></span>
 	<div v-if="props.provider == 'mcaptcha'">
 		<iframe
 			v-if="mCaptchaIframeUrl != null"
 			ref="mCaptchaIframe"
+			:key="mCaptchaKey"
 			:src="mCaptchaIframeUrl"
+			:title="i18n.ts._captcha.verify"
 			style="border: none; max-width: 320px; width: 100%; height: 100%; max-height: 80px;"
 		></iframe>
 	</div>
@@ -29,11 +35,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </div>
 </template>
 
-<script lang="ts" setup>
-import { ref, useTemplateRef, computed, onMounted, onBeforeUnmount, watch, onUnmounted, nextTick } from 'vue';
-import type Reciever_typeReferenceOnly from '@mcaptcha/core-glue';
-import { store } from '@/store.js';
-
+<script lang="ts">
 // APIs provided by Captcha services
 // see: https://docs.hcaptcha.com/configuration/#javascript-api
 // see: https://developers.google.com/recaptcha/docs/display?hl=ja
@@ -60,6 +62,56 @@ declare global {
 	interface Window extends CaptchaContainer { }
 }
 
+// Registration and sign-in may coexist in the same dialog. Share only the SDK.
+const pendingScripts = new Map<string, Promise<void>>();
+
+function loadScript(id: string, src: string, ready: () => boolean): Promise<void> {
+	const pending = pendingScripts.get(id);
+	if (pending) return pending;
+	if (ready()) return Promise.resolve();
+
+	const promise = new Promise<void>((resolve, reject) => {
+		const script = window.document.getElementById(id) ?? Object.assign(window.document.createElement('script'), { async: true, id, src });
+		const timeout = window.setTimeout(fail, 15000);
+		let timer: number | undefined;
+
+		function cleanup() {
+			window.clearTimeout(timeout);
+			window.clearTimeout(timer);
+			script.removeEventListener('load', check);
+			script.removeEventListener('error', fail);
+		}
+
+		function check() {
+			// Some providers expose render() after the script load event.
+			if (!ready()) {
+				timer = window.setTimeout(check, 100);
+				return;
+			}
+			cleanup();
+			resolve();
+		}
+
+		function fail() {
+			cleanup();
+			script.remove();
+			reject(new Error('Captcha SDK unavailable'));
+		}
+
+		script.addEventListener('load', check);
+		script.addEventListener('error', fail);
+		if (!script.isConnected) window.document.head.appendChild(script);
+	}).finally(() => pendingScripts.delete(id));
+	pendingScripts.set(id, promise);
+	return promise;
+}
+</script>
+
+<script lang="ts" setup>
+import { ref, useTemplateRef, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue';
+import { i18n } from '@/i18n.js';
+import { store } from '@/store.js';
+
 const props = defineProps<{
 	provider: CaptchaProvider;
 	sitekey: string | null; // null will show error on request
@@ -73,15 +125,17 @@ const emit = defineEmits<{
 }>();
 
 const available = ref(false);
+const failed = ref(false);
+let generation = 0;
+let visibilityObserver: ResizeObserver | undefined;
 
 const captchaEl = useTemplateRef('captchaEl');
 const captchaWidgetId = ref<string | undefined>(undefined);
 
-let mCaptchaReciever: Reciever_typeReferenceOnly | null = null;
 const mCaptchaIframe = useTemplateRef('mCaptchaIframe');
-const mCaptchaRemoveState = ref(false);
+const mCaptchaKey = ref(0);
 const mCaptchaIframeUrl = computed(() => {
-	if (props.provider === 'mcaptcha' && !mCaptchaRemoveState.value && props.instanceUrl && props.sitekey) {
+	if (props.provider === 'mcaptcha' && props.instanceUrl && props.sitekey) {
 		const url = new URL('/widget', props.instanceUrl);
 		url.searchParams.set('sitekey', props.sitekey);
 		return url.toString();
@@ -102,8 +156,6 @@ const variable = computed(() => {
 	}
 });
 
-const loaded = !!(window as any)[variable.value];
-
 const src = computed(() => {
 	switch (props.provider) {
 		case 'hcaptcha': return 'https://js.hcaptcha.com/1/api.js?render=explicit&recaptchacompat=off';
@@ -114,34 +166,58 @@ const src = computed(() => {
 	}
 });
 
-const scriptId = computed(() => `script-${props.provider}`);
+function captcha(): Captcha | undefined {
+	return (window as any)[variable.value];
+}
 
-const captcha = computed<Captcha>(() => (window as any)[variable.value] ?? {} as unknown as Captcha);
-
-watch(() => [props.instanceUrl, props.sitekey, props.secretKey], async () => {
-	// 変更があったときはリフレッシュと再レンダリングをしておかないと、変更後の値で再検証が出来ない
-	if (available.value) {
-		callback(undefined);
-		clearWidget();
-		await requestRender();
-	}
+watch(() => [props.instanceUrl, props.sitekey, props.secretKey], () => {
+	callback(undefined);
+	void load();
 });
 
-if (loaded || props.provider === 'mcaptcha' || props.provider === 'testcaptcha') {
-	available.value = true;
-} else if (src.value !== null) {
-	(window.document.getElementById(scriptId.value) ?? window.document.head.appendChild(Object.assign(window.document.createElement('script'), {
-		async: true,
-		id: scriptId.value,
-		src: src.value,
-	})))
-		.addEventListener('load', () => available.value = true);
+async function load() {
+	const current = ++generation;
+	clearWidget();
+	failed.value = false;
+	available.value = false;
+	if (!src.value) {
+		available.value = true;
+		return;
+	}
+	try {
+		const name = variable.value;
+		await loadScript(`script-${props.provider}`, src.value, () => typeof (window as any)[name]?.render === 'function');
+		if (current !== generation) return;
+		available.value = true;
+		await nextTick();
+		if (current !== generation || !captchaEl.value) return;
+		if (!captchaEl.value.getClientRects().length && typeof ResizeObserver !== 'undefined') {
+			// v-show hides the inactive form. Do not initialise a zero-width widget.
+			visibilityObserver = new ResizeObserver(() => {
+				if (current !== generation || !captchaEl.value?.getClientRects().length) return;
+				visibilityObserver?.disconnect();
+				visibilityObserver = undefined;
+				requestRender(current);
+			});
+			visibilityObserver.observe(captchaEl.value.closest('form') ?? captchaEl.value);
+		} else {
+			requestRender(current);
+		}
+	} catch {
+		if (current === generation) showFailure();
+	}
+}
+
+function showFailure() {
+	failed.value = true;
+	callback(undefined);
 }
 
 function reset() {
-	if (captcha.value.reset && captchaWidgetId.value !== undefined) {
+	const sdk = captcha();
+	if (sdk?.reset && captchaWidgetId.value !== undefined) {
 		try {
-			captcha.value.reset(captchaWidgetId.value);
+			sdk.reset(captchaWidgetId.value);
 		} catch (error: unknown) {
 			// ignore
 			if (_DEV_) console.warn(error);
@@ -151,63 +227,56 @@ function reset() {
 	testcaptchaPassed.value = false;
 	testcaptchaInput.value = '';
 
-	if (mCaptchaReciever != null) {
-		mCaptchaReciever.destroy();
-		mCaptchaReciever = null;
-	}
+	if (props.provider === 'mcaptcha') mCaptchaKey.value++;
 }
 
 function remove() {
-	if (captcha.value.remove && captchaWidgetId.value) {
+	const sdk = captcha();
+	if (sdk?.remove && captchaWidgetId.value !== undefined) {
 		try {
-			if (_DEV_) console.log('remove', props.provider, captchaWidgetId.value);
-			captcha.value.remove(captchaWidgetId.value);
+			sdk.remove(captchaWidgetId.value);
 		} catch (error: unknown) {
-			// ignore
 			if (_DEV_) console.warn(error);
 		}
 	}
-
-	if (props.provider === 'mcaptcha') {
-		mCaptchaRemoveState.value = true;
-	}
+	captchaWidgetId.value = undefined;
 }
 
-async function requestRender() {
-	if (props.provider === 'testcaptcha') return;
-	if (captcha.value.render && captchaEl.value instanceof Element && props.sitekey) {
-		// reCAPTCHAのレンダリング重複判定を回避するため、captchaEl配下に仮のdivを用意する.
-		// （同じdivに対して複数回renderを呼び出すとreCAPTCHAはエラーを返すので）
-		const elem = window.document.createElement('div');
-		captchaEl.value.appendChild(elem);
-
-		captchaWidgetId.value = captcha.value.render(elem, {
+function requestRender(current: number) {
+	const sdk = captcha();
+	if (!sdk?.render || !captchaEl.value || !props.sitekey) {
+		showFailure();
+		return;
+	}
+	const elem = window.document.createElement('div');
+	captchaEl.value.appendChild(elem);
+	try {
+		captchaWidgetId.value = sdk.render(elem, {
 			sitekey: props.sitekey,
 			...(props.provider === 'turnstile' && captchaEl.value.clientWidth < 300 ? { size: 'compact' } : {}),
 			theme: store.s.darkMode ? 'dark' : 'light',
-			callback: callback,
-			'expired-callback': () => callback(undefined),
-			'error-callback': () => callback(undefined),
-		});
-	} else if (props.provider === 'mcaptcha' && props.instanceUrl && props.sitekey) {
-		const { default: Reciever } = await import('@mcaptcha/core-glue');
-		mCaptchaReciever = new Reciever({
-			siteKey: {
-				key: props.sitekey,
-				instanceUrl: new URL(props.instanceUrl),
+			callback: (token: string) => {
+				if (current !== generation) return;
+				failed.value = false;
+				callback(token);
 			},
-		}, (token: string) => {
-			callback(token);
+			'expired-callback': () => {
+				if (current === generation) callback(undefined);
+			},
+			'error-callback': () => {
+				if (current === generation) showFailure();
+			},
 		});
-		mCaptchaReciever.listen();
-		mCaptchaRemoveState.value = false;
-	} else {
-		window.setTimeout(requestRender, 50);
+	} catch {
+		showFailure();
 	}
 }
 
 function clearWidget() {
-	reset();
+	visibilityObserver?.disconnect();
+	visibilityObserver = undefined;
+	testcaptchaPassed.value = false;
+	testcaptchaInput.value = '';
 	remove();
 
 	if (captchaEl.value) {
@@ -221,10 +290,9 @@ function callback(response?: string) {
 }
 
 function onReceivedMessage(message: MessageEvent) {
-	if (message.data.token) {
-		if (props.instanceUrl && new URL(message.origin).host === new URL(props.instanceUrl).host) {
-			callback(message.data.token);
-		}
+	if (props.provider !== 'mcaptcha' || !props.instanceUrl || !mCaptchaIframe.value) return;
+	if (message.source === mCaptchaIframe.value.contentWindow && message.origin === new URL(props.instanceUrl).origin && typeof message.data?.token === 'string') {
+		callback(message.data.token);
 	}
 }
 
@@ -235,19 +303,13 @@ function testcaptchaSubmit() {
 }
 
 onMounted(() => {
-	if (available.value) {
-		window.addEventListener('message', onReceivedMessage);
-		requestRender();
-	} else {
-		watch(available, requestRender);
-	}
-});
-
-onUnmounted(() => {
-	window.removeEventListener('message', onReceivedMessage);
+	if (props.provider === 'mcaptcha') window.addEventListener('message', onReceivedMessage);
+	void load();
 });
 
 onBeforeUnmount(() => {
+	generation++;
+	window.removeEventListener('message', onReceivedMessage);
 	clearWidget();
 });
 

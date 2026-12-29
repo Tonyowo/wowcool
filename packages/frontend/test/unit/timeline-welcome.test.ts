@@ -11,6 +11,7 @@ import Plaza from '@/pages/plaza-discussion.vue';
 import { globalEvents } from '@/events.js';
 import { i18n } from '@/i18n.js';
 import { authorFilter } from '@/utility/author-filter.js';
+import { useCreatorSuggestions } from '@/composables/use-creator-suggestions.js';
 
 const { api, post, recent } = vi.hoisted(() => ({ api: vi.fn(), post: vi.fn(), recent: new Set<string>() }));
 vi.mock('@/os.js', () => ({ post }));
@@ -155,4 +156,27 @@ test('suggestions skip blocked and duplicate accounts and remove pending applica
 	globalEvents.emit('followConfirmed', 'two');
 	await nextTick();
 	expect(view.queryByText('creator')).toBeNull();
+});
+
+test('the setup step keeps selected rows in place across background changes but still removes excluded users', async () => {
+	api.mockResolvedValueOnce([{ user: { id: 'one' } }, { user: { id: 'two' } }, { user: { id: 'pending', hasPendingFollowRequestFromYou: true } }]);
+	const view = render({
+		setup: () => useCreatorSuggestions(() => [], false, true),
+		template: '<div v-for="item in people" :key="item.user.id">{{ item.user.id }}</div>',
+	});
+	const first = await view.findByText('one');
+	const second = view.getByText('two');
+	expect(view.queryByText('pending')).toBeNull();
+	globalEvents.emit('followRequested', 'one');
+	globalEvents.emit('followConfirmed', 'two');
+	window.document.dispatchEvent(new Event('visibilitychange'));
+	await nextTick();
+	expect(view.getByText('one')).toBe(first);
+	expect(view.getByText('two')).toBe(second);
+	expect(api).toHaveBeenCalledTimes(1);
+	globalEvents.emit('unfollowConfirmed', 'two');
+	globalEvents.emit('authorExcluded', 'one');
+	await nextTick();
+	expect(view.queryByText('one')).toBeNull();
+	expect(view.getByText('two')).toBe(second);
 });

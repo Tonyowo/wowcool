@@ -9,6 +9,7 @@ import { mockDeep, mockReset } from 'vitest-mock-extended';
 import type { FollowingsRepository, FollowRequestsRepository, MiFollowing, MiFollowRequest, MiMeta, UserProfilesRepository, UsersRepository } from '@/models/_.js';
 import type { MiLocalUser, MiRemoteUser, MiUser } from '@/models/User.js';
 import type { Config } from '@/config.js';
+import { NotificationService } from '@/core/NotificationService.js';
 import { UserFollowingService } from '@/core/UserFollowingService.js';
 import { DI } from '@/di-symbols.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
@@ -111,6 +112,9 @@ describe('Undo / Reject が元の Follow アクティビティの ID を参照�
 	const queue = mockDeep<QueueService>();
 	const cache = mockDeep<CacheService>();
 	const blocking = mockDeep<UserBlockingService>();
+	const notifications = mockDeep<NotificationService>();
+	const profiles = mockDeep<UserProfilesRepository>();
+	const ids = mockDeep<IdService>();
 
 	const localUser = {
 		id: 'local', host: null, uri: null, inbox: null, sharedInbox: null, movedToUri: null,
@@ -134,6 +138,11 @@ describe('Undo / Reject が元の Follow アクティビティの ID を参照�
 		mockReset(queue);
 		mockReset(cache);
 		mockReset(blocking);
+		mockReset(notifications);
+		mockReset(profiles);
+		mockReset(ids);
+		ids.parse.mockReturnValue({ date: new Date() } as ReturnType<IdService['parse']>);
+		profiles.findOneByOrFail.mockResolvedValue({} as Awaited<ReturnType<UserProfilesRepository['findOneByOrFail']>>);
 
 		const module = await Test.createTestingModule({
 			providers: [
@@ -148,6 +157,9 @@ describe('Undo / Reject が元の Follow アクティビティの ID を参照�
 				{ provide: UtilityService, useValue: utility },
 				{ provide: QueueService, useValue: queue },
 				{ provide: CacheService, useValue: cache },
+				{ provide: IdService, useValue: ids },
+				{ provide: DI.userProfilesRepository, useValue: profiles },
+				{ provide: NotificationService, useValue: notifications },
 				{ provide: 'UserBlockingService', useValue: blocking },
 			],
 		}).useMocker(() => mockDeep()).compile();
@@ -174,6 +186,28 @@ describe('Undo / Reject が元の Follow アクティビティの ID を参照�
 	});
 
 	describe('フォロー関係の成立', () => {
+		test.each([null, '   ', 'Welcome'])('immediate follows only notify the follower for a welcome message (%s)', async message => {
+			const creator = { ...localUser, id: 'creator' };
+			users.findOneByOrFail.mockResolvedValueOnce(localUser).mockResolvedValueOnce(creator);
+			blocking.checkBlocked.mockResolvedValue(false);
+			followings.exists.mockResolvedValue(false);
+			cache.userProfileCache.fetch.mockResolvedValue({ followedMessage: message } as never);
+
+			await service.follow(localUser, creator);
+
+			expect(notifications.createNotification).toHaveBeenCalledWith(creator.id, 'follow', {}, localUser.id);
+			expect(notifications.createNotification).toHaveBeenCalledTimes(message?.trim() ? 2 : 1);
+			if (message?.trim()) expect(notifications.createNotification).toHaveBeenCalledWith(localUser.id, 'followRequestAccepted', { message }, creator.id);
+		});
+
+		test.each([null, '   ', 'Welcome'])('an approved request always notifies the follower (%s)', async message => {
+			const creator = { ...localUser, id: 'creator' };
+			cache.userProfileCache.fetch.mockResolvedValue({ followedMessage: message } as never);
+			requests.findOneBy.mockResolvedValue({ id: 'req1', requestId: null, withReplies: false } as MiFollowRequest);
+			await service.acceptFollowRequest(creator, localUser);
+			expect(notifications.createNotification).toHaveBeenCalledWith(localUser.id, 'followRequestAccepted', { message }, creator.id);
+		});
+
 		test('ローカル → リモートのフォローリクエストが承認されたとき、送信した Follow の ID を保存する', async () => {
 			requests.findOneBy.mockResolvedValue({ id: 'req1', requestId: null, withReplies: false } as MiFollowRequest);
 

@@ -12,7 +12,7 @@ import { hideList, matchHiddenNote } from '@/utility/temporary-hide.js';
 import { authorFilter } from '@/utility/author-filter.js';
 import { checkNoteWordMute } from '@/composables/use-note.js';
 
-export function useCreatorSuggestions(source: () => readonly string[] | null, strict: boolean | (() => boolean) = false) {
+export function useCreatorSuggestions(source: () => readonly string[] | null, strict: boolean | (() => boolean) = false, keepSelection = false) {
 	const items = shallowRef<entities.UsersDiscoveryResponse>([]);
 	const busy = ref(false);
 	const error = ref(false);
@@ -74,6 +74,7 @@ export function useCreatorSuggestions(source: () => readonly string[] | null, st
 	}
 
 	function resume() {
+		if (keepSelection && items.value.length > 0) return;
 		if (active && !window.document.hidden) void fetchPeople(true);
 	}
 
@@ -101,9 +102,13 @@ export function useCreatorSuggestions(source: () => readonly string[] | null, st
 	}
 
 	useGlobalEvent('authorExcluded', excludeUser);
-	useGlobalEvent('followConfirmed', excludeUser);
-	useGlobalEvent('followRequested', excludeUser);
-	useGlobalEvent('unfollowConfirmed', id => { unfollowed.value.add(id); });
+	// In the setup dialog the same row shows the result and lets the user undo.
+	// Avoid shifting another follow button underneath a second tap.
+	if (!keepSelection) {
+		useGlobalEvent('followConfirmed', excludeUser);
+		useGlobalEvent('followRequested', excludeUser);
+		useGlobalEvent('unfollowConfirmed', id => { unfollowed.value.add(id); });
+	}
 	const timer = window.setInterval(() => {
 		if (!request && items.value.length) resume();
 	}, 120000);

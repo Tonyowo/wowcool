@@ -43,8 +43,9 @@ export const apiWithDialog = (<E extends keyof Misskey.Endpoints>(
 	data: Misskey.Endpoints[E]['req'],
 	token?: string | null | undefined,
 	customErrors?: ApiWithDialogCustomErrors,
+	signal?: AbortSignal,
 ) => {
-	const promise = misskeyApi(endpoint, data, token);
+	const promise = misskeyApi(endpoint, data, token, signal);
 	promiseDialog(promise, null, async (err) => {
 		if (typeof err?.code !== 'string') {
 			await alert({ type: 'error', text: window.navigator.onLine ? i18n.ts.somethingHappened : i18n.ts._communityRecovery.offline });
@@ -769,10 +770,8 @@ export async function launchUploader(
 			multiple: options?.multiple,
 			features: options?.features,
 		}, {
-			done: driveFiles => {
-				if (driveFiles.length === 0) return rej();
-				res(driveFiles);
-			},
+			done: driveFiles => res(driveFiles),
+			canceled: () => res([]),
 			closed: () => dispose(),
 		}).then(d => dispose = d.dispose, rej);
 	});

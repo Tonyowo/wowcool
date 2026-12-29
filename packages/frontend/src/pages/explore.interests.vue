@@ -5,20 +5,30 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <section class="_panel _gaps" :class="[$style.panel, { [$style.wizard]: step }]">
+	<MkInfo v-if="failed" warn role="alert">
+		<span v-if="failedTag" class="_nowrap" :class="$style.failedTag">#{{ discussionLabel(failedTag) }}</span>
+		{{ atLimit ? i18n.tsx._community.topicLimit({ count: topicLimit }) : i18n.ts._community.topicSyncError }}
+		<button ref="retryButton" type="button" class="_textButton" :class="$style.retry" @click="retry">{{ i18n.ts.retry }}</button>
+	</MkInfo>
 	<div v-if="step !== 'people'" :class="step ? $style.picker : '_gaps_s'">
 		<strong v-if="!step"><i class="ti ti-hash" aria-hidden="true"></i> {{ labels.choose }}</strong>
 		<small>{{ step ? setup.pickTopics : labels.intro }}</small>
-		<MkInput v-if="searchable" v-model="input" type="search" :placeholder="searchLabel" :ariaLabel="searchLabel">
+		<MkInput v-if="searchable" ref="search" v-model="input" type="search" :placeholder="searchLabel" :ariaLabel="searchLabel" @enter="search?.blur()">
 			<template #prefix><i class="ti ti-search" aria-hidden="true"></i></template>
 		</MkInput>
-		<MkInfo v-if="failed" warn>{{ i18n.ts._community.topicSyncError }} <button class="_textButton" @click="refresh">{{ i18n.ts.retry }}</button></MkInfo>
-		<small v-else-if="input.trim() && !term && !step" role="status">{{ i18n.ts._community.invalidTopic }}</small>
+		<small v-if="input.trim() && !term && !step" role="status">{{ i18n.ts._community.invalidTopic }}</small>
 		<MkLoading v-else-if="searching"/>
-		<MkError v-else-if="searchError" @retry="retry++"/>
-		<small v-else-if="input.trim() && !choices.length && !visibleWorks.length" role="status">{{ i18n.ts._communitySearch.empty }}</small>
 		<template v-else>
+			<small v-if="searchError" role="status">
+				{{ i18n.ts._communitySearch.searchFailed }}
+				<button type="button" class="_textButton" :class="$style.retry" @click="searchRetry++">{{ i18n.ts.retry }}</button>
+			</small>
+			<small v-else-if="input.trim() && !choices.length && !visibleWorks.length" role="status">
+				{{ i18n.ts._communitySearch.empty }}
+				<button type="button" class="_textButton" :class="$style.retry" @click="input = ''; search?.focus()">{{ i18n.ts._communitySearch.clearInput }}</button>
+			</small>
 			<div v-if="choices.length" :class="[$style.tags, { [$style.categories]: step && !input.trim() }]">
-				<button v-for="{ id, tag, label } in choices" :key="id" type="button" class="_button _nowrap" :aria-pressed="topics.includes(tag)" :disabled="loading || saving" @click="toggle(tag)">
+				<button v-for="{ id, tag, label } in choices" :key="id" type="button" class="_button _nowrap" :aria-pressed="topics.includes(tag)" v-bind="pickState(tag)" @click="toggle(tag)">
 					<i v-if="!step || topics.includes(tag)" :class="topics.includes(tag) ? 'ti ti-check' : 'ti ti-plus'" aria-hidden="true"></i> {{ label }}
 				</button>
 			</div>
@@ -28,7 +38,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<button v-if="shelf.length > 4" type="button" class="_textButton" @click="batch = (batch + 1) % Math.ceil(shelf.length / 4)">{{ labels.next }}</button>
 				</div>
 				<div :class="[$style.works, { [$style.textOnly]: visibleWorks.every(work => !work.cover || failedCovers.has(work.cover)) }]">
-					<button v-for="work in visibleWorks" :key="work.tag" type="button" class="_button" :class="{ [$style.noCover]: !work.cover || failedCovers.has(work.cover) }" :title="work.title" :aria-pressed="topics.includes(work.tag)" :disabled="loading || saving" @click="toggle(work.tag)">
+					<button v-for="work in visibleWorks" :key="work.tag" type="button" class="_button" :class="{ [$style.noCover]: !work.cover || failedCovers.has(work.cover) }" :title="work.title" :aria-pressed="topics.includes(work.tag)" v-bind="pickState(work.tag)" @click="toggle(work.tag)">
 						<img v-if="work.cover && !failedCovers.has(work.cover)" :src="getProxiedImageUrl(work.cover, 'preview')" alt="" loading="lazy" referrerpolicy="no-referrer" @error="failedCovers.add(work.cover)"/>
 						<i v-if="topics.includes(work.tag)" class="ti ti-check" aria-hidden="true"></i>
 						<span>{{ work.title }}</span>
@@ -38,18 +48,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<template v-if="step && !input.trim() && suggestions.length">
 				<strong>{{ setup.otherTopics }}</strong>
 				<div :class="$style.tags">
-					<button v-for="tag in suggestions" :key="tag" type="button" class="_button _nowrap" :aria-pressed="topics.includes(tag)" :disabled="loading || saving" @click="toggle(tag)"><i v-if="topics.includes(tag)" class="ti ti-check" aria-hidden="true"></i> #{{ tag }}</button>
+					<button v-for="tag in suggestions" :key="tag" type="button" class="_button _nowrap" :aria-pressed="topics.includes(tag)" v-bind="pickState(tag)" @click="toggle(tag)"><i v-if="topics.includes(tag)" class="ti ti-check" aria-hidden="true"></i> #{{ discussionLabel(tag) }}</button>
 				</div>
 			</template>
 		</template>
 		<div v-if="step && hiddenSelections.length" :class="$style.selected" role="group" :aria-label="i18n.ts._community.myTopics">
-			<button v-for="tag in hiddenSelections" :key="tag" type="button" class="_button _nowrap" :disabled="loading || saving || failed" :aria-label="i18n.ts._community.stopFollowingTopic + ' #' + tag" @click="toggle(tag)">#{{ tag }} <i class="ti ti-x" aria-hidden="true"></i></button>
+			<button v-for="tag in hiddenSelections" :key="tag" type="button" class="_button _nowrap" v-bind="pickState(tag)" :aria-label="i18n.ts._community.stopFollowingTopic + ' #' + discussionLabel(tag)" @click="toggle(tag)">#{{ discussionLabel(tag) }} <i class="ti ti-x" aria-hidden="true"></i></button>
 		</div>
 	</div>
 	<div v-if="step !== 'topics'" :class="step ? $style.people : '_gaps_s'">
 		<div v-if="!step" :class="$style.row">
 			<strong>{{ labels.people }}</strong>
-			<button v-if="people.length > size" class="_textButton" @click="page = (page + 1) % Math.ceil(people.length / size)">
+			<button v-if="people.length > size" type="button" class="_textButton" @click="page = (page + 1) % Math.ceil(people.length / size)">
 				<i class="ti ti-refresh" aria-hidden="true"></i> {{ labels.next }}
 			</button>
 		</div>
@@ -65,9 +75,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</button>
 		<div v-if="step && $i?.notesCount === 0" :class="$style.first">
 			<button type="button" class="_button" data-testid="setup-first-post" @click="emit('compose')"><i class="_publishIcon" aria-hidden="true"></i> {{ setup.firstPost }}</button>
-			<small>{{ setup.firstHint }}</small>
+			<small>{{ topics.length ? setup.firstTopicHint : setup.firstHint }}</small>
 			<div v-if="topics.length" :class="$style.tags">
-				<button v-for="tag in postTopics" :key="tag" type="button" class="_button _nowrap" :aria-label="setup.firstPost + ' #' + tag" @click="emit('compose', tag)">#{{ tag }}</button>
+				<button v-for="tag in postTopics" :key="tag" type="button" class="_button _nowrap" :aria-label="setup.firstPost + ' #' + discussionLabel(tag)" @click="emit('compose', tag)">#{{ discussionLabel(tag) }}</button>
 			</div>
 		</div>
 	</div>
@@ -75,28 +85,44 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, ref, watch } from 'vue';
+import { computed, ref, useTemplateRef, watch } from 'vue';
 import { $i } from '@/i.js';
 import { getProxiedImageUrl } from '@/utility/media-proxy.js';
 import MkCreatorRow from '@/components/MkCreatorRow.vue';
 import { useCreatorSuggestions } from '@/composables/use-creator-suggestions.js';
 import MkInput from '@/components/MkInput.vue';
 import MkInfo from '@/components/MkInfo.vue';
-import { useTopicSubscriptions } from '@/composables/use-topic-subscriptions.js';
+import { discussionLabel } from '@/utility/discussion-post.js';
+import { useInterestSubscriptions } from '@/composables/use-topic-subscriptions.js';
 import { instance } from '@/instance.js';
 import type { StarterWork } from '@/utility/interest-directory.js';
 import { catalogueCategories, starterCategories, starterWorks } from '@/utility/interest-directory.js';
 import { eventTopic, seasonCategories } from '@/utility/community-growth.js';
-import { topicName, topicNames } from '@/utility/community-topics.js';
+import { topicLimit, topicName, topicNames } from '@/utility/community-topics.js';
 import { misskeyApi, misskeyApiGet } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
 
 const props = defineProps<{ searchable?: boolean; step?: 'topics' | 'people' }>();
 
-const emit = defineEmits<{ compose: [tag?: string]; selection: [topic: string | undefined, saving: boolean] }>();
+const emit = defineEmits<{ compose: [tag?: string]; unsaved: [failed: boolean]; selection: [topic: string | undefined, saving: boolean] }>();
 const labels = i18n.ts._communityGrowth;
 const setup = i18n.ts._communityLayout;
-const { topics, loading, saving, failed, refresh, toggle } = useTopicSubscriptions();
+const { topics, loading, saving, pending, failed, atLimit, canToggle, retry, toggle } = useInterestSubscriptions({ continueOnUnmount: !props.step });
+const failedTag = computed(() => pending.value.keys().next().value);
+const retryButton = useTemplateRef<HTMLButtonElement>('retryButton');
+watch(retryButton, button => {
+	if (button && props.step) button.scrollIntoView?.({ block: 'nearest' });
+}, { flush: 'post' });
+const search = useTemplateRef<{ focus(): void; blur(): void }>('search');
+
+function pickState(tag: string) {
+	return {
+		'aria-busy': saving.value && pending.value.has(tag),
+		disabled: !canToggle(tag),
+	};
+}
+
+watch(() => failed.value && pending.value.size > 0, value => emit('unsaved', value), { immediate: true });
 watch([topics, saving], () => emit('selection', topics.value[0], saving.value), { immediate: true, flush: 'sync' });
 const trends = ref<string[]>([]);
 const input = ref('');
@@ -109,33 +135,46 @@ const term = computed(() => topicName(input.value));
 const matches = ref<string[]>([]);
 const searching = ref(false);
 const searchError = ref(false);
-const retry = ref(0);
+const searchRetry = ref(0);
 
-watch([() => input.value.trim(), retry], ([query], _, onCleanup) => {
+watch([() => input.value.trim(), searchRetry], ([query], _, onCleanup) => {
 	matches.value = [];
 	found.value = [];
 	const tag = term.value;
 	searchError.value = false;
-	searching.value = !!query && (!!tag || !!props.step);
+	const title = query.replace(/^[#＃](.*?)[#＃]?$/u, '$1').trim();
+	const searchWorks = props.step && title && title.length <= 120 && !title.includes('\0');
+	searching.value = !!(tag || searchWorks);
 	if (!searching.value) return;
 	const controller = new AbortController();
+	let stale = false;
 	const timer = window.setTimeout(async () => {
+		const deadline = window.setTimeout(() => controller.abort(), 10000);
 		try {
 			const [tags, works] = await Promise.allSettled([
 				tag ? misskeyApi('hashtags/search', { query: tag, limit: 12 }, undefined, controller.signal) : null,
-				props.step && query.length <= 120 ? misskeyApi('works/search', { query, limit: 12 }, undefined, controller.signal) : null,
+				searchWorks ? misskeyApi('works/search', { query: title, limit: 12 }, undefined, controller.signal) : null,
 			]);
-			if (controller.signal.aborted) return;
-			found.value = works.status === 'fulfilled' ? works.value ?? [] : [];
-			matches.value = topicNames([...starterTopics.value.filter(name => name === tag), ...(tags.status === 'fulfilled' ? tags.value ?? [] : [])]);
-			searchError.value = !found.value.length && !matches.value.length && (tags.status === 'rejected' || works.status === 'rejected');
+			if (stale) return;
+			const remoteWorks = works.status === 'fulfilled' && Array.isArray(works.value) ? works.value : [];
+			const remoteTags = tags.status === 'fulfilled' && Array.isArray(tags.value) ? tags.value : [];
+			// Curated choices may not have posts yet. Keep them searchable, even on a partial response.
+			const needle = title.normalize('NFKC').toLowerCase();
+			const localWorks = searchWorks ? onboarding.flatMap(row => row.works?.length ? row.works : catalogue.value[row.id] ?? [])
+				.filter(work => (work.title || work.tag).normalize('NFKC').toLowerCase().includes(needle) || topicName(work.tag) === tag) : [];
+			found.value = [...remoteWorks, ...localWorks];
+			const localTags = tag ? [...topics.value, ...categories, ...suggestions.value].filter(name => name.startsWith(tag)) : [];
+			matches.value = topicNames([...localTags, ...remoteTags]).slice(0, 12);
+			searchError.value = tags.status === 'rejected' || works.status === 'rejected';
 		} catch {
-			if (!controller.signal.aborted) searchError.value = true;
+			if (!stale) searchError.value = true;
 		} finally {
-			if (!controller.signal.aborted) searching.value = false;
+			window.clearTimeout(deadline);
+			if (!stale) searching.value = false;
 		}
 	}, 250);
 	onCleanup(() => {
+		stale = true;
 		window.clearTimeout(timer);
 		controller.abort();
 	});
@@ -162,23 +201,24 @@ watch([input, () => preferred.value.join(',')], () => { batch.value = 0; });
 watch(shelf, items => {
 	if (batch.value * 4 >= items.length) batch.value = 0;
 });
-const visibleWorks = computed(() => shelf.value.slice(batch.value * 4, batch.value * 4 + 4));
+const visibleWorks = computed(() => shelf.value.slice(batch.value * 4, batch.value * 4 + 4)
+	.map(work => ({ ...work, title: work.title || discussionLabel(work.tag) })));
 const suggestions = computed(() => topicNames([...trends.value, ...events.value, ...onboarding.flatMap(row => row.topics.slice(1))])
 	.filter(tag => !categories.includes(tag) && !onboarding.some(row => row.works?.some(work => topicName(work.tag) === tag)) && !shelf.value.some(work => work.tag === tag)).slice(0, 4));
 const postTopics = computed(() => [...topics.value].sort((a, b) => Number(categories.includes(a)) - Number(categories.includes(b))).slice(0, 3));
 const choices = computed(() => {
 	if (!input.value.trim() && props.step) return categoryChoices;
-	return (input.value.trim() ? matches.value : starterTopics.value).filter(tag => !props.step || !shelf.value.some(work => work.tag === tag))
-		.map(tag => ({ id: tag, tag, label: tag }));
+	return (input.value.trim() ? matches.value : starterTopics.value).filter(tag => !props.step || !visibleWorks.value.some(work => work.tag === tag))
+		.map(tag => ({ id: tag, tag, label: discussionLabel(tag) }));
 });
 const hiddenSelections = computed(() => {
-	if (searching.value || searchError.value) return topics.value;
+	if (searching.value) return topics.value;
 	const visible = new Set([...choices.value.map(item => item.tag), ...visibleWorks.value.map(work => work.tag)]);
 	if (!input.value.trim()) for (const tag of suggestions.value) visible.add(tag);
 	return topics.value.filter(tag => !visible.has(tag));
 });
 const size = props.step ? 3 : 4;
-const { people, busy, error, recommend } = useCreatorSuggestions(() => props.step === 'topics' || loading.value ? null : topics.value);
+const { people, busy, error, recommend } = useCreatorSuggestions(() => props.step === 'topics' || loading.value ? null : topics.value, false, props.step === 'people');
 const page = ref(0);
 const currentPeople = computed(() => people.value.slice(page.value * size, (page.value + 1) * size));
 watch(people, list => { if (page.value * size >= list.length) page.value = 0; });
@@ -313,6 +353,29 @@ if (props.step === 'topics') {
 	}
 }
 
+@media (max-width: 359px) {
+	.wizard .categories {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+
+.failedTag {
+	display: block;
+	max-width: min(58vw, 310px);
+	font-weight: 600;
+}
+
+.panel button[aria-busy=true] {
+	cursor: progress;
+	outline: 1px dashed var(--MI_THEME-accent);
+	outline-offset: -1px;
+}
+
+.retry {
+	min-height: 40px;
+	padding-inline: 6px;
+}
+
 .picker > strong {
 	display: block;
 	line-height: 30px;
@@ -409,7 +472,7 @@ if (props.step === 'topics') {
 		flex: none;
 		max-width: 100%;
 		color: var(--MI_THEME-accent);
-		min-height: 34px;
+		min-height: 40px;
 	}
 }
 

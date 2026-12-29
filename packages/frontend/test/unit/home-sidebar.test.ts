@@ -47,6 +47,7 @@ function room(name: string, memberCount = 2) {
 
 afterEach(() => {
 	cleanup();
+	route.value = { route: { path: '/' }, props: new Map() };
 	vi.resetAllMocks();
 });
 
@@ -112,8 +113,12 @@ describe('topic room links', () => {
 });
 
 describe('community home sidebar', () => {
+	function emptyResult(endpoint: string) {
+		return endpoint === 'i/registry/get-all' ? {} : [];
+	}
+
 	test('the footer only links to the community, source and upstream credit', () => {
-		getUsers.mockResolvedValue([]);
+		getUsers.mockImplementation(async endpoint => emptyResult(endpoint));
 		getTrends.mockResolvedValue([]);
 		const view = render(HomeSidebar, options);
 		const links = view.getByRole('contentinfo').querySelectorAll('a');
@@ -121,7 +126,7 @@ describe('community home sidebar', () => {
 	});
 
 	test('quick search opens in place and removes only the selected recent term', async () => {
-		getUsers.mockResolvedValue([]);
+		getUsers.mockImplementation(async endpoint => emptyResult(endpoint));
 		const key = 'communityHistory:viewer:searches';
 		localStorage.setItem(key, JSON.stringify({ enabled: true, items: ['first', 'second'].map(value => ({ value, time: 1 })) }));
 		try {
@@ -196,7 +201,7 @@ describe('community home sidebar', () => {
 		getUsers.mockImplementation(async endpoint => {
 			if (endpoint === 'hashtags/discover') return [{ tag: 'art', authors: 4, posts: 6 }];
 			if (endpoint === 'chat/rooms/discover') return ['test', '测试群', 'Drawing', 'Films', 'Game', 'Books'].map((name, id) => ({ ...room(name), id: String(id) }));
-			return [];
+			return emptyResult(endpoint);
 		});
 		const view = render(HomeSidebar, options);
 		expect((await view.findByText('art')).closest('a')?.querySelector('b')?.textContent).toBe('1');
@@ -234,7 +239,7 @@ describe('community home sidebar', () => {
 				{ ...room('Archived', 199), ownerId: 'viewer', isPaused: true },
 				{ ...room('Foreign', 199), ownerId: 'stranger' },
 			];
-			return [];
+			return emptyResult(endpoint);
 		});
 		const view = render(HomeSidebar, { ...options, props: { roomsEnabled: true } });
 		const displayed = () => Array.from(view.container.querySelectorAll('a[href^="/chat/room/"] strong'), item => item.textContent);
@@ -263,7 +268,7 @@ describe('community home sidebar', () => {
 	test('join and leave change the count once per transition, preferring explicit room totals', async () => {
 		getUsers.mockImplementation(async endpoint => endpoint === 'chat/rooms/discover'
 			? [{ ...room('Drawing', 16), isJoined: false, maxMembers: 17, joinRequestExists: true }]
-			: []);
+			: emptyResult(endpoint));
 		const view = render(HomeSidebar, { ...options, props: { roomsEnabled: true } });
 		await view.findByText('Drawing');
 		const count = (n: number) => view.getByText(i18n.tsx._groupChat.members({ n }), { exact: false });
@@ -282,7 +287,7 @@ describe('community home sidebar', () => {
 		getUsers.mockImplementation(async endpoint => {
 			if (endpoint === 'chat/rooms/owned') throw new Error('offline');
 			if (endpoint === 'chat/rooms/discover') return [room('Public'), { ...room('Hidden'), discoverability: 'unlisted' }];
-			return [];
+			return emptyResult(endpoint);
 		});
 		const view = render(HomeSidebar, { ...options, props: { roomsEnabled: true } });
 		await view.findByText('Public');
@@ -297,7 +302,7 @@ describe('community home sidebar', () => {
 					signal.addEventListener('abort', () => reject(signal.reason), { once: true });
 				});
 				if (endpoint === 'chat/rooms/discover') return [room('Public'), room('Removed')];
-				return [];
+				return emptyResult(endpoint);
 			});
 			const view = render(HomeSidebar, { ...options, props: { roomsEnabled: true } });
 			globalEvents.emit('chatRoomUpdated', { roomId: 'Removed', patch: { discoverability: 'private' } });
@@ -346,7 +351,7 @@ describe('community home sidebar', () => {
 		const sidebarTopic = ref('art');
 		const readingNote = ref(false);
 		const sidebarProfile = ref<string>();
-		getUsers.mockImplementation(async endpoint => endpoint === 'users/discovery' ? [{ user: { id: 'alice', username: 'alice', host: null }, tag: null, note: null }] : []);
+		getUsers.mockImplementation(async endpoint => endpoint === 'users/discovery' ? [{ user: { id: 'alice', username: 'alice', host: null }, tag: null, note: null }] : emptyResult(endpoint));
 		const view = render(HomeSidebar, { global: { ...options.global, provide: { sidebarTopic, readingNote, sidebarProfile } } });
 		const field = view.getByRole('searchbox');
 		const person = await view.findByRole('button', { name: 'alice' });

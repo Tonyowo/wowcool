@@ -12,8 +12,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<MkInput v-model="name" large :maxLength="50" :ariaLabel="i18n.ts._profile.name" :disabled="saving" data-testid="user-setup-user-name">
 		<template #label>{{ i18n.ts._profile.name }}</template>
 	</MkInput>
-	<MkTextarea v-model="description" :ariaLabel="i18n.ts._communityLayout.bio" :disabled="saving" data-testid="user-setup-user-description">
+	<MkTextarea v-model="description" :placeholder="i18n.ts._communityProfile.bioExample" :ariaLabel="i18n.ts._communityLayout.bio" :disabled="saving" data-testid="user-setup-user-description">
 		<template #label>{{ i18n.ts._communityLayout.bio }}</template>
+		<template v-if="length >= 1400" #caption><span :class="{ [$style.over]: invalid }" aria-live="polite">{{ length }} / 1500</span></template>
 	</MkTextarea>
 </div>
 </template>
@@ -34,6 +35,8 @@ const checkSession = settingsSession($i);
 const name = ref($i.name ?? '');
 const description = ref($i.description ?? '');
 
+const length = computed(() => Array.from(description.value).length);
+const invalid = computed(() => length.value > 1500);
 const saving = ref(false);
 const initialName = name.value;
 const initialDescription = description.value;
@@ -41,7 +44,7 @@ const dirty = computed(() => name.value !== initialName || description.value !==
 
 async function save() {
 	if (!dirty.value) return true;
-	if (!checkSession()) return false;
+	if (invalid.value || !checkSession()) return false;
 	saving.value = true;
 	try {
 		const updated = await os.apiWithDialog('i/update', {
@@ -52,7 +55,8 @@ async function save() {
 				title: i18n.ts.yourNameContainsProhibitedWords,
 				text: i18n.ts.yourNameContainsProhibitedWordsDescription,
 			},
-		});
+		}, AbortSignal.timeout?.(30000));
+		if (!checkSession()) return false;
 		updateCurrentAccount({ name: updated.name, description: updated.description });
 		return true;
 	} finally {
@@ -60,10 +64,10 @@ async function save() {
 	}
 }
 
-defineExpose({ dirty, save, saving });
+defineExpose({ dirty, save, saving, invalid });
 
 async function setAvatar() {
-	const files = await os.chooseFileFromPc({ multiple: false });
+	const files = await os.chooseFileFromPc({ multiple: false, accept: 'image/*' });
 	const file = files[0];
 	if (!file) return;
 
@@ -85,13 +89,18 @@ async function setAvatar() {
 	}
 
 	if (!checkSession()) return;
-	const driveFile = (await os.launchUploader([originalOrCropped], { multiple: false }))[0];
+	const [driveFile] = await os.launchUploader([originalOrCropped], { multiple: false }).catch(() => {
+		os.toast(i18n.ts._communityContent.failed);
+		return [];
+	});
 
 	if (!driveFile || !checkSession()) return;
 	saving.value = true;
 	try {
-		const i = await os.apiWithDialog('i/update', { avatarId: driveFile.id });
-		updateCurrentAccount({ avatarId: i.avatarId, avatarUrl: i.avatarUrl });
+		const i = await os.apiWithDialog('i/update', { avatarId: driveFile.id }, undefined, undefined, AbortSignal.timeout?.(30000));
+		if (checkSession()) updateCurrentAccount({ avatarId: i.avatarId, avatarUrl: i.avatarUrl });
+	} catch {
+		// apiWithDialog reports the error. Preserve the other edits.
 	} finally {
 		saving.value = false;
 	}
@@ -99,6 +108,8 @@ async function setAvatar() {
 </script>
 
 <style lang="scss" module>
+.over { color: var(--MI_THEME-error); }
+
 .fields {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);

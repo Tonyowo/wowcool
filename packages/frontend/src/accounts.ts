@@ -234,7 +234,7 @@ export async function login(token: AccountWithToken['token'], redirect?: string,
 		closed: () => dispose(),
 	});
 
-	const me = await fetchAccount(token, undefined, true).catch(reason => {
+	const me = await fetchAccount(token, undefined, true, AbortSignal.timeout?.(20000)).catch(reason => {
 		showing.value = false;
 		throw reason;
 	});
@@ -246,7 +246,7 @@ export async function login(token: AccountWithToken['token'], redirect?: string,
 			if (me.id !== storedId || store.s.accountTokens[host + '/' + storedId] !== token) {
 				showing.value = false;
 				await alert({ type: 'error', text: i18n.ts.failedToFetchAccountInformation });
-				return;
+				return false;
 			}
 		} else {
 			await addAccount(host, me, token);
@@ -255,7 +255,7 @@ export async function login(token: AccountWithToken['token'], redirect?: string,
 	} catch {
 		showing.value = false;
 		await saveFailed();
-		return;
+		return false;
 	}
 
 	if (!redirect && !$i) redirect = rememberNoteReturn(me.id);
@@ -264,10 +264,11 @@ export async function login(token: AccountWithToken['token'], redirect?: string,
 		reloadChannel.postMessage(null);
 		// このページはredirectで指定された先に移動
 		window.location.href = redirect;
-		return;
+		return true;
 	}
 
 	unisonReload();
+	return true;
 }
 
 export async function switchAccount(host: string, id: string) {

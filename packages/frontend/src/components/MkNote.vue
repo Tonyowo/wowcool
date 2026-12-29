@@ -29,7 +29,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	@click.capture="onPreviewClick"
 	@keydown.enter.self.prevent.stop="openNote"
 >
-	<button v-if="visitorPreview" type="button" class="_button" :class="$style.visitPost" aria-haspopup="dialog" :aria-label="i18n.ts._communityLayout.signinForDiscussion" :aria-description="appearNote.user.name ?? appearNote.user.username"></button>
+	<button v-if="visitorPreview" ref="visitPost" type="button" class="_button" :class="$style.visitPost" aria-haspopup="dialog" :aria-label="i18n.ts._communityLayout.signinForDiscussion" :aria-description="appearNote.user.name ?? appearNote.user.username"></button>
 	<div v-if="groupReplies && appearNote.replyId && appearNote.reply?.userId === appearNote.userId" :class="$style.tip">{{ i18n.ts._communityContent.continuation }}</div>
 	<MkNoteSub v-if="!compact && appearNote.replyId && !renoteCollapsed" :note="appearNote?.reply ?? null" :class="$style.replyTo"/>
 	<div v-if="pinned" :class="$style.tip"><i class="ti ti-pin"></i> {{ i18n.ts.pinnedNote }}</div>
@@ -377,6 +377,7 @@ const currentAntenna = inject<Ref<Misskey.entities.Antenna | null> | null>('curr
 
 // Template Refsの定義
 const rootEl = useTemplateRef('rootEl');
+const visitPost = useTemplateRef('visitPost');
 const menuButton = useTemplateRef('menuButton');
 const renoteButton = useTemplateRef('renoteButton');
 const renoteTime = useTemplateRef('renoteTime');
@@ -596,7 +597,7 @@ const replyUrl = computed(() => props.locateReply && appearNote.replyId ? replyL
 function openNote() {
 	if (props.mock) return;
 	if (props.visitorPreview) {
-		void pleaseLogin({ noteId: appearNote.id, message: i18n.ts._communityLayout.signinForDiscussion });
+		void pleaseLogin({ noteId: appearNote.id, trigger: visitPost.value, message: i18n.ts._communityLayout.signinForDiscussion });
 		return;
 	}
 	if (props.locateReply && appearNote.replyId) {

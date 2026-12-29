@@ -195,7 +195,7 @@ async function composeNotification(data: PushNotificationDataMap[keyof PushNotif
 					}];
 
 				case 'followRequestAccepted':
-					return [i18n.ts._notification.yourFollowRequestAccepted, {
+					return [data.body.message?.trim() ? i18n.ts._communityRelations.followed : i18n.ts._notification.yourFollowRequestAccepted, {
 						body: getUserName(data.body.user),
 						icon: data.body.user.avatarUrl ?? undefined,
 						badge: iconUrl('circle-check'),

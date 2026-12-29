@@ -18,14 +18,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div ref="panel" :class="$style.panel">
 		<div v-if="startedSignin" v-show="page === 'signin'" :class="$style.content">
 			<MkSignin ref="form" inlineRecovery :autoSet="autoSet" :message="message" :openOnRemote="openOnRemote" :initialUsername="initialUsername" @recover="recover" @login="onLogin"/>
-			<button v-if="autoSet && !$i" type="button" class="_textButton" :class="$style.link" :disabled="busy" data-testid="signin-to-signup" @click="change('signup')">{{ labels.signupLink }}</button>
+			<button v-if="autoSet && !$i && form?.page === 'input'" type="button" class="_textButton" :class="$style.link" :disabled="busy" data-testid="signin-to-signup" @click="change('signup')">{{ labels.signupLink }}</button>
 		</div>
-		<div v-if="page === 'signup'">
+		<div v-if="startedSignup" v-show="page === 'signup'">
 			<MkSignupRules v-if="!accepted && hasRules" @done="acceptRules" @cancel="onClose"/>
 			<MkSignupForm v-else ref="signup" :autoSet="autoSet" @signup="onSignup" @signupEmailPending="modal?.close()"/>
 			<button v-if="autoSet && !$i" type="button" class="_textButton" :class="[$style.link, $style.bottom]" :disabled="busy" data-testid="signup-to-signin" @click="change('signin')">{{ labels.signinLink }}</button>
 		</div>
-		<MkForgotPasswordForm v-if="page === 'recover'" ref="recovery" @back="change('signin')"/>
+		<MkForgotPasswordForm v-if="page === 'recover'" ref="recovery" :initialEmail="recoveryEmail" @back="change('signin')"/>
 	</div>
 </MkModalWindow>
 </template>
@@ -68,11 +68,12 @@ type Page = 'signin' | 'signup' | 'recover';
 const labels = i18n.ts._communityLayout;
 const page = ref<Page>(props.initialPage);
 const startedSignin = ref(page.value === 'signin');
+const startedSignup = ref(page.value === 'signup');
 const accepted = ref(false);
 const hasRules = computed(() => instance.serverRules.length > 0 || !!instance.tosUrl || !!instance.privacyPolicyUrl);
-const form = useTemplateRef<{ waiting: boolean }>('form');
+const form = useTemplateRef<{ waiting: boolean; page: string }>('form');
 const signup = useTemplateRef<{ submitting: boolean }>('signup');
-const recovery = useTemplateRef('recovery');
+const recovery = useTemplateRef<{ processing: boolean; sent: boolean }>('recovery');
 const modal = useTemplateRef('modal');
 const panel = useTemplateRef('panel');
 const busy = computed(() => form.value?.waiting || signup.value?.submitting || recovery.value?.processing);
@@ -87,7 +88,10 @@ onBeforeUnmount(() => { activeAuthWindows.value--; });
 
 let returnFocus: HTMLButtonElement | undefined;
 
-function recover(trigger: HTMLButtonElement) {
+const recoveryEmail = ref('');
+
+function recover(trigger: HTMLButtonElement, email: string) {
+	recoveryEmail.value = email;
 	returnFocus = trigger;
 	change('recover');
 }
@@ -102,6 +106,7 @@ function change(next: Page) {
 	if (busy.value || page.value === next) return;
 	const height = modal.value?.body?.offsetHeight;
 	if (next === 'signin') startedSignin.value = true;
+	if (next === 'signup') startedSignup.value = true;
 	page.value = next;
 	void nextTick(() => showPanel(height));
 }

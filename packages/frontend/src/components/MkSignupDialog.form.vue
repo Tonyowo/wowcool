@@ -6,10 +6,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div :class="$style.form">
 	<div :class="$style.fields">
-		<form autocomplete="new-password" @submit.prevent="onSubmit">
-			<MkInput v-if="instance.disableRegistration" v-model="invitationCode" :disabled="submitting" large :ariaLabel="i18n.ts.invitationCode" type="text" :spellcheck="false" required data-testid="signup-invitation-code">
+		<form autocomplete="on" @submit.prevent="onSubmit">
+			<MkInput v-if="instance.disableRegistration" v-model="invitationCode" :disabled="submitting" large :ariaLabel="i18n.ts.invitationCode" type="text" autocapitalize="none" autocomplete="off" :spellcheck="false" required data-testid="signup-invitation-code">
 				<template #label>{{ i18n.ts.invitationCode }}</template>
-				<template #prefix><i class="ti ti-key"></i></template>
+				<template #prefix><i class="ti ti-key" aria-hidden="true"></i></template>
+				<template #caption>{{ i18n.ts.invitationRequiredToRegister }}</template>
 			</MkInput>
 			<MkInput v-model="username" :disabled="submitting" large :ariaLabel="i18n.ts.username" type="text" pattern="^[a-zA-Z0-9_]{1,20}$" :spellcheck="false" autocapitalize="none" autocomplete="username" required data-testid="signup-username" @update:modelValue="onChangeUsername">
 				<template #label>{{ i18n.ts.username }}</template>
@@ -17,12 +18,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div>{{ i18n.ts._communityLayout.setupUsername }}</div>
 					<div role="status">
 						<span v-if="usernameState === 'wait'" style="color: var(--MI_THEME-muted)"><MkLoading :em="true"/> {{ i18n.ts.checking }}</span>
-						<span v-else-if="usernameState === 'ok'" style="color: var(--MI_THEME-success)"><i class="ti ti-check ti-fw"></i> {{ i18n.ts.available }}</span>
-						<span v-else-if="usernameState === 'unavailable'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts._firstSteps.unavailable }}</span>
-						<span v-else-if="usernameState === 'error'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts._firstSteps.network }} <button type="button" class="_textButton" @click="onChangeUsername">{{ i18n.ts.retry }}</button></span>
-						<span v-else-if="usernameState === 'invalid-format'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts.usernameInvalidFormat }}</span>
-						<span v-else-if="usernameState === 'min-range'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts.tooShort }}</span>
-						<span v-else-if="usernameState === 'max-range'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts.tooLong }}</span>
+						<span v-else-if="usernameState === 'ok'" style="color: var(--MI_THEME-success)"><i class="ti ti-check ti-fw" aria-hidden="true"></i> {{ i18n.ts.available }}</span>
+						<span v-else-if="usernameState === 'unavailable'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw" aria-hidden="true"></i> {{ i18n.ts._firstSteps.unavailable }}</span>
+						<span v-else-if="usernameState === 'error'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw" aria-hidden="true"></i> {{ i18n.ts._firstSteps.network }} <button type="button" class="_textButton" @click="onChangeUsername">{{ i18n.ts.retry }}</button></span>
+						<span v-else-if="usernameState === 'invalid-format'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw" aria-hidden="true"></i> {{ i18n.ts.usernameInvalidFormat }}</span>
+						<span v-else-if="usernameState === 'max-range'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw" aria-hidden="true"></i> {{ i18n.ts.tooLong }}</span>
 					</div>
 				</template>
 			</MkInput>
@@ -30,16 +30,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<template #label>{{ i18n.ts.email }}</template>
 				<template #caption>
 					<div role="status">
-						<span v-if="emailState === 'wait'" style="color: var(--MI_THEME-muted)"><MkLoading :em="true"/> {{ i18n.ts.checking }}</span>
-						<span v-else-if="emailState === 'ok'" style="color: var(--MI_THEME-success)"><i class="ti ti-check ti-fw"></i> {{ i18n.ts.ok }}</span>
-						<span v-else-if="emailState === 'unavailable:used'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts._emailUnavailable.used }}</span>
-						<span v-else-if="emailState === 'unavailable:format'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts._emailUnavailable.format }}</span>
-						<span v-else-if="emailState === 'unavailable:disposable'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts._emailUnavailable.disposable }}</span>
-						<span v-else-if="emailState === 'unavailable:banned'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts._emailUnavailable.banned }}</span>
-						<span v-else-if="emailState === 'unavailable:mx'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts._emailUnavailable.mx }}</span>
-						<span v-else-if="emailState === 'unavailable:smtp'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts._emailUnavailable.smtp }}</span>
-						<span v-else-if="emailState === 'unavailable'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts.unavailable }}</span>
-						<span v-else-if="emailState === 'error'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts._firstSteps.network }} <button type="button" class="_textButton" @click="onChangeEmail">{{ i18n.ts.retry }}</button></span>
+						<span v-if="!emailState">{{ i18n.ts._communityLayout.verificationHint }}</span>
+						<span v-else-if="emailState === 'wait'" style="color: var(--MI_THEME-muted)"><MkLoading :em="true"/> {{ i18n.ts.checking }}</span>
+						<span v-else-if="emailState === 'ok'" style="color: var(--MI_THEME-success)"><i class="ti ti-check ti-fw" aria-hidden="true"></i> {{ i18n.ts.available }}</span>
+						<span v-else-if="emailState === 'unavailable:used'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw" aria-hidden="true"></i> {{ i18n.ts._emailUnavailable.used }}</span>
+						<span v-else-if="emailState === 'unavailable:format'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw" aria-hidden="true"></i> {{ i18n.ts._emailUnavailable.format }}</span>
+						<span v-else-if="emailState === 'unavailable:disposable'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw" aria-hidden="true"></i> {{ i18n.ts._emailUnavailable.disposable }}</span>
+						<span v-else-if="emailState === 'unavailable:banned'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw" aria-hidden="true"></i> {{ i18n.ts._emailUnavailable.banned }}</span>
+						<span v-else-if="emailState === 'unavailable:mx'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw" aria-hidden="true"></i> {{ i18n.ts._emailUnavailable.mx }}</span>
+						<span v-else-if="emailState === 'unavailable:smtp'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw" aria-hidden="true"></i> {{ i18n.ts._emailUnavailable.smtp }}</span>
+						<span v-else-if="emailState === 'unavailable'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw" aria-hidden="true"></i> {{ i18n.ts.unavailable }}</span>
+						<span v-else-if="emailState === 'error'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw" aria-hidden="true"></i> {{ i18n.ts._firstSteps.network }} <button type="button" class="_textButton" @click="onChangeEmail">{{ i18n.ts.retry }}</button></span>
 					</div>
 				</template>
 			</MkInput>
@@ -53,16 +54,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkInput v-model="password" :disabled="submitting" large :ariaLabel="i18n.ts._communityLayout.createPassword" type="password" autocomplete="new-password" required data-testid="signup-password" @update:modelValue="onChangePassword">
 				<template #label>{{ i18n.ts._communityLayout.createPassword }}</template>
 				<template #caption>
-					<span v-if="passwordStrength == 'low'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts.weakPassword }}</span>
-					<span v-if="passwordStrength == 'medium'" style="color: var(--MI_THEME-warn)"><i class="ti ti-check ti-fw"></i> {{ i18n.ts.normalPassword }}</span>
-					<span v-if="passwordStrength == 'high'" style="color: var(--MI_THEME-success)"><i class="ti ti-check ti-fw"></i> {{ i18n.ts.strongPassword }}</span>
+					<span v-if="passwordStrength == 'low'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw" aria-hidden="true"></i> {{ i18n.ts.weakPassword }}</span>
+					<span v-if="passwordStrength == 'medium'" style="color: var(--MI_THEME-warn)"><i class="ti ti-check ti-fw" aria-hidden="true"></i> {{ i18n.ts.normalPassword }}</span>
+					<span v-if="passwordStrength == 'high'" style="color: var(--MI_THEME-success)"><i class="ti ti-check ti-fw" aria-hidden="true"></i> {{ i18n.ts.strongPassword }}</span>
 				</template>
 			</MkInput>
 			<MkInput v-model="retypedPassword" :disabled="submitting" large :ariaLabel="i18n.ts._communityLayout.repeatPassword" type="password" autocomplete="new-password" required data-testid="signup-password-retype">
 				<template #label>{{ i18n.ts._communityLayout.repeatPassword }}</template>
 				<template #caption>
-					<span v-if="passwordRetypeState == 'match'" style="color: var(--MI_THEME-success)"><i class="ti ti-check ti-fw"></i> {{ i18n.ts.passwordMatched }}</span>
-					<span v-if="passwordRetypeState == 'not-match'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw"></i> {{ i18n.ts.passwordNotMatched }}</span>
+					<span v-if="passwordRetypeState == 'match'" style="color: var(--MI_THEME-success)"><i class="ti ti-check ti-fw" aria-hidden="true"></i> {{ i18n.ts.passwordMatched }}</span>
+					<span v-if="passwordRetypeState == 'not-match'" style="color: var(--MI_THEME-error)"><i class="ti ti-alert-triangle ti-fw" aria-hidden="true"></i> {{ i18n.ts.passwordNotMatched }}</span>
 				</template>
 			</MkInput>
 			<MkCaptcha v-if="instance.enableHcaptcha" ref="hcaptcha" v-model="hCaptchaResponse" :class="$style.captcha" provider="hcaptcha" :sitekey="instance.hcaptchaSiteKey"/>
@@ -121,7 +122,7 @@ const password = ref<string>('');
 const retypedPassword = ref<string>('');
 const invitationCode = ref<string>('');
 const email = ref('');
-const usernameState = ref<null | 'wait' | 'ok' | 'unavailable' | 'error' | 'invalid-format' | 'min-range' | 'max-range'>(null);
+const usernameState = ref<null | 'wait' | 'ok' | 'unavailable' | 'error' | 'invalid-format' | 'max-range'>(null);
 const emailState = ref<null | 'wait' | 'ok' | 'unavailable:used' | 'unavailable:format' | 'unavailable:disposable' | 'unavailable:banned' | 'unavailable:mx' | 'unavailable:smtp' | 'unavailable' | 'error'>(null);
 const passwordStrength = ref<'' | 'low' | 'medium' | 'high'>('');
 const passwordRetypeState = computed(() => {
@@ -196,7 +197,6 @@ function onChangeUsername(): void {
 	{
 		const err =
 			!username.value.match(/^[a-zA-Z0-9_]+$/) ? 'invalid-format' :
-			username.value.length < 1 ? 'min-range' :
 			username.value.length > 20 ? 'max-range' :
 			null;
 
@@ -212,17 +212,19 @@ function onChangeUsername(): void {
 
 	const candidate = username.value;
 	usernameTimer = window.setTimeout(() => {
+		const timer = window.setTimeout(() => {
+			abortController.abort();
+			usernameState.value = 'error';
+		}, 15000);
 		misskeyApi('username/available', {
 			username: candidate,
 		}, undefined, abortController.signal).then(result => {
 			if (abortController.signal.aborted) return;
 			usernameState.value = result.available ? 'ok' : 'unavailable';
-		}).catch((err) => {
-			if (abortController.signal.aborted) return;
-			if (err.name !== 'AbortError') {
-				usernameState.value = 'error';
-			}
-		});
+		}).catch(() => {
+			if (!abortController.signal.aborted) usernameState.value = 'error';
+		}).finally(() => window.clearTimeout(timer));
+		abortController.signal.addEventListener('abort', () => window.clearTimeout(timer), { once: true });
 	}, 300);
 }
 
@@ -255,6 +257,10 @@ function onChangeEmail(): void {
 	const abortController = new AbortController();
 	emailAbortController = abortController;
 
+	const timer = window.setTimeout(() => {
+		abortController.abort();
+		emailState.value = 'error';
+	}, 15000);
 	misskeyApi('email-address/available', {
 		emailAddress: email.value,
 	}, undefined, abortController.signal).then(result => {
@@ -267,12 +273,10 @@ function onChangeEmail(): void {
 			result.reason === 'mx' ? 'unavailable:mx' :
 			result.reason === 'smtp' ? 'unavailable:smtp' :
 			'unavailable';
-	}).catch((err) => {
-		if (abortController.signal.aborted) return;
-		if (err.name !== 'AbortError') {
-			emailState.value = 'error';
-		}
-	});
+	}).catch(() => {
+		if (!abortController.signal.aborted) emailState.value = 'error';
+	}).finally(() => window.clearTimeout(timer));
+	abortController.signal.addEventListener('abort', () => window.clearTimeout(timer), { once: true });
 }
 
 function onChangePassword(): void {
@@ -287,7 +291,6 @@ function onChangePassword(): void {
 
 async function onSubmit(): Promise<void> {
 	if (shouldDisableSubmitting.value) return;
-	if (instance.emailRequiredForSignup && emailState.value !== 'ok') return;
 	submitting.value = true;
 
 	const signupPayload: Misskey.entities.SignupRequest = {
@@ -303,46 +306,57 @@ async function onSubmit(): Promise<void> {
 		'testcaptcha-response': testcaptchaResponse.value,
 	};
 
-	const res = await window.fetch(`${config.apiUrl}/signup`, {
-		method: 'POST',
-		headers: {
-			'Content-Type': 'application/json',
-			'Accept-Language': config.lang,
-		},
-		body: JSON.stringify(signupPayload),
-	}).catch(() => null);
+	try {
+		const res = await window.fetch(`${config.apiUrl}/signup`, {
+			method: 'POST',
+			headers: {
+				'Content-Type': 'application/json',
+				'Accept-Language': config.lang,
+			},
+			body: JSON.stringify(signupPayload),
+			signal: AbortSignal.timeout?.(30000),
+		}).catch(() => null);
 
-	if (res && res.ok) {
-		if (res.status === 204 || instance.emailRequiredForSignup) {
+		if (res?.status === 204) {
 			os.alert({
 				type: 'success',
 				title: i18n.ts._signup.almostThere,
 				text: i18n.tsx._signup.emailSent({ email: email.value }),
 			});
 			emit('signupEmailPending');
-		} else {
-			const resJson = (await res.json()) as Misskey.entities.SignupResponse;
+			return;
+		}
 
-			emit('signup', resJson);
-
-			if (props.autoSet) {
-				await login(resJson.token);
+		if (!res?.ok) {
+			if (res?.status === 400) {
+				const failure = await res.json().catch(() => null);
+				const code = failure?.error?.code ?? failure?.message;
+				invalidName.value = code === 'INVALID_NAME';
+				if (typeof code === 'string' && /^(?:Error: )?(?:DUPLICATED|USED|DENIED)_USERNAME$/.test(code)) {
+					usernameState.value = 'unavailable';
+				}
 			}
+			onSignupApiError(res?.status);
+			return;
 		}
-	} else {
-		if (res?.status === 400) {
-			const failure = await res.json().catch(() => null);
-			invalidName.value = failure?.error?.code === 'INVALID_NAME';
-		}
-		onSignupApiError(res?.status);
-	}
 
-	submitting.value = false;
+		const user = (await res.json().catch(() => null)) as Misskey.entities.SignupResponse | null;
+		if (!user || typeof user.token !== 'string' || !user.token || typeof user.id !== 'string' || !user.id) {
+			onSignupApiError();
+			return;
+		}
+
+		emit('signup', user);
+		if (props.autoSet) {
+			await login(user.token).catch(() => os.alert({ type: 'error', text: i18n.ts.failedToFetchAccountInformation }));
+		}
+	} finally {
+		submitting.value = false;
+	}
 }
 
 function onSignupApiError(status?: number) {
 	const issue = signupIssue(status, instance.disableRegistration);
-	submitting.value = false;
 	hcaptcha.value?.reset?.();
 	mcaptcha.value?.reset?.();
 	recaptcha.value?.reset?.();
@@ -351,7 +365,8 @@ function onSignupApiError(status?: number) {
 
 	os.alert({
 		type: 'error',
-		text: invalidName.value ? i18n.ts.yourNameContainsProhibitedWords : issue === 'network' ? i18n.ts._communityLayout.networkFailure :
+		text: usernameState.value === 'unavailable' ? i18n.ts._firstSteps.unavailable :
+			invalidName.value ? i18n.ts.yourNameContainsProhibitedWords : issue === 'network' ? i18n.ts._communityLayout.networkFailure :
 			issue === 'limit' ? i18n.ts.rateLimitExceeded : i18n.ts._firstSteps[issue],
 	});
 }

@@ -18,9 +18,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<!-- ブラウザ オートコンプリート用 -->
 			<input type="hidden" name="username" autocomplete="username" :value="user?.username ?? identifier">
 
-			<MkInput v-model="password" large :ariaLabel="i18n.ts.password" :placeholder="i18n.ts.password" type="password" autocomplete="current-password webauthn" :withPasswordToggle="true" required autofocus data-testid="signin-password">
+			<MkInput v-model="password" large :ariaLabel="i18n.ts.password" :placeholder="i18n.ts.password" type="password" autocomplete="current-password webauthn" required autofocus data-testid="signin-password">
 				<template #prefix><i class="ti ti-lock"></i></template>
-				<template #caption><button class="_textButton" type="button" @click="emit('recover', $event.currentTarget as HTMLButtonElement)">{{ i18n.ts.forgotPassword }}</button></template>
+				<template #caption><button class="_textButton" type="button" @click="emit('recover', $event.currentTarget as HTMLButtonElement)">{{ i18n.ts._communityLayout.forgotLink }}</button></template>
 			</MkInput>
 
 			<div v-if="needCaptcha">
@@ -31,7 +31,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkCaptcha v-if="instance.enableTestcaptcha" ref="testcaptcha" v-model="testcaptchaResponse" provider="testcaptcha" :sitekey="null"/>
 			</div>
 
-			<MkButton type="submit" :disabled="needCaptcha && captchaFailed" large primary rounded full data-testid="signin-page-password-continue">{{ i18n.ts.continue }} <i class="ti ti-arrow-right"></i></MkButton>
+			<MkButton type="submit" :disabled="!password || (needCaptcha && captchaFailed)" large primary rounded full data-testid="signin-page-password-continue">{{ i18n.ts.continue }} <i class="ti ti-arrow-right"></i></MkButton>
 		</form>
 	</div>
 </div>
@@ -98,6 +98,7 @@ const captchaFailed = computed((): boolean => {
 });
 
 function onSubmit() {
+	if (!password.value || (props.needCaptcha && captchaFailed.value)) return;
 	emit('passwordSubmitted', {
 		password: password.value,
 		captcha: {
@@ -139,7 +140,7 @@ defineExpose({
 	margin: 0 auto 0 auto;
 	width: 64px;
 	height: 64px;
-	background: #ddd;
+	background: var(--MI_THEME-bg);
 	background-position: center;
 	background-size: cover;
 	border-radius: 100%;

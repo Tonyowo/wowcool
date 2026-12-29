@@ -369,7 +369,7 @@ export const PREF_DEF = definePreferences({
 		default: false,
 	},
 	alwaysConfirmFollow: {
-		default: true,
+		default: false,
 	},
 	confirmWhenRevealingSensitiveMedia: {
 		default: false,

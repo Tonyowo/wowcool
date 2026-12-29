@@ -72,7 +72,7 @@ export class RegistryApiService {
 				const item = await repo.createQueryBuilder('item').where('item.domain IS NULL')
 					.andWhere('item.userId = :userId AND item.key = :key AND item.scope = :scope', { userId, key, scope })
 					.orderBy('item.updatedAt', 'DESC').addOrderBy('item.id', 'DESC').getOne();
-				const merged = key === '*' ? Object.fromEntries(Object.entries(value).map(([id, receipt]) => [
+				const merged: MiRegistryItem['value'] = key === '*' ? Object.fromEntries(Object.entries(value).map(([id, receipt]) => [
 					id, typeof receipt === 'string' ? mergeCalendarRead(item?.value?.[id], receipt) : receipt,
 				])) : mergeCalendarRead(item?.value, value);
 				const updatedAt = new Date();

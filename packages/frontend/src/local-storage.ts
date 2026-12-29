@@ -38,7 +38,8 @@ export type Keys = (
 	'isSafeMode' |
 	`chatPins:${string}` |
 	`weekHint:${string}` |
-	`interactionTip:${string}` |
+	`setupPending:${string}` |
+	`setupCompleted:${string}` |
 	`recommendationFeedback:${string}` |
 	`topicPicks:${string}` |
 	`feedSeen:${string}` |

@@ -10,7 +10,7 @@ import { IsNull, LessThanOrEqual } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import type { RegistrationTicketsRepository, UsedUsernamesRepository, UserPendingsRepository, UserProfilesRepository, UsersRepository, MiRegistrationTicket, MiMeta } from '@/models/_.js';
 import type { Config } from '@/config.js';
-import { CaptchaService } from '@/core/CaptchaService.js';
+import { CaptchaError, captchaErrorCodes, CaptchaService } from '@/core/CaptchaService.js';
 import { IdService } from '@/core/IdService.js';
 import { SignupService } from '@/core/SignupService.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
@@ -26,6 +26,21 @@ import type { FindOptionsWhere } from 'typeorm';
 import type { FastifyRequest, FastifyReply } from 'fastify';
 
 const invitationCodeMailTimeoutMs = 1000 * 60 * 30;
+
+// Never expose raw database or provider errors (including the pending code).
+function signupError(error: unknown, pending: boolean): FastifyReplyError {
+	const message = error instanceof Error ? error.message : error;
+	const code = message === ' the username is already used' ? 'DUPLICATED_USERNAME' : message;
+	if (typeof code === 'string' && [
+		'INVALID_NAME', 'INVALID_PASSWORD', 'INVALID_USERNAME', 'DUPLICATED_USERNAME', 'USED_USERNAME', 'DENIED_USERNAME', 'EMAIL_ALREADY_USED',
+	].includes(code)) {
+		return new FastifyReplyError(400, pending || code === 'EMAIL_ALREADY_USED' ? 'Bad Request' : code);
+	}
+	if (error instanceof CaptchaError && (error.code === captchaErrorCodes.noResponseProvided || error.code === captchaErrorCodes.verificationFailed)) {
+		return new FastifyReplyError(400, 'Bad Request');
+	}
+	return new FastifyReplyError(500, 'Internal Server Error');
+}
 
 @Injectable()
 export class SignupApiService {
@@ -80,39 +95,40 @@ export class SignupApiService {
 		}>,
 		reply: FastifyReply,
 	) {
+		try {
+			return await this.createAccount(request, reply);
+		} catch (error) {
+			throw signupError(error, false);
+		}
+	}
+
+	private async createAccount(request: Parameters<SignupApiService['signup']>[0], reply: FastifyReply) {
 		const body = request.body;
+		if (typeof body?.username !== 'string' || typeof body.password !== 'string') {
+			return reply.code(400).send({ error: 'Bad Request' });
+		}
 
 		// Verify *Captcha
 		// ただしテスト時はこの機構は障害となるため無効にする
 		if (process.env.NODE_ENV !== 'test') {
 			if (this.meta.enableHcaptcha && this.meta.hcaptchaSecretKey) {
-				await this.captchaService.verifyHcaptcha(this.meta.hcaptchaSecretKey, body['hcaptcha-response']).catch(err => {
-					throw new FastifyReplyError(400, err);
-				});
+				await this.captchaService.verifyHcaptcha(this.meta.hcaptchaSecretKey, body['hcaptcha-response']);
 			}
 
 			if (this.meta.enableMcaptcha && this.meta.mcaptchaSecretKey && this.meta.mcaptchaSitekey && this.meta.mcaptchaInstanceUrl) {
-				await this.captchaService.verifyMcaptcha(this.meta.mcaptchaSecretKey, this.meta.mcaptchaSitekey, this.meta.mcaptchaInstanceUrl, body['m-captcha-response']).catch(err => {
-					throw new FastifyReplyError(400, err);
-				});
+				await this.captchaService.verifyMcaptcha(this.meta.mcaptchaSecretKey, this.meta.mcaptchaSitekey, this.meta.mcaptchaInstanceUrl, body['m-captcha-response']);
 			}
 
 			if (this.meta.enableRecaptcha && this.meta.recaptchaSecretKey) {
-				await this.captchaService.verifyRecaptcha(this.meta.recaptchaSecretKey, body['g-recaptcha-response']).catch(err => {
-					throw new FastifyReplyError(400, err);
-				});
+				await this.captchaService.verifyRecaptcha(this.meta.recaptchaSecretKey, body['g-recaptcha-response']);
 			}
 
 			if (this.meta.enableTurnstile && this.meta.turnstileSecretKey) {
-				await this.captchaService.verifyTurnstile(this.meta.turnstileSecretKey, body['turnstile-response']).catch(err => {
-					throw new FastifyReplyError(400, err);
-				});
+				await this.captchaService.verifyTurnstile(this.meta.turnstileSecretKey, body['turnstile-response']);
 			}
 
 			if (this.meta.enableTestcaptcha) {
-				await this.captchaService.verifyTestcaptcha(body['testcaptcha-response']).catch(err => {
-					throw new FastifyReplyError(400, err);
-				});
+				await this.captchaService.verifyTestcaptcha(body['testcaptcha-response']);
 			}
 		}
 
@@ -130,6 +146,13 @@ export class SignupApiService {
 		const emailAddress = typeof body.emailAddress === 'string' ? normalizeAccountEmail(body.emailAddress) : body.emailAddress;
 
 		if (this.meta.emailRequiredForSignup) {
+			// Pending signups only retain a hash, so validate the password before sending mail.
+			if (!this.userEntityService.validateLocalUsername(username)) {
+				throw new FastifyReplyError(400, 'INVALID_USERNAME');
+			}
+			if (!this.userEntityService.validatePassword(password)) {
+				throw new FastifyReplyError(400, 'INVALID_PASSWORD');
+			}
 			if (emailAddress == null || typeof emailAddress !== 'string') {
 				reply.code(400);
 				return;
@@ -272,7 +295,7 @@ export class SignupApiService {
 				// 確保したコードが無駄に消費されたままになるのを防ぐ
 				// (アカウントと紐付け済みの場合は release 側の条件により戻らない)
 				if (ticket) await this.releaseRegistrationTicket(ticket);
-				throw new FastifyReplyError(400, typeof err === 'string' ? err : (err as Error).toString());
+				throw err;
 			}
 		}
 	}
@@ -349,20 +372,15 @@ export class SignupApiService {
 
 	@bindThis
 	public async signupPending(request: FastifyRequest<{ Body: { code: string; } }>, reply: FastifyReply) {
-		const body = request.body;
-
-		const code = body['code'];
-
-		if (typeof code !== 'string') {
-			reply.code(400);
-			return;
+		const code = request.body?.code;
+		if (typeof code !== 'string' || !code || code.length > 128 || code.includes('\0')) {
+			throw new FastifyReplyError(400, 'Bad Request');
 		}
 
 		try {
-			const pendingUser = await this.userPendingsRepository.findOneByOrFail({ code });
-
-			if (this.idService.parse(pendingUser.id).date.getTime() + invitationCodeMailTimeoutMs < Date.now()) {
-				throw new FastifyReplyError(400, 'EXPIRED');
+			const pendingUser = await this.userPendingsRepository.findOneBy({ code });
+			if (!pendingUser || this.idService.parse(pendingUser.id).date.getTime() + invitationCodeMailTimeoutMs < Date.now()) {
+				return reply.code(400).send({ error: 'Bad Request' });
 			}
 
 			const { account } = await this.signupService.signup({
@@ -370,10 +388,6 @@ export class SignupApiService {
 				name: pendingUser.name,
 				passwordHash: pendingUser.password,
 				verifiedEmail: pendingUser.email,
-			});
-
-			this.userPendingsRepository.delete({
-				id: pendingUser.id,
 			});
 
 			const ticket = await this.registrationTicketsRepository.findOneBy({ pendingUserId: pendingUser.id });
@@ -385,10 +399,13 @@ export class SignupApiService {
 				});
 			}
 
+			// The account and ticket are already committed. Cleanup failure must not
+			// prompt a second signup; the username and email checks prevent reuse.
+			await this.userPendingsRepository.delete({ id: pendingUser.id }).catch(() => undefined);
 			await this.registry.set(account.id, null, ['wowcool'], 'emailLanguage', mailLanguage(request.headers['accept-language'])).catch(() => undefined);
 			return this.signinService.signin(request, reply, account as MiLocalUser, true);
 		} catch (err) {
-			throw new FastifyReplyError(400, typeof err === 'string' ? err : (err as Error).toString());
+			throw signupError(err, true);
 		}
 	}
 }

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { onActivated, onDeactivated, onMounted, ref } from 'vue';
+import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref } from 'vue';
 import { globalEvents, useGlobalEvent } from '@/events.js';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
@@ -13,7 +13,7 @@ import { topicLimit, topicNames } from '@/utility/community-topics.js';
 
 const scope = ['client', 'community', 'topics'];
 
-export function useTopicSubscriptions(enabled: () => boolean = () => true) {
+export function useTopicSubscriptions(enabled: () => boolean = () => true, signal: () => AbortSignal | undefined = () => AbortSignal.timeout?.(15000)) {
 	const topics = ref<string[]>([]);
 	const loading = ref(!!$i);
 	const failed = ref(false);
@@ -27,8 +27,9 @@ export function useTopicSubscriptions(enabled: () => boolean = () => true) {
 		loading.value = true;
 		failed.value = false;
 		try {
-			const items = await misskeyApi<Record<string, unknown>>('i/registry/get-all', { scope }, undefined, AbortSignal.timeout?.(15000));
+			const items = await misskeyApi<Record<string, unknown>>('i/registry/get-all', { scope }, undefined, signal());
 			if (current !== revision) return;
+			if (!items || typeof items !== 'object' || Array.isArray(items)) throw new Error('Invalid topic subscriptions');
 			topics.value = topicNames(Object.values(items));
 		} catch {
 			if (current === revision) failed.value = true;
@@ -39,6 +40,7 @@ export function useTopicSubscriptions(enabled: () => boolean = () => true) {
 
 	async function toggle(tag: string) {
 		if (!$i || loading.value || saving.value || failed.value) return;
+		const accountId = $i.id;
 		const followed = topics.value.includes(tag);
 		if (!followed && topics.value.length >= topicLimit) {
 			return os.alert({ type: 'info', text: i18n.tsx._community.topicLimit({ count: topicLimit }) });
@@ -47,13 +49,14 @@ export function useTopicSubscriptions(enabled: () => boolean = () => true) {
 		try {
 			// A separate key per topic keeps independent changes on other devices intact.
 			const key = 'tag:' + tag;
+			const request = signal();
 			if (followed) {
-				await misskeyApi('i/registry/remove', { scope, key }, undefined, AbortSignal.timeout?.(15000));
-				topics.value = topics.value.filter(t => t !== tag);
+				await misskeyApi('i/registry/remove', { scope, key }, undefined, request);
 			} else {
-				await misskeyApi('i/registry/set', { scope, key, value: tag }, undefined, AbortSignal.timeout?.(15000));
-				topics.value = [tag, ...topics.value];
+				await misskeyApi('i/registry/set', { scope, key, value: tag }, undefined, request);
 			}
+			if (request?.aborted || $i?.id !== accountId) return;
+			topics.value = followed ? topics.value.filter(t => t !== tag) : [tag, ...topics.value];
 			globalEvents.emit('communityTopicsChanged', [...topics.value]);
 		} catch {
 			failed.value = true;
@@ -78,4 +81,74 @@ export function useTopicSubscriptions(enabled: () => boolean = () => true) {
 	onActivated(activate);
 	onDeactivated(() => { active = false; });
 	return { topics, loading, failed, saving, refresh, toggle };
+}
+
+// Picking several interests is one interaction. Keep taps on different options
+// in order, and only publish the selections acknowledged by the registry.
+export function useInterestSubscriptions({ continueOnUnmount = false } = {}) {
+	const accountId = $i?.id;
+	let batch: AbortController | undefined;
+	const subscriptions = useTopicSubscriptions(undefined, () => batch?.signal ?? AbortSignal.timeout?.(10000));
+	const { loading, topics } = subscriptions;
+	const pending = ref(new Map<string, boolean>());
+	const saving = ref(false);
+	const failed = computed(() => subscriptions.failed.value || (!saving.value && pending.value.size > 0));
+	const atLimit = computed(() => failed.value && !subscriptions.failed.value && topics.value.length >= topicLimit &&
+		[...pending.value].some(([tag, selected]) => selected && !topics.value.includes(tag)));
+	let disposed = false;
+	onBeforeUnmount(() => {
+		disposed = true;
+		// Switching explore tabs unmounts the picker, but does not cancel the user's choices.
+		if (!continueOnUnmount) batch?.abort();
+	});
+
+	async function flush(retry: boolean) {
+		if (saving.value || loading.value || disposed || !accountId || accountId !== $i?.id) return;
+		saving.value = true;
+		// A stalled connection must not block the wizard for one timeout per tap.
+		const current = batch = new AbortController();
+		const timer = window.setTimeout(() => current.abort(), 10000);
+		try {
+			// A lost response doesn't mean the write failed. Read back before
+			// retrying so a tap can never undo a change that already succeeded.
+			if (retry) await subscriptions.refresh();
+			for (const [tag, selected] of pending.value) {
+				if (current.signal.aborted || failed.value || accountId !== $i?.id) return;
+				if (topics.value.includes(tag) !== selected) {
+					// A second device may have used the last slot while we were offline.
+					if (selected && topics.value.length >= topicLimit) continue;
+					await subscriptions.toggle(tag);
+					if (failed.value || topics.value.includes(tag) !== selected) return;
+				} else if (retry) {
+					globalEvents.emit('communityTopicsChanged', [...topics.value]);
+				}
+				pending.value.delete(tag);
+			}
+		} finally {
+			window.clearTimeout(timer);
+			batch = undefined;
+			saving.value = false;
+		}
+	}
+
+	function canToggle(tag: string) {
+		return !disposed && !loading.value && !pending.value.has(tag) && (!failed.value || (atLimit.value && topics.value.includes(tag)));
+	}
+
+	function toggle(tag: string) {
+		if (!canToggle(tag)) return;
+		const selected = !topics.value.includes(tag);
+		if (atLimit.value) {
+			// Free the slot before retrying the pending addition.
+			pending.value = new Map([[tag, false], ...pending.value]);
+			return flush(false);
+		}
+		if (selected && topics.value.length + [...pending.value.values()].filter(Boolean).length >= topicLimit) {
+			return os.alert({ type: 'info', text: i18n.tsx._community.topicLimit({ count: topicLimit }) });
+		}
+		pending.value.set(tag, selected);
+		return flush(false);
+	}
+
+	return { topics, loading, failed, saving, pending, atLimit, canToggle, toggle, retry: () => flush(true) };
 }

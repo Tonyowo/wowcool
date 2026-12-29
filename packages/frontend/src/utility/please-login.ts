@@ -46,52 +46,63 @@ export type OpenOnRemoteOptions = {
 	params: Record<string, string>;
 };
 
-export async function pleaseLogin(opts: {
+let authOpen = false;
+
+type AuthOptions = {
+	trigger?: EventTarget | null;
 	path?: string;
 	noteId?: string;
 	action?: NoteAction;
 	message?: string;
 	openOnRemote?: OpenOnRemoteOptions;
-} = {}): Promise<boolean> {
+};
+
+export async function pleaseLogin(opts: AuthOptions = {}): Promise<boolean> {
 	if ($i != null) return true;
 
-	setLoginNote(opts.noteId, opts.action);
-
-	function cancel() {
-		setLoginNote();
-		if (opts.path) window.location.href = opts.path;
-	}
-
-	let _openOnRemote: OpenOnRemoteOptions | undefined = undefined;
-
-	if (opts.openOnRemote != null && instance.federation !== 'none') {
-		_openOnRemote = opts.openOnRemote;
-	}
-
-	await openAuth('signin', cancel, opts.message ?? (_openOnRemote ? i18n.ts.signinOrContinueOnRemote : i18n.ts.signinRequired), _openOnRemote);
+	const openOnRemote = instance.federation !== 'none' ? opts.openOnRemote : undefined;
+	await openAuth('signin', {
+		...opts,
+		openOnRemote,
+		message: opts.message ?? (openOnRemote ? i18n.ts.signinOrContinueOnRemote : i18n.ts.signinRequired),
+	});
 	return false;
 }
 
-async function openAuth(initialPage: 'signin' | 'signup', cancel: () => void, message?: string, remote?: OpenOnRemoteOptions, trigger?: EventTarget | null) {
-	const opener = trigger instanceof HTMLElement ? trigger : window.document.activeElement;
-	const { dispose } = await popupAsyncWithDialog(import('@/components/MkSigninDialog.vue').then(x => x.default), {
-		autoSet: true,
-		returnFocusTo: opener instanceof HTMLElement ? opener : null,
-		initialPage,
-		message,
-		openOnRemote: remote,
-	}, {
-		cancelled: cancel,
-		closed: () => dispose(),
-	});
+async function openAuth(initialPage: 'signin' | 'signup', opts: AuthOptions) {
+	// Claim the dialog and its return destination before the lazy import resolves.
+	if (authOpen) return;
+	authOpen = true;
+	setLoginNote(opts.noteId, opts.action);
+	try {
+		const opener = opts.trigger instanceof HTMLElement ? opts.trigger : window.document.activeElement;
+		const { dispose } = await popupAsyncWithDialog(import('@/components/MkSigninDialog.vue').then(x => x.default), {
+			autoSet: true,
+			returnFocusTo: opener instanceof HTMLElement ? opener : null,
+			initialPage,
+			message: opts.message,
+			openOnRemote: opts.openOnRemote,
+		}, {
+			cancelled: () => {
+				setLoginNote();
+				if (opts.path) window.location.href = opts.path;
+			},
+			closed: () => {
+				authOpen = false;
+				dispose();
+			},
+		});
+	} catch {
+		// popupAsyncWithDialog already displays the load error.
+		authOpen = false;
+		setLoginNote();
+	}
 }
 
 export async function signin(event?: Event) {
-	setLoginNote();
-	await openAuth('signin', () => setLoginNote(), undefined, undefined, event?.currentTarget);
+	await openAuth('signin', { trigger: event?.currentTarget });
 }
 
 export async function signup(event?: Event) {
-	setLoginNote();
-	await openAuth('signup', () => setLoginNote(), undefined, undefined, event?.currentTarget);
+	await openAuth('signup', { trigger: event?.currentTarget });
 }

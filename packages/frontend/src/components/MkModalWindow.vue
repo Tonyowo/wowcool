@@ -271,6 +271,15 @@ defineExpose({
 }
 
 .branded {
+	// The programmatically focused dialog is a container. Keep focus rings on its controls.
+	&:focus-visible { outline: none; }
+
+	@media (min-height: 541px) and (max-height: 760px) {
+		&:has(.footer) .title {
+			padding-top: 12px;
+			img { width: 42px; height: 42px; margin-bottom: 3px; }
+		}
+	}
 	font-family: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
 	-webkit-font-smoothing: antialiased;
 	--MI-formFieldBg: var(--MI_THEME-bg);

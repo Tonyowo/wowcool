@@ -34,6 +34,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				:ariaLabel="i18n.ts._communityLayout.identifier"
 				:spellcheck="false"
 				autocomplete="username webauthn"
+				autocapitalize="none"
 				autofocus
 				required
 				data-testid="signin-username"
@@ -46,11 +47,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</MkInput>
 			<div :class="$style.links">
 				<button v-if="usernames.length" type="button" class="_textButton" data-testid="signin-switch" @click="changeAccount">{{ i18n.ts._communityLayout.switchAccount }}</button>
-				<button type="button" class="_textButton" data-testid="signin-recover" @click="emit('recover', $event.currentTarget as HTMLButtonElement)">{{ i18n.ts._communityLayout.forgotLink }}</button>
+				<button type="button" class="_textButton" data-testid="signin-recover" @click="emit('recover', $event.currentTarget as HTMLButtonElement, identifier)">{{ i18n.ts._communityLayout.forgotLink }}</button>
 			</div>
-			<MkButton type="submit" large primary rounded full data-testid="signin-page-input-continue">{{ requiresChallenge ? i18n.ts.continue : i18n.ts.login }}</MkButton>
+			<MkButton type="submit" :disabled="!identifier.trim() || (!requiresChallenge && !password)" large primary rounded full data-testid="signin-page-input-continue">{{ requiresChallenge ? i18n.ts.continue : i18n.ts.login }}</MkButton>
 		</form>
-		<button v-if="supportsPasskey" class="_textButton" :class="$style.passkey" type="button" @click="emit('passkeyClick', $event)">
+		<button v-if="supportsPasskey" class="_textButton" :class="$style.passkey" type="button" @click="emit('passkeyClick', identifier)">
 			<i class="ti ti-key" aria-hidden="true"></i> {{ i18n.ts._communityLayout.passkeyLogin }}
 		</button>
 		<small v-if="supportsPasskey" :class="$style.hint">{{ i18n.ts._communityLayout.passkeyHint }}</small>
@@ -88,9 +89,9 @@ const props = withDefaults(defineProps<{
 type SigninInputMode = 'username' | 'email';
 
 const emit = defineEmits<{
-	(ev: 'recover', trigger: HTMLButtonElement): void;
+	(ev: 'recover', trigger: HTMLButtonElement, identifier: string): void;
 	(ev: 'identifierSubmitted', v: { identifier: string; mode: SigninInputMode; password?: string }): void;
-	(ev: 'passkeyClick', v: PointerEvent): void;
+	(ev: 'passkeyClick', identifier: string): void;
 }>();
 
 const host = toUnicode(configHost);

@@ -291,9 +291,13 @@ export class UserFollowingService implements OnModuleInit {
 		if (follower.host === null) {
 			const profile = await this.cacheService.userProfileCache.fetch(followee.id);
 
-			this.notificationService.createNotification(follower.id, 'followRequestAccepted', {
-				message: profile.followedMessage,
-			}, followee.id);
+			// An immediate follow already has inline feedback. Keep real approvals
+			// and the creator's welcome message without generating an empty alert.
+			if (pendingId || profile.followedMessage?.trim()) {
+				this.notificationService.createNotification(follower.id, 'followRequestAccepted', {
+					message: profile.followedMessage,
+				}, followee.id);
+			}
 		}
 
 		this.globalEventService.publishInternalEvent('follow', { followerId: follower.id, followeeId: followee.id });

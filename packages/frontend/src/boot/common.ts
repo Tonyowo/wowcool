@@ -141,10 +141,12 @@ export async function common(createVue: () => Promise<App<Element>>) {
 	await store.ready;
 	await deckStore.ready;
 
-	const fetchInstanceMetaPromise = fetchInstance();
+	// The guest entrance has its own retry screen. A failed bootstrap refresh
+	// should neither reject in the background nor initialise analytics with incomplete metadata.
+	const fetchInstanceMetaPromise = fetchInstance().catch(() => null);
 
-	fetchInstanceMetaPromise.then(() => {
-		miLocalStorage.setItem('v', instance.version);
+	void fetchInstanceMetaPromise.then(meta => {
+		if (meta) miLocalStorage.setItem('v', meta.version);
 	});
 
 	//#region loginId
@@ -253,8 +255,9 @@ export async function common(createVue: () => Promise<App<Element>>) {
 	void fetchCustomEmojis().catch(() => undefined);
 
 	// analytics
-	fetchInstanceMetaPromise.then(async () => {
-		await initAnalytics(instance);
+	void fetchInstanceMetaPromise.then(async meta => {
+		if (!meta) return;
+		await initAnalytics(meta);
 
 		if ($i) {
 			analytics.identify($i.id);

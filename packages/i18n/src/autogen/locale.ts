@@ -19485,7 +19485,7 @@ export interface Locale extends ILocale {
     };
     "_communityLayout": {
         /**
-         * 選ぶとトピックを購読します。後で変更できます。
+         * 好きな話題をいくつでも。購読は後で変更できます。
          */
         "pickTopics": string;
         /**
@@ -19505,9 +19505,37 @@ export interface Locale extends ILocale {
          */
         "firstPost": string;
         /**
-         * 最近のお気に入りを紹介してみませんか？
+         * 最近好きな作品や日常のことを自由に書けます。
          */
         "firstHint": string;
+        /**
+         * 投稿できない言葉が含まれています。内容を修正してください。
+         */
+        "postBlockedWords": string;
+        /**
+         * メンションが多すぎます。数を減らしてください。
+         */
+        "postMentionLimit": string;
+        /**
+         * 一部の添付ファイルが無効です。削除して追加し直してください。
+         */
+        "postFilesUnavailable": string;
+        /**
+         * 投稿できませんでした。内容を確認してもう一度お試しください。
+         */
+        "postRejected": string;
+        /**
+         * まずは見てみる
+         */
+        "browseFirst": string;
+        /**
+         * 次へ：仲間を探す
+         */
+        "nextPeople": string;
+        /**
+         * 話題を選んで投稿すると、タグが自動で付きます。
+         */
+        "firstTopicHint": string;
         /**
          * いいねはハート、返信は吹き出しをタップ。
          */
@@ -19705,7 +19733,7 @@ export interface Locale extends ILocale {
          */
         "meet": string;
         /**
-         * フォローは後からでもできます。
+         * フォローするとホームの「フォロー中」に投稿が表示されます。
          */
         "meetHint": string;
         /**
@@ -19713,7 +19741,7 @@ export interface Locale extends ILocale {
          */
         "enterHome": string;
         /**
-         * 興味を選び直す
+         * 興味を変更
          */
         "reselect": string;
         /**
@@ -19788,6 +19816,34 @@ export interface Locale extends ILocale {
          * 登録済みであれば再設定リンクが届きます。
          */
         "resetSent": string;
+        /**
+         * パスワードを変更しました。新しいパスワードでログインしてください。
+         */
+        "resetDone": string;
+        /**
+         * このリンクは無効です。登録済みの場合はログインし、未登録の場合は再度登録してください。
+         */
+        "signupExpired": string;
+        /**
+         * このリンクは無効です。再設定をもう一度お申し込みください。
+         */
+        "resetExpired": string;
+        /**
+         * メールアドレスを再入力
+         */
+        "editEmail": string;
+        /**
+         * メール認証が完了しました。ログインして続けてください。
+         */
+        "signupLoginFailed": string;
+        /**
+         * アニメやゲーム、映画の感想を語り合えるコミュニティです。
+         */
+        "guestIntro": string;
+        /**
+         * 登録後に届くメールのリンクから登録を完了してください。
+         */
+        "verificationHint": string;
         /**
          * パスキーを使う
          */
