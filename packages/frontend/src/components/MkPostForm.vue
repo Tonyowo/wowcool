@@ -36,7 +36,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button v-if="!fixed && !dialogMode" v-tooltip="i18n.ts.close" :aria-label="i18n.ts.close" :class="[$style.headerRightItem, $style.closeButton]" class="_button" @click="cancel"><i class="ti ti-x"></i></button>
 		</div>
 	</header>
-	<div ref="editorBody" :inert="submitting" :class="$style.editorBody" @focusin="emojiOpen = false; revealCaret()">
+	<div
+		ref="editorBody"
+		:inert="submitting || restoringDraft || posted"
+		:class="$style.editorBody"
+		@focusin="emojiOpen = false; revealCaret()"
+		@focusout.capture="editingCandidate && onCompositionEnd()"
+		@compositionstart.capture="editingCandidate = true"
+		@compositionend.capture="onCompositionEnd"
+		@keydown.capture="guardCandidateKeys"
+		@keyup.capture="clearConfirmation"
+	>
 		<div :class="$style.authorRow">
 			<div v-if="dialogMode" :class="$style.identity">
 				<div :class="$style.headerLeft">
@@ -98,21 +108,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button class="_button" :aria-pressed="useCw" @click="toggleEssaySpoiler"><i class="ti ti-eye-off" aria-hidden="true"></i> {{ i18n.ts._kuping.spoiler }}</button>
 			<small>{{ visibility === 'public' ? i18n.ts._kuping.essayPublic : i18n.ts._kuping.essayPrivate }}</small>
 			<small v-if="useCw">{{ i18n.ts._kuping.spoilerHint }}</small>
-			<input v-model="essayTitle" :disabled="submitting || restoringDraft || restoreFailed" :placeholder="i18n.ts._kuping.essayTitle" :aria-label="i18n.ts._kuping.essayTitle" @keydown.enter="onEssayEnter" @keyup="clearConfirmation" @compositionend="onCompositionEnd"/>
+			<input v-model="essayTitle" :disabled="submitting || restoringDraft || restoreFailed" :placeholder="i18n.ts._kuping.essayTitle" :aria-label="i18n.ts._kuping.essayTitle" @keydown.enter="onEssayEnter"/>
 		</div>
 		<div v-if="useCw" :class="$style.cwOuter">
-			<input ref="cwInputEl" v-model="cw" :class="$style.cw" :placeholder="cwInputPlaceholder" :aria-label="cwInputPlaceholder" :aria-invalid="cwTextLength > maxCwTextLength" required @keydown="onKeydown" @keyup="clearConfirmation" @compositionend="onCompositionEnd">
+			<input ref="cwInputEl" v-model="cw" :class="$style.cw" :placeholder="cwInputPlaceholder" :aria-label="cwInputPlaceholder" :aria-invalid="cwTextLength > maxCwTextLength" required @keydown="onKeydown">
 			<div v-if="maxCwTextLength - cwTextLength < 20" :class="['_acrylic', $style.cwTextCount, { [$style.cwTextOver]: cwTextLength > maxCwTextLength }]">{{ maxCwTextLength - cwTextLength }}</div>
 		</div>
 		<div :class="[$style.textOuter, { [$style.withCw]: useCw, [$style.withGallery]: attachmentCount >= 4, [$style.fill]: dialogMode && !withHashtags && !poll && !attachmentCount }]">
 			<div v-if="targetChannel" :class="$style.colorBar" :style="{ background: targetChannel.color }"></div>
-			<MkPostFormTextEditor ref="textEditorEl" v-model="text" :class="$style.text" :disabled="posting || posted" :readonly="restoringDraft || restoreFailed" :placeholder="placeholder" :aria-label="placeholder" :aria-invalid="textLength > maxTextLength" :aria-describedby="dialogMode || textLength ? textCountId : undefined" data-testid="post-form-text" @keydown="onKeydown" @keyup="clearConfirmation" @paste="onPaste" @compositionstart="editingCandidate = true" @compositionupdate="onCompositionUpdate" @compositionend="editingCandidate = false; imeText = ''" @replyVisibleEdit="editReplyVisible"/>
+			<MkPostFormTextEditor ref="textEditorEl" v-model="text" :class="$style.text" :disabled="posting || posted" :readonly="restoringDraft || restoreFailed" :placeholder="placeholder" :aria-label="placeholder" :aria-invalid="textLength > maxTextLength" :aria-describedby="dialogMode || textLength ? textCountId : undefined" data-testid="post-form-text" @keydown="onKeydown" @paste="onPaste" @compositionupdate="onCompositionUpdate" @replyVisibleEdit="editReplyVisible"/>
 		</div>
 		<div v-if="dialogMode && withHashtags && !editingTopics && canShowChips" :class="$style.topicChips">
 			<button v-for="tag in selectedTopics" :key="tag" class="_button" :aria-label="i18n.ts.remove + ' #' + discussionLabel(tag)" @click="removeTopic(tag)"># {{ discussionLabel(tag) }} <i class="ti ti-x" aria-hidden="true"></i></button>
 		</div>
 		<div @focusout="onTopicBlur">
-			<input v-show="withHashtags && (!dialogMode || editingTopics || !canShowChips)" ref="hashtagsInputEl" v-model="hashtags" :aria-label="dialogMode ? i18n.ts._community.topic : i18n.ts.hashtags" :class="$style.hashtags" :placeholder="dialogMode ? i18n.ts._communityLayout.topicEntry : i18n.ts.hashtags" list="hashtags" @keydown.enter="!$event.isComposing && $event.keyCode !== 229 && hashtagsInputEl?.blur()">
+			<input v-show="withHashtags && (!dialogMode || editingTopics || !canShowChips)" ref="hashtagsInputEl" v-model="hashtags" :aria-label="dialogMode ? i18n.ts._community.topic : i18n.ts.hashtags" :class="$style.hashtags" :placeholder="dialogMode ? i18n.ts._communityLayout.topicEntry : i18n.ts.hashtags" list="hashtags" @keydown.enter="hashtagsInputEl?.blur()">
 			<div v-if="withHashtags && (!dialogMode || editingTopics || !canShowChips) && suggestions.length" :class="$style.trends">
 				<span><i class="ti ti-hash" aria-hidden="true"></i> {{ i18n.ts._communityViewing.suggestTopics }}</span>
 				<button v-for="tag in suggestions" :key="tag" class="_button" @pointerdown="choosingTopic = true" @mousedown.prevent @pointercancel="choosingTopic = false" @click="addTopic(tag)">#{{ discussionLabel(tag) }}</button>
@@ -160,7 +170,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<button v-if="scheduledAt != null" type="button" class="_textButton" @click="showDraftsDialog(true)">{{ i18n.ts._drafts.listScheduledNotes }}</button>
 				<a v-else-if="replyTargetNote" class="_link" target="_blank" rel="noopener" :href="`/notes/${replyTargetNote.id}`">{{ i18n.ts._communityLayout.openPost }} <i class="ti ti-external-link" aria-hidden="true"></i></a>
 				<a v-else class="_link" target="_blank" rel="noopener" :href="`/@${(postAccount ?? $i).username}`">{{ i18n.ts._community.myPage }} <i class="ti ti-external-link" aria-hidden="true"></i></a>
-				<button class="_textButton" @click="confirmPublishChecked">{{ labels.unlockSend }}</button>
+				<button class="_textButton" :disabled="checkingPublication" @click="confirmPublishChecked">{{ labels.unlockSend }}</button>
 			</div>
 		</MkInfo>
 		<MkInfo v-else-if="postError" role="alert" warn :class="$style.unknown">{{ postError }}</MkInfo>
@@ -180,9 +190,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<span v-if="textLength > maxTextLength" role="alert">{{ i18n.ts.tooLong }} </span>{{ number(textLength) }} / {{ number(maxTextLength) }}
 			</small>
 		</div>
-		<div :class="[$style.footerLeft, { [$style.conversationTools]: isConversation }]" :inert="submitting">
+		<div :class="[$style.footerLeft, { [$style.conversationTools]: isConversation }]" :inert="toolsLocked">
 			<button class="_button" :class="$style.footerButton" :disabled="attachmentCount >= MAX_NOTE_FILES" :aria-label="i18n.ts._community.media" @click="chooseFileFromPc"><i class="ti ti-photo-plus" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._communityLayout.mediaTool }}</span></button>
-			<button class="_button" :class="$style.footerButton" data-emoji-toggle :disabled="emojiDisabled" :aria-expanded="emojiOpen" :aria-label="emojiOpen ? i18n.ts.text : i18n.ts.emoji" @pointerdown="preserveTextSelection" @click="toggleEmoji"><i :class="emojiOpen ? 'ti ti-keyboard' : 'ti ti-mood-happy'" aria-hidden="true"></i><span class="_nowrap">{{ emojiOpen ? i18n.ts.text : i18n.ts.emoji }}</span></button>
+			<button class="_button" :class="$style.footerButton" data-emoji-toggle :disabled="toolsLocked" :aria-expanded="emojiOpen" :aria-label="emojiOpen ? i18n.ts.text : i18n.ts.emoji" @pointerdown="preserveTextSelection" @click="toggleEmoji"><i :class="emojiOpen ? 'ti ti-keyboard' : 'ti ti-mood-happy'" aria-hidden="true"></i><span class="_nowrap">{{ emojiOpen ? i18n.ts.text : i18n.ts.emoji }}</span></button>
 			<button v-if="!isConversation || withHashtags" class="_button" :class="[$style.footerButton, { [$style.footerButtonActive]: withHashtags }]" :aria-label="i18n.ts._community.topic" :aria-pressed="withHashtags" @pointerdown="preserveTextSelection" @click="toggleTopics"><i class="ti ti-hash" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._community.topic }}</span></button>
 			<button v-if="!isConversation" class="_button" :class="$style.footerButton" :aria-label="i18n.ts._communityLayout.workTool" :title="i18n.ts._communityLayout.matchWork" @pointerdown="preserveTextSelection" @click="insertWork"><i :class="postIcons.matchWork" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._communityLayout.workTool }}</span></button>
 			<button class="_button" :class="$style.footerButton" :aria-label="i18n.ts._communityLayout.mentionTool" @pointerdown="preserveTextSelection" @click="insertMention"><i class="ti ti-at" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._communityLayout.mentionTool }}</span></button>
@@ -190,7 +200,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button v-if="dialogMode" ref="otherSettingsButton" aria-haspopup="menu" :aria-label="i18n.ts._communityLayout.moreTool" class="_button" :class="$style.footerButton" :disabled="submitting || restoringDraft" @pointerdown="preserveTextSelection" @click="showOtherSettings"><i class="ti ti-dots" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._communityLayout.moreTool }}</span></button>
 			<button v-else class="_button" :class="[$style.footerButton, { [$style.footerButtonActive]: showingOptions }]" :aria-expanded="showingOptions" @pointerdown="preserveTextSelection" @click="showingOptions = !showingOptions"><i class="ti ti-dots" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._communityLayout.moreTool }}</span></button>
 		</div>
-		<div v-if="showingOptions" :class="$style.options" role="group" :aria-label="i18n.ts._community.advanced">
+		<div v-if="showingOptions" :class="$style.options" :inert="toolsLocked" role="group" :aria-label="i18n.ts._community.advanced">
 			<button class="_button" @click="chooseFileFromDrive"><i class="ti ti-cloud-download" aria-hidden="true"></i> {{ i18n.ts.fromDrive }}</button>
 			<button v-if="!quick" class="_button" :aria-pressed="poll != null" :disabled="isEditing" @click="togglePoll"><i class="ti ti-chart-arrows" aria-hidden="true"></i> {{ i18n.ts.poll }}</button>
 			<button v-if="!isEditing && !retiredDestination && $i.policies.scheduledNoteLimit > 0" class="_button" @click="schedule"><i class="ti ti-calendar-time" aria-hidden="true"></i> {{ i18n.ts.schedulePost }}</button>
@@ -199,7 +209,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button v-if="showAddMfmFunction" class="_button" @pointerdown="preserveTextSelection" @click="insertMfmFunction"><i class="ti ti-palette" aria-hidden="true"></i> {{ i18n.ts.addMfmFunction }}</button>
 			<button v-if="postFormActions.length > 0" class="_button" @click="showActions"><i class="ti ti-plug" aria-hidden="true"></i> {{ i18n.ts.plugins }}</button>
 		</div>
-		<ComposerEmojiPicker v-if="emojiOpen && !emojiDisabled" embedded :class="$style.emojiPanel" :pinnedEmojis="pinnedEmojis" @chosen="chooseEmoji" @esc="dismissEmoji"/>
+		<ComposerEmojiPicker v-if="emojiOpen && !toolsLocked" embedded :class="$style.emojiPanel" :pinnedEmojis="pinnedEmojis" @chosen="chooseEmoji" @esc="dismissEmoji"/>
 		<div v-if="draftStatus === 'failed' || offline || uploader.items.value.length || (!dialogMode && draftSaved)" :class="$style.feedback">
 			<div v-if="dialogMode && (activeUpload || failedPosition)" :class="$style.transfer" data-transfer>
 				<span v-if="activeUpload" role="status">{{ i18n.ts.uploading }} {{ files.length }}/{{ attachmentCount }} · {{ uploadProgress }}%</span>
@@ -275,7 +285,7 @@ import { localReactionAcceptance, restrictAudience, splitAudience } from '@/util
 import { cleanPublishedDraft } from '@/utility/published-drafts.js';
 import type { StoredDrafts } from '@/utility/community-drafts.js';
 import { genId } from '@/utility/id.js';
-import { chooseDraftSource, cloudDraftChanges, createDraftSession, readDrafts, isRestorableDraft, storeDrafts } from '@/utility/community-drafts.js';
+import { chooseDraftSource, cloudDraftChanges, createDraftSession, readDrafts, isRestorableDraft, matchesCloudTargets, storeDrafts } from '@/utility/community-drafts.js';
 import { useComposerOffline } from '@/composables/use-composer-offline.js';
 import { matchesSession } from '@/utility/account-session.js';
 import { miLocalStorage } from '@/local-storage.js';
@@ -334,6 +344,7 @@ const posting = ref(false);
 const submitting = ref(false);
 const savingCloudDraft = ref(false);
 const publishUnknown = ref(false);
+const checkingPublication = ref(false);
 const postError = ref('');
 const posted = ref(false);
 const essayTitle = ref('');
@@ -458,7 +469,6 @@ const draftKey = computed((): string => {
 });
 
 function onEssayEnter(ev: KeyboardEvent) {
-	if (ev.isComposing || ev.keyCode === 229 || confirmationTimer != null) return;
 	ev.preventDefault();
 	textEditorEl.value?.focus();
 }
@@ -541,14 +551,14 @@ const hasDraftInput = computed(() => {
 const draftSaved = computed(() => draftStatus.value === 'saved' && (hasDraftInput.value || publishUnknown.value));
 const activeUpload = computed(() => uploader.items.value.find(item => item.uploading));
 const failedPosition = computed(() => uploader.items.value.findIndex(item => item.uploadFailed) + 1);
-const emojiDisabled = computed(() => submitting.value || restoringDraft.value || restoreFailed.value);
+const toolsLocked = computed(() => submitting.value || restoringDraft.value || restoreFailed.value || posted.value);
 watch(emojiOpen, open => {
 	if (open) showingOptions.value = false;
 });
 watch(showingOptions, open => {
 	if (open) emojiOpen.value = false;
 });
-watch(emojiDisabled, disabled => {
+watch(toolsLocked, disabled => {
 	if (disabled) emojiOpen.value = false;
 });
 const uploadProgress = computed(() => {
@@ -874,7 +884,7 @@ function limitAdditionalAttachments<T>(items: T[]): T[] {
 }
 
 function enqueueLocalFiles(newFiles: File[]) {
-	if (submitting.value) return;
+	if (toolsLocked.value) return;
 	const media = $i.isAdmin ? newFiles : newFiles.filter(file => !file.type || /^(image|video)\//.test(file.type) || file.type === 'application/octet-stream');
 	if (media.length !== newFiles.length) void os.alert({ type: 'warning', text: i18n.ts._mediaManager.only });
 	const accepted = limitAdditionalAttachments(media);
@@ -883,7 +893,7 @@ function enqueueLocalFiles(newFiles: File[]) {
 }
 
 function attachDriveFiles(driveFiles: Misskey.entities.DriveFile[]) {
-	if (submitting.value) return;
+	if (toolsLocked.value) return;
 	const existing = new Set(files.value.map(file => file.id));
 	const unique = new Map(driveFiles.map(file => [file.id, file]));
 	const accepted = limitAdditionalAttachments([...unique.values()].filter(file => !existing.has(file.id)));
@@ -913,14 +923,17 @@ function detachFile(id: Misskey.entities.DriveFile['id']) {
 }
 
 function updateFileSensitive(file: Misskey.entities.DriveFile, isSensitive: boolean) {
+	const current = files.value.find(x => x.id === file.id);
+	if (!current) return;
 	if (props.mock) {
 		emit('fileChangeSensitive', file.id, isSensitive);
 	}
-	files.value[files.value.findIndex(x => x.id === file.id)].isSensitive = isSensitive;
+	current.isSensitive = isSensitive;
 }
 
 function updateFileName(file: Misskey.entities.DriveFile, name: Misskey.entities.DriveFile['name']) {
-	files.value[files.value.findIndex(x => x.id === file.id)].name = name;
+	const current = files.value.find(x => x.id === file.id);
+	if (current) current.name = name;
 }
 
 function updateQueuedFiles(items: UploaderItem[]) {
@@ -1222,10 +1235,20 @@ function clear(options: { resetHashtags?: boolean } = {}) {
 	uploader.reset();
 }
 
+// Native inputs (including poll choices) need the same protection as the rich text editor.
+// Capture before the input, autocomplete and the modal all act on the same key.
+function guardCandidateKeys(ev: KeyboardEvent) {
+	if (editingCandidate.value || ev.isComposing || ev.keyCode === 229 || ev.key === 'Process') {
+		ev.stopPropagation();
+	} else if (confirmationTimer != null && (ev.key === 'Enter' || ev.key === 'Escape')) {
+		// WebKit can send this key after compositionend.
+		ev.preventDefault();
+		ev.stopPropagation();
+	}
+}
+
 function onKeydown(ev: KeyboardEvent) {
-	// Safari may deliver the confirmation keydown after compositionend.
-	// ev.isComposing is for another browsers.
-	if (confirmationTimer != null || ev.isComposing || ev.keyCode === 229 || ev.defaultPrevented || ev.repeat) return;
+	if (ev.defaultPrevented || ev.repeat) return;
 	if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey) && canPost.value) post();
 	if (ev.key === 'Escape') emit('esc');
 }
@@ -1240,6 +1263,7 @@ function onCompositionUpdate(ev: CompositionEvent) {
 }
 
 function onCompositionEnd() {
+	editingCandidate.value = false;
 	imeText.value = '';
 	clearConfirmation();
 	confirmationTimer = window.setTimeout(clearConfirmation, 0);
@@ -1345,7 +1369,7 @@ function onDragleave() {
 
 function onDrop(ev: DragEvent): void {
 	draghover.value = false;
-	if (submitting.value) {
+	if (toolsLocked.value) {
 		ev.preventDefault();
 		return;
 	}
@@ -1795,19 +1819,31 @@ async function post(ev?: PointerEvent) {
 				handleSuccess(res.updatedNote, undefined);
 			}).catch(handleError).finally(() => window.clearTimeout(sendTimeout));
 		} else {
+			// A reply inherits its parent channel on the server, including via /share.
+			const expectedChannel = postData.channelId ?? replyTargetNote.value?.channelId ?? null;
 			await misskeyApi('notes/create', postData, token, sendController.signal).then((res) => {
-				if (!res?.createdNote?.id || res.createdNote.userId !== (postAccount.value?.id ?? $i.id)) throw new Error('Invalid create response');
-				handleSuccess(undefined, res.createdNote);
+				const note = res?.createdNote;
+				if (!note?.id || note.userId !== (postAccount.value?.id ?? $i.id) ||
+					(note.replyId ?? null) !== (postData.replyId ?? null) ||
+					(note.renoteId ?? null) !== (postData.renoteId ?? null) ||
+					(note.channelId ?? null) !== expectedChannel) throw new Error('Invalid create response');
+				handleSuccess(undefined, note);
 			}).catch(handleError).finally(() => window.clearTimeout(sendTimeout));
 		}
 	} finally { submitting.value = false; }
 }
 
 async function confirmPublishChecked() {
-	const confirmation = await os.confirm({ type: 'question', text: uncertainMessage.value });
-	if (!confirmation.canceled) {
+	if (!publishUnknown.value || checkingPublication.value || toolsLocked.value) return;
+	checkingPublication.value = true;
+	const key = draftKey.value;
+	try {
+		const confirmation = await os.confirm({ type: 'question', text: uncertainMessage.value });
+		if (confirmation.canceled || key !== draftKey.value || toolsLocked.value) return;
 		publishUnknown.value = false;
 		saveDraft();
+	} finally {
+		checkingPublication.value = false;
 	}
 }
 
@@ -1982,6 +2018,8 @@ async function restoreCloudDraft(draft: Misskey.entities.NoteDraft) {
 	const source = await chooseDraftSource(draft, async () =>
 		!(await os.confirm({ type: 'question', text: i18n.ts._community.draftConflict })).canceled);
 	if (source.local) {
+		// A newer cloud revision must never redirect local text to a different conversation.
+		if (!matchesCloudTargets(source.local, draft)) throw new Error('Draft target changed');
 		await restoreDeviceDraft(source.local);
 	} else {
 		visibleUsers.value = await resolveRecipients(draft.visibleUserIds);
@@ -2214,6 +2252,9 @@ async function initializeDraft() {
 			const key = props.localDraftKey ?? draftKey.value;
 			const saved = readDrafts()[key];
 			if (saved && (!saved.ownerId || saved.ownerId === $i.id)) {
+				if ((saved.replyId && saved.replyId !== replyTargetNote.value?.id) ||
+					(saved.renoteId && saved.renoteId !== renoteTargetNote.value?.id) ||
+					(saved.channelId && saved.channelId !== targetChannel.value?.id)) throw new Error('Unavailable draft target');
 				const stale = isEditing.value && saved.data.editRevision !== editRevision;
 				if (!stale || !(await os.confirm({
 					type: 'warning',

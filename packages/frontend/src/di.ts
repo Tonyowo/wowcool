@@ -19,6 +19,7 @@ export const DI = {
 	disableUrlPreview: Symbol() as InjectionKey<boolean>,
 	inModal: Symbol() as InjectionKey<boolean>,
 	inAppSearchMarkerId: Symbol() as InjectionKey<Ref<string | null>>,
+	relatedRoomIds: Symbol() as InjectionKey<Ref<readonly string[]>>,
 	inChannel: Symbol() as InjectionKey<ComputedRef<string | null> | null>, // 現在開いているチャンネルのID
 	mkLightboxItemMediaEl: Symbol() as InjectionKey<Ref<HTMLVideoElement | HTMLAudioElement | null>>,
 };

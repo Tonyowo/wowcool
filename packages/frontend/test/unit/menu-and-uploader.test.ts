@@ -8,6 +8,8 @@ import { cleanup, fireEvent, render } from '@testing-library/vue';
 import { defineComponent, h, nextTick, ref } from 'vue';
 import '../setup.unit.js';
 import * as account from '@/i.js';
+import * as drive from '@/utility/drive.js';
+import MkPostFormAttaches from '@/components/MkPostFormAttaches.vue';
 import MkMenu from '@/components/MkMenu.vue';
 import MkUploaderItems from '@/components/MkUploaderItems.vue';
 import { popups } from '@/os.js';
@@ -17,6 +19,8 @@ import type { UploaderItem } from '@/composables/use-uploader.js';
 import { appendUploadFile, privateMediaName } from '@/utility/drive.js';
 import { getDragData, setDragData } from '@/drag-and-drop.js';
 import { i18n } from '@/i18n.js';
+
+type DriveFile = NonNullable<UploaderItem['uploaded']>;
 
 describe('menu and uploader regressions', () => {
 	const originalMenuStyle = preferState.menuStyle;
@@ -184,25 +188,196 @@ describe('menu and uploader regressions', () => {
 	});
 
 	test('a stale attachment action cannot remove the last queued file', () => {
-		const signIn = vi.spyOn(account, 'ensureSignin').mockReturnValue({} as ReturnType<typeof account.ensureSignin>);
-		let queue: ReturnType<typeof useUploader>;
+		const queue = renderUploadQueue();
+		const file = { id: 'kept', objectUrl: 'blob:kept', thumbnail: null } as UploaderItem;
+		queue.items.value = [file];
+		queue.removeItem({ ...file, id: 'removed' });
+		assert.deepEqual(queue.items.value.map(item => item.id), ['kept']);
+		const cancel = vi.fn();
+		const processing = queue.items.value[0];
+		processing.abortPreprocess = cancel;
+		queue.removeItem(processing);
+		assert.equal(cancel.mock.calls.length, 1);
+		assert.isEmpty(queue.items.value);
+	});
+
+	function renderUploadQueue(inlineUpload = true) {
+		const signIn = vi.spyOn(account, 'ensureSignin').mockReturnValue({ policies: {} } as ReturnType<typeof account.ensureSignin>);
+		let queue!: ReturnType<typeof useUploader>;
 		render(defineComponent({
 			setup() {
-				queue = useUploader({ multiple: true });
+				queue = useUploader({ multiple: true, inlineUpload });
 				return () => h('div');
 			},
 		}));
 		signIn.mockRestore();
-		const file = { id: 'kept', objectUrl: 'blob:kept', thumbnail: null } as UploaderItem;
-		queue!.items.value = [file];
-		queue!.removeItem({ ...file, id: 'removed' });
-		assert.deepEqual(queue!.items.value.map(item => item.id), ['kept']);
-		const cancel = vi.fn();
-		const processing = queue!.items.value[0];
-		processing.abortPreprocess = cancel;
-		queue!.removeItem(processing);
-		assert.equal(cancel.mock.calls.length, 1);
-		assert.isEmpty(queue!.items.value);
+		return queue;
+	}
+
+	test('only shows a standalone upload action when the queue can accept it', () => {
+		const queue = renderUploadQueue(false);
+		queue.addFiles(['one', 'two'].map(name => new File([name], name + '.txt', { type: 'text/plain' })));
+		const [first, second] = queue.items.value;
+		const hasUpload = () => queue.getMenu(second).some(item => item && typeof item === 'object' && 'icon' in item && item.icon === 'ti ti-upload');
+		assert.isTrue(hasUpload());
+		first.uploading = true;
+		assert.isFalse(hasUpload());
+		first.uploading = false;
+		assert.isTrue(hasUpload());
+	});
+
+	test('a double submit and a late response after cancellation cannot duplicate an attachment', async () => {
+		const queue = renderUploadQueue();
+		queue.addFiles([new File(['a'], 'one.gif', { type: 'image/gif' }), new File(['b'], 'two.webm', { type: 'video/webm' })]);
+		const first = Promise.withResolvers<DriveFile>();
+		const retry = Promise.withResolvers<DriveFile>();
+		const abort = vi.fn();
+		const send = vi.spyOn(drive, 'uploadFile')
+			.mockReturnValueOnce({ filePromise: first.promise, abort })
+			.mockReturnValueOnce({ filePromise: retry.promise, abort: vi.fn() })
+			.mockReturnValue({ filePromise: Promise.resolve({ id: 'second' } as DriveFile), abort: vi.fn() });
+		const done: string[] = [];
+		queue.events.on('itemUploaded', ({ item }) => {
+			done.push(item.uploaded!.id);
+			queue.removeItem(item);
+		});
+		try {
+			const initial = queue.upload();
+			await queue.upload();
+			assert.equal(send.mock.calls.length, 1);
+			const pending = queue.items.value[0];
+			const report = send.mock.calls[0][1]!.onProgress!;
+			report({ total: 100, loaded: 60 });
+			assert.equal(pending.progress?.value, 60);
+			pending.abort!();
+			assert.equal(abort.mock.calls.length, 1);
+			assert.isNull(pending.progress);
+			assert.isFalse(pending.uploadFailed);
+			const next = queue.upload();
+			report({ total: 100, loaded: 99 });
+			first.resolve({ id: 'stale' } as DriveFile);
+			await initial;
+			assert.isEmpty(done);
+			assert.isTrue(queue.uploading.value);
+			assert.isNull(queue.items.value[0].progress);
+			retry.resolve({ id: 'first' } as DriveFile);
+			await next;
+			assert.deepEqual(done, ['first', 'second']);
+			assert.isEmpty(queue.items.value);
+			assert.equal(send.mock.calls.length, 3);
+		} finally {
+			send.mockRestore();
+		}
+	});
+
+	test('failure stops an ordered batch and retry skips completed files', async () => {
+		const queue = renderUploadQueue();
+		const files = ['1.gif', '2.webm', '3.gif'].map(name => new File([name], name, { type: name.endsWith('gif') ? 'image/gif' : 'video/webm' }));
+		queue.addFiles(files);
+		const success = (file: File | Blob) => ({
+			filePromise: Promise.resolve({ id: (file as File).name } as DriveFile),
+			abort: vi.fn(),
+		});
+		const send = vi.spyOn(drive, 'uploadFile')
+			.mockImplementationOnce(success)
+			.mockImplementationOnce(() => ({ filePromise: Promise.reject(new Error('offline')), abort: vi.fn() }))
+			.mockImplementation(success);
+		try {
+			await queue.upload();
+			assert.deepEqual(queue.items.value.map(item => item.uploadFailed), [false, true, false]);
+			assert.isNull(queue.items.value[1].abort);
+			assert.isTrue(queue.readyForUpload.value);
+			await queue.upload();
+			assert.deepEqual(send.mock.calls.map(([file]) => file), [files[0], files[1], files[1], files[2]]);
+			assert.isTrue(queue.allItemsUploaded.value);
+		} finally {
+			send.mockRestore();
+		}
+	});
+
+	test('removal while decoding closes the bitmap and releases the preview exactly once', async () => {
+		const queue = renderUploadQueue();
+		const image = Promise.withResolvers<ImageBitmap>();
+		const close = vi.fn();
+		const create = vi.spyOn(window.URL, 'createObjectURL').mockReturnValue('blob:pending');
+		const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+		const original = Object.getOwnPropertyDescriptor(window, 'createImageBitmap');
+		Object.defineProperty(window, 'createImageBitmap', { configurable: true, value: () => image.promise });
+		const send = vi.spyOn(drive, 'uploadFile');
+		try {
+			queue.addFiles([new File(['photo'], 'photo.png', { type: 'image/png' })]);
+			assert.isTrue(queue.items.value[0].preprocessing);
+			await queue.upload();
+			assert.isEmpty(send.mock.calls);
+			queue.removeItem(queue.items.value[0]);
+			image.resolve({ close } as unknown as ImageBitmap);
+			await image.promise;
+			await nextTick();
+			assert.isEmpty(queue.items.value);
+			assert.equal(close.mock.calls.length, 1);
+			assert.equal(create.mock.calls.length, 1);
+			assert.deepEqual(revoke.mock.calls, [['blob:pending']]);
+		} finally {
+			if (original) Object.defineProperty(window, 'createImageBitmap', original);
+			else Reflect.deleteProperty(window, 'createImageBitmap');
+			create.mockRestore();
+			revoke.mockRestore();
+			send.mockRestore();
+		}
+	});
+
+	test('removing a transcoding video cancels it and disposes the input without disturbing the next file', async () => {
+		const { Input, Conversion } = await import('mediabunny');
+		const queue = renderUploadQueue();
+		const track = vi.spyOn(Input.prototype, 'getPrimaryVideoTrack').mockResolvedValue({
+			getDisplayWidth: async () => 1280,
+			getDisplayHeight: async () => 720,
+		} as Awaited<ReturnType<InstanceType<typeof Input>['getPrimaryVideoTrack']>>);
+		const dispose = vi.spyOn(Input.prototype, 'dispose');
+		const conversion = Promise.withResolvers<void>();
+		const cancel = vi.fn(async () => conversion.resolve());
+		const init = vi.spyOn(Conversion, 'init').mockResolvedValue({
+			execute: () => conversion.promise,
+			cancel,
+		} as unknown as Awaited<ReturnType<typeof Conversion.init>>);
+		try {
+			queue.addFiles([new File(['movie'], 'clip.mp4', { type: 'video/mp4' }), new File(['a'], 'keep.gif', { type: 'image/gif' })]);
+			const video = queue.items.value[0];
+			await vi.waitFor(() => assert.isFunction(video.abortPreprocess));
+			queue.removeItem(video);
+			await vi.waitFor(() => assert.equal(dispose.mock.calls.length, 1));
+			assert.equal(cancel.mock.calls.length, 1);
+			assert.deepEqual(queue.items.value.map(item => item.name), ['keep.gif']);
+			assert.isTrue(queue.readyForUpload.value);
+		} finally {
+			track.mockRestore();
+			dispose.mockRestore();
+			init.mockRestore();
+		}
+	});
+
+	test('a processing image can be removed without opening a menu', async () => {
+		const { item, view } = renderQueuedImage();
+		await view.rerender({ composer: true, items: [{ ...item, preprocessing: true }] });
+		assert.isNull(view.queryByRole('button', { name: i18n.ts.menu }));
+		await fireEvent.click(view.getByRole('button', { name: i18n.ts.remove + ' ' + item.name }));
+		assert.lengthOf(view.emitted('remove'), 1);
+	});
+
+	test('locked attachments cannot be changed via a context menu', async () => {
+		const { item, view } = renderQueuedImage();
+		await view.rerender({ composer: true, locked: true });
+		const queued = view.container.querySelector<HTMLElement>('[data-grid-sort-id]')!;
+		await fireEvent.contextMenu(queued);
+		assert.isUndefined(view.emitted('showMenuViaContextmenu'));
+		assert.isNull(view.queryByRole('button', { name: i18n.ts.menu }));
+		const attached = render(MkPostFormAttaches, {
+			props: { composer: true, locked: true, modelValue: [{ id: 'remote', type: 'image/png', name: item.name } as DriveFile] },
+			global: { stubs: { MkDriveFileThumbnail: true } },
+		});
+		await fireEvent.contextMenu(attached.container.querySelector<HTMLElement>('[data-grid-sort-id]')!);
+		assert.isEmpty(popups.value);
+		assert.isNull(attached.queryByRole('button', { name: i18n.ts.menu }));
 	});
 
 	function renderQueuedImage() {
@@ -300,6 +475,39 @@ describe('menu and uploader regressions', () => {
 			assert.deepEqual(view.emitted('update:items'), [[[other, item]]]);
 		} finally {
 			rect.mockRestore();
+			if (original) Object.defineProperty(document, 'elementsFromPoint', original);
+			else Reflect.deleteProperty(document, 'elementsFromPoint');
+		}
+	});
+
+	test('a nine-tile drag preserves order across rows and a new gesture can start immediately', async () => {
+		const { item, view } = renderQueuedImage();
+		const items = Array.from({ length: 9 }, (_, i) => ({ ...item, id: String(i) }));
+		await view.rerender({ items, composer: true });
+		const tiles = Array.from(view.container.querySelectorAll<HTMLElement>('[data-grid-sort-id]'));
+		tiles.forEach((tile, i) => {
+			vi.spyOn(tile, 'getBoundingClientRect').mockReturnValue(new DOMRect((i % 3) * 100, Math.floor(i / 3) * 100, 90, 90));
+		});
+		const original = Object.getOwnPropertyDescriptor(document, 'elementsFromPoint');
+		Object.defineProperty(document, 'elementsFromPoint', { configurable: true, value: () => [] });
+		vi.useFakeTimers();
+		try {
+			const start = { identifier: 1, clientX: 45, clientY: 45 } as Touch;
+			const end = { ...start, clientX: 245, clientY: 245 } as Touch;
+			await fireEvent.touchStart(tiles[0], { touches: [start], changedTouches: [start] });
+			vi.advanceTimersByTime(300);
+			await fireEvent.touchMove(tiles[0], { touches: [end], changedTouches: [end] });
+			assert.deepEqual(tiles.map(tile => tile.textContent?.trim()), ['9', '1', '2', '3', '4', '5', '6', '7', '8']);
+			await fireEvent.touchEnd(tiles[0], { changedTouches: [end], touches: [] });
+			assert.deepEqual(view.emitted('update:items'), [[[...items.slice(1), items[0]]]]);
+			await fireEvent.contextMenu(tiles[0]);
+			assert.isUndefined(view.emitted('showMenuViaContextmenu'));
+			await fireEvent.touchStart(tiles[1], { touches: [start], changedTouches: [start] });
+			await fireEvent.touchEnd(tiles[1], { touches: [], changedTouches: [start] });
+			await fireEvent.contextMenu(tiles[1]);
+			assert.lengthOf(view.emitted('showMenuViaContextmenu'), 1);
+		} finally {
+			vi.useRealTimers();
 			if (original) Object.defineProperty(document, 'elementsFromPoint', original);
 			else Reflect.deleteProperty(document, 'elementsFromPoint');
 		}

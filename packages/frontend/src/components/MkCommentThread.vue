@@ -157,6 +157,7 @@ async function loadPath() {
 	if (!id || pathLoading.value) return;
 	const controller = new AbortController();
 	request = controller;
+	const timer = window.setTimeout(() => controller.abort(), 30000);
 	pathLoading.value = true;
 	pathError.value = false;
 	try {
@@ -172,9 +173,11 @@ async function loadPath() {
 		await nextTick();
 		if (!controller.signal.aborted && !known.size && pathItems.value.length > 8) focusReply(id);
 	} catch {
-		if (!controller.signal.aborted) pathError.value = true;
+		if (request === controller) pathError.value = true;
 	} finally {
-		if (!controller.signal.aborted) {
+		window.clearTimeout(timer);
+		if (request === controller) {
+			request = undefined;
 			pathLoading.value = false;
 			if (!loading.value) deleted.clear();
 		}
@@ -286,6 +289,7 @@ useGlobalEvent('noteUpdated', updated => {
 });
 
 useGlobalEvent('noteDeleted', id => {
+	threadNoteIds.delete(id);
 	if (loading.value || pathLoading.value) deleted.add(id);
 	recentIds.delete(id);
 	if (tracking.value === id) stopPath();
@@ -298,23 +302,23 @@ useGlobalEvent('noteDeleted', id => {
 
 useGlobalEvent('notePosted', posted => {
 	if (posted.userId && posted.userId !== $i?.id) return;
+	if (posted.id && (deleted.has(posted.id) || replies.value.some(item => item.id === posted.id))) return;
 	if (tracking.value && pathItems.value.some(reply => reply.id === posted.replyId)) {
 		if (!pathItems.value.some(reply => reply.id === posted.id)) pathItems.value.push(posted);
 		threadNoteIds.add(posted.id);
-		if (!replies.value.some(reply => reply.id === posted.id)) {
-			if (hasMore.value) recentIds.add(posted.id);
-			replies.value.push(posted);
-		}
+		if (hasMore.value) recentIds.add(posted.id);
+		replies.value.push(posted);
 		return;
 	}
 	if (posted.replyId == null || (!threadNoteIds.has(posted.replyId) && !(props.authorOnly && posted.userId === props.postAuthorId))) return;
 	stopPath();
-	if (posted.id && !props.authorOnly && !props.resumeReplyId && !error.value && loaded.value && !loading.value) {
+	if (posted.id && !props.authorOnly && !props.resumeReplyId) {
 		expanded.value = true;
-		if (replies.value.some(item => item.id === posted.id)) return;
 		threadNoteIds.add(posted.id);
 		if (hasMore.value) recentIds.add(posted.id);
 		replies.value.push(posted);
+		// Keep the current page, including its retry action, while older replies load.
+		if (!loaded.value) void loadReplies();
 		return;
 	}
 	reloadPending = true;
@@ -362,7 +366,7 @@ async function loadReplies(open = true) {
 		}
 		if (response.hasMore && (!response.nextCursor || response.nextCursor === cursor)) throw new Error('Invalid reply cursor');
 		for (const reply of response.items) {
-			threadNoteIds.add(reply.id);
+			if (!deleted.has(reply.id)) threadNoteIds.add(reply.id);
 			if (recentIds.delete(reply.id)) replies.value = replies.value.filter(item => item.id !== reply.id);
 		}
 		const existing = new Set(replies.value.map(item => item.id));

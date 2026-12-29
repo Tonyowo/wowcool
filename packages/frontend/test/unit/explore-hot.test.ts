@@ -5,12 +5,14 @@
 
 import { afterEach, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/vue';
+import { h, KeepAlive, nextTick, ref } from 'vue';
 import { i18n } from '@/i18n.js';
 import ExploreHot from '@/pages/explore.hot.vue';
 import ExplorePicks from '@/pages/explore.picks.vue';
 import { recommendationFeedback } from '@/utility/recommendation-feedback.js';
 
-vi.mock('@/os.js', () => ({}));
+const toast = vi.hoisted(() => vi.fn());
+vi.mock('@/os.js', () => ({ toast }));
 const returnOrder = vi.hoisted(() => vi.fn<() => string[]>(() => []));
 vi.mock('@/composables/use-reading-position.js', () => ({ recommendationReturnOrder: returnOrder }));
 const exposure = vi.hoisted(() => vi.fn());
@@ -36,6 +38,8 @@ afterEach(() => {
 	cleanup();
 	api.mockReset();
 	returnOrder.mockReset();
+	toast.mockReset();
+	vi.useRealTimers();
 });
 
 test('restores a viewed supplement only on return, after eligibility checks, and refresh uses current ranking', async () => {
@@ -218,6 +222,92 @@ test('keeps cached scroll anchors mounted while loading optional suggestions on 
 	await view.findByText('new');
 });
 
+test('failed refresh leaves the same cards mounted and retries only the current request', async () => {
+	const rows = Array.from({ length: 9 }, (_, i) => ({ id: 'old-' + i, userId: 'author-' + i }));
+	api.mockImplementation(async name => name === 'notes/featured' ? rows : {});
+	const view = show();
+	const anchor = await view.findByText('old-8');
+	api.mockRejectedValue(new Error('offline'));
+	await view.rerender({ refresh: 1 });
+	await waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
+	expect(anchor.isConnected).toBe(true);
+	expect(view.emitted().refreshed).toBeUndefined();
+	const action = toast.mock.calls[0][1];
+	expect(action.label).toBe(i18n.ts.retry);
+	api.mockImplementation(async name => name === 'notes/featured' ? [{ id: 'fresh' }] : {});
+	action.run();
+	await view.findByText('fresh');
+	expect(view.emitted().refreshed).toHaveLength(1);
+	api.mockClear();
+	action.run();
+	expect(api).not.toHaveBeenCalled();
+});
+
+test('a failed request after hiding a topic never restores the old result', async () => {
+	api.mockImplementation(async name => name === 'notes/featured' ? [{ id: 'post', tags: ['film'] }] : {});
+	const view = show();
+	await view.findByText('post');
+	try {
+		localStorage.setItem('topicPicks:reader', JSON.stringify({ hidden: ['film'] }));
+		api.mockRejectedValue(new Error('offline'));
+		await view.rerender({ refresh: 1 });
+		await waitFor(() => expect(view.container.querySelector('mk-error-stub')).toBeTruthy());
+		expect(view.queryByText('post')).toBeNull();
+		expect(toast).not.toHaveBeenCalled();
+	} finally {
+		localStorage.removeItem('topicPicks:reader');
+	}
+});
+
+function cachedFeed() {
+	const active = ref(true);
+	const refresh = ref(0);
+	const view = render({
+		render: () => h(KeepAlive, null, () => active.value ? h(ExploreHot, { refresh: refresh.value }) : null),
+	}, { global: { stubs: { MkLoading: true, MkError: true, MkResult: true, MkA: true } } });
+	return { active, refresh, view };
+}
+
+test('an expired cached feed keeps the reading order on return but reranks on manual refresh', async () => {
+	vi.useFakeTimers({ toFake: ['Date'] });
+	const posts = Array.from({ length: 7 }, (_, i) => ({ id: 'post-' + i, userId: 'author-' + i }));
+	api.mockImplementation(async name => name === 'notes/featured' ? posts : {});
+	const { active, refresh, view } = cachedFeed();
+	const first = await view.findByText('post-0');
+	active.value = false;
+	await nextTick();
+	returnOrder.mockReturnValue(posts.map(post => post.id));
+	api.mockImplementation(async name => name === 'notes/featured' ? [...posts].reverse() : {});
+	vi.setSystemTime(Date.now() + 6 * 60000);
+	active.value = true;
+	await waitFor(() => expect(returnOrder).toHaveBeenCalledTimes(2));
+	await nextTick();
+	expect(view.container.querySelector('[data-scroll-anchor]')).toBe(first);
+	refresh.value++;
+	await waitFor(() => expect(view.container.querySelector('[data-scroll-anchor]')?.textContent).toBe('post-6'));
+});
+
+test('changing exclusions while a cached request is pending cannot bring back the hidden topic', async () => {
+	const pending = Promise.withResolvers<{ id: string; tags: string[] }[]>();
+	api.mockImplementation(async name => name === 'notes/featured' ? pending.promise : {});
+	const { active, view } = cachedFeed();
+	active.value = false;
+	await nextTick();
+	try {
+		localStorage.setItem('topicPicks:reader', JSON.stringify({ hidden: ['film'] }));
+		api.mockImplementation(async name => name === 'notes/featured' ? [{ id: 'fresh' }] : {});
+		active.value = true;
+		await view.findByText('fresh');
+		pending.resolve([{ id: 'old', tags: ['film'] }]);
+		await pending.promise;
+		await nextTick();
+		expect(view.queryByText('old')).toBeNull();
+		expect(view.getByText('fresh')).toBeTruthy();
+	} finally {
+		localStorage.removeItem('topicPicks:reader');
+	}
+});
+
 test('topic search replaces the panel and restores focus without closing on IME escape', async () => {
 	const view = render(ExplorePicks, {
 		props: {
@@ -244,4 +334,79 @@ test('topic search replaces the panel and restores focus without closing on IME 
 	await fireEvent.click(search());
 	await fireEvent.click(view.getByRole('button', { name: i18n.ts.close }));
 	expect(document.activeElement).toBe(search());
+});
+
+test('topic returns keep expanded rows in order, respecting removals and resetting after a preference change', async () => {
+	const stored = 'topicPicks:reader';
+	localStorage.setItem(stored, JSON.stringify({ personal: true, hidden: ['skip'] }));
+	try {
+		const base = { tags: ['film'], repliesCount: 0, createdAt: new Date().toISOString() };
+		const rows = Array.from({ length: 18 }, (_, i) => ({ ...base, id: String(i), userId: 'author' + i }));
+		const order = ['seen', 'gone', 'hidden', ...rows.slice(0, 13).reverse().map(note => note.id)];
+		returnOrder.mockReturnValueOnce(order);
+		api.mockResolvedValue([...rows, { ...base, id: 'seen', userId: 'friend' },
+			{ ...base, id: 'gone', userId: 'a', deletedAt: base.createdAt },
+			{ ...base, id: 'hidden', userId: 'b', tags: ['film', 'skip'] }]);
+		const view = render(ExplorePicks, {
+			props: {
+				subscribed: ['film'], disabled: false, trends: ['film'], preferred: ['film'], searching: false, searchFailed: false,
+				activity: [{ tag: 'film', authors: 3, posts: 8, latest: 1, created: null, participated: false }],
+			},
+			global: { stubs: { MkLoading: true, MkError: true, MkResult: true, MkA: true } },
+		});
+		const anchors = () => Array.from(view.container.querySelectorAll<HTMLElement>('[data-scroll-anchor]'), item => item.dataset.scrollAnchor);
+		await view.findByText('seen');
+		expect(returnOrder).toHaveBeenCalledWith('topics');
+		expect(anchors().slice(0, 14)).toEqual(['seen', ...order.slice(3)]);
+		expect(api).toHaveBeenCalledOnce();
+		await view.rerender({ preferred: ['art'] });
+		await waitFor(() => expect(anchors()).toHaveLength(12));
+		expect(anchors()).not.toContain('seen');
+	} finally {
+		localStorage.removeItem(stored);
+	}
+});
+
+test.each([false, true])('a topic return keeps expanded rows through late subscription and watchlist responses (cached: %s)', async cached => {
+	const active = ref(true);
+	const syncing = ref(!cached);
+	const preferred = ref<string[]>([]);
+	// Keep recency scores equal even when building the fixture crosses a millisecond.
+	const createdAt = new Date().toISOString();
+	const rows = Array.from({ length: 25 }, (_, i) => ({
+		id: String(i), userId: 'author' + i, tags: ['film'], repliesCount: 0, createdAt,
+	}));
+	const saved = rows.slice(0, 24).map(note => note.id).reverse();
+	if (!cached) returnOrder.mockReturnValueOnce(saved);
+	api.mockResolvedValue(rows);
+	const view = render({
+		render: () => h(KeepAlive, null, () => active.value ? h(ExplorePicks, {
+			subscribed: [], disabled: false, trends: ['film'], preferred: preferred.value, syncing: syncing.value, searching: false, searchFailed: false,
+			activity: [{ tag: 'film', authors: 2, posts: 2, latest: 1, created: null, participated: false }],
+		}) : null),
+	}, { global: { stubs: { MkLoading: true, MkError: true, MkResult: true, MkA: true } } });
+	const anchors = () => Array.from(view.container.querySelectorAll<HTMLElement>('[data-scroll-anchor]'), item => item.dataset.scrollAnchor);
+	await view.findByText('0');
+	if (cached) {
+		active.value = false;
+		await nextTick();
+		returnOrder.mockReturnValueOnce(saved);
+		syncing.value = true;
+		active.value = true;
+		await nextTick();
+	} else {
+		expect(anchors()).toEqual(saved);
+	}
+	preferred.value = ['art'];
+	await waitFor(() => expect(anchors()).toEqual(saved));
+	expect(api).toHaveBeenCalledTimes(3);
+	const anchor = view.getByText(saved[14]);
+	preferred.value = ['art', 'watching'];
+	syncing.value = false;
+	await waitFor(() => expect(api).toHaveBeenCalledTimes(5));
+	await nextTick();
+	expect(anchors()).toEqual(saved);
+	expect(view.getByText(saved[14])).toBe(anchor);
+	preferred.value = ['new-choice'];
+	await waitFor(() => expect(anchors()).toHaveLength(12));
 });

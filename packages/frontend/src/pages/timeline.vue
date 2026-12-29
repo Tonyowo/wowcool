@@ -4,10 +4,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader v-model:tab="selected" :actions="headerActions" :tabs="$i ? headerTabs : headerTabsWhenNotLogin" :swipable="true" :displayMyAvatar="!communityHome || mobileLayout" :communityHome="communityHome" :canOmitTitle="true">
+<PageWithHeader v-if="!legacyRecommendation" v-model:tab="selected" :actions="headerActions" :tabs="$i ? headerTabs : headerTabsWhenNotLogin" :swipable="true" :displayMyAvatar="!communityHome || mobileLayout" :communityHome="communityHome" :canOmitTitle="true">
 	<div ref="rootEl" class="_spacer" :class="{ [$style.feed]: communityHome }" :style="{ '--MI_SPACER-w': communityHome ? 'var(--home-width)' : '760px' }">
 		<XAnnouncements v-if="$i" home :importantOnly="communityHome && src === 'home' && isAvailableBasicTimeline('local')"/>
-		<div v-if="published && communityHome && !featured" class="_panel" :class="[$style.tip, $style.receipt]" role="status">
+		<div v-if="published && communityHome" class="_panel" :class="[$style.tip, $style.receipt]" role="status">
 			<i class="ti ti-circle-check" aria-hidden="true"></i>
 			<div>
 				<strong>{{ weekLabels.published }}</strong>
@@ -21,7 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 			<button type="button" class="_button" :aria-label="i18n.ts.close" @click="published = ''"><i class="ti ti-x" aria-hidden="true"></i></button>
 		</div>
-		<div v-else-if="communityHome && src === 'local' && !featured && !continuation && recentTopics.length" class="_panel" :class="$style.tip">
+		<div v-else-if="communityHome && src === 'local' && !continuation && recentTopics.length" class="_panel" :class="$style.tip">
 			<i class="ti ti-hash" aria-hidden="true"></i>
 			<div :class="$style.daily">
 				<strong>{{ weekLabels.yourTopics }}</strong>
@@ -30,45 +30,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button type="button" class="_button" :aria-label="i18n.ts.close" @click="closeTopics"><i class="ti ti-x" aria-hidden="true"></i></button>
 		</div>
 		<XSeason v-if="!$i" style="margin-bottom: var(--MI-margin);"/>
-		<MkTip v-if="!communityHome && !featured && isBasicTimeline(src)" :k="`tl.${src}`" style="margin-bottom: var(--MI-margin);">
+		<MkTip v-if="!communityHome && isBasicTimeline(src)" :k="`tl.${src}`" style="margin-bottom: var(--MI-margin);">
 			{{ i18n.ts._timelineDescription[src] }}
 		</MkTip>
 		<MkPostForm v-if="!communityHome && showFixedPostForm && desktopVisited && $i" v-show="!mobileLayout" :autofocus="false" :class="$style.postForm" class="_panel" fixed style="margin-bottom: var(--MI-margin);"/>
-		<div v-if="featured && homeInterests.length" :class="$style.interests">
-			<MkA v-for="item in homeInterests" :key="item.id" class="_nowrap" :to="topicPath(item.tag)">
-				<i :class="directoryIcon(item, instance.interestCategories ?? [])" aria-hidden="true"></i> {{ item.name }}
-			</MkA>
-		</div>
-		<div v-if="featured" :class="$style.basis">
-			<button type="button" class="_button" :aria-expanded="showBasis" @click="showBasis = !showBasis">
-				<i class="ti ti-sparkles" aria-hidden="true"></i>
-				{{ labels.feedBasis }}
-				<i class="ti" :class="showBasis ? 'ti-chevron-up' : 'ti-chevron-down'" aria-hidden="true"></i>
-			</button>
-			<button type="button" class="_button" :disabled="recommendations.fetching.value" :aria-label="i18n.ts.reload" @click="recommendations.reload()"><i class="ti ti-refresh" aria-hidden="true"></i></button>
-			<div v-if="showBasis" class="_panel _gaps_s">
-				<span>{{ labels.feedInfo }}</span>
-				<MkSwitch :ariaLabel="labels.tune" :modelValue="personal" :disabled="changing" @update:modelValue="toggleTopics">{{ labels.tune }}
-					<template #caption>{{ labels.tuneInfo }}</template>
-				</MkSwitch>
-				<span v-if="personal && !tuned && !changing">{{ labels.baseline }} · <MkA class="_link" to="/explore#topics">{{ i18n.ts._community.findTopics }}</MkA></span>
-				<small v-if="reach.n">{{ i18n.tsx._communityGrowth.reach(reach) }}</small>
-			</div>
-		</div>
-		<XArt v-if="featured && communityHome" :interests="personal ? subscriptions.topics.value : []" :notes="recommendations.items.value"/>
-		<MkNotesTimeline v-if="featured" :key="String(withSensitive)" :homeCard="communityHome" :dateSeparators="false" :paginator="recommendations" :withControl="false">
-			<template #empty>
-				<div v-if="isAvailableBasicTimeline('local')" class="_gaps_s">
-					<small>{{ i18n.ts._community.fallbackLocal }}</small>
-					<MkStreamingNotesTimeline ref="fallbackEl" :homeCard="communityHome" src="local" groupReplies :withRenotes="false" :withSensitive="withSensitive" :sound="false"/>
-				</div>
-				<div v-else :class="$style.welcome">
-					<p>{{ i18n.ts.noNotes }}</p>
-					<MkA to="/explore">{{ i18n.ts._community.discover }}</MkA>
-				</div>
-			</template>
-		</MkNotesTimeline>
-		<p v-else-if="isBasicTimeline(src) && !isAvailableBasicTimeline(src)">{{ i18n.ts._disabledTimeline.description }}</p>
+		<p v-if="isBasicTimeline(src) && !isAvailableBasicTimeline(src)">{{ i18n.ts._disabledTimeline.description }}</p>
 		<MkStreamingNotesTimeline
 			v-else
 			ref="tlComponent"
@@ -112,12 +78,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</template>
 		</MkStreamingNotesTimeline>
-		<div v-if="featured && fewPosts" :class="$style.fewPosts">
-			<button v-if="isAvailableBasicTimeline('local')" class="_textButton" @click="selected = 'local'">
-				{{ i18n.ts._communityLayout.fewPosts }} <i class="ti ti-arrow-right" aria-hidden="true"></i>
-			</button>
-			<MkA class="_link" to="/explore"><i class="ti ti-message-2" aria-hidden="true"></i> {{ i18n.ts._communityLayout.discussions }}</MkA>
-		</div>
 	</div>
 </PageWithHeader>
 </template>
@@ -125,8 +85,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import XPlazaDiscussion from './plaza-discussion.vue';
 import { editorialRun } from '@/utility/discussion-picks.js';
-import XArt from './gallery/discovery.vue';
-import { defineAsyncComponent, computed, markRaw, watch, inject, provide, useTemplateRef, ref, onMounted, onActivated, onDeactivated } from 'vue';
+import { defineAsyncComponent, computed, watch, inject, provide, useTemplateRef, ref, onMounted, onActivated, onDeactivated } from 'vue';
 import { getScrollPosition } from '@@/js/scroll.js';
 import { useStream } from '@/stream.js';
 import type { Tab } from '@/components/global/MkPageHeader.tabs.vue';
@@ -139,26 +98,18 @@ import MkStreamingNotesTimeline from '@/components/MkStreamingNotesTimeline.vue'
 import MkPostForm from '@/components/MkPostForm.vue';
 import * as os from '@/os.js';
 import { store } from '@/store.js';
-import { instance } from '@/instance.js';
-import { directoryIcon } from '@/utility/interest-directory.js';
 import { i18n } from '@/i18n.js';
 import { notePage } from '@@/js/note.js';
 import { canGuide, dailyTopics, finishGuide, receiptInteraction, receiptTopic, weekDay } from '@/utility/first-week.js';
 import { discussionLocation, useDiscussionUpdates } from '@/composables/use-discussion-updates.js';
 import { discussionPreferences, discussionToResume } from '@/utility/discussion-selection.js';
-import { topicName, topicPath } from '@/utility/community-topics.js';
+import { topicPath } from '@/utility/community-topics.js';
 import { $i } from '@/i.js';
 import { definePage } from '@/page.js';
 import { antennasCache, userListsCache } from '@/cache.js';
 import { useReadingPosition } from '@/composables/use-reading-position.js';
 import { useRouter } from '@/router.js';
-import MkSwitch from '@/components/MkSwitch.vue';
-import { provideDiscovery } from '@/composables/use-discovery-exposure.js';
 import { useTopicSubscriptions } from '@/composables/use-topic-subscriptions.js';
-import { localHistory } from '@/utility/community-history.js';
-import { balanceRecommendations, canTune } from '@/utility/community-growth.js';
-import { Paginator } from '@/utility/paginator.js';
-import MkNotesTimeline from '@/components/MkNotesTimeline.vue';
 import { deepMerge } from '@/utility/merge.js';
 import { resolveTimelineSource, availableBasicTimelines, hasWithReplies, isAvailableBasicTimeline, isBasicTimeline, basicTimelineIconClass } from '@/timelines.js';
 import { useGlobalEvent } from '@/events.js';
@@ -182,11 +133,10 @@ const src = computed<TimelinePageSrc>({
 	},
 	set: (x) => saveSrc(x),
 });
-// The recommendation tab never replaces the account's stored timeline.
 const mobileLayout = inject('communityMobileLayout', ref(false));
 const openSearch = inject('openCommunitySearch', () => router.push('/search'));
 const sidebarSearch = inject('communitySidebarSearch', ref(false));
-const featured = computed(() => !!$i && selectable.value && props.initialFeed === 'featured');
+const legacyRecommendation = computed(() => !!$i && props.initialFeed === 'featured');
 const selectable = computed(() => mobileLayout.value || prefer.r.communityDesktopNavigation.value);
 const homeLayout = inject('communityHome', ref(false));
 const communityHome = computed(() => !!$i && homeLayout.value);
@@ -228,7 +178,7 @@ function closeTopics() {
 useGlobalEvent('notePosted', (note, receipt) => {
 	if (!$i || !note || note.userId !== $i.id) return;
 	if (published.value !== note.id && !note.replyId && !note.renoteId) published.value = '';
-	if (!receipt || receipt.inline || !activeTimeline || !communityHome.value || featured.value ||
+	if (!receipt || receipt.inline || !activeTimeline || !communityHome.value || legacyRecommendation.value ||
 		!rootEl.value?.isConnected || getScrollPosition(rootEl.value) > 2) return;
 	receipt.inline = true;
 	privatePost.value = note.visibility === 'specified' || note.privateAudience === 'self';
@@ -244,13 +194,8 @@ useGlobalEvent('noteUpdated', note => {
 	if (published.value === note.id) published.value = '';
 });
 
-const labels = i18n.ts._communityGrowth;
-const showBasis = ref(false);
-const personal = ref(false);
-const changing = ref(false);
-const tuned = ref(false);
-const personalPlaza = computed(() => communityHome.value && src.value === 'local' && !featured.value && choices.value.personalize);
-const subscriptions = useTopicSubscriptions(() => featured.value ? personal.value : personalPlaza.value);
+const personalPlaza = computed(() => communityHome.value && src.value === 'local' && !legacyRecommendation.value && choices.value.personalize);
+const subscriptions = useTopicSubscriptions(() => personalPlaza.value);
 const { rows: replies } = useDiscussionUpdates(() => personalPlaza.value && $i &&
 	!$i.isBot && $i.verification?.kind !== 'official' && ($i.notificationRecieveConfig?.reply?.type ?? 'all') === 'all'
 	? { tags: [], participating: true } : null);
@@ -258,60 +203,21 @@ const continuation = computed(() => discussionToResume(replies.value, choices.va
 const discussionLinks = computed(() => new Map(continuation.value
 	? [[continuation.value.note.id, discussionLocation(continuation.value)]] : []));
 
-class Recommendations extends Paginator<'notes/featured'> {
-	public override pushItems(items: Parameters<Paginator<'notes/featured'>['pushItems']>[0]) {
-		const previous = this.items.value;
-		const ids = new Set(previous.map(note => note.id));
-		const page = items.filter(note => !ids.has(note.id));
-		if (!page.length && previous.length) return;
-		const topics = personal.value && !subscriptions.failed.value ? subscriptions.topics.value : [];
-		tuned.value = canTune(page, topics);
-		const history = tuned.value && $i ? localHistory($i.id, 'views').read() : null;
-		const viewed = new Set(history?.enabled ? history.items.map(item => item.value) : []);
-		super.pushItems(balanceRecommendations(page, previous, tuned.value ? topics : [], viewed));
-	}
-}
-
-const recommendations = markRaw(new Recommendations('notes/featured', { limit: 30, params: { community: true } }));
-const reach = provideDiscovery(id => featured.value && recommendations.items.value.some(note => note.id === id) ? 'home' : null);
-
-async function toggleTopics(enabled: boolean) {
-	changing.value = true;
-	personal.value = enabled;
-	try {
-		if (enabled) await subscriptions.refresh();
-		if (featured.value) await recommendations.reload();
-	} finally {
-		changing.value = false;
-	}
-}
-
-const homeInterests = computed(() => (instance.interestCategories ?? []).flatMap(item => {
-	const tag = item.home && topicName(item.topics[0] ?? item.keywords[0] ?? item.name);
-	return tag ? [{ id: item.id, icon: item.icon, name: item.name, tag }] : [];
-}));
-const fewPosts = computed(() => {
-	const notes = recommendations.items.value;
-	return notes.length > 0 && (notes.length < 10 || new Set(notes.slice(0, 10).map(note => note.userId)).size < 5);
-});
-const selected = computed<TimelinePageSrc | 'featured'>({
-	get: () => featured.value ? 'featured' : src.value,
+const selected = computed<TimelinePageSrc>({
+	get: () => src.value,
 	set: value => {
-		if (value !== 'featured') src.value = value;
+		src.value = value;
 		const path = router.currentRoute.value.path;
 		if (path === '/' || path === '/timeline') {
-			router.replace(path, { hash: ['home', 'local', 'featured'].includes(value) ? value : undefined });
+			// RouterView caches by full URL. Reuse the initial plaza and its live
+			// stream instead of opening a second one under /#local.
+			const hash = value === 'home' || (value === 'local' && !communityHome.value) ? value : undefined;
+			router.replace(path, { hash });
 		}
 	},
 });
-const fallbackEl = useTemplateRef('fallbackEl');
 const rootEl = useTemplateRef('rootEl');
-useReadingPosition(rootEl, () => selected.value, distance => {
-	if (!featured.value) return tlComponent.value?.loadOlder(distance);
-	if (fallbackEl.value) return fallbackEl.value.loadOlder();
-	if (recommendations.canFetchOlder.value && !recommendations.fetchingOlder.value && !recommendations.fetchOlderFailed.value) return recommendations.fetchOlder();
-	return undefined;
-});
+useReadingPosition(rootEl, () => selected.value, distance => tlComponent.value?.loadOlder(distance));
 
 const withRenotes = computed<boolean>({
 	get: () => src.value === 'local' ? store.r.plazaFilter.value.withRenotes : store.r.tl.value.filter.withRenotes,
@@ -441,6 +347,12 @@ function saveTlFilter(key: keyof typeof store.s.tl.filter, newValue: boolean) {
 }
 
 function switchTlIfNeeded() {
+	// Old bookmarks should open the same feed as Discover, with the same
+	// hidden topics, feedback and reading position.
+	if (legacyRecommendation.value) {
+		if (['/', '/timeline'].includes(router.currentRoute.value.path)) router.replace('/explore');
+		return;
+	}
 	if (isBasicTimeline(src.value) && !isAvailableBasicTimeline(src.value)) {
 		const fallback = availableBasicTimelines()[0];
 		if (fallback) src.value = fallback;
@@ -479,12 +391,6 @@ function timelineOptions(): MenuItem[] {
 		text: i18n.ts.showFixedPostForm,
 		ref: showFixedPostForm,
 	}];
-	if (featured.value) return [{
-		icon: 'ti ti-refresh',
-		text: i18n.ts.reload,
-		action: () => { void recommendations.reload(); },
-	}, ...fixedOption];
-
 	const menuItems: MenuItem[] = [{
 		icon: 'ti ti-refresh',
 		text: i18n.ts.reload,
@@ -568,60 +474,6 @@ definePage(() => ({
 </script>
 
 <style lang="scss" module>
-.basis {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	justify-content: space-between;
-	font-size: 13px;
-	line-height: 1.6;
-
-	button {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		min-height: 44px;
-		padding-inline: 10px;
-		font-weight: 600;
-
-		i:first-child {
-			color: var(--MI_THEME-accent);
-			font-size: 17px;
-		}
-	}
-
-	> div {
-		width: 100%;
-		padding: 16px;
-		margin-bottom: var(--home-gap, 12px);
-	}
-}
-
-.interests {
-	display: flex;
-	overflow-x: auto;
-	gap: 16px;
-	padding-inline: 8px;
-	margin-bottom: var(--home-gap);
-
-	a { flex: none; line-height: 44px; max-width: 75%; }
-	i { color: var(--MI_THEME-accent); }
-}
-
-.fewPosts {
-	display: flex;
-	flex-wrap: wrap;
-	justify-content: center;
-	column-gap: 20px;
-
-	> * {
-		display: inline-flex;
-		align-items: center;
-		gap: 4px;
-		min-height: 44px;
-	}
-}
-
 .tip.receipt {
 	padding-block: 10px;
 	> div { min-width: 0; }
@@ -673,25 +525,6 @@ definePage(() => ({
 		border-radius: 999px;
 		&.peers { background: transparent; color: var(--MI_THEME-accent); }
 	}
-}
-
-.new {
-	position: sticky;
-	top: calc(var(--MI-stickyTop, 0px) + 16px);
-	z-index: 1000;
-	width: 100%;
-	margin: calc(-0.675em - 8px) 0;
-
-	&:first-child {
-		margin-top: calc(-0.675em - 8px - var(--MI-margin));
-	}
-}
-
-.newButton {
-	display: block;
-	margin: var(--MI-margin) auto 0 auto;
-	padding: 8px 16px;
-	border-radius: 32px;
 }
 
 .postForm {

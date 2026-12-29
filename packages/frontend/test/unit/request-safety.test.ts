@@ -41,3 +41,32 @@ test('only aggregate exposure counters may finish after leaving the page', async
 	await misskeyApi('notes/create', { text: 'post' });
 	expect(fetch.mock.calls.map(([, options]) => options?.keepalive)).toEqual([true, false]);
 });
+
+test('bounds stalled note actions without replaying them or overriding a caller deadline', async () => {
+	vi.useFakeTimers();
+	try {
+		const fetch = vi.spyOn(window, 'fetch').mockImplementation(async (_url, options) => new Promise<Response>((_resolve, reject) => {
+			options?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+		}));
+		const custom = new AbortController();
+		const requests = Promise.allSettled([
+			misskeyApi('notes/reactions/create', { noteId: 'a', reaction: '❤' }),
+			misskeyApi('notes/reactions/delete', { noteId: 'a' }),
+			misskeyApi('notes/create', { renoteId: 'a' }),
+			misskeyApi('notes/delete', { noteId: 'a' }),
+			misskeyApi('notes/conversation', { noteId: 'a' }),
+			misskeyApi('notes/replies-thread', { noteId: 'a' }),
+			misskeyApi('notes/replies', { noteId: 'a' }),
+		]);
+		const composer = expect(misskeyApi('notes/create', { text: 'post' }, undefined, custom.signal)).rejects.toThrow('aborted');
+		await vi.advanceTimersByTimeAsync(30000);
+		expect((await requests).every(request => request.status === 'rejected')).toBe(true);
+		expect(fetch).toHaveBeenCalledTimes(8);
+		expect(fetch.mock.calls.at(-1)?.[1]?.signal).toBe(custom.signal);
+		expect(custom.signal.aborted).toBe(false);
+		custom.abort();
+		await composer;
+	} finally {
+		vi.useRealTimers();
+	}
+});

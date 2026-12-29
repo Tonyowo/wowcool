@@ -325,17 +325,12 @@ export class NoteEntityService implements OnModuleInit {
 		const reactionsCount = Object.values(note.reactions).reduce((a, b) => a + b, 0);
 		if (reactionsCount === 0) return undefined;
 		if (note.reactionAndUserPairCache && reactionsCount <= note.reactionAndUserPairCache.length) {
-			const pair = note.reactionAndUserPairCache.find(p => p.startsWith(meId));
+			const pair = note.reactionAndUserPairCache.find(p => p.startsWith(meId + '/'));
 			if (pair) {
 				return this.reactionService.convertLegacyReaction(pair.split('/')[1]);
 			} else {
 				return undefined;
 			}
-		}
-
-		// パフォーマンスのためノートが作成されてから2秒以上経っていない場合はリアクションを取得しない
-		if (this.idService.parse(note.id).date.getTime() + 2000 > Date.now()) {
-			return undefined;
 		}
 
 		const reaction = await this.noteReactionsRepository.findOneBy({
@@ -634,44 +629,22 @@ export class NoteEntityService implements OnModuleInit {
 		if (meId) {
 			const idsNeedFetchMyReaction = new Set<MiNote['id']>();
 
-			// パフォーマンスのためノートが作成されてから2秒以上経っていない場合はリアクションを取得しない
-			const oldId = this.idService.gen(Date.now() - 2000);
-
-			for (const note of notes) {
-				if (isPureRenote(note)) {
-					const reactionsCount = Object.values(this.reactionsBufferingService.mergeReactions(note.renote.reactions, bufferedReactions?.get(note.renote.id)?.deltas ?? {})).reduce((a, b) => a + b, 0);
-					if (reactionsCount === 0) {
-						myReactionsMap.set(note.renote.id, null);
-					} else if (reactionsCount <= note.renote.reactionAndUserPairCache.length + (bufferedReactions?.get(note.renote.id)?.pairs.length ?? 0)) {
-						const pairInBuffer = bufferedReactions?.get(note.renote.id)?.pairs.find(p => p[0] === meId);
-						if (pairInBuffer) {
-							myReactionsMap.set(note.renote.id, pairInBuffer[1]);
-						} else {
-							const pair = note.renote.reactionAndUserPairCache.find(p => p.startsWith(meId));
-							myReactionsMap.set(note.renote.id, pair ? pair.split('/')[1] : null);
-						}
-					} else {
-						idsNeedFetchMyReaction.add(note.renote.id);
-					}
+			// A newly posted comment can already have a reaction. Use the same cache
+			// for fresh notes and pure reposts, and batch only cache misses.
+			for (const entry of notes) {
+				const note = isPureRenote(entry) ? entry.renote : entry;
+				if (myReactionsMap.has(note.id) || idsNeedFetchMyReaction.has(note.id)) continue;
+				const buffer = bufferedReactions?.get(note.id);
+				const reactions = this.reactionsBufferingService.mergeReactions(note.reactions, buffer?.deltas ?? {});
+				const count = Object.values(reactions).reduce((a, b) => a + b, 0);
+				if (count === 0) {
+					myReactionsMap.set(note.id, null);
+				} else if (count > note.reactionAndUserPairCache.length + (buffer?.pairs.length ?? 0)) {
+					idsNeedFetchMyReaction.add(note.id);
 				} else {
-					if (note.id < oldId) {
-						const reactionsCount = Object.values(this.reactionsBufferingService.mergeReactions(note.reactions, bufferedReactions?.get(note.id)?.deltas ?? {})).reduce((a, b) => a + b, 0);
-						if (reactionsCount === 0) {
-							myReactionsMap.set(note.id, null);
-						} else if (reactionsCount <= note.reactionAndUserPairCache.length + (bufferedReactions?.get(note.id)?.pairs.length ?? 0)) {
-							const pairInBuffer = bufferedReactions?.get(note.id)?.pairs.find(p => p[0] === meId);
-							if (pairInBuffer) {
-								myReactionsMap.set(note.id, pairInBuffer[1]);
-							} else {
-								const pair = note.reactionAndUserPairCache.find(p => p.startsWith(meId));
-								myReactionsMap.set(note.id, pair ? pair.split('/')[1] : null);
-							}
-						} else {
-							idsNeedFetchMyReaction.add(note.id);
-						}
-					} else {
-						myReactionsMap.set(note.id, null);
-					}
+					const pending = buffer?.pairs.find(([userId]) => userId === meId);
+					const cached = note.reactionAndUserPairCache.find(pair => pair.startsWith(meId + '/'));
+					myReactionsMap.set(note.id, pending?.[1] ?? cached?.split('/')[1] ?? null);
 				}
 			}
 
@@ -680,8 +653,8 @@ export class NoteEntityService implements OnModuleInit {
 				noteId: In(Array.from(idsNeedFetchMyReaction)),
 			}) : [];
 
-			for (const id of idsNeedFetchMyReaction) {
-				myReactionsMap.set(id, myReactions.find(reaction => reaction.noteId === id)?.reaction ?? null);
+			for (const reaction of myReactions) {
+				myReactionsMap.set(reaction.noteId, reaction.reaction);
 			}
 		}
 

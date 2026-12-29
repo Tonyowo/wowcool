@@ -4,14 +4,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div :class="styles.feed">
+<div ref="rootEl" :class="styles.feed">
 	<div v-if="failed && !sharedSubscriptions" class="_panel" :class="$style.error" role="alert">
 		{{ i18n.ts._community.topicSyncError }}
 		<MkButton small rounded @click="refresh">{{ i18n.ts.retry }}</MkButton>
 	</div>
 	<template v-if="subscriptions">
-		<MkLoading v-if="loading"/>
-		<template v-else-if="!failed">
+		<MkLoading v-if="loading && !topics.length"/>
+		<template v-else-if="!failed || topics.length">
 			<section v-if="topics.length" class="_panel" :class="$style.panel">
 				<header :class="$style.manage">
 					<MkA v-if="topics.length === 1 && !managing" class="_link _nowrap" :class="$style.single" :to="topicPath(topics[0])">#{{ discussionLabel(topics[0]) }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
@@ -21,7 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<template v-if="managing">
 					<div v-for="tag in topics" :key="tag" :class="$style.row">
 						<MkA class="_nowrap" :to="topicPath(tag)">#{{ discussionLabel(tag) }}</MkA>
-						<button class="_button" :class="styles.pill" :aria-label="i18n.ts._community.stopFollowingTopic + ' #' + tag" :disabled="saving" @click="remove(tag)">{{ i18n.ts._community.stopFollowingTopic }}</button>
+						<button class="_button" :class="styles.pill" :aria-label="i18n.ts._community.stopFollowingTopic + ' #' + tag" :disabled="loading || saving || failed" @click="remove(tag)">{{ i18n.ts._community.stopFollowingTopic }}</button>
 					</div>
 				</template>
 				<div v-else-if="topics.length > 1" :class="$style.chips">
@@ -42,8 +42,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</template>
 		</template>
 	</template>
-	<XPicks v-else-if="discover" v-slot="{ closeSearch }" :subscribed="topics" :disabled="loading || saving || failed" :activity="activity" :trends="results" :searching="searching" :searchFailed="searchFailed" :preferred="[...topics, ...tracking]" @subscribe="toggle" @retry="search">
-		<slot :closeSearch="closeSearch" :subscriptionState="subscriptionState"></slot>
+	<XPicks v-else-if="discover" v-slot="{ closeSearch }" :subscribed="topics" :disabled="loading || saving || failed" :syncing="loading || progressLoading" :activity="activity" :trends="results" :searching="searching" :searchFailed="searchFailed" :preferred="[...topics, ...tracking]" @subscribe="toggle" @retry="search">
+		<slot :closeSearch="closeSearch" :subscriptionState="subscriptionState" :recentTopics="!searching && !searchFailed ? activity : undefined"></slot>
 	</XPicks>
 	<template v-else>
 		<div :class="$style.searchBar">
@@ -61,7 +61,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<template v-else>
 				<div v-for="tag in results" :key="tag" :class="$style.row">
 					<MkA :to="topicPath(tag)" :class="$style.name">
-						<XDiscoveryCover :src="covers.get(tag)?.image" :class="styles.cover" icon="ti ti-hash" lazy/>
+						<XDiscoveryCover :src="covers?.get(tag)?.image" :class="styles.cover" icon="ti ti-hash" lazy/>
 						<b class="_nowrap">{{ tag }}</b>
 					</MkA>
 					<button
@@ -95,7 +95,8 @@ import { discussionLabel } from '@/utility/discussion-post.js';
 import XPicks from './explore.picks.vue';
 import XUpdates from './discussion-updates.vue';
 import styles from './community-feed.module.scss';
-import { onActivated, computed, inject, onUnmounted, ref, shallowRef, watch } from 'vue';
+import { onActivated, computed, inject, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import { readingScope, useReadingPosition } from '@/composables/use-reading-position.js';
 import MkButton from '@/components/MkButton.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import MkInput from '@/components/MkInput.vue';
@@ -106,7 +107,7 @@ import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { useRouter } from '@/router.js';
 import { confirm } from '@/os.js';
-import { watchlist, refreshProgress } from '@/composables/use-watchlist.js';
+import { watchlist, progressLoading, refreshProgress } from '@/composables/use-watchlist.js';
 import { instance } from '@/instance.js';
 import { workTags } from '@/utility/interest-directory.js';
 import type { TopicActivity } from '@/utility/community-topics.js';
@@ -114,9 +115,17 @@ import { topicName, topicNames, topicPath, topicQuery } from '@/utility/communit
 import { misskeyApi, misskeyApiGet } from '@/utility/misskey-api.js';
 import { Paginator } from '@/utility/paginator.js';
 
-const covers = useTopicCovers();
 const communityHome = inject('communityHome', ref(false));
-const props = defineProps<{ subscriptions: boolean; discover?: boolean; sharedSubscriptions?: ReturnType<typeof useTopicSubscriptions>; initialQuery?: string }>();
+const props = defineProps<{
+	subscriptions: boolean;
+	discover?: boolean;
+	sharedSubscriptions?: ReturnType<typeof useTopicSubscriptions>;
+	initialQuery?: string;
+	recentTopics?: TopicActivity[];
+}>();
+// Only the search list renders event artwork. Its parent and subscription
+// feed must not issue additional announcement requests for the same covers.
+const covers = props.discover ? undefined : useTopicCovers();
 const emit = defineEmits<{ browse: []; close: [] }>();
 const router = useRouter();
 const subscriptionState = props.sharedSubscriptions ?? useTopicSubscriptions();
@@ -125,6 +134,7 @@ const managing = ref(false);
 watch(() => props.subscriptions, () => { managing.value = false; });
 
 async function remove(tag: string) {
+	if (loading.value || saving.value || failed.value) return;
 	const result = await confirm({ type: 'question', title: i18n.ts._community.topicRemove, text: '#' + tag, plainText: true, okText: i18n.ts._community.stopFollowingTopic });
 	if (!result.canceled && topics.value.includes(tag)) await toggle(tag);
 	if (!topics.value.length) managing.value = false;
@@ -151,9 +161,18 @@ onActivated(() => { if (props.subscriptions || props.discover) refreshProgress()
 watch(() => props.subscriptions || props.discover, enabled => { if (enabled) refreshProgress(); }, { immediate: true });
 const tracking = computed(() => Array.from(watchlist.value?.keys() ?? []));
 const selected = ref<string | null>(null);
-watch(topics, list => {
-	if (selected.value && !list.includes(selected.value)) selected.value = null;
-});
+let savedSelection = props.subscriptions ? readingScope() : undefined;
+watch([topics, () => props.subscriptions], ([list, subscribed]) => {
+	if (!subscribed) savedSelection = undefined;
+	if (savedSelection && list.length) {
+		// Only a current subscription may become a feed query. Ignore removed
+		// topics and consume the choice once, before mounting the timeline.
+		selected.value = list.find(tag => JSON.stringify(['subscriptions', tag]) === savedSelection) ?? null;
+		savedSelection = undefined;
+	}
+	if (selected.value && (list.length < 2 || !list.includes(selected.value))) selected.value = null;
+	if (!list.length) managing.value = false;
+}, { immediate: true });
 const feedTags = computed<string[]>(previous => {
 	const next = [...new Set((selected.value ? [selected.value] : topics.value).flatMap(tag => workIndex.value.get(tag) ?? [tag]))];
 	return previous?.length === next.length && previous.every((tag, i) => tag === next[i]) ? previous : next;
@@ -164,11 +183,21 @@ const feed = computed(() => feedTags.value.length ? new Paginator('notes/search-
 	params: { query: topicQuery(feedTags.value) },
 }) : null);
 
+useReadingPosition(useTemplateRef('rootEl'), () => {
+	if (props.subscriptions) return managing.value ? undefined : JSON.stringify(['subscriptions', selected.value]);
+	return props.discover ? 'topics' : undefined;
+}, () => {
+	if (!props.subscriptions) return;
+	const list = feed.value;
+	if (list?.canFetchOlder.value && !list.fetchingOlder.value && !list.fetchOlderFailed.value) return list.fetchOlder();
+	return undefined;
+});
+
 const discussionLinks = shallowRef(new Map<string, string>());
 const displayed = computed(() => new Set(feed.value?.items.value.map(note => note.id) ?? []));
 watch(() => JSON.stringify(updateTags.value), () => { discussionLinks.value = new Map(); });
 
-let generation = 0;
+let request: AbortController | undefined;
 let timer: number | undefined;
 
 function openTopic() {
@@ -176,37 +205,45 @@ function openTopic() {
 }
 
 async function search() {
-	const id = ++generation;
+	request?.abort();
+	const current = request = new AbortController();
+	const timeout = window.setTimeout(() => current.abort(), 10000);
 	const tag = term.value;
 	searching.value = true;
 	searchFailed.value = false;
 	try {
 		if ($i) {
-			const rows = await misskeyApi('hashtags/discover', tag ? { query: tag } : {});
-			if (generation !== id) return;
+			const rows = !tag && props.recentTopics ? props.recentTopics
+				: await misskeyApi('hashtags/discover', tag ? { query: tag } : {}, undefined, current.signal);
+			if (request !== current) return;
 			activity.value = rows;
 			const visible = tag || props.discover ? rows : [...rows].sort((a, b) => b.latest - a.latest).slice(0, 15);
 			results.value = topicNames(visible.map(row => row.tag));
 			return;
 		}
 		const items = tag
-			? await misskeyApi('hashtags/search', { query: tag, limit: 15 })
-			: (await misskeyApiGet('hashtags/trend')).map(item => item.tag);
+			? await misskeyApi('hashtags/search', { query: tag, limit: 15 }, undefined, current.signal)
+			: (await misskeyApiGet('hashtags/trend', {}, current.signal)).map(item => item.tag);
 		if (props.discover && !tag && !items.length) {
-			const popular = await misskeyApi('hashtags/list', { sort: '+mentionedLocalUsers', limit: 12 });
+			const popular = await misskeyApi('hashtags/list', { sort: '+mentionedLocalUsers', limit: 12 }, undefined, current.signal);
 			items.push(...popular.filter(t => t.mentionedLocalUsersCount > 0).map(t => t.tag));
 		}
-		if (generation === id) results.value = topicNames(items);
+		if (request === current) results.value = topicNames(items);
 	} catch {
-		if (generation === id) searchFailed.value = true;
+		if (request === current) searchFailed.value = true;
 	} finally {
-		if (generation === id) searching.value = false;
+		window.clearTimeout(timeout);
+		if (request === current) {
+			searching.value = false;
+			request = undefined;
+		}
 	}
 }
 
 watch([input, () => props.subscriptions], () => {
 	window.clearTimeout(timer);
-	generation++;
+	request?.abort();
+	request = undefined;
 	searchFailed.value = false;
 	results.value = [];
 	searching.value = false;
@@ -221,7 +258,8 @@ watch([input, () => props.subscriptions], () => {
 
 onUnmounted(() => {
 	window.clearTimeout(timer);
-	generation++;
+	request?.abort();
+	request = undefined;
 });
 </script>
 

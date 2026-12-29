@@ -70,7 +70,7 @@ import type { entities } from 'misskey-js';
 import MkButton from '@/components/MkButton.vue';
 import MkNote from '@/components/MkNote.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
-import { globalEvents } from '@/events.js';
+import { globalEvents, useGlobalEvent } from '@/events.js';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { miLocalStorage } from '@/local-storage.js';
@@ -79,12 +79,14 @@ import { suggestedTopics, topicBoards, topicNames, topicPath, topicQuery } from 
 import { useEventVisibility } from '@/composables/use-event-visibility.js';
 import { discussionPicks, rankInterests } from '@/utility/discussion-picks.js';
 import { provideDiscovery, recentDiscovery } from '@/composables/use-discovery-exposure.js';
+import { recommendationReturnOrder } from '@/composables/use-reading-position.js';
+import { authorFilter } from '@/utility/author-filter.js';
 import { recommendationFeedback } from '@/utility/recommendation-feedback.js';
 import { viewedPosts } from '@/utility/community-history.js';
 import { topicMix } from '@/utility/community-growth.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 
-const props = defineProps<{ subscribed: string[]; disabled: boolean; activity: entities.HashtagsDiscoverResponse; trends: string[]; preferred: string[]; searching: boolean; searchFailed: boolean }>();
+const props = defineProps<{ subscribed: string[]; disabled: boolean; activity: entities.HashtagsDiscoverResponse; trends: string[]; preferred: string[]; searching: boolean; searchFailed: boolean; syncing?: boolean }>();
 const emit = defineEmits<{ subscribe: [tag: string]; retry: [] }>();
 const sidebar = inject('communitySidebarSearch', ref(false));
 const communityHome = inject('communityHome', ref(false));
@@ -115,7 +117,6 @@ function readPreferences() {
 }
 
 readPreferences();
-onActivated(readPreferences);
 
 provideDiscovery(() => personal.value && $i ? 'topics' : null);
 
@@ -144,7 +145,11 @@ const hot = computed(() => boards.value.hot.slice(0, 4));
 const interests = computed(() => personal.value ? topicNames([...props.preferred, ...boards.value.active.filter(row => row.participated).map(row => row.tag)]).filter(t => !hidden.value.includes(t)).slice(0, 100) : []);
 const recent = computed(() => $i ? boards.value.active.slice(0, 20).map(row => row.tag) : props.trends.filter(t => !hidden.value.includes(t)));
 const manageable = computed(() => [...new Set([...hidden.value, ...interests.value, ...props.trends, ...posts.value.flatMap(n => n.tags ?? [])])]);
-const posts = shallowRef<entities.Note[]>([]);
+const candidates = shallowRef<entities.Note[]>([]);
+const posts = computed(() => candidates.value.filter(post => allowed(post) && !authorFilter.excludes(post.userId)));
+useGlobalEvent('noteDeleted', id => {
+	candidates.value = candidates.value.filter(post => post.id !== id);
+});
 const suggestions = computed(() => {
 	const related = posts.value.filter(n => n.tags?.some(t => interests.value.includes(t))).flatMap(n => n.tags ?? []);
 	const adjacent = related.filter(tag => !interests.value.includes(tag));
@@ -154,6 +159,14 @@ const count = ref(12);
 const pending = ref(true);
 const failed = ref(false);
 let request: AbortController | undefined;
+let returnOrder = recommendationReturnOrder('topics');
+let activated = false;
+onActivated(() => {
+	if (activated) returnOrder = recommendationReturnOrder('topics');
+	activated = true;
+	readPreferences();
+});
+watch(() => JSON.stringify([personal.value, hidden.value]), () => { returnOrder = []; });
 
 async function load() {
 	request?.abort();
@@ -164,28 +177,38 @@ async function load() {
 	}
 	const controller = new AbortController();
 	request = controller;
-	pending.value = true;
+	// The board can arrive before subscriptions and watch progress. Keep
+	// the visible rows while updating the personalised results in place.
+	const restore = returnOrder;
+	pending.value = !restore.length || !posts.value.length;
 	failed.value = false;
 	const timer = window.setTimeout(() => controller.abort(), 15000);
 	const fetchTags = (tags: string[]) => tags.length ? misskeyApi('notes/search-by-tag', {
 		query: topicQuery(tags), limit: 30, discovery: true,
 	}, undefined, controller.signal) : Promise.resolve([]);
 	try {
-		const [matches, trending] = await Promise.all([fetchTags(interests.value), fetchTags(recent.value)]);
+		const preferred = fetchTags(interests.value);
+		const sameQuery = interests.value.length === recent.value.length && interests.value.every((tag, index) => tag === recent.value[index]);
+		const [matches, trending] = await Promise.all([preferred, sameQuery ? preferred : fetchTags(recent.value)]);
 		if (controller !== request) return;
 		const feedback = recommendationFeedback($i?.id ?? 'guest').items.value;
 		const skipped = new Set(feedback.map(rule => rule.post));
 		const reduced = new Set(feedback.flatMap(rule => rule.tag ? [rule.tag] : []));
 		const viewed = viewedPosts(personal.value ? $i?.id : undefined);
 		if (personal.value && $i) for (const id of recentDiscovery()) viewed.add(id);
-		const mixed = topicMix(matches, trending, hidden.value).filter(post => !skipped.has(post.id) && allowed(post));
+		const mixed = topicMix(matches, trending, hidden.value).filter(post => !post.deletedAt && !skipped.has(post.id) && allowed(post) && !authorFilter.excludes(post.userId));
 		const rankedPosts = personal.value && $i
 			? rankInterests(mixed.filter(post => post.userId !== $i?.id), props.preferred, interests.value)
 			: mixed;
-		posts.value = discussionPicks(rankedPosts, {
+		const next = discussionPicks(rankedPosts, {
 			limit: mixed.length, hidden: hidden.value, viewed, reduced,
 		});
-		count.value = 12;
+		if (restore.length) {
+			const order = new Map(restore.map((id, index) => [id, index]));
+			next.sort((a, b) => (order.get(a.id) ?? order.size) - (order.get(b.id) ?? order.size));
+		}
+		candidates.value = next;
+		count.value = restore.length ? Math.max(count.value, restore.length) : 12;
 	} catch {
 		if (controller === request) failed.value = true;
 	} finally {
@@ -194,14 +217,17 @@ async function load() {
 	}
 }
 
-watch(() => JSON.stringify([personal.value, interests.value, recent.value, hidden.value, props.searching, props.searchFailed]), () => {
+watch([() => JSON.stringify([personal.value, interests.value, recent.value, hidden.value, props.searching, props.searchFailed]), () => props.syncing], ([query, syncing], [previous]) => {
 	if (props.searching) return;
 	if (props.searchFailed && !interests.value.length) {
 		pending.value = false;
 		failed.value = true;
 		return;
 	}
-	void load();
+	if (query !== previous) void load();
+	// Every request in this return gets the same snapshot, even when the
+	// first response is already visible. A later preference edit starts fresh.
+	if (!syncing) returnOrder = [];
 }, { immediate: true });
 onUnmounted(() => request?.abort());
 </script>

@@ -24,13 +24,14 @@ vi.mock('@/utility/interest-directory.js', () => ({ catalogueName: (id: string) 
 
 afterEach(() => {
 	cleanup();
+	vi.useRealTimers();
 	search.mockReset();
 });
 
 function mount(filter: SearchFilter, query = '画展', topicFeed = false) {
 	return render(SearchResults, {
 		props: { query, filter, topicFeed, tab: 'notes', tabs: [{ key: 'notes', title: 'Notes' }] },
-		global: { stubs: { MkLoading: true, MkError: true, MkResult: { template: '<div data-testid="empty"/>' }, MkA: true, MkAvatar: true, MkUserName: true, MkAcct: true } },
+		global: { stubs: { MkLoading: true, MkError: { template: '<button data-testid="retry" @click="$emit(\'retry\')"/>' }, MkResult: { template: '<div data-testid="empty"/>' }, MkA: true, MkAvatar: true, MkUserName: true, MkAcct: true } },
 	});
 }
 
@@ -38,12 +39,12 @@ test.each(['media', 'poll'] as const)('requests %s before paging keyword and has
 	search.mockResolvedValue([{ id: '31' }]);
 	const view = mount(filter);
 	await view.findByText('31');
-	expect(search).toHaveBeenCalledWith('notes/search', expect.objectContaining({ query: '画展', searchMode: filter, limit: 15 }));
+	expect(search).toHaveBeenCalledWith('notes/search', expect.objectContaining({ query: '画展', searchMode: filter, limit: 15 }), undefined, expect.any(AbortSignal));
 	await fireEvent.click(view.getByText(i18n.ts._communitySearch.popular));
 	expect(view.emitted('filter')).toEqual([['popular']]);
 	view.unmount();
 	mount(filter, '#画展');
-	expect(search).toHaveBeenLastCalledWith('notes/search-by-tag', expect.objectContaining({ tag: '画展', searchMode: filter, limit: 15 }));
+	expect(search).toHaveBeenLastCalledWith('notes/search-by-tag', expect.objectContaining({ tag: '画展', searchMode: filter, limit: 15 }), undefined, expect.any(AbortSignal));
 });
 
 test('topic feed keeps the tag scope and popular cursor without a second filter bar', async () => {
@@ -54,7 +55,7 @@ test('topic feed keeps the tag scope and popular cursor without a second filter 
 	expect(view.queryByText(i18n.ts._communitySearch.popular)).toBeNull();
 	expect(search).toHaveBeenLastCalledWith('notes/search-by-tag', expect.objectContaining({
 		tag: '画展', searchMode: 'popular', untilId: '15', untilScore: 4,
-	}));
+	}), undefined, expect.any(AbortSignal));
 });
 
 test('continues popular results from the last score and ID without reordering the first page', async () => {
@@ -65,7 +66,7 @@ test('continues popular results from the last score and ID without reordering th
 	const view = mount('popular');
 	await fireEvent.click(await view.findByText(i18n.ts._communitySearch.morePosts));
 	await view.findByText('16');
-	expect(search).toHaveBeenLastCalledWith('notes/search', expect.objectContaining({ searchMode: 'popular', untilId: '15', untilScore: 6 }));
+	expect(search).toHaveBeenLastCalledWith('notes/search', expect.objectContaining({ searchMode: 'popular', untilId: '15', untilScore: 6 }), undefined, expect.any(AbortSignal));
 	expect(view.getAllByText(/^\d+$/).map(el => el.textContent)).toEqual([...rows.map(row => row.id), '16']);
 });
 
@@ -79,7 +80,7 @@ test('keeps the author, date range and local scope when loading more filtered po
 	await fireEvent.click(await view.findByText(i18n.ts._communitySearch.morePosts));
 	expect(search).toHaveBeenLastCalledWith('notes/search', expect.objectContaining({
 		...constraints, host: '.', query: '画展', searchMode: 'media', untilId: '15',
-	}));
+	}), undefined, expect.any(AbortSignal));
 });
 
 test('combines mixed failures and retries only failed sections without losing successful posts', async () => {
@@ -128,4 +129,39 @@ test('previews distinct posts while keeping all matches available in the posts t
 	expect(view.emitted('select')).toEqual([['notes']]);
 	view.unmount();
 	await mount('latest', '摄影').findByText('second');
+});
+
+function delayedSearch(_endpoint: string, _params: unknown, _token: undefined, signal: AbortSignal) {
+	return new Promise<never>((_, reject) => {
+		signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+	});
+}
+
+test('switching away cancels each outstanding category in a mixed search', () => {
+	search.mockImplementation(delayedSearch);
+	const view = render(SearchResults, {
+		props: { query: '摄影', filter: 'latest', tab: 'all', tabs: ['users', 'topics', 'works', 'notes'].map(key => ({ key, title: key })) },
+		global: { stubs: { MkLoading: true, MkError: true, MkResult: true } },
+	});
+	const signals = search.mock.calls.map(call => call[3] as AbortSignal);
+	expect(signals).toHaveLength(4);
+	expect(signals.every(signal => !signal.aborted)).toBe(true);
+	view.unmount();
+	expect(signals.every(signal => signal.aborted)).toBe(true);
+});
+
+test('a stalled page times out and retries from the same cursor without dropping results', async () => {
+	const rows = Array.from({ length: 15 }, (_, index) => ({ id: String(index + 1), searchScore: 4 }));
+	search.mockResolvedValueOnce(rows).mockImplementationOnce(delayedSearch).mockResolvedValueOnce([{ id: '16' }]);
+	const view = mount('popular');
+	const more = await view.findByText(i18n.ts._communitySearch.morePosts);
+	vi.useFakeTimers();
+	await fireEvent.click(more);
+	await vi.advanceTimersByTimeAsync(15000);
+	expect(view.getByText('15')).toBeTruthy();
+	await fireEvent.click(view.getByTestId('retry'));
+	expect(search.mock.calls[2][1]).toEqual(search.mock.calls[1][1]);
+	expect(search.mock.calls[2][3].aborted).toBe(false);
+	expect(view.getByText('16')).toBeTruthy();
+	expect(view.getAllByText('15')).toHaveLength(1);
 });

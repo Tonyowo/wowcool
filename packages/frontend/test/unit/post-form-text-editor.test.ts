@@ -70,6 +70,21 @@ describe('MkPostFormTextEditor', () => {
 		assert.lengthOf(view.emitted().keydown, 1);
 	});
 
+	test('keeps the final text and releases shortcuts when blur ends input without compositionend', async () => {
+		const { default: Editor } = await import('@/components/MkPostFormTextEditor.vue');
+		const view = render(Editor, { props: { modelValue: '今天' } });
+		const editor = view.getByRole('textbox');
+		editor.focus();
+		editor.dispatchEvent(new CompositionEvent('compositionstart'));
+		editor.textContent = '今天晴天';
+		editor.blur();
+		await nextTick();
+		assert.deepEqual(view.emitted()['update:modelValue'], [['今天晴天']]);
+		editor.focus();
+		editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, cancelable: true }));
+		assert.lengthOf(view.emitted().keydown, 1);
+	});
+
 	test('keeps a writable caret at a new line before custom and unicode emoji', async () => {
 		const { default: Editor } = await import('@/components/MkPostFormTextEditor.vue');
 		for (const emoji of [':miku:', '😀']) {

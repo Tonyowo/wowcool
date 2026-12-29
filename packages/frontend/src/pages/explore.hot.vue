@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div class="_gaps">
 	<MkLoading v-if="loading && !posts.length"/>
-	<MkError v-else-if="error" @retry="load"/>
+	<MkError v-else-if="error" @retry="load()"/>
 	<template v-else>
 		<MkResult v-if="!visible.length" class="_panel" type="empty" emptyIcon="ti-sparkles" :text="i18n.ts.noNotes">
 			<MkA class="_link" to="/explore#topics">{{ i18n.ts._community.findTopics }}</MkA>
@@ -21,7 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import XArt from './gallery/discovery.vue';
-import { computed, inject, provide, onActivated, onUnmounted, ref, shallowRef, watch } from 'vue';
+import { computed, inject, provide, onActivated, onDeactivated, onUnmounted, ref, shallowRef, watch } from 'vue';
 import type { entities } from 'misskey-js';
 import MkNote from '@/components/MkNote.vue';
 import { discussionPreferences } from '@/utility/discussion-selection.js';
@@ -42,7 +42,7 @@ import { i18n } from '@/i18n.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 
 const props = defineProps<{ homeCard?: boolean; refresh?: number }>();
-const emit = defineEmits<{ busy: [loading: boolean] }>();
+const emit = defineEmits<{ busy: [loading: boolean]; refreshed: [] }>();
 const loading = ref(false);
 const error = ref(false);
 const posts = shallowRef<entities.Note[]>([]);
@@ -83,10 +83,10 @@ provide(pickMenu, note => {
 	}];
 });
 let updated = 0;
-let subscriptionRevision = 0;
+let subscriptionsChanged = false;
 let lastPreferences = '';
 let request: AbortController | undefined;
-const returnOrder = recommendationReturnOrder();
+let active = true;
 
 // A slow optional discovery source must not hold the main feed for 15 seconds.
 async function optional<T>(signal: AbortSignal, load: (signal: AbortSignal) => Promise<T>) {
@@ -126,10 +126,7 @@ async function fetchTags(topics: string[], limit: number, signal: AbortSignal) {
 		!row.channelId && !row.tags?.some(tag => /_ep[1-9][0-9]{0,3}$/u.test(tag)));
 }
 
-async function load() {
-	// Use the snapshot only on initial return. A refresh, preference change
-	// or subscription update must use the current ranking.
-	const order = request ? [] : returnOrder;
+async function load(order: string[] = [], manual = false) {
 	request?.abort();
 	const controller = new AbortController();
 	request = controller;
@@ -138,9 +135,34 @@ async function load() {
 	loading.value = true;
 	emit('busy', true);
 	error.value = false;
-	const revision = subscriptionRevision;
+	subscriptionsChanged = false;
 	const prefs = discussionPreferences();
 	const { personalize, hidden } = prefs;
+	const preferences = JSON.stringify(prefs);
+	// Never keep a previously personalized feed when the user opts out
+	// or hides a topic, even when the replacement request fails.
+	if (lastPreferences !== preferences) {
+		posts.value = [];
+		interests.value = [];
+		lastPreferences = preferences;
+		updated = 0;
+	}
+
+	function failed() {
+		if (request !== controller) return;
+		if (!visible.value.length) {
+			error.value = true;
+			return;
+		}
+		// Keep the current cards and reading anchor on a failed refresh.
+		if (active) os.toast(window.navigator.onLine ? i18n.ts._viewFeedback.failed : i18n.ts._communityRecovery.offline, {
+			label: i18n.ts.retry,
+			run: () => {
+				if (active && request === controller) void load(order, manual);
+			},
+		}, 'recommendations');
+	}
+
 	try {
 		const [discussion, chart, subscriptions] = await Promise.allSettled([
 			misskeyApi('notes/featured', { discussions: true, personalize, limit: 24 }, undefined, signal),
@@ -179,11 +201,13 @@ async function load() {
 			{ interests: topics, hidden, viewed, reduced, returnRank: rank },
 			candidates(matches),
 		);
-		interests.value = topics;
 		const fresh = unreadRecommendations(next, { hidden, reduced, viewed });
 		if ($i && fresh.length < discoveryMinimum) {
 			// Render the leading cards immediately. Only append below them.
-			if (!order.length && !posts.value.length && fresh.length) posts.value = fresh;
+			if (!order.length && !posts.value.length && fresh.length) {
+				posts.value = fresh;
+				interests.value = topics;
+			}
 			const rows = await optional(signal, async deadline => {
 				const board = await misskeyApi('hashtags/discover', {}, undefined, deadline);
 				const tags = topicNames(board.map(row => row.tag)).filter(tag => !hidden.includes(tag) && !reduced.has(tag));
@@ -193,17 +217,18 @@ async function load() {
 			if (rows?.length) next = fillRecommendations(next, candidates(rows), { hidden, reduced, viewed });
 		}
 		if (!next.length && (discussion.status === 'rejected' || chart.status === 'rejected')) {
-			error.value = true;
+			failed();
 			return;
 		}
 		if (order.length) {
 			next.sort((a, b) => (rank.get(a.id) ?? order.length) - (rank.get(b.id) ?? order.length));
 		}
 		posts.value = next;
-		lastPreferences = JSON.stringify(prefs);
-		updated = revision === subscriptionRevision ? Date.now() : 0;
+		interests.value = topics;
+		updated = Date.now();
+		if (active && manual) emit('refreshed');
 	} catch {
-		if (request === controller) error.value = true;
+		failed();
 	} finally {
 		window.clearTimeout(timeout);
 		if (request === controller) {
@@ -213,14 +238,20 @@ async function load() {
 	}
 }
 
-watch(() => props.refresh, load, { immediate: true });
+void load(recommendationReturnOrder());
+watch(() => props.refresh, () => { void load([], true); });
 useGlobalEvent('communityTopicsChanged', () => {
-	subscriptionRevision++;
-	updated = 0;
+	subscriptionsChanged = true;
 });
 onActivated(() => {
-	if (!loading.value && (Date.now() - updated >= 5 * 60000 || lastPreferences !== JSON.stringify(discussionPreferences()))) void load();
+	active = true;
+	// Switching tabs may change the filters while an old request is in flight.
+	if (subscriptionsChanged || lastPreferences !== JSON.stringify(discussionPreferences())) void load();
+	// A cached page may expire while reading a detail page. Restore only
+	// the current history entry, never on explicit refresh or new filters.
+	else if (!loading.value && Date.now() - updated >= 5 * 60000) void load(recommendationReturnOrder());
 });
+onDeactivated(() => { active = false; });
 onUnmounted(() => {
 	request?.abort();
 	request = undefined;

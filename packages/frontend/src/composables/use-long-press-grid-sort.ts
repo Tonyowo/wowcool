@@ -36,6 +36,7 @@ export function useLongPressGridSort<T extends SortableItem>(options: {
 	let previousBodyUserSelect: string | null = null;
 	let slots: DOMRect[] = [];
 	let tiles: HTMLElement[] = [];
+	const settling = new Set<Animation>();
 	let scrollBox: HTMLElement | null = null;
 	let initialScroll = 0;
 	let pointerX = 0;
@@ -165,7 +166,10 @@ export function useLongPressGridSort<T extends SortableItem>(options: {
 
 	function startTouchDrag(itemId: string) {
 		clearPressTimer();
-		if (options.locked?.()) return clearGesture();
+		if (options.locked?.() || !options.getItems().some(item => item.id === itemId)) return clearGesture();
+		// A second quick drag must measure the final slots, not the previous animation.
+		for (const animation of settling) animation.cancel();
+		settling.clear();
 		tiles = Array.from(options.rootEl.value?.querySelectorAll<HTMLElement>('[data-grid-sort-id]') ?? []);
 		// Use fixed slots for hit testing: the displaced thumbnails must not move the targets.
 		slots = tiles.map(tile => tile.getBoundingClientRect());
@@ -278,9 +282,11 @@ export function useLongPressGridSort<T extends SortableItem>(options: {
 					const x = rect.left - end.left;
 					const y = rect.top - end.top;
 					if (Math.abs(x) + Math.abs(y) < 1) continue;
-					tile.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }], {
+					const animation = tile.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }], {
 						duration: 160, easing: 'cubic-bezier(.2,0,0,1)',
 					});
+					settling.add(animation);
+					animation.onfinish = animation.oncancel = () => settling.delete(animation);
 				}
 			});
 		}
@@ -297,7 +303,9 @@ export function useLongPressGridSort<T extends SortableItem>(options: {
 	}
 
 	function onItemMouseDown(item: T, ev: MouseEvent) {
-		if (!options.composer?.() || options.locked?.() || ev.button !== 0 || activeTouchId != null || options.getItems().length < 2) return;
+		if (ev.button !== 0 || activeTouchId != null) return;
+		suppressActivationUntil = 0;
+		if (!options.composer?.() || options.locked?.() || options.getItems().length < 2) return;
 		pendingItemId = item.id;
 		startX = ev.clientX;
 		startY = ev.clientY;
@@ -338,7 +346,10 @@ export function useLongPressGridSort<T extends SortableItem>(options: {
 	function onWindowTouchEnd(ev: TouchEvent) {
 		const touch = Array.from(ev.changedTouches).find(t => t.identifier === activeTouchId);
 		if (!touch) return;
-		if (touchDraggingItemId.value) move(touch.clientX, touch.clientY);
+		if (touchDraggingItemId.value) {
+			if (ev.cancelable) ev.preventDefault();
+			move(touch.clientX, touch.clientY);
+		}
 		finishTouchDrag(true);
 	}
 
@@ -348,7 +359,9 @@ export function useLongPressGridSort<T extends SortableItem>(options: {
 	}
 
 	function onItemTouchStart(item: T, ev: TouchEvent) {
-		if (options.locked?.() || options.getItems().length < 2 || ev.touches.length !== 1 || touchDraggingItemId.value != null) return;
+		if (ev.touches.length !== 1 || touchDraggingItemId.value != null) return;
+		suppressActivationUntil = 0;
+		if (options.locked?.() || options.getItems().length < 2) return;
 
 		const touch = ev.changedTouches[0];
 		if (touch == null) return;

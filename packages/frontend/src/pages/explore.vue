@@ -86,8 +86,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</div>
 		</div>
-		<XTopics v-slot="{ closeSearch, subscriptionState }" discover :subscriptions="section === 'subscriptions'" @browse="tab = 'topics'">
-			<XTopics :subscriptions="false" :sharedSubscriptions="subscriptionState" @close="closeSearch"/>
+		<XTopics v-slot="{ closeSearch, subscriptionState, recentTopics }" discover :subscriptions="section === 'subscriptions'" @browse="tab = 'topics'">
+			<XTopics :subscriptions="false" :sharedSubscriptions="subscriptionState" :recentTopics="recentTopics" @close="closeSearch"/>
 		</XTopics>
 	</template>
 	<XEvents v-else-if="section === 'events'"/>
@@ -95,7 +95,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<XUsers v-if="!peers || expanded"/>
 	</template>
 	<XRoles v-else-if="section === 'roles'"/>
-	<XFeatured v-else :key="tab" :refresh="refresh" :initialSection="section" :interest="initialTab" @busy="busy = $event"/>
+	<XFeatured v-else :key="tab" :refresh="refresh" :initialSection="section" :interest="initialTab" @busy="busy = $event" @refreshed="page?.scrollToTop('instant')"/>
 </PageWithHeader>
 </template>
 
@@ -236,7 +236,7 @@ const tab = computed({
 
 const labels = i18n.ts._community;
 const growth = i18n.ts._communityGrowth;
-const page = ref<{ scrollToTop: () => void }>();
+const page = ref<{ scrollToTop: (behavior?: ScrollBehavior) => void }>();
 const refresh = ref(0);
 const busy = ref(false);
 const showRule = ref(false);
@@ -244,7 +244,6 @@ const creating = ref(false);
 
 function reload() {
 	refresh.value++;
-	page.value?.scrollToTop();
 }
 
 function closeCreation(event: KeyboardEvent) {

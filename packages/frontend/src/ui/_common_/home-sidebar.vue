@@ -18,7 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span class="_nowrap">#{{ tag }}</span><i class="ti ti-chevron-right" aria-hidden="true"></i>
 		</MkA>
 	</section>
-	<section v-else-if="!embedded && trends.length" class="_panel" :class="$style.panel">
+	<section v-else-if="!embedded && !searching && trends.length" class="_panel" :class="$style.panel">
 		<header>
 			<i class="ti ti-flame" aria-hidden="true"></i>
 			<strong>{{ i18n.ts._communityContent.trending }}</strong>
@@ -110,18 +110,26 @@ function nextBatch() {
 	offset.value = offset.value + 3 >= authors.value.length ? 0 : offset.value + 3;
 }
 
-watch(() => props.embedded, async (embedded, _, onCleanup) => {
-	if (embedded || !$i) return;
+const router = useRouter();
+const searching = computed(() => router.currentRef.value.route.path === '/search');
+
+// Search owns its own trending list. Reuse the sidebar data on return.
+watch(() => !props.embedded && !searching.value, async (visible, _, onCleanup) => {
+	if (!visible || !$i || activity.value.length) return;
 	const controller = new AbortController();
-	onCleanup(() => controller.abort());
+	const timeout = window.setTimeout(() => controller.abort(), 10000);
+	onCleanup(() => {
+		window.clearTimeout(timeout);
+		controller.abort();
+	});
 	try {
 		const rows = await misskeyApi('hashtags/discover', {}, undefined, controller.signal);
 		if (!controller.signal.aborted) activity.value = rows;
-	} catch { /* Keep the topic directory accessible offline. */ }
+	} catch { /* Keep the topic directory accessible offline. */ } finally {
+		window.clearTimeout(timeout);
+	}
 }, { immediate: true });
 
-const router = useRouter();
-const searching = computed(() => router.currentRef.value.route.path === '/search');
 const discovering = computed(() => {
 	const route = router.currentRef.value;
 	return searching.value || (route.route.path === '/explore' && route.props.get('initialTab') === 'topics');

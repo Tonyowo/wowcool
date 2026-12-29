@@ -3,8 +3,9 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { computed, shallowRef, watch } from 'vue';
+import { computed, inject, onActivated, onDeactivated, ref, shallowRef, watch, watchEffect } from 'vue';
 import type { entities } from 'misskey-js';
+import { DI } from '@/di.js';
 import { $i } from '@/i.js';
 import { useGlobalEvent } from '@/events.js';
 import { roomJoinBlock } from '@/pages/chat/room-join-cta.js';
@@ -118,12 +119,30 @@ export function useInterestRooms(source: () => boolean | string | null | undefin
 		candidates.value = candidates.value.filter(room => room.ownerId !== id);
 	});
 
-	return computed(() => {
+	const related = inject(DI.relatedRoomIds, null);
+	const rooms = computed(() => {
 		const key = source();
 		if (!key) return [];
-		const rooms = candidates.value.filter(isVisibleRoom);
-		if (typeof key !== 'string') return rooms.sort((a, b) => b.memberCount - a.memberCount);
-		return rooms.filter(room => roomMatchesTopic(room.name, key))
-			.sort((a, b) => Number(!!b.isJoined) - Number(!!a.isJoined) || b.memberCount - a.memberCount);
+		const visible = candidates.value.filter(isVisibleRoom);
+		if (typeof key !== 'string') return visible.filter(room => !related?.value.includes(room.id)).sort((a, b) => b.memberCount - a.memberCount);
+		return visible.filter(room => roomMatchesTopic(room.name, key))
+			.sort((a, b) => Number(!!b.isJoined) - Number(!!a.isJoined) || b.memberCount - a.memberCount).slice(0, 2);
 	});
+
+	// Only the active search or topic panel owns these two slots. A cached
+	// page finishing a request must not hide groups in another view.
+	if (related) {
+		const active = ref(true);
+		onActivated(() => { active.value = true; });
+		onDeactivated(() => { active.value = false; });
+		watchEffect(cleanup => {
+			if (!active.value || typeof source() !== 'string') return;
+			const ids = rooms.value.map(room => room.id);
+			related.value = ids;
+			cleanup(() => {
+				if (related.value === ids) related.value = [];
+			});
+		});
+	}
+	return rooms;
 }

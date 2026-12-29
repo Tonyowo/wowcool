@@ -167,7 +167,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<XCover :work="work"/>
 						<span v-if="tileRanks.has(work.id)" :class="$style.rank">{{ tileRanks.get(work.id) }}</span>
 						<span :class="$style.tileText">
-							<strong :class="{ _nowrap: !searchTerm }" :title="work.title">{{ work.title }}</strong>
+							<strong :title="work.title">{{ work.title }}</strong>
 							<small v-if="searchTerm || !selectedName || work.count >= minimumRatings || work.year">
 								<b v-if="work.count >= minimumRatings" :title="fmt.voters({ n: work.count })">★ {{ work.average.toFixed(1) }}</b>
 								{{ [(!selectedName || searchTerm) && catalogueName(work.category, work.categoryName, work.parent), work.year].filter(Boolean).join(' · ') }}
@@ -276,6 +276,7 @@ const loading = ref(true);
 const failed = ref(false);
 const more = ref(false);
 let request: AbortController | undefined;
+let nextOffset = 0;
 
 const discovery = shallowRef<entities.WorksDiscoverResponse>();
 const isHot = computed(() => Boolean(discovery.value?.hot.length));
@@ -310,7 +311,12 @@ const season = computed(() => {
 const shelfIds = computed(() => [...recentShelf.value, ...highlights.value, ...discovery.value?.season ?? [], ...discovery.value?.fresh ?? []].map(work => work.id));
 const spotlight = computed(() => {
 	if (tileRanks.value.size || (category.value && loading.value && !works.value.length)) return [];
-	if (!category.value || isHot.value || !highlights.value.length || failed.value) return highlights.value;
+	if (isHot.value || !highlights.value.length) return highlights.value;
+	if (!category.value) {
+		const recent = new Set(recentShelf.value.map(item => item.id));
+		return highlights.value.filter(work => !recent.has(work.id));
+	}
+	if (failed.value) return highlights.value;
 	const covered = new Set(shelfIds.value);
 	if (!more.value && covered.size === works.value.length && works.value.every(work => covered.has(work.id))) return [];
 	return highlights.value;
@@ -331,16 +337,21 @@ async function discover() {
 			counts.value = new Map((data.categories ?? []).map(row => [row.id, row.count]));
 		}
 	} catch {
-		if (current === discoveryRequest) {
-			discovery.value = undefined;
-			discoveryError.value = true;
-		}
+		// Keep the visible shelves on a failed return refresh. Changing
+		// the search or category already clears them before loading.
+		if (current === discoveryRequest) discoveryError.value = true;
 	} finally {
 		window.clearTimeout(timeout);
+		if (current === discoveryRequest) discoveryRequest = undefined;
 	}
 }
 
-useReadingPosition(useTemplateRef('rootEl'), () => JSON.stringify([text.value, category.value, props.featured]), () => {
+useReadingPosition(useTemplateRef('rootEl'), () => {
+	// The URL follows the debounced input. Never bind a new list to the
+	// previous query's history entry during that interval.
+	if (text.value !== (props.query ?? '') || category.value !== (props.initialCategory ?? '')) return;
+	return JSON.stringify([text.value, category.value, props.featured]);
+}, () => {
 	return more.value && !loading.value && !failed.value ? load(true) : undefined;
 });
 
@@ -357,7 +368,7 @@ onDeactivated(() => returning = true);
 onActivated(() => {
 	if (!returning) return;
 	returning = false;
-	void discover();
+	if (!discoveryRequest) void discover();
 });
 
 function closeSearch(event: KeyboardEvent) {
@@ -372,6 +383,7 @@ async function toggleSearch() {
 }
 
 async function load(append = false) {
+	if (append && loading.value) return;
 	request?.abort();
 	const current = new AbortController();
 	request = current;
@@ -381,13 +393,22 @@ async function load(append = false) {
 	failed.value = false;
 	try {
 		const query = searchTerm.value;
+		const offset = append ? nextOffset : 0;
 		const rows = await misskeyApi('works/search', {
 			query, category: category.value || undefined, featured: props.featured ? true : undefined,
-			limit: pageSize + 1, offset: append ? works.value.length : 0,
+			limit: pageSize + 1, offset,
 		}, undefined, signal);
 		if (current.signal.aborted) return;
 		more.value = rows.length > pageSize;
-		works.value = [...(append ? works.value : []), ...rows.slice(0, pageSize)];
+		// New catalogue entries can shift an offset page. Consume the raw
+		// rows even when a work was already shown, excluding the lookahead.
+		const page = rows.slice(0, pageSize);
+		nextOffset = offset + page.length;
+		const merged = new Map((append ? works.value : []).map(work => [work.id, work]));
+		for (const work of page) {
+			if (!merged.has(work.id)) merged.set(work.id, work);
+		}
+		works.value = [...merged.values()];
 		if (!append && !category.value && !query && !props.featured) {
 			picks.value = rows.filter(work => work.featured).slice(0, 3);
 			if (more.value && !picks.value.length) {
@@ -418,6 +439,9 @@ watch([text, category, () => props.featured], (_, old, onCleanup) => {
 	discoveryRequest = undefined;
 	discoveryError.value = false;
 	discovery.value = undefined;
+	nextOffset = 0;
+	more.value = false;
+	failed.value = false;
 	works.value = [];
 	picks.value = [];
 	loading.value = true;
@@ -761,6 +785,12 @@ definePage(() => ({ title: kp.name, icon: 'ti ti-star' }));
 	}
 }
 .tileText { display: flex; flex-direction: column; min-width: 0; gap: 4px; }
+.grid .tileText strong {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	overflow: hidden;
+}
 .tile {
 	display: flex;
 	flex-direction: column;

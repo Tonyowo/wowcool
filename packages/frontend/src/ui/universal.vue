@@ -33,7 +33,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { defineAsyncComponent, provide, onBeforeUnmount, computed, ref, watch } from 'vue';
+import { defineAsyncComponent, provide, onBeforeUnmount, computed, ref, shallowRef, watch } from 'vue';
 import { instanceName } from '@@/js/config.js';
 import { isLink } from '@@/js/is-link.js';
 import XQuickSearch from './_common_/quick-search.vue';
@@ -128,6 +128,7 @@ const widgetsAllowed = computed(() => ((!libraryDetail.value && !toolPage.value)
 	!/^\/(?:settings|chat|my$|my\/(?:messages|notifications|drafts)|admin)(?:\/|$)/u.test(mainRouter.currentRoute.value.path));
 const showWidgetsSide = computed(() => widgetsAllowed.value && wide.value);
 provide('communitySidebarSearch', computed(() => showWidgetsSide.value && communityHome.value && prefer.r.communitySidebar.value));
+provide(DI.relatedRoomIds, shallowRef<readonly string[]>([]));
 const searchOpen = ref(false);
 let searchTrigger: HTMLElement | null = null;
 

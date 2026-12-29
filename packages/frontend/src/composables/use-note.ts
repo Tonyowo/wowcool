@@ -25,7 +25,7 @@ import { essayBody } from '@/utility/work-essay.js';
 import { notePreviewCards, workPath } from '@/utility/work-path.js';
 import { isEnabledUrlPreview } from '@/utility/url-preview.js';
 import { editorialFooter, extractUrlFromMfm, withoutPreviewLines } from '@/utility/extract-url-from-mfm.js';
-import { getNoteClipMenu, getNoteMenu, getRenoteMenu, getAbuseNoteMenu, getCopyNoteLinkMenu } from '@/utility/get-note-menu.js';
+import { getNoteClipMenu, getNoteMenu, getRenoteMenu, getDeleteNoteMenu, getAbuseNoteMenu, getCopyNoteLinkMenu } from '@/utility/get-note-menu.js';
 import { useNoteCapture } from '@/composables/use-note-capture.js';
 import { deepClone } from '@/utility/clone.js';
 import { useTooltip } from '@/composables/use-tooltip.js';
@@ -38,7 +38,7 @@ import { $i } from '@/i.js';
 import { instance } from '@/instance.js';
 import { isArchived } from '@/utility/archived-content.js';
 import { i18n } from '@/i18n.js';
-import { globalEvents, useGlobalEvent } from '@/events.js';
+import { useGlobalEvent } from '@/events.js';
 import MkUsersTooltip from '@/components/MkUsersTooltip.vue';
 import MkReactionsViewerDetails from '@/components/MkReactionsViewer.details.vue';
 import { isLikeReaction, countLikes, getEmojiReactions } from '@/utility/like-reaction.js';
@@ -252,7 +252,8 @@ export function useNote(
 				const renotes = await misskeyApi('notes/renotes', {
 					noteId: appearNote.id,
 					limit: 11,
-				});
+				}).catch(() => null);
+				if (!showing.value || !renotes) return;
 				const users = renotes.map(x => x.user);
 				if (users.length < 1 || els.renoteButton!.value == null) return;
 				const { dispose } = os.popup(MkUsersTooltip, {
@@ -271,7 +272,8 @@ export function useNote(
 				const reactions = await misskeyApi('notes/reactions', {
 					noteId: appearNote.id,
 					limit: 10,
-				});
+				}).catch(() => null);
+				if (!showing.value || !reactions) return;
 				const users = reactions.map(x => x.user);
 				if (users.length < 1 || els.reactButton!.value == null) return;
 				const { dispose } = os.popup(MkReactionsViewerDetails, {
@@ -289,16 +291,20 @@ export function useNote(
 
 	// 共通アクション関数群
 	async function renote() {
-		if (!canRenote || archived.value) return;
-		if (props.mock) return;
-		const isLoggedIn = await pleaseLogin({ noteId: appearNote.id, action: 'renote', openOnRemote: pleaseLoginContext });
-		if (!isLoggedIn) return;
+		if (!canRenote || archived.value || props.mock) return;
+		// A guest can select repost from an already open comment menu.
+		if (!await pleaseLogin({ noteId: appearNote.id, action: 'renote', openOnRemote: pleaseLoginContext })) return;
 		showMovedDialog();
 		const anchor = props.compact ? els.menuButton : els.renoteButton;
-		if (anchor == null) return;
-		const { menu } = getRenoteMenu({ note: rawNote, renoteButton: anchor });
-		os.popupMenu(menu, anchor.value, { width: 232 });
-		subscribeManuallyToNoteCapture();
+		if (!anchor || menuOpen.value) return;
+		menuOpen.value = true;
+		try {
+			const { menu } = getRenoteMenu({ note: rawNote, renoteButton: anchor });
+			subscribeManuallyToNoteCapture();
+			await os.popupMenu(menu, anchor.value, { width: 232 });
+		} finally {
+			menuOpen.value = false;
+		}
 	}
 
 	async function reply(initialAction?: 'emoji', trigger?: EventTarget | null) {
@@ -346,7 +352,7 @@ export function useNote(
 	}
 
 	async function react(mockCallback?: (reaction: string) => void) {
-		if (archived.value) return;
+		if (archived.value || likePending.value) return;
 		if (appearNote.reactionAcceptance === 'likeOnly') return toggleLike(mockCallback);
 		if (!await pleaseLogin({ noteId: appearNote.id, action: 'reaction', openOnRemote: pleaseLoginContext })) return;
 		showMovedDialog();
@@ -374,7 +380,7 @@ export function useNote(
 	onScopeDispose(cancelHold);
 
 	function startHold(ev: PointerEvent, collection = false) {
-		if (!collection && archived.value) return;
+		if (!collection && (archived.value || likePending.value)) return;
 		cancelHold();
 		held = false;
 		if (!ev.isPrimary || ev.button !== 0 || props.mock || (!collection && appearNote.reactionAcceptance === 'likeOnly')) return;
@@ -439,23 +445,25 @@ export function useNote(
 				},
 			} : { ...item, action: renote });
 		}
-		if (appearNote.reactionAcceptance === 'likeOnly') return;
+		if (appearNote.reactionAcceptance === 'likeOnly' || likePending.value) return;
 		if ($appearNote.myReaction && !liked.value) {
+			// The footer now opens the picker directly. Keep the shortcut back to a like.
 			menu.unshift({ icon: 'ti ti-heart', text: i18n.ts._community.like, action: () => toggleLike() });
+			return;
 		}
 		menu.unshift({
 			icon: 'ti ti-mood-plus',
-			text: $appearNote.myReaction && !liked.value ? i18n.ts._communityContent.changeReaction : i18n.ts._community.react,
+			text: i18n.ts._community.react,
 			action: () => react(),
 		});
 	}
 
 	function onContextmenu(ev: PointerEvent): void {
-		if (props.mock) return;
+		if (props.mock || menuOpen.value) return;
 		if (ev.target && isLink(ev.target as HTMLElement)) return;
 		if (window.getSelection()?.toString() !== '') return;
 
-		if (prefer.s.useReactionPickerForContextMenu) {
+		if (prefer.s.useReactionPickerForContextMenu && !archived.value && appearNote.reactionAcceptance !== 'likeOnly') {
 			ev.preventDefault();
 			react();
 		} else {
@@ -468,12 +476,15 @@ export function useNote(
 			});
 			if (feedback) menu.unshift(...feedback(rawNote));
 			addInteractionActions(menu);
-			os.contextMenu(menu, ev).then(focus);
+			menuOpen.value = true;
+			os.contextMenu(menu, ev).then(focus).finally(() => {
+				menuOpen.value = false;
+			});
 		}
 	}
 
 	function showMenu(): void {
-		if (props.mock || els.menuButton == null) return;
+		if (props.mock || els.menuButton == null || menuOpen.value) return;
 		const menu = getNoteMenu({
 			note: rawNote,
 			footer: { compact: !!props.compact, headerShare: props.standalone },
@@ -511,39 +522,21 @@ export function useNote(
 	}
 
 	async function showRenoteMenu() {
-		if (props.mock) return;
-		const isLoggedIn = await pleaseLogin({ noteId: appearNote.id, action: 'renote', openOnRemote: pleaseLoginContext });
-		if (!isLoggedIn) return;
-
-		const getUnrenote = () => ({
-			text: i18n.ts.unrenote,
-			icon: 'ti ti-trash',
-			danger: true,
-			action: () => {
-				misskeyApi('notes/delete', { noteId: rawNote.id }).then(() => { globalEvents.emit('noteDeleted', rawNote.id); });
-			},
-		});
-
-		const menuItems: MenuItem[] = [{
-			type: 'link',
-			text: i18n.ts.renoteDetails,
-			icon: 'ti ti-info-circle',
-			to: notePage(rawNote),
-		}];
-
-		menuItems.push(getCopyNoteLinkMenu(rawNote, i18n.ts.copyLinkRenote));
-		menuItems.push({ type: 'divider' });
-
-		if (isMyRenote) {
-			menuItems.push(getUnrenote());
-			os.popupMenu(menuItems, els.renoteTime?.value);
-		} else {
-			menuItems.push(getAbuseNoteMenu(rawNote, i18n.ts.reportAbuseRenote));
-			if ($i?.isModerator || $i?.isAdmin) {
-				menuItems.push(getUnrenote());
-			}
-
-			os.popupMenu(menuItems, els.renoteTime?.value);
+		if (props.mock || menuOpen.value || !isRenote) return;
+		menuOpen.value = true;
+		try {
+			if (!await pleaseLogin({ noteId: appearNote.id, action: 'renote', openOnRemote: pleaseLoginContext })) return;
+			const menuItems: MenuItem[] = [{
+				type: 'link',
+				text: i18n.ts.renoteDetails,
+				icon: 'ti ti-info-circle',
+				to: notePage(rawNote),
+			}, getCopyNoteLinkMenu(rawNote, i18n.ts.copyLinkRenote), { type: 'divider' }];
+			if (!isMyRenote) menuItems.push(getAbuseNoteMenu(rawNote, i18n.ts.reportAbuseRenote));
+			if (isMyRenote || $i?.isModerator || $i?.isAdmin) menuItems.push(getDeleteNoteMenu(rawNote));
+			await os.popupMenu(menuItems, els.renoteTime?.value);
+		} finally {
+			menuOpen.value = false;
 		}
 	}
 

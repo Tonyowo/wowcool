@@ -42,6 +42,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					@click="onFileClick(item, $event)"
 				></button>
 				<button
+					v-if="!locked"
 					type="button"
 					class="_button"
 					:class="$style.menuButton"
@@ -66,6 +67,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<template v-if="props.showAddButton && props.modelValue.length > 0" #footer>
 			<button
 				type="button"
+				:disabled="locked"
 				:class="[$style.file, $style.addButton]" :aria-label="i18n.ts.add"
 				@click="emit('add', $event)"
 			>
@@ -144,7 +146,7 @@ const {
 });
 
 function detachMedia(id: string) {
-	if (mock) return;
+	if (mock || props.locked) return;
 
 	if (props.detachMediaFn) {
 		props.detachMediaFn(id);
@@ -154,7 +156,7 @@ function detachMedia(id: string) {
 }
 
 async function detachAndDeleteMedia(file: Misskey.entities.DriveFile) {
-	if (mock) return;
+	if (mock || props.locked) return;
 
 	const { canceled } = await os.confirm({
 		type: 'warning',
@@ -162,7 +164,7 @@ async function detachAndDeleteMedia(file: Misskey.entities.DriveFile) {
 		okText: i18n.ts.delete,
 		text: i18n.tsx.driveFileDeleteConfirm({ name: file.name }),
 	});
-	if (canceled) return;
+	if (canceled || props.locked || !props.modelValue.includes(file)) return;
 
 	try {
 		await os.apiWithDialog('drive/files/delete', { fileId: file.id });
@@ -175,18 +177,24 @@ async function detachAndDeleteMedia(file: Misskey.entities.DriveFile) {
 	globalEvents.emit('driveFilesDeleted', [file]);
 }
 
+function showUpdateError() {
+	void os.alert({ type: 'error', text: window.navigator.onLine ? i18n.ts.somethingHappened : i18n.ts._communityRecovery.offline });
+}
+
 function toggleSensitive(file: Misskey.entities.DriveFile) {
+	if (props.locked || !props.modelValue.includes(file)) return;
+	const isSensitive = !file.isSensitive;
 	if (mock) {
-		emit('changeSensitive', file, !file.isSensitive);
+		emit('changeSensitive', file, isSensitive);
 		return;
 	}
 
 	misskeyApi('drive/files/update', {
 		fileId: file.id,
-		isSensitive: !file.isSensitive,
+		isSensitive,
 	}).then(() => {
-		emit('changeSensitive', file, !file.isSensitive);
-	});
+		if (props.modelValue.includes(file)) emit('changeSensitive', file, isSensitive);
+	}, showUpdateError);
 }
 
 async function rename(file: Misskey.entities.DriveFile) {
@@ -197,14 +205,15 @@ async function rename(file: Misskey.entities.DriveFile) {
 		default: file.name,
 		minLength: 1,
 	});
-	if (canceled) return;
+	if (canceled || props.locked || !props.modelValue.includes(file)) return;
 	misskeyApi('drive/files/update', {
 		fileId: file.id,
 		name: result,
 	}).then(() => {
+		if (!props.modelValue.includes(file)) return;
 		emit('changeName', file, result);
 		file.name = result;
-	});
+	}, showUpdateError);
 }
 
 async function describe(file: Misskey.entities.DriveFile) {
@@ -215,13 +224,14 @@ async function describe(file: Misskey.entities.DriveFile) {
 		file: file,
 	}, {
 		done: caption => {
-			let comment = caption.length === 0 ? null : caption;
+			if (props.locked || !props.modelValue.includes(file)) return;
+			const comment = caption.length === 0 ? null : caption;
 			misskeyApi('drive/files/update', {
 				fileId: file.id,
 				comment: comment,
 			}).then(() => {
-				file.comment = comment;
-			});
+				if (props.modelValue.includes(file)) file.comment = comment;
+			}, showUpdateError);
 		},
 		closed: () => dispose(),
 	});
@@ -263,7 +273,7 @@ function onFileClick(file: Misskey.entities.DriveFile, ev: MouseEvent) {
 }
 
 function showFileMenu(file: Misskey.entities.DriveFile, ev: MouseEvent | PointerEvent | KeyboardEvent): void {
-	if (menuShowing) return;
+	if (props.locked || menuShowing) return;
 
 	const menuItems: MenuItem[] = [];
 

@@ -8,17 +8,17 @@ import { useNoteReaction } from '@/composables/use-note-reaction.js';
 import { i18n } from '@/i18n.js';
 
 const mocks = vi.hoisted(() => ({
-	api: vi.fn(), confirm: vi.fn(), alert: vi.fn(), emit: vi.fn(), changed: vi.fn(), sound: vi.fn(),
+	api: vi.fn(), confirm: vi.fn(), alert: vi.fn(), emit: vi.fn(), changed: vi.fn(), sound: vi.fn(), toast: vi.fn(),
 }));
 vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: mocks.api }));
 vi.mock('@/i.js', () => ({ $i: { id: 'me' } }));
 vi.mock('@/preferences.js', () => ({ prefer: { s: { confirmOnReact: false } } }));
 vi.mock('@/events.js', () => ({ globalEvents: { emit: mocks.changed } }));
 vi.mock('@/composables/use-note-capture.js', () => ({ noteEvents: { emit: mocks.emit } }));
-vi.mock('@/os.js', () => ({ confirm: mocks.confirm, alert: mocks.alert }));
+vi.mock('@/os.js', () => ({ confirm: mocks.confirm, alert: mocks.alert, toast: mocks.toast }));
 vi.mock('@/utility/sound.js', () => ({ playMisskeySfx: mocks.sound }));
 
-afterEach(() => vi.resetAllMocks());
+afterEach(() => { vi.resetAllMocks(); vi.unstubAllGlobals(); });
 
 test('a chip and a card share a single confirmed replacement without deleting first', async () => {
 	const card = useNoteReaction('a', () => '❤');
@@ -74,4 +74,56 @@ test('clicking the same local emoji after confirmation removes it once', async (
 	await card.submit(':cat:');
 	expect(mocks.api.mock.calls).toEqual([['notes/reactions/delete', { noteId: 'd' }]]);
 	expect(mocks.changed).toHaveBeenCalledWith('myReactionChanged', 'd', null);
+});
+
+test('a lost response verifies the selected reaction once while a second card stays locked', async () => {
+	const card = useNoteReaction('lost', () => null);
+	const read = Promise.withResolvers<unknown>();
+	mocks.api.mockRejectedValueOnce(new TypeError('network')).mockReturnValueOnce(read.promise);
+	const write = card.submit(':cat:');
+	await Promise.resolve();
+	expect(card.likePending.value).toBe(true);
+	expect(await useNoteReaction('lost', () => null).submit('❤')).toBe(false);
+	read.resolve({ id: 'lost', myReaction: ':cat@.:' });
+	expect(await write).toBe(true);
+	expect(mocks.api.mock.calls.map(call => call[0])).toEqual(['notes/reactions/create', 'notes/show']);
+	expect(mocks.emit).toHaveBeenCalledOnce();
+	expect(mocks.alert).not.toHaveBeenCalled();
+	expect(card.likePending.value).toBe(false);
+});
+
+test('lost removal accepts an explicit empty state but never an incomplete response', async () => {
+	const card = useNoteReaction('remove', () => '❤');
+	mocks.api.mockRejectedValueOnce(new TypeError('network')).mockResolvedValueOnce({ id: 'remove' });
+	await card.submit(null);
+	expect(mocks.emit).not.toHaveBeenCalled();
+	expect(mocks.alert).toHaveBeenCalledOnce();
+	mocks.api.mockRejectedValueOnce(new TypeError('network')).mockResolvedValueOnce({ id: 'remove', reactionCount: 0 });
+	await card.submit(null);
+	expect(mocks.emit).toHaveBeenCalledExactlyOnceWith('unreacted:remove', { userId: 'me', reaction: '❤' });
+	expect(mocks.api.mock.calls.map(call => call[0])).toEqual(['notes/reactions/delete', 'notes/show', 'notes/reactions/delete', 'notes/show']);
+});
+
+test('a newer streamed emoji takes precedence over a late verification', async () => {
+	let value: string | null = null;
+	const card = useNoteReaction('stream', () => value);
+	mocks.api.mockRejectedValueOnce({ code: 'ALREADY_REACTED' }).mockResolvedValueOnce({ id: 'stream', myReaction: '❤' });
+	const write = card.submit('❤');
+	value = '⭐';
+	expect(await write).toBe(false);
+	expect(mocks.changed).not.toHaveBeenCalled();
+	expect(mocks.emit).not.toHaveBeenCalled();
+});
+
+test('offline reactions do not submit and a concurrent removal reconciles without another write', async () => {
+	const card = useNoteReaction('offline', () => '❤');
+	vi.stubGlobal('navigator', { onLine: false });
+	await card.submit(null);
+	expect(mocks.api).not.toHaveBeenCalled();
+	expect(mocks.toast).toHaveBeenCalledOnce();
+	vi.unstubAllGlobals();
+	mocks.api.mockRejectedValueOnce({ code: 'NOT_REACTED' });
+	await card.submit(null);
+	expect(mocks.api).toHaveBeenCalledOnce();
+	expect(mocks.changed).toHaveBeenCalledWith('myReactionChanged', 'offline', null);
 });

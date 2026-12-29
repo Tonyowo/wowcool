@@ -73,8 +73,8 @@ router.useListener('same', () => {
 	if (rootEl.value?.isConnected) scrollToTop();
 });
 
-function scrollToTop() {
-	if (rootEl.value) scrollInContainer(rootEl.value, { top: 0, behavior: 'smooth' });
+function scrollToTop(behavior: ScrollBehavior = 'smooth') {
+	if (rootEl.value) scrollInContainer(rootEl.value, { top: 0, behavior });
 }
 
 defineExpose({

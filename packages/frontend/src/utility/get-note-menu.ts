@@ -221,6 +221,44 @@ export function getNoteShareMenu(appearNote: Misskey.entities.Note, shareId = ap
 	return actions;
 }
 
+const pendingDeletes = new Set<string>();
+
+export function getDeleteNoteMenu(note: Misskey.entities.Note): MenuItem {
+	const repost = Misskey.note.isPureRenote(note);
+	const text = repost ? i18n.ts.unrenote : i18n.ts.delete;
+	return {
+		icon: 'ti ti-trash',
+		text,
+		danger: true,
+		action: async () => {
+			if (!$i || pendingDeletes.has(note.id)) return;
+			pendingDeletes.add(note.id);
+			try {
+				const { canceled } = await os.confirm({
+					type: 'warning',
+					danger: true,
+					okText: text,
+					cancelText: repost ? i18n.ts.goBack : undefined,
+					title: '@' + note.user.username,
+					text: repost ? i18n.tsx.deleteAreYouSure({ x: i18n.ts.renote }) : note.replyId ? i18n.ts._postTools.deleteComment : i18n.ts.noteDeleteConfirm,
+				});
+				if (canceled) return;
+				try {
+					await os.apiWithDialog('notes/delete', { noteId: note.id });
+				} catch {
+					return; // Keep the post visible when deletion failed.
+				}
+				globalEvents.emit('noteDeleted', note.id);
+				if (!repost && Date.now() - new Date(note.createdAt).getTime() < 60000 && note.userId === $i.id) {
+					claimAchievement('noteDeletedWithin1min');
+				}
+			} finally {
+				pendingDeletes.delete(note.id);
+			}
+		},
+	};
+}
+
 export function getNoteMenu(props: {
 	hideTranslation?: boolean;
 	footer?: { compact: boolean; headerShare?: boolean };
@@ -231,27 +269,6 @@ export function getNoteMenu(props: {
 	currentAntenna?: Misskey.entities.Antenna | null;
 }) {
 	const appearNote = getAppearNote(props.note) ?? props.note;
-
-	async function del() {
-		const { canceled } = await os.confirm({
-			type: 'warning',
-			danger: true,
-			okText: i18n.ts.delete,
-			title: '@' + appearNote.user.username,
-			text: appearNote.replyId ? i18n.ts._postTools.deleteComment : i18n.ts.noteDeleteConfirm,
-		});
-		if (canceled || !$i) return;
-
-		try {
-			await os.apiWithDialog('notes/delete', { noteId: appearNote.id });
-		} catch {
-			return; // Keep the post visible when deletion failed.
-		}
-		globalEvents.emit('noteDeleted', appearNote.id);
-		if (Date.now() - new Date(appearNote.createdAt).getTime() < 1000 * 60 && appearNote.userId === $i.id) {
-			claimAchievement('noteDeletedWithin1min');
-		}
-	}
 
 	function edit(): void {
 		os.post({
@@ -328,16 +345,16 @@ export function getNoteMenu(props: {
 	}
 
 	async function translate(): Promise<void> {
-		if (props.translation.value != null) return;
+		if (props.translation.value != null || props.translating.value) return;
 
 		let text = appearNote.text ?? '';
 		if (appearNote.cw != null) {
 			text = `${appearNote.cw}\n-----\n${text}`;
 		}
 
-		if (prefer.s['experimental.enableWebTranslatorApi'] && isInBrowserTranslationAvailable && text.trim() !== '') {
-			props.translating.value = true;
-			try {
+		props.translating.value = true;
+		try {
+			if (prefer.s['experimental.enableWebTranslatorApi'] && isInBrowserTranslationAvailable && text.trim() !== '') {
 				// @ts-expect-error 実験的なAPIなので型定義がない
 				const detector = await LanguageDetector.create();
 				const langResult = await detector.detect(text);
@@ -365,17 +382,16 @@ export function getNoteMenu(props: {
 					sourceLang: langResult[0]?.detectedLanguage ?? 'unknown',
 					text: translated,
 				};
-			} finally {
-				props.translating.value = false;
+			} else if ($i?.policies.canUseTranslator && instance.translatorAvailable) {
+				props.translation.value = await misskeyApi('notes/translate', {
+					noteId: appearNote.id,
+					targetLang: miLocalStorage.getItem('lang') ?? navigator.language,
+				}, undefined, AbortSignal.timeout(30000));
 			}
-		} else if ($i?.policies.canUseTranslator && instance.translatorAvailable) {
-			props.translating.value = true;
-			const res = await misskeyApi('notes/translate', {
-				noteId: appearNote.id,
-				targetLang: miLocalStorage.getItem('lang') ?? navigator.language,
-			});
+		} catch {
+			os.toast(navigator.onLine === false ? i18n.ts._communityRecovery.offline : i18n.ts.somethingHappened);
+		} finally {
 			props.translating.value = false;
-			props.translation.value = res;
 		}
 	}
 
@@ -385,8 +401,9 @@ export function getNoteMenu(props: {
 		if (appearNote.userId === $i.id) {
 			menuItems.push({ icon: 'ti ti-edit', text: i18n.ts.edit, action: edit });
 		}
-		const statePromise = misskeyApi('notes/state', {
-			noteId: appearNote.id,
+		const statePromise = misskeyApi('notes/state', { noteId: appearNote.id }).then(state => {
+			if (typeof state?.isFavorited !== 'boolean' || typeof state.isMutedThread !== 'boolean') throw new Error('Invalid note state');
+			return state;
 		});
 
 		if (props.currentClip?.userId === $i.id) {
@@ -400,7 +417,8 @@ export function getNoteMenu(props: {
 
 		addCopyActions();
 
-		if (!props.hideTranslation && ((prefer.s['experimental.enableWebTranslatorApi'] && isInBrowserTranslationAvailable) || ($i.policies.canUseTranslator && instance.translatorAvailable))) {
+		if (!props.hideTranslation && !props.translating.value && !props.translation.value && (appearNote.text || appearNote.cw) &&
+			((prefer.s['experimental.enableWebTranslatorApi'] && isInBrowserTranslationAvailable) || ($i.policies.canUseTranslator && instance.translatorAvailable))) {
 			menuItems.push({
 				icon: 'ti ti-language-hiragana',
 				text: i18n.ts.translate,
@@ -476,12 +494,7 @@ export function getNoteMenu(props: {
 					action: removeFromAntenna,
 				});
 			}
-			menuItems.push({
-				icon: 'ti ti-trash',
-				text: i18n.ts.delete,
-				danger: true,
-				action: del,
-			});
+			menuItems.push(getDeleteNoteMenu(appearNote));
 		} else if (props.currentAntenna != null) {
 			menuItems.push({ type: 'divider' });
 			menuItems.push({
@@ -542,6 +555,8 @@ function smallerVisibility(a: Visibility, b: Visibility): Visibility {
 }
 
 const pendingReposts = new Set<string>();
+const quoting = new Set<string>();
+const unconfirmedReposts = new Set<string>();
 
 export function getRenoteMenu(props: {
 	note: Misskey.entities.Note;
@@ -559,47 +574,68 @@ export function getRenoteMenu(props: {
 		const visibility = appearNote.channel?.isSensitive ? smallerVisibility(scope, 'home') : scope;
 		const directRepost = i18n.ts._communityViewing.directRepost;
 
-		normalRenoteItems.push(...[{
+		normalRenoteItems.push({
 			text: visibility === 'public' ? directRepost : `${directRepost} · ${audienceLabel(selected.privateAudience ?? visibility)}`,
 			icon: 'ti ti-repeat',
-			action: () => {
+			action: async () => {
 				if (pendingReposts.has(appearNote.id)) return;
-				const el = props.renoteButton?.value;
-				if (el && prefer.s.animation) {
-					const rect = el.getBoundingClientRect();
-					const x = rect.left + (el.offsetWidth / 2);
-					const y = rect.top + (el.offsetHeight / 2);
-					const { dispose } = os.popup(MkRippleEffect, { x, y }, {
-						end: () => dispose(),
-					});
+				if (navigator.onLine === false) {
+					os.toast(i18n.ts._communityRecovery.offline);
+					return;
 				}
-
-				const localOnly = prefer.s.rememberNoteVisibility ? store.s.localOnly : prefer.s.defaultNoteLocalOnly;
-
-				if (!props.mock) {
-					pendingReposts.add(appearNote.id);
-					misskeyApi('notes/create', {
-						localOnly: !!selected.privateAudience || localOnly,
+				pendingReposts.add(appearNote.id);
+				try {
+					if (unconfirmedReposts.has(appearNote.id)) {
+						const { canceled } = await os.confirm({
+							type: 'warning', text: i18n.ts._community.publishUnknown, okText: directRepost,
+						});
+						if (canceled) return;
+					}
+					const el = props.renoteButton?.value;
+					if (el && prefer.s.animation) {
+						const rect = el.getBoundingClientRect();
+						const x = rect.left + (el.offsetWidth / 2);
+						const y = rect.top + (el.offsetHeight / 2);
+						const { dispose } = os.popup(MkRippleEffect, { x, y }, {
+							end: () => dispose(),
+						});
+					}
+					if (props.mock) return;
+					const localOnly = prefer.s.rememberNoteVisibility ? store.s.localOnly : prefer.s.defaultNoteLocalOnly;
+					const res = await misskeyApi('notes/create', {
+						localOnly: !!selected.privateAudience || !!appearNote.localOnly || localOnly,
 						privateAudience: selected.privateAudience,
 						visibility,
 						renoteId: appearNote.id,
-					}).then((res) => {
-						os.toast(i18n.ts.renoted);
-						globalEvents.emit('notePosted', res.createdNote);
-					}, () => {
-						void os.alert({ type: 'error', text: window.navigator.onLine ? i18n.ts.somethingHappened : i18n.ts._communityRecovery.offline });
-					}).finally(() => pendingReposts.delete(appearNote.id));
+					});
+					if (!res?.createdNote?.id || res.createdNote.renoteId !== appearNote.id) throw new Error('Invalid repost response');
+					unconfirmedReposts.delete(appearNote.id);
+					os.toast(i18n.ts.renoted);
+					globalEvents.emit('notePosted', res.createdNote);
+				} catch (error) {
+					const code = error && typeof error === 'object' && 'code' in error ? error.code : null;
+					const unknown = typeof code !== 'string' || code === 'INTERNAL_ERROR';
+					if (unknown) unconfirmedReposts.add(appearNote.id);
+					await os.alert({ type: 'error', text: unknown ? i18n.ts._community.publishUnknown
+						: code === 'RATE_LIMIT_EXCEEDED' ? i18n.ts.cannotPerformTemporaryDescription : i18n.ts.somethingHappened });
+				} finally {
+					pendingReposts.delete(appearNote.id);
 				}
 			},
-		}, ...(props.mock ? [] : [{
+		});
+		if (!props.mock) normalRenoteItems.push({
 			text: i18n.ts._communityViewing.quoteRepost,
 			icon: 'ti ti-quote',
-			action: () => {
-				os.post({
-					renote: appearNote,
-				});
+			action: async () => {
+				if (quoting.has(appearNote.id)) return;
+				quoting.add(appearNote.id);
+				try {
+					await os.post({ renote: appearNote }, props.renoteButton?.value);
+				} finally {
+					quoting.delete(appearNote.id);
+				}
 			},
-		}])]);
+		});
 	}
 
 	return { menu: normalRenoteItems };

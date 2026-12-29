@@ -16,7 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button v-else class="_button" :aria-label="i18n.ts.share" @click="shareUrl(url + topicPath(tag))"><i class="ti ti-share" aria-hidden="true"></i></button>
 		</div>
 	</template>
-	<div :class="feed.feed">
+	<div ref="rootEl" :class="feed.feed">
 		<section v-if="tagName" class="_panel" :class="$style.panel">
 			<div :class="[$style.heading, role && $style.character]">
 				<XFace v-if="role" :class="$style.portrait" :role="role" variant="portrait"/>
@@ -114,7 +114,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div v-if="related.length" :class="$style.related">
 				<MkA v-for="item in related" :key="item" class="_nowrap" :to="topicPath(item)">#{{ item }}</MkA>
 			</div>
-			<MkA v-for="topicRoom in groups.slice(0, 2)" :key="topicRoom.id" :class="$style.room" :to="'/chat/room/' + topicRoom.id">
+			<MkA v-for="topicRoom in groups" :key="topicRoom.id" :class="$style.room" :to="'/chat/room/' + topicRoom.id">
 				<i class="ti ti-users-group" aria-hidden="true"></i>
 				<strong class="_nowrap">{{ topicRoom.name }}</strong>
 				<small>{{ i18n.tsx.nUsers({ n: topicRoom.memberCount }) }} · {{ roomStatus(topicRoom) }}</small>
@@ -140,19 +140,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</section>
 		<XCast v-if="origin && role" :work="origin" :current="role"/>
 		<div :class="[feed.tabs, $style.filters, role && $style.roleTabs]" role="group" :aria-label="i18n.ts.filter">
-			<button v-for="item in visibleFilters" :key="item.key" class="_button" :aria-pressed="filter === item.key" @click="filter = item.key">{{ item.label }}</button>
+			<button v-for="item in visibleFilters" :key="item.key" class="_button" :aria-pressed="filter === item.key" @click="chooseFilter(item.key)">{{ item.label }}</button>
 			<button v-if="extraFilters.length" class="_button" :aria-pressed="!!extraFilter" aria-haspopup="menu" @click="showFilters">
 				{{ extraFilter?.label ?? i18n.ts.more }} <i class="ti ti-chevron-down" aria-hidden="true"></i>
 			</button>
 		</div>
-		<XArt v-if="$i && filter === 'latest' && tagName && !episode && !role" :key="tagName" :topic="tagName" :notes="paginator.items.value" @all="filter = 'creations'"/>
+		<XArt v-if="$i && filter === 'latest' && tagName && !episode && !role" :key="tagName" :topic="tagName" :notes="paginator.items.value" @all="chooseFilter('creations')"/>
 		<template v-if="filter === 'featured'">
-			<MkNote v-for="note in overview?.featured" :key="note.id" :note="note" :homeCard="communityHome" class="_panel" withHardMute/>
+			<MkNote v-for="note in overview?.featured" :key="note.id" :data-scroll-anchor="note.id" :note="note" :homeCard="communityHome" class="_panel" withHardMute/>
 		</template>
 		<MkPagination v-else-if="filter === 'creations'" :key="feedKey" :paginator="gallery">
 			<template #default="{ items }">
 				<div :class="$style.gallery">
-					<MkGalleryPostPreview v-for="item in items" :key="item.id" :post="item" compact/>
+					<MkGalleryPostPreview v-for="item in items" :key="item.id" :data-scroll-anchor="item.id" :post="item" compact/>
 				</div>
 			</template>
 		</MkPagination>
@@ -161,11 +161,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkLoading v-if="busy"/>
 			<MkError v-else-if="error" @retry="recommend"/>
 			<div v-else-if="people.length">
-				<MkCreatorRow v-for="item in people" :key="item.user.id + (item.note?.id ?? '')" :item="item"/>
+				<MkCreatorRow v-for="item in people" :key="item.user.id + (item.note?.id ?? '')" :data-scroll-anchor="item.user.id" :item="item"/>
 			</div>
 			<button v-else type="button" class="_textButton" @click="post">{{ hub.empty }}</button>
 		</section>
-		<XResults v-else-if="filter === 'popular' && tagName" :key="feedKey" :topicTags="tags" topicFeed :query="'#' + tagName" tab="notes" filter="popular" :tabs="[{ key: 'notes', title: i18n.ts.notes }]"/>
+		<XResults v-else-if="filter === 'popular' && tagName" :key="feedKey" :session="feedKey" :topicTags="tags" topicFeed :query="'#' + tagName" tab="notes" filter="popular" :tabs="[{ key: 'notes', title: i18n.ts.notes }]"/>
 		<MkNotesTimeline v-else :key="feedKey" :homeCard="communityHome" :dateSeparators="false" :paginator="paginator" :withControl="false">
 			<template #empty>
 				<MkResult type="empty" :text="filter === 'latest' && $i ? labels.topicStart : i18n.ts.noNotes">
@@ -180,7 +180,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 import XDiscoveryCover from './discovery-cover.vue';
 import { topicGallery } from './gallery/portfolio.js';
 import XArt from './gallery/discovery.vue';
-import { computed, defineAsyncComponent, inject, ref, shallowRef, watch } from 'vue';
+import { computed, defineAsyncComponent, inject, onActivated, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import { readingScope, useReadingPosition } from '@/composables/use-reading-position.js';
 import type { entities } from 'misskey-js';
 import XFace from './kuping-face.vue';
 import XCast from './kuping-cast.vue';
@@ -269,14 +270,32 @@ function changed(target?: string) {
 
 const overview = shallowRef<entities.HashtagsOverviewResponse>();
 const revision = ref(0);
+const router = useRouter();
+let deferredCanonical: string | undefined;
+
+function redirectAlias() {
+	if (!deferredCanonical || router.currentRoute.value.path !== '/tags/:tag' || router.current.props.get('tag') !== props.tag) return;
+	router.replace('/tags/:tag', { params: { tag: deferredCanonical } });
+	deferredCanonical = undefined;
+}
+
+onActivated(redirectAlias);
 watch([tagName, followed, revision], async ([tag], _, onCleanup) => {
+	deferredCanonical = undefined;
 	if (!$i || !tag || props.role) return;
 	const controller = new AbortController();
-	onCleanup(() => controller.abort());
+	const deadline = window.setTimeout(() => controller.abort(), 15000);
+	onCleanup(() => {
+		window.clearTimeout(deadline);
+		controller.abort();
+	});
 	const result = await misskeyApi('hashtags/overview', { tag }, undefined, controller.signal).catch(() => undefined);
+	window.clearTimeout(deadline);
 	if (controller.signal.aborted) return;
 	if (result && result.canonical !== tag) {
-		router.replace('/tags/:tag', { params: { tag: result.canonical } });
+		// A delayed alias lookup from a cached page must not replace the next page.
+		deferredCanonical = result.canonical;
+		redirectAlias();
 		return;
 	}
 	overview.value = result;
@@ -295,7 +314,6 @@ const related = computed(() => {
 });
 const image = computed(() => cover.value?.image || match.value?.work.cover || match.value?.category.cover);
 const broken = ref<string>();
-const router = useRouter();
 const XResults = defineAsyncComponent(() => import('./search.results.vue'));
 const filters = [
 	{ key: 'latest', label: i18n.ts._communitySearch.latest },
@@ -315,16 +333,32 @@ function showFilters(ev: PointerEvent) {
 	os.popupMenu(extraFilters.value.map(item => ({
 		text: item.label,
 		icon: item.key === 'mine' ? 'ti ti-user' : item.key === 'media' ? 'ti ti-photo' : item.key === 'fans' ? 'ti ti-users' : item.key === 'polls' ? 'ti ti-chart-bar' : 'ti ti-palette',
-		action: () => { filter.value = item.key; },
+		action: () => chooseFilter(item.key),
 	})), ev.currentTarget ?? ev.target);
 }
 
 const gallery = computed(() => new Paginator('gallery/posts', { limit: 12, params: topicGallery(tagName.value ?? props.tag) }));
-const filter = ref<typeof filters[number]['key'] | 'featured'>(props.role ? 'popular' : 'latest');
+type Filter = typeof filters[number]['key'] | 'featured';
+const scopeFor = (key: Filter) => JSON.stringify([key, tags.value]);
+const saved = readingScope();
+const initial = [...visibleFilters.value, ...extraFilters.value].find(item => scopeFor(item.key) === saved);
+const filter = ref<Filter>(initial?.key ?? (props.role ? 'popular' : 'latest'));
+// The featured tab exists only after the overview confirms it. Never
+// override a choice made while that request was in flight.
+let restoreFeatured = !props.role && saved === scopeFor('featured');
+
+function chooseFilter(key: Filter) {
+	restoreFeatured = false;
+	filter.value = key;
+}
+
 watch(visibleFilters, items => {
-	if (filter.value === 'featured' && !items.some(item => item.key === 'featured')) filter.value = 'latest';
+	const available = items.some(item => item.key === 'featured');
+	if (restoreFeatured && available) chooseFilter('featured');
+	else if (filter.value === 'featured' && !available) chooseFilter('latest');
+	restoreFeatured = false;
 });
-const feedKey = computed(() => JSON.stringify([filter.value, tags.value]));
+const feedKey = computed(() => scopeFor(filter.value));
 const { people, busy, error, recommend } = useCreatorSuggestions(() => filter.value === 'fans' && tagName.value ? tags.value : null, true);
 
 const paginator = computed(() => new Paginator('notes/search-by-tag', {
@@ -336,6 +370,14 @@ const paginator = computed(() => new Paginator('notes/search-by-tag', {
 		...(filter.value === 'polls' ? { poll: true } : {}),
 	},
 }));
+
+// Popular results manage their own pagination and anchor inside XResults.
+useReadingPosition(useTemplateRef('rootEl'), () => filter.value === 'popular' ? undefined : feedKey.value, () => {
+	if (filter.value === 'featured' || filter.value === 'fans') return;
+	const list = filter.value === 'creations' ? gallery.value : paginator.value;
+	if (list.canFetchOlder.value && !list.fetchingOlder.value && !list.fetchOlderFailed.value) return list.fetchOlder();
+	return undefined;
+});
 
 async function post() {
 	if (!$i || !tagName.value) return;

@@ -8,10 +8,10 @@ import { imageCompression, videoDimensions } from '@/utility/media-compression.j
 import { readAndCompressImage } from '@misskey-dev/browser-image-resizer';
 import isAnimated from 'is-file-animated';
 import { EventEmitter } from 'eventemitter3';
-import { computed, markRaw, onMounted, onUnmounted, ref, triggerRef } from 'vue';
+import { computed, markRaw, onUnmounted, ref } from 'vue';
 import type { MenuItem } from '@/types/menu.js';
 import type { WatermarkLayers, WatermarkPreset } from '@/utility/watermark/WatermarkRenderer.js';
-import type { ImageFrameParams, ImageFramePreset } from '@/utility/image-frame-renderer/ImageFrameRenderer.js';
+import type { ImageFrameParams } from '@/utility/image-frame-renderer/ImageFrameRenderer.js';
 import type { Content } from '@/components/MkLightbox.item.vue';
 import { genId } from '@/utility/id.js';
 import { i18n } from '@/i18n.js';
@@ -47,14 +47,6 @@ const VIDEO_COMPRESSION_SUPPORTED_TYPES = [ // TODO
 	'video/mp4',
 	'video/quicktime',
 	'video/x-matroska',
-];
-
-const IMAGE_PREPROCESS_NEEDED_TYPES = [
-	...IMAGE_EDITING_SUPPORTED_TYPES,
-];
-
-const VIDEO_PREPROCESS_NEEDED_TYPES = [
-	...VIDEO_COMPRESSION_SUPPORTED_TYPES,
 ];
 
 const mimeTypeMap = {
@@ -130,6 +122,8 @@ export function useUploader(options: {
 	});
 
 	const items = ref<UploaderItem[]>([]);
+	const uploading = computed(() => items.value.some(item => item.uploading));
+	const readyForUpload = computed(() => !uploading.value && items.value.some(item => !item.uploaded) && !items.value.some(item => item.preprocessing));
 
 	function isSensitiveForced(): boolean {
 		return $i.alwaysMarkNsfw === true || $i.policies.alwaysMarkNsfw === true;
@@ -162,10 +156,7 @@ export function useUploader(options: {
 			file: markRaw(file),
 			objectUrl,
 		});
-		const reactiveItem = items.value.at(-1)!;
-		preprocess(reactiveItem).then(() => {
-			triggerRef(items);
-		});
+		void preprocess(items.value.at(-1)!);
 	}
 
 	function addFiles(newFiles: File[]) {
@@ -175,25 +166,31 @@ export function useUploader(options: {
 	}
 
 	function revokeItemObjectUrls(item: UploaderItem) {
-		if (item.thumbnail != null) URL.revokeObjectURL(item.thumbnail);
+		if (item.thumbnail != null && item.thumbnail !== item.objectUrl) URL.revokeObjectURL(item.thumbnail);
 		URL.revokeObjectURL(item.objectUrl);
 	}
 
-	function createItemObjectUrl(item: UploaderItem, file: Blob | File): string {
-		revokeItemObjectUrls(item);
-		return window.URL.createObjectURL(file);
-	}
-
 	function updateItemObjectUrls(item: UploaderItem, file: Blob | File) {
-		const newObjectUrl = createItemObjectUrl(item, file);
+		if (!items.value.includes(item) || (item.preprocessedFile ?? item.file) === file) return;
+		const newObjectUrl = window.URL.createObjectURL(file);
+		revokeItemObjectUrls(item);
 		item.objectUrl = newObjectUrl;
 		item.thumbnail = THUMBNAIL_SUPPORTED_TYPES.includes(file.type) ? newObjectUrl : null;
+	}
+
+	function replaceImage(item: UploaderItem, file: File) {
+		if (!items.value.includes(item) || item.uploading || item.uploaded || item.preprocessing) return;
+		updateItemObjectUrls(item, file);
+		item.file = markRaw(file);
+		item.preprocessedFile = null;
+		void preprocess(item);
 	}
 
 	function removeItem(item: UploaderItem) {
 		const index = items.value.indexOf(item);
 		if (index === -1) return;
 		item.abortPreprocess?.();
+		item.abort?.();
 		revokeItemObjectUrls(item);
 		items.value.splice(index, 1);
 	}
@@ -299,18 +296,7 @@ export function useUploader(options: {
 					text: i18n.ts.cropImage,
 					action: async () => {
 						const cropped = await os.cropImageFile(item.file, { aspectRatio: null });
-						if (!cropped || !items.value.includes(item)) return;
-						const newObjectUrl = createItemObjectUrl(item, cropped);
-						items.value.splice(items.value.indexOf(item), 1, {
-							...item,
-							file: markRaw(cropped),
-							thumbnail: THUMBNAIL_SUPPORTED_TYPES.includes(cropped.type) ? newObjectUrl : null,
-							objectUrl: newObjectUrl,
-						});
-						const reactiveItem = items.value.find(x => x.id === item.id)!;
-						preprocess(reactiveItem).then(() => {
-							triggerRef(items);
-						});
+						if (cropped) replaceImage(item, cropped);
 					},
 				}, /*{
 					icon: 'ti ti-resize',
@@ -325,19 +311,7 @@ export function useUploader(options: {
 						const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkImageEffectorDialog.vue').then(x => x.default), {
 							image: item.file,
 						}, {
-							ok: (file) => {
-								const newObjectUrl = createItemObjectUrl(item, file);
-								items.value.splice(items.value.indexOf(item), 1, {
-									...item,
-									file: markRaw(file),
-									thumbnail: THUMBNAIL_SUPPORTED_TYPES.includes(file.type) ? newObjectUrl : null,
-									objectUrl: newObjectUrl,
-								});
-								const reactiveItem = items.value.find(x => x.id === item.id)!;
-								preprocess(reactiveItem).then(() => {
-									triggerRef(items);
-								});
-							},
+							ok: file => replaceImage(item, file),
 							closed: () => dispose(),
 						});
 					},
@@ -356,9 +330,7 @@ export function useUploader(options: {
 			function change(layers: WatermarkLayers | null, preset?: WatermarkPreset | null) {
 				item.watermarkPreset = preset ?? null;
 				item.watermarkLayers = layers;
-				preprocess(item).then(() => {
-					triggerRef(items);
-				});
+				void preprocess(item);
 			}
 
 			menu.push({
@@ -409,9 +381,7 @@ export function useUploader(options: {
 		) {
 			function change(params: ImageFrameParams | null) {
 				item.imageFrameParams = params;
-				preprocess(item).then(() => {
-					triggerRef(items);
-				});
+				void preprocess(item);
 			}
 
 			menu.push({
@@ -470,12 +440,12 @@ export function useUploader(options: {
 				type: 'divider',
 			});
 			// Composer attachments must upload in grid order.
-			if (!options.inlineUpload) {
+			if (!options.inlineUpload && !uploading.value) {
 				menu.push({
 					icon: 'ti ti-upload',
 					text: i18n.ts.upload,
 					action: () => {
-						uploadOne(item);
+						void uploadOne(item);
 					},
 				});
 			}
@@ -487,8 +457,8 @@ export function useUploader(options: {
 					removeItem(item);
 				},
 			});
-		} else if (item.preprocessing && VIDEO_COMPRESSION_SUPPORTED_TYPES.includes(item.file.type)) {
-			menu.push({ type: 'divider' }, {
+		} else if (item.preprocessing) {
+			menu.push({
 				icon: 'ti ti-x',
 				text: i18n.ts.remove,
 				danger: true,
@@ -498,8 +468,6 @@ export function useUploader(options: {
 			});
 		} else if (item.uploading) {
 			menu.push({
-				type: 'divider',
-			}, {
 				icon: 'ti ti-cloud-pause',
 				text: i18n.ts.abort,
 				danger: true,
@@ -514,9 +482,12 @@ export function useUploader(options: {
 		return menu;
 	}
 
-	async function uploadOne(item: UploaderItem): Promise<void> {
+	async function uploadOne(item: UploaderItem): Promise<boolean> {
+		if (uploading.value || item.preprocessing || item.uploaded || !items.value.includes(item)) return false;
 		item.uploadFailed = false;
+		item.aborted = false;
 		item.uploading = true;
+		item.progress = null;
 
 		const { filePromise, abort } = uploadFile(item.preprocessedFile ?? item.file, {
 			postMedia: options.postMedia,
@@ -526,6 +497,7 @@ export function useUploader(options: {
 			isSensitive: isSensitiveForced() || (item.isSensitive ?? false),
 			caption: item.caption ?? null,
 			onProgress: (progress) => {
+				if (item.abort !== cancel) return;
 				if (item.progress == null) {
 					item.progress = { max: progress.total, value: progress.loaded };
 				} else {
@@ -535,44 +507,53 @@ export function useUploader(options: {
 			},
 		});
 
-		item.abort = () => {
+		// A cancelled request can settle after a retry has already started.
+		function cancel() {
+			if (item.abort !== cancel) return;
 			item.abort = null;
 			item.aborted = true;
-			abort();
+			item.progress = null;
 			item.uploading = false;
 			item.uploadFailed = !options.inlineUpload;
-		};
+			abort();
+		}
 
-		await filePromise.then((file) => {
+		item.abort = cancel;
+
+		try {
+			const file = await filePromise;
+			if (item.abort !== cancel) return false;
 			item.uploaded = file;
-			item.abort = null;
-			events.emit('itemUploaded', { item });
-		}).catch(err => {
+		} catch (err) {
+			if (item.abort !== cancel) return false;
+			// uploadFile handles specific errors. Keep the failed item for retry.
 			item.uploadFailed = !options.inlineUpload || !(err instanceof UploadAbortedError);
 			item.progress = null;
-			if (!(err instanceof UploadAbortedError)) {
-				throw err;
+			return false;
+		} finally {
+			if (item.abort === cancel) {
+				item.abort = null;
+				item.uploading = false;
 			}
-		}).finally(() => {
-			item.uploading = false;
-		});
+		}
+		events.emit('itemUploaded', { item });
+		return true;
 	}
 
-	async function upload() { // エラーハンドリングなどを考慮してシーケンシャルにやる
-		items.value = items.value.map(item => ({
-			...item,
-			aborted: false,
-			uploadFailed: false,
-			uploading: false,
-		}));
+	async function upload() {
+		if (!readyForUpload.value) return;
+		// The composer removes each successful item synchronously. Keep the same
+		// reactive objects so in-flight cancellation and menu actions stay valid.
+		const pending = items.value.filter(item => !item.uploaded);
+		for (const item of pending) {
+			item.aborted = false;
+			item.uploadFailed = false;
+		}
 
-		for (const item of items.value.filter(item => item.uploaded == null)) {
-			// アップロード処理途中で値が変わる場合（途中で全キャンセルされたりなど）もあるので、Array filterではなくここでチェック
+		for (const item of pending) {
 			if (item.aborted) break;
 			if (!items.value.includes(item)) continue;
-
-			await uploadOne(item);
-			if (!item.uploaded) break;
+			if (!await uploadOne(item)) break;
 		}
 	}
 
@@ -590,41 +571,43 @@ export function useUploader(options: {
 				item.abort();
 			}
 			item.aborted = true;
-			item.uploadFailed = true;
 		}
 	}
 
 	async function preprocess(item: UploaderItem): Promise<void> {
+		if (!items.value.includes(item) || item.uploading || item.uploaded || item.preprocessing) return;
 		item.preprocessing = true;
 		item.preprocessProgress = null;
 
-		if (IMAGE_PREPROCESS_NEEDED_TYPES.includes(item.file.type)) {
-			try {
-				await preprocessForImage(item);
-			} catch (err) {
-				console.error('Failed to preprocess image', err);
-
-			// nop
-			}
-		}
-
-		if (VIDEO_PREPROCESS_NEEDED_TYPES.includes(item.file.type)) {
-			try {
+		try {
+			if (IMAGE_EDITING_SUPPORTED_TYPES.includes(item.file.type)) {
+				const image = await window.createImageBitmap(item.file);
+				try {
+					if (items.value.includes(item)) await processImage(item, image);
+				} finally {
+					image.close();
+				}
+			} else if (VIDEO_COMPRESSION_SUPPORTED_TYPES.includes(item.file.type)) {
 				await preprocessForVideo(item);
-			} catch (err) {
-				console.error('Failed to preprocess video', err);
-
-				// nop
 			}
+		} catch (err) {
+			if (items.value.includes(item) && !item.aborted) console.error('Failed to preprocess media', err);
+		} finally {
+			item.preprocessing = false;
+			item.preprocessProgress = null;
 		}
-
-		item.preprocessing = false;
-		item.preprocessProgress = null;
 	}
 
-	async function preprocessForImage(item: UploaderItem): Promise<void> {
-		const imageBitmap = await window.createImageBitmap(item.file);
+	function canvasToPng(canvas: HTMLCanvasElement): Promise<Blob> {
+		return new Promise((resolve, reject) => {
+			canvas.toBlob(blob => {
+				if (blob) resolve(blob);
+				else reject(new Error('Failed to convert canvas to blob'));
+			}, 'image/png');
+		});
+	}
 
+	async function processImage(item: UploaderItem, imageBitmap: ImageBitmap) {
 		let preprocessedFile: Blob | File = item.file;
 
 		const needsWatermark = item.watermarkLayers != null && IMAGE_EDITING_SUPPORTED_TYPES.includes(preprocessedFile.type) && $i.policies.watermarkAvailable;
@@ -638,17 +621,13 @@ export function useUploader(options: {
 				image: imageBitmap,
 			});
 
-			await renderer.render(item.watermarkLayers);
-
-			preprocessedFile = await new Promise<Blob>((resolve) => {
-				canvas.toBlob((blob) => {
-					if (blob == null) {
-						throw new Error('Failed to convert canvas to blob');
-					}
-					resolve(blob);
-					renderer.destroy();
-				}, 'image/png');
-			});
+			try {
+				await renderer.render(item.watermarkLayers);
+				preprocessedFile = await canvasToPng(canvas);
+			} finally {
+				renderer.destroy();
+			}
+			if (!items.value.includes(item)) return;
 		}
 
 		const needsImageFrame = item.imageFrameParams != null && IMAGE_EDITING_SUPPORTED_TYPES.includes(preprocessedFile.type);
@@ -657,25 +636,23 @@ export function useUploader(options: {
 			const ExifReader = await import('exifreader');
 			const exif = await ExifReader.load(await item.file.arrayBuffer());
 			const ImageFrameRenderer = await import('@/utility/image-frame-renderer/ImageFrameRenderer.js').then(x => x.ImageFrameRenderer);
+			const image = await window.createImageBitmap(preprocessedFile);
 			const frameRenderer = new ImageFrameRenderer({
-				canvas: canvas,
-				image: await window.createImageBitmap(preprocessedFile),
+				canvas,
+				image,
 				exif,
 				caption: item.caption ?? null,
 				filename: item.uploadName ?? item.name,
 			});
 
-			await frameRenderer.render(item.imageFrameParams);
-
-			preprocessedFile = await new Promise<Blob>((resolve) => {
-				canvas.toBlob((blob) => {
-					if (blob == null) {
-						throw new Error('Failed to convert canvas to blob');
-					}
-					resolve(blob);
-					frameRenderer.destroy();
-				}, 'image/png');
-			});
+			try {
+				await frameRenderer.render(item.imageFrameParams);
+				preprocessedFile = await canvasToPng(canvas);
+			} finally {
+				image.close();
+				frameRenderer.destroy();
+			}
+			if (!items.value.includes(item)) return;
 		}
 
 		item.compressedSize = null;
@@ -684,7 +661,7 @@ export function useUploader(options: {
 		const compressionSettings = imageCompression(imageBitmap.width, imageBitmap.height);
 		const needsCompress = compressionSettings && IMAGE_EDITING_SUPPORTED_TYPES.includes(preprocessedFile.type) && !(await isAnimated(preprocessedFile));
 
-		if (needsCompress) {
+		if (needsCompress && items.value.includes(item)) {
 			const config = {
 				mimeType: isWebpSupported() ? 'image/webp' as const : preprocessedFile.type === 'image/jpeg' ? 'image/jpeg' as const : 'image/png' as const,
 				maxWidth: compressionSettings.maxWidth,
@@ -707,35 +684,26 @@ export function useUploader(options: {
 			}
 		}
 
-		imageBitmap.close();
-
 		updateItemObjectUrls(item, preprocessedFile);
 		item.preprocessedFile = markRaw(preprocessedFile);
 	}
 
 	async function preprocessForVideo(item: UploaderItem): Promise<void> {
-		let preprocessedFile: Blob | File = item.file;
+		const mediabunny = await import('mediabunny');
+		if (!items.value.includes(item)) return;
 
-		const needsCompress = VIDEO_COMPRESSION_SUPPORTED_TYPES.includes(preprocessedFile.type);
-
-		if (needsCompress) {
-			const mediabunny = await import('mediabunny');
-
-			if (!items.value.includes(item)) return;
-			const source = new mediabunny.BlobSource(preprocessedFile);
-
-			const input = new mediabunny.Input({
-				source,
-				formats: mediabunny.ALL_FORMATS,
-			});
-
+		const input = new mediabunny.Input({
+			source: new mediabunny.BlobSource(item.file),
+			formats: mediabunny.ALL_FORMATS,
+		});
+		try {
 			const output = new mediabunny.Output({
 				target: new mediabunny.BufferTarget(),
 				format: new mediabunny.Mp4OutputFormat(),
 			});
 
 			const track = await input.getPrimaryVideoTrack();
-			if (!track) return;
+			if (!track || !items.value.includes(item)) return;
 			const dimensions = videoDimensions(await track.getDisplayWidth(), await track.getDisplayHeight());
 			const currentConversion = await mediabunny.Conversion.init({
 				input,
@@ -761,30 +729,19 @@ export function useUploader(options: {
 				item.preprocessProgress = null;
 			};
 
-			try {
-				await currentConversion.execute();
-			} finally {
-				item.abortPreprocess = null;
-			}
+			await currentConversion.execute();
 
-			if (!items.value.includes(item)) return;
-			if (!output.target.buffer?.byteLength || output.target.buffer.byteLength >= item.file.size) {
-				item.preprocessedFile = markRaw(item.file);
-				item.compressedSize = null;
-				item.uploadName = privateMediaName(item.file) ?? item.uploadName;
-				updateItemObjectUrls(item, item.file);
-				return;
-			}
-			preprocessedFile = new Blob([output.target.buffer!], { type: output.format.mimeType });
-			item.compressedSize = output.target.buffer!.byteLength;
+			const buffer = output.target.buffer;
+			if (!items.value.includes(item) || !item.abortPreprocess || !buffer?.byteLength || buffer.byteLength >= item.file.size) return;
+			const compressed = new Blob([buffer], { type: output.format.mimeType });
+			updateItemObjectUrls(item, compressed);
+			item.preprocessedFile = markRaw(compressed);
+			item.compressedSize = buffer.byteLength;
 			item.uploadName = replaceFileExtension(item.uploadName ?? item.name, '.mp4');
-		} else {
-			item.compressedSize = null;
-			item.uploadName = privateMediaName(item.file) ?? item.uploadName;
+		} finally {
+			item.abortPreprocess = null;
+			input.dispose();
 		}
-
-		updateItemObjectUrls(item, preprocessedFile);
-		item.preprocessedFile = markRaw(preprocessedFile);
 	}
 
 	function reset() {
@@ -813,8 +770,8 @@ export function useUploader(options: {
 		dispose,
 		upload,
 		getMenu,
-		uploading: computed(() => items.value.some(item => item.uploading)),
-		readyForUpload: computed(() => items.value.length > 0 && items.value.some(item => item.uploaded == null) && !items.value.some(item => item.uploading || item.preprocessing)),
+		uploading,
+		readyForUpload,
 		allItemsUploaded: computed(() => items.value.every(item => item.uploaded != null)),
 		events,
 	};

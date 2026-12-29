@@ -35,7 +35,7 @@ const discoveryTabs = [
 ];
 
 function navigate(tab?: string) {
-	if (tab && tab !== 'kuping') router.push('/explore', { hash: tab });
+	if (tab && tab !== 'kuping') router.push('/explore', { hash: tab === 'hot' ? undefined : tab });
 }
 
 function search() {

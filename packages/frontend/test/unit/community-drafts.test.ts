@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { entities } from 'misskey-js';
 import type { StoredDrafts } from '@/utility/community-drafts.js';
-import { chooseDraftSource, createDraftSession, getDeviceDrafts, isRestorableDraft, matchesCloudDraft, readDrafts } from '@/utility/community-drafts.js';
+import { chooseDraftSource, createDraftSession, getDeviceDrafts, isRestorableDraft, matchesCloudDraft, matchesCloudTargets, readDrafts } from '@/utility/community-drafts.js';
 import { excludedNotificationTypes } from '@/utility/notification-categories.js';
 import { miLocalStorage } from '@/local-storage.js';
 
@@ -134,6 +134,17 @@ describe('device drafts', () => {
 		expect(rows.map(x => [x.key, x.preview])).toEqual([['essay:work:a', null]]);
 	});
 
+	test('includes versioned review shares and divergent copies only for the author', () => {
+		const rows = getDeviceDrafts({
+			'kuping:work:v1:a': draft,
+			'copy:abc:kuping:work:v2:a': { ...draft, data: { ...draft.data, useCw: true } },
+			'kuping:work:v1:b': draft,
+			'kuping:work:a': draft,
+			'kuping:work:v1:b:a': draft,
+		}, 'a');
+		expect(rows.map(x => [x.key, x.preview])).toEqual([['kuping:work:v1:a', 'draft'], ['copy:abc:kuping:work:v2:a', null]]);
+	});
+
 	test('isolates accounts and ignores unattributed edit drafts', () => {
 		const drafts = getDeviceDrafts({
 			'note:b': draft, 'reply:123:b': draft, 'edit:123': draft, 'edit:124': { ...draft, ownerId: 'b' },
@@ -205,6 +216,16 @@ describe('device drafts', () => {
 		expect(isRestorableDraft({ ...cloud, replyId: 'missing' }, 'a')).toBe(false);
 		expect(isRestorableDraft({ ...cloud, channelId: 'missing' }, 'a')).toBe(false);
 		expect(isRestorableDraft({ ...cloud, isActuallyScheduled: true }, 'a')).toBe(false);
+	});
+
+	test('local text cannot silently inherit a new cloud target or lose the original one', () => {
+		const quote = { ...draft, data: { ...draft.data, quoteId: 'target' } };
+		const cloud = { renoteId: 'target' } as entities.NoteDraft;
+		expect(matchesCloudTargets(draft, cloud)).toBe(false);
+		expect(matchesCloudTargets(quote, cloud)).toBe(true);
+		expect(matchesCloudTargets(quote, { ...cloud, renoteId: null })).toBe(false);
+		expect(matchesCloudTargets(quote, { ...cloud, replyId: 'new' })).toBe(false);
+		expect(matchesCloudTargets({ ...quote, replyId: 'old' }, cloud)).toBe(false);
 	});
 
 	test('only skips a conflict prompt for the same saved revision, audience, content and targets', () => {

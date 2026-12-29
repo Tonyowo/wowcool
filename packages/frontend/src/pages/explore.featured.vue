@@ -51,7 +51,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</MkNotesTimeline>
 	</template>
 	<template v-else-if="section === 'hot'">
-		<XHot :refresh="refresh" :homeCard="communityHome" @busy="emit('busy', $event)">
+		<XHot :refresh="refresh" :homeCard="communityHome" @busy="emit('busy', $event)" @refreshed="emit('refreshed')">
 			<XSeason showEvent/>
 			<XHotWorks v-if="!sidebarSearch" compact/>
 		</XHot>
@@ -109,7 +109,7 @@ const sidebarSearch = inject('communitySidebarSearch', ref(false));
 const communityHome = inject('communityHome', ref(false));
 const XHot = defineAsyncComponent(() => import('./explore.hot.vue'));
 provideDiscovery(() => 'explore');
-const emit = defineEmits<{ busy: [loading: boolean] }>();
+const emit = defineEmits<{ busy: [loading: boolean]; refreshed: [] }>();
 const props = defineProps<{ refresh?: number; initialSection?: string; interest?: string }>();
 const router = useRouter();
 

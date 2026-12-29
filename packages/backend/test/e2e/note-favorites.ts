@@ -47,6 +47,28 @@ test('private selection does not add a post to a collection made public on anoth
 	assert.equal((await api('clips/add-note', { ...args, allowPublic: true }, user)).status, 204);
 });
 
+test('a fresh reply reflects the same reaction in the thread and detail immediately', async () => {
+	const author = await signup();
+	const reader = await signup();
+	const parent = await post(author, { text: '周末去看展吧' });
+	const reply = await post(author, { replyId: parent.id, text: '下午两点集合' });
+	const params = { noteId: reply.id };
+	const check = async (expected: string | undefined) => {
+		const [row] = (await api('notes/replies', { noteId: parent.id }, reader)).body;
+		assert.equal(row.id, reply.id);
+		assert.equal(row.myReaction, expected);
+		assert.equal(row.reactionCount, expected ? 1 : 0);
+		assert.equal((await api('notes/show', params, reader)).body.myReaction, expected);
+	};
+	for (const reaction of ['🎉', '❤']) {
+		assert.equal((await api('notes/reactions/create', { ...params, reaction }, reader)).status, 204);
+		await check(reaction);
+	}
+	assert.equal((await api('notes/replies', { noteId: parent.id }, author)).body[0].myReaction, undefined);
+	assert.equal((await api('notes/reactions/delete', params, reader)).status, 204);
+	await check(undefined);
+});
+
 test('an unavailable emoji leaves the original reaction intact', async () => {
 	const user = await signup();
 	const note = await post(user, { text: '画画' });

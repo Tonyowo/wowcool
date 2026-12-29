@@ -7,12 +7,12 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/vue';
 import { defineComponent, h, KeepAlive, nextTick, ref } from 'vue';
 import { mainRouter } from '@/router.js';
-import { recommendationReturnOrder, useReadingPosition } from '@/composables/use-reading-position.js';
+import { readingScope, recommendationReturnOrder, useReadingPosition } from '@/composables/use-reading-position.js';
 import { useScrollPositionKeeper } from '@/composables/use-scroll-position-keeper.js';
 
 vi.mock('@/i.js', () => ({ $i: { id: 'reader' } }));
 vi.mock('@/router.js', () => {
-	const mainRouter = { on: vi.fn(), off: vi.fn(), getCurrentFullPath: () => window.location.pathname };
+	const mainRouter = { on: vi.fn(), off: vi.fn(), getCurrentFullPath: () => window.location.pathname + window.location.search + window.location.hash };
 	return { mainRouter, useRouter: () => mainRouter };
 });
 vi.mock('@@/js/scroll.js', () => ({ getScrollContainer: (el: HTMLElement) => el }));
@@ -22,6 +22,21 @@ afterEach(() => {
 	vi.useRealTimers();
 	vi.unstubAllGlobals();
 	window.history.replaceState(null, '');
+});
+
+test('only returns a saved filter for the matching account, path and tab', () => {
+	const path = '/explore#subscriptions';
+	const scope = JSON.stringify(['subscriptions', '摄影']);
+	try {
+		for (const key of ['broken', JSON.stringify(['other', path, scope]), JSON.stringify(['reader', '/explore#topics', scope]), JSON.stringify(['reader', path, []])]) {
+			window.history.replaceState({ communityPosition: { key } }, '', path);
+			expect(readingScope()).toBeUndefined();
+		}
+		window.history.replaceState({ communityPosition: { key: JSON.stringify(['reader', path, scope]) } }, '', path);
+		expect(readingScope()).toBe(scope);
+	} finally {
+		window.history.replaceState(null, '', '/');
+	}
 });
 
 function setup(account = 'reader', index = 0, pages = 1, deleted = false) {
@@ -155,9 +170,29 @@ test('restores beyond eight pages and realigns after late layout without another
 	await vi.waitFor(() => expect(root.value!.scrollTop).toBe(380));
 });
 
+test('coalesces resize notifications and cancels deferred paging when the reader takes over', () => {
+	vi.useFakeTimers();
+	const { root, resize, more } = setup('reader', 480, 32);
+	const schedule = vi.spyOn(window, 'requestAnimationFrame');
+	try {
+		resize();
+		resize();
+		expect(schedule).toHaveBeenCalledOnce();
+		expect(more).not.toHaveBeenCalled();
+		root.value!.dispatchEvent(new Event('wheel'));
+		vi.advanceTimersByTime(32);
+		expect(more).not.toHaveBeenCalled();
+	} finally {
+		schedule.mockRestore();
+	}
+});
+
 test('stops requesting history when scrolling starts during a page fetch', async () => {
+	vi.useFakeTimers();
 	const { root, resize, more } = setup('reader', 480, 32);
 	resize();
+	vi.advanceTimersToNextFrame();
+	expect(more).toHaveBeenCalledOnce();
 	root.value!.dispatchEvent(new Event('wheel'));
 	await Promise.resolve();
 	resize();
@@ -272,14 +307,15 @@ test.each(['wheel', 'pointerdown', 'keydown', 'settled', 'unmount'])('reposition
 	expect(el.scrollTop).toBe(130);
 });
 
-test('a recommendation opened below the midpoint takes precedence over a delayed scroll sample', () => {
+test.each(['hot', 'topics'] as const)('a %s card opened below the midpoint takes precedence over a delayed scroll sample', scope => {
 	vi.useFakeTimers();
-	window.history.replaceState(null, '', '/explore');
+	const path = scope === 'topics' ? '/explore#topics' : '/explore';
+	window.history.replaceState(null, '', path);
 	try {
 		const root = ref<HTMLElement | null>(null);
 		render(defineComponent({
 			setup() {
-				useReadingPosition(root, () => 'hot');
+				useReadingPosition(root, () => scope);
 				return () => h('div', { ref: root }, ['center', 'opened', 'last'].map(id =>
 					h('article', { 'data-scroll-anchor': id }, [h('a', 'private text')])));
 			},
@@ -303,10 +339,11 @@ test('a recommendation opened below the midpoint takes precedence over a delayed
 		window.dispatchEvent(new Event('pagehide'));
 		expect(window.history.state.communityPosition.id).toBe('opened');
 		expect(window.history.state.communityPosition.top).toBe(490);
-		expect(recommendationReturnOrder()).toEqual(['center', 'opened', 'last']);
+		expect(recommendationReturnOrder(scope)).toEqual(['center', 'opened', 'last']);
+		expect(recommendationReturnOrder(scope === 'hot' ? 'topics' : 'hot')).toEqual([]);
 		expect(JSON.stringify(window.history.state)).not.toContain('private text');
-		window.history.replaceState({ communityPosition: { ...window.history.state.communityPosition, key: JSON.stringify(['other', '/explore', 'hot']) } }, '');
-		expect(recommendationReturnOrder()).toEqual([]);
+		window.history.replaceState({ communityPosition: { ...window.history.state.communityPosition, key: JSON.stringify(['other', path, scope]) } }, '');
+		expect(recommendationReturnOrder(scope)).toEqual([]);
 	} finally {
 		window.history.replaceState(null, '', '/');
 	}

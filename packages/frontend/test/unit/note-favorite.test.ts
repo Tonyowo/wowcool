@@ -193,3 +193,18 @@ test('an incomplete initial response never triggers a guessed write', async () =
 	expect(useNoteFavorite('incomplete').saved.value).toBeUndefined();
 	expect(mocks.emit).not.toHaveBeenCalled();
 });
+
+test.each([undefined, null, {}, [null]])('malformed batch %s keeps the last confirmed bookmark', async result => {
+	vi.useFakeTimers();
+	vi.stubGlobal('IntersectionObserver', undefined);
+	mocks.api.mockResolvedValueOnce(result);
+	const card = useNoteFavorite('malformed', true);
+	render({
+		directives: { observeFavorite: vObserveFavorite },
+		template: '<button v-observe-favorite="\'malformed\'"/>',
+	});
+	await vi.advanceTimersByTimeAsync(100);
+	expect(mocks.api).toHaveBeenCalledOnce();
+	expect(card.saved.value).toBe(true);
+	expect(mocks.emit).not.toHaveBeenCalled();
+});

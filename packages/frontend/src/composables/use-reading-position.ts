@@ -12,14 +12,30 @@ import { mainRouter, useRouter } from '@/router.js';
 
 type Position = { key: string; index: number; id: string; nextId?: string; top: number; order?: string[] };
 
+// Read only the filter stored with this exact account and history entry.
+// Callers still need to validate it against the available filters.
+export function readingScope(): string | undefined {
+	const router = useRouter();
+	const key = window.history.state?.communityPosition?.key;
+	if (router !== mainRouter || typeof key !== 'string') return;
+	try {
+		const parts: unknown = JSON.parse(key);
+		if (Array.isArray(parts) && parts.length === 3 && parts[0] === ($i?.id ?? null) &&
+			parts[1] === router.getCurrentFullPath() && typeof parts[2] === 'string') return parts[2];
+	} catch {
+		// An older or invalid entry should open the default view.
+	}
+	return undefined;
+}
+
 // Only the current history entry may reorder fresh, still-visible results.
 // Never retain post objects or use a position from another account or panel.
-export function recommendationReturnOrder(): string[] {
+export function recommendationReturnOrder(scope: 'hot' | 'topics' = 'hot'): string[] {
 	const router = useRouter();
 	const path = router.getCurrentFullPath();
 	if (router !== mainRouter || path.split('#')[0] !== '/explore') return [];
 	const entry = window.history.state?.communityPosition;
-	if (entry?.key !== JSON.stringify([$i?.id, path, 'hot']) || !Array.isArray(entry.order)) return [];
+	if (entry?.key !== JSON.stringify([$i?.id, path, scope]) || !Array.isArray(entry.order)) return [];
 	return entry.order.slice(0, 60).filter((id: unknown) => typeof id === 'string');
 }
 
@@ -47,7 +63,7 @@ export function useReadingPosition(
 		const tab = scope();
 		const key = JSON.stringify([$i?.id, path, tab]);
 		const timeline = $i && (tab === 'local' || tab === 'home') && ['/', '/#local', '/#home'].includes(path) ? tab : null;
-		const recommendation = tab === 'hot' && path.split('#')[0] === '/explore';
+		const recommendation = (tab === 'hot' || tab === 'topics') && path.split('#')[0] === '/explore';
 		const memoryKey = JSON.stringify([$i?.id, tab]);
 		const previous = timeline ? timelines.get(timeline) : undefined;
 		const entry = window.history.state?.communityPosition;
@@ -64,7 +80,8 @@ export function useReadingPosition(
 		let settledCapture: number | undefined;
 		let settling = false;
 		const checks: number[] = [];
-		const observer = new ResizeObserver(() => { void restore(); });
+		let pageFrame: number | undefined;
+		const observer = new ResizeObserver(() => { void restore(false, true); });
 		// On a cold return a timeline can replace its placeholder before the next
 		// ResizeObserver pass. Align the first batch before the browser paints it.
 		let firstBatch: MutationObserver | undefined;
@@ -78,11 +95,12 @@ export function useReadingPosition(
 			if (!restoring) return;
 			restoring = false;
 			finishSettling();
+			if (pageFrame != null) window.cancelAnimationFrame(pageFrame);
 			for (const check of checks) window.clearTimeout(check);
 			observer.disconnect();
 		};
 
-		async function restore(alignOnly = false) {
+		async function restore(alignOnly = false, fromResize = false) {
 			if (!restoring || loading || !current()) return;
 			const list = entries();
 			const pastTarget = recommendation || list.length > saved.index + 15 || remaining === 0;
@@ -122,8 +140,18 @@ export function useReadingPosition(
 				if (container.scrollTop >= target - 1) return;
 			}
 			// New posts can move an old anchor just past the original page.
-			if (alignOnly || !list.length || pastTarget) return;
-			const page = loadMore?.(Math.max(0, saved.index + 1 - list.length));
+			if (alignOnly || !list.length || pastTarget || !loadMore) return;
+			// Align visible items before paint. Switching the paging button to
+			// a spinner changes the observed height, so recheck the need for
+			// another page outside this ResizeObserver delivery cycle.
+			if (fromResize) {
+				pageFrame ??= window.requestAnimationFrame(() => {
+					pageFrame = undefined;
+					void restore();
+				});
+				return;
+			}
+			const page = loadMore(Math.max(0, saved.index + 1 - list.length));
 			if (!page) return;
 			remaining--;
 			loading = true;

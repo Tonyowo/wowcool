@@ -104,9 +104,13 @@ export function getDeviceDrafts(drafts: StoredDrafts, userId: string) {
 	return Object.entries(drafts).flatMap(([key, draft]) => {
 		if (typeof draft?.updatedAt !== 'string' || typeof draft.data?.text !== 'string' || (draft.ownerId != null && draft.ownerId !== userId)) return [];
 		// Legacy edit keys lack an owner. Never expose them in another account's draft list.
-		const edit = /^edit:([^:]+)$/.exec(originalKey(key));
-		const match = /^(?:channel:([^:]+?))?(note|quick|reply|renote|cloud|topic|essay|subtitle):(?:([^:]+):)?([^:]+)$/.exec(originalKey(key));
-		if (edit ? draft.ownerId !== userId : !match || match[4] !== userId) return [];
+		const source = originalKey(key);
+		const edit = /^edit:([^:]+)$/.exec(source);
+		// Review shares have both a work id and a version before the account id.
+		const review = /^kuping:[^:]+:[^:]+:([^:]+)$/.exec(source);
+		const match = /^(?:channel:([^:]+?))?(note|quick|reply|renote|cloud|topic|essay|subtitle):(?:([^:]+):)?([^:]+)$/.exec(source);
+		const owner = edit ? draft.ownerId : review?.[1] ?? match?.[4];
+		if (owner !== userId) return [];
 		if (match && (match[2] === 'note' || match[2] === 'quick') !== (match[3] == null)) return [];
 		const { data } = draft;
 		const hidden = data.useCw || data.text.includes('$[replyVisible') || data.visibility === 'specified';
@@ -148,6 +152,13 @@ export async function chooseDraftSource(draft: Misskey.entities.NoteDraft, confi
 	};
 }
 
+export function matchesCloudTargets(copy: StoredDrafts[string], draft: Misskey.entities.NoteDraft) {
+	return (copy.channelId ?? null) === (draft.channelId ?? null)
+		&& (copy.replyId ?? null) === (draft.replyId ?? null)
+		&& (copy.renoteId ?? copy.data.quoteId ?? null) === (draft.renoteId ?? null)
+		&& (copy.data.quoteId == null || copy.data.quoteId === draft.renoteId);
+}
+
 // Saving to the cloud also writes a device copy. A revision alone does not
 // prove equality because further edits on this device keep that revision.
 export function matchesCloudDraft(copy: StoredDrafts[string], draft: Misskey.entities.NoteDraft): boolean {
@@ -156,10 +167,7 @@ export function matchesCloudDraft(copy: StoredDrafts[string], draft: Misskey.ent
 	// Preserve the choice for an unfinished publish or device-specific editor state.
 	if (data.confirmAuthor || data.publishUnknown || data.publicationId || data.editRevision != null || data.essayTitle || data.poll || draft.poll) return false;
 	const recipients = data.visibleUserIds ?? [];
-	return (copy.channelId ?? null) === draft.channelId
-		&& (copy.replyId ?? null) === draft.replyId
-		&& (copy.renoteId ?? data.quoteId) === draft.renoteId
-		&& (data.quoteId == null || data.quoteId === draft.renoteId)
+	return matchesCloudTargets(copy, draft)
 		&& data.text === (draft.text ?? '')
 		&& (data.hashtags ?? '') === (draft.hashtag ?? '')
 		&& data.useCw === (draft.cw != null) && data.cw === draft.cw

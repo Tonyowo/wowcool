@@ -14,10 +14,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 	@keydown.enter.self.prevent.stop="toggleContent"
 >
 	<div v-if="appearNote.reply && appearNote.reply.replyId">
-		<div v-if="!conversationLoaded" style="padding: 16px">
-			<MkButton style="margin: 0 auto;" primary rounded @click="loadConversation">{{ i18n.ts.loadConversation }}</MkButton>
+		<div v-if="conversation == null" :class="$style.conversationAction" aria-live="polite">
+			<span v-if="conversationError">{{ i18n.ts._viewFeedback.failed }}</span>
+			<MkButton rounded :primary="!conversationError" :wait="conversationLoading" @click="loadConversation">
+				{{ conversationLoading ? i18n.ts.loading : conversationError ? i18n.ts.retry : i18n.ts.loadConversation }}
+			</MkButton>
 		</div>
-		<MkNoteSub v-for="note in conversation" :key="note.id" :class="$style.replyToMore" :note="note"/>
+		<MkNoteSub v-for="note in conversation ?? []" :key="note.id" :class="$style.replyToMore" :note="note"/>
 	</div>
 	<div v-if="appearNote.replyId && appearNote.reply && !appearNote.reply.isHidden && !appearNote.reply.deletedAt" :class="$style.context">
 		<span><i class="ti ti-arrow-back-up" aria-hidden="true"></i> {{ i18n.ts._communityContent.replyContext }}</span>
@@ -258,8 +261,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<span v-if="commentId" hidden></span>
 							<div v-else-if="archived" :class="$style.deleted">{{ i18n.ts._communityViewing.archivedEmpty }}</div>
 							<div v-else :class="$style.startDiscussion">
-								<span v-if="standalone" :class="$style.emptyDiscussion">{{ i18n.ts._communityContent.firstComment }}</span>
-								<button v-else type="button" class="_button" aria-haspopup="dialog" @click="reply(undefined, $event.currentTarget)"><i class="ti ti-message-circle" aria-hidden="true"></i> {{ i18n.ts._communityContent.firstComment }}</button>
+								<span :class="$style.emptyDiscussion">{{ i18n.ts._communityContent.firstComment }}</span>
 								<XNewsTopic v-if="standalone && relatedTopic" :key="relatedTopic" :tag="relatedTopic"/>
 								<MkA v-else-if="relatedTopic" class="_link" :to="topicPath(relatedTopic)">#{{ relatedTopic }} · {{ i18n.ts._communityContent.discussion }}</MkA>
 							</div>
@@ -641,21 +643,39 @@ const repliesPaginator = computed(() => markRaw(new Paginator('notes/replies', {
 useGlobalEvent('notePosted', note => {
 	if (note.replyId !== appearNote.id && note.renoteId !== appearNote.id) return;
 	void refreshCounts();
-	if (note.replyId === appearNote.id && !authorOnly.value) void repliesPaginator.value.reload();
+	if (note.replyId === appearNote.id && !authorOnly.value && tab.value === 'replies') {
+		const page = repliesPaginator.value;
+		// A different posting account may see private data the reader cannot.
+		// Only reuse our own receipt, preserving loaded pages and open threads.
+		if (note.userId !== $i?.id || page.fetching.value || page.error.value) {
+			void page.reload();
+		} else if (!page.items.value.some(item => item.id === note.id)) {
+			commentCount.value++;
+			// Timeline trimming must not discard earlier pages of a discussion.
+			if (commentOrder.value !== 'oldest') page.unshiftItems([note], false);
+			// Don't advance the newest cursor past unseen pages in oldest-first mode.
+			else if (!page.canFetchNewer.value && !page.fetchingNewer.value) page.pushItems([note]);
+		}
+	}
 	if (note.renoteId === appearNote.id && tab.value === 'renotes') void renotesPaginator.reload();
 });
 
-const conversation = ref<Misskey.entities.Note[]>([]);
-const conversationLoaded = ref(false);
+const conversation = ref<Misskey.entities.Note[]>();
+const conversationLoading = ref(false);
+const conversationError = ref(false);
 
-function loadConversation() {
-	conversationLoaded.value = true;
-	if (appearNote.replyId == null) return;
-	misskeyApi('notes/conversation', {
-		noteId: appearNote.replyId,
-	}).then(res => {
+async function loadConversation() {
+	if (appearNote.replyId == null || conversationLoading.value || conversation.value != null) return;
+	conversationLoading.value = true;
+	conversationError.value = false;
+	try {
+		const res = await misskeyApi('notes/conversation', { noteId: appearNote.replyId });
 		conversation.value = res.reverse();
-	});
+	} catch {
+		conversationError.value = true;
+	} finally {
+		conversationLoading.value = false;
+	}
 }
 
 // Enter on descendants belongs to the focused control.
@@ -769,6 +789,19 @@ const keymap = {
 
 .replyToMore {
 	opacity: 0.7;
+}
+
+.conversationAction {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex-wrap: wrap;
+	gap: 8px;
+	padding: 16px;
+	> span {
+		font-size: .9em;
+		color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+	}
 }
 
 .renote {
@@ -1017,8 +1050,7 @@ const keymap = {
 	padding: 8px 16px;
 	overflow-wrap: anywhere;
 
-	> button, > a { padding-block: 12px; }
-	> button i { color: var(--MI_THEME-accent); margin-inline-end: 4px; }
+	> a { padding-block: 12px; }
 }
 
 .commentFilters {

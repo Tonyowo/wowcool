@@ -15,7 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<button type="button" class="_button" :class="$style.clear" :aria-label="i18n.ts.clear" @click="clearInput"><i class="ti ti-x" aria-hidden="true"></i></button>
 					</template>
 				</MkInput>
-				<button class="_textButton" :class="$style.submit" :disabled="!input.trim()" @click="submit(input)">{{ i18n.ts.search }}</button>
+				<button class="_textButton" :class="$style.submit" :disabled="!input.trim() || results?.pending" @click="submit(input)">{{ i18n.ts.search }}</button>
 			</div>
 			<div ref="tabBar" :class="[feed.tabs, $style.tabs]">
 				<button v-for="item in tabs" :key="item.key" class="_button" :aria-pressed="tab === item.key" @click="tab = item.key">{{ item.title }}</button>
@@ -53,9 +53,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</form>
 		</details>
-		<XResults v-if="query" :key="JSON.stringify([query, tab, filter, constraints, revision, tabs])" :constraints="constraints" :covers="covers" :query="query" :tab="tab" :tabs="tabs" :filter="filter" :session="session" @filter="filter = $event" @select="tab = $event"/>
-		<section v-else-if="typing" class="_panel" :class="[$style.panel, $style.matches]">
-			<button type="button" class="_button" @click="submit(input)"><i class="ti ti-search" aria-hidden="true"></i><strong class="_nowrap">{{ i18n.ts.search }} {{ typing }}</strong></button>
+		<XResults v-if="query" ref="results" :key="JSON.stringify([query, tab, filter, constraints, revision, tabs])" :constraints="constraints" :covers="covers" :query="query" :tab="tab" :tabs="tabs" :filter="filter" :session="session" @filter="filter = $event" @select="tab = $event"/>
+		<section v-else-if="hasMatches" class="_panel" :class="[$style.panel, $style.matches]">
 			<MkA v-for="work in works" :key="'work-' + work.id" :to="'/works/' + work.id">
 				<XCover :work="work" :class="$style.poster"/>
 				<strong class="_nowrap">{{ work.title }}</strong>
@@ -69,8 +68,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<strong class="_nowrap"><MkUserName :user="user"/></strong><small class="_nowrap"><MkAcct :user="user"/></small>
 			</MkA>
 		</section>
-		<template v-if="!typing && !query">
-			<section v-if="$i" class="_panel _gaps_s" :class="$style.panel">
+		<template v-if="showBrowse">
+			<section v-if="$i && !typing" class="_panel _gaps_s" :class="$style.panel">
 				<div :class="$style.historyRow">
 					<strong v-if="enabled && items.length" :class="$style.grow"><i class="ti ti-clock-search" aria-hidden="true"></i> {{ labels.recent }}</strong>
 					<MkSwitch :class="$style.grow" trailing :modelValue="enabled" :ariaLabel="labels.saveSearches" :helpText="labels.recentHint" @update:modelValue="toggle">{{ labels.saveSearches }}</MkSwitch>
@@ -84,7 +83,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 				<button v-if="enabled && !failed && items.length > 6" class="_textButton" :aria-expanded="expanded" @click="expanded = !expanded">{{ expanded ? i18n.ts.showLess : i18n.ts.showMore }}</button>
 			</section>
-			<section v-if="tab !== 'users' && tab !== 'works'" class="_panel _gaps_s" :class="$style.panel">
+			<section v-if="showTrends" class="_panel _gaps_s" :class="$style.panel">
 				<div :class="$style.row">
 					<strong :class="$style.grow"><i class="ti ti-flame" aria-hidden="true"></i> {{ labels.trending }}</strong>
 					<button class="_button" :class="$style.refresh" :aria-label="i18n.ts.reload" :disabled="loading" @click="trends"><i class="ti ti-refresh" aria-hidden="true"></i></button>
@@ -93,7 +92,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkLoading v-if="loading"/>
 				<MkError v-else-if="error" @retry="trends"/>
 				<div v-else-if="tags.length" :class="$style.ranks">
-					<button v-for="(tag, index) in tags" :key="tag" class="_button" :aria-current="query === tag ? 'true' : undefined" @click="searchTrend(tag, $event)">
+					<button v-for="(tag, index) in tags" :key="tag" class="_button" @click="searchTrend(tag, $event)">
 						<b>{{ index + 1 }}</b><span class="_nowrap">{{ tag }}</span>
 						<small v-if="counts.has(tag)">{{ i18n.tsx._communitySearch.volume({ n: counts.get(tag)! }) }}</small>
 						<i v-else class="ti ti-chevron-right" aria-hidden="true"></i>
@@ -149,6 +148,7 @@ const covers = useTopicCovers();
 const expanded = ref(false);
 const counts = shallowRef(new Map<string, number>());
 const field = useTemplateRef('field');
+const results = useTemplateRef('results');
 
 function clearInput() {
 	input.value = '';
@@ -274,18 +274,21 @@ const error = ref(false);
 const typing = computed(() => query.value ? '' : normalizeQuery(input.value));
 const suggestions = computed(() => enabled.value && !failed.value && typing.value ? matchingHistory(items.value, typing.value) : []);
 const { works, users, topics } = useSearchSuggestions(() => typing.value, () => tab.value, () => tags.value);
+const hasMatches = computed(() => works.value.length + topics.value.length + users.value.length > 0);
+const showBrowse = computed(() => !query.value && !hasMatches.value && !suggestions.value.length);
+const showTrends = computed(() => showBrowse.value && tab.value !== 'users' && tab.value !== 'works');
 
 watch(tabs, available => {
 	if (!available.some(item => item.key === tab.value)) tab.value = 'all';
 });
 
 watch(input, value => {
-	if (value !== query.value) query.value = '';
+	if (normalizeQuery(value) !== query.value) query.value = '';
 });
 
 function submit(value: string) {
 	const term = normalizeQuery(value);
-	if (!term) return;
+	if (!term || (term === query.value && results.value?.pending)) return;
 	if (term.length > 100) {
 		os.toast(i18n.ts.tooLong);
 		return;
@@ -307,11 +310,12 @@ async function searchTrend(tag: string, event: MouseEvent) {
 }
 
 async function trends() {
+	if (loading.value) return;
 	loading.value = true;
 	error.value = false;
 	try {
 		if ($i) {
-			const rows = topicBoards(await misskeyApi('hashtags/discover', {}), hiddenTopics()).hot.filter(row => row.tag.length <= 100).slice(0, 10);
+			const rows = topicBoards(await misskeyApi('hashtags/discover', {}, undefined, AbortSignal.timeout?.(10000)), hiddenTopics()).hot.filter(row => row.tag.length <= 100).slice(0, 10);
 			counts.value = new Map(rows.map(row => [row.tag, row.posts]));
 			tags.value = rows.map(row => row.tag);
 		} else {
@@ -324,7 +328,11 @@ async function trends() {
 	}
 }
 
-void trends();
+// Quick search transfers its term on mount. Fetch trending topics only on their first appearance.
+onMounted(() => {
+	if (showTrends.value) void trends();
+	else watch(showTrends, trends, { once: true });
+});
 </script>
 
 <style lang="scss" module>
@@ -458,6 +466,7 @@ void trends();
 
 .chips {
 	flex-wrap: wrap;
+	> button { min-height: var(--MI-touchTarget); }
 
 	> * {
 		border-radius: 18px;
@@ -481,8 +490,7 @@ void trends();
 }
 
 .matches {
-	button { width: 100%; text-align: start; box-sizing: border-box; }
-	a, button {
+	a {
 		display: flex;
 		align-items: center;
 		gap: 12px;
@@ -492,7 +500,7 @@ void trends();
 		&:hover, &:focus-visible { background: var(--MI_THEME-buttonHoverBg); }
 	}
 	strong { flex: 1; min-width: 0; }
-	small { max-width: 52%; }
+	small { max-width: 52%; overflow-wrap: anywhere; }
 	i, .avatar, .poster { flex: none; width: 34px; }
 	i { color: var(--MI_THEME-accent); font-size: 22px; text-align: center; }
 	.avatar { height: 34px; }

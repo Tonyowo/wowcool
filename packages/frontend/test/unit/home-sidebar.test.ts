@@ -5,7 +5,8 @@
 
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/vue';
-import { nextTick, ref } from 'vue';
+import { defineComponent, h, KeepAlive, nextTick, ref, shallowRef } from 'vue';
+import { DI } from '@/di.js';
 import { globalEvents } from '@/events.js';
 import { roomMatchesTopic, useInterestRooms } from '@/composables/use-interest-rooms.js';
 import HomeSidebar from '@/ui/_common_/home-sidebar.vue';
@@ -116,6 +117,53 @@ describe('community home sidebar', () => {
 	function emptyResult(endpoint: string) {
 		return endpoint === 'i/registry/get-all' ? {} : [];
 	}
+
+	test('only the active topic removes its two visible rooms from the sidebar and other groups fill the gap', async () => {
+		const rows = ['摄影', '摄影交流群', '摄影同好群', '动画', '游戏'].map((name, i) => room(name, 10 - i));
+		getUsers.mockImplementation(async endpoint => endpoint === 'chat/rooms/discover' ? rows : emptyResult(endpoint));
+		const showTopic = ref(true);
+		const topic = defineComponent({
+			setup() {
+				const related = useInterestRooms(() => '摄影');
+				return () => h('main', related.value.map(r => h('span', r.name)));
+			},
+		});
+		const view = render(defineComponent({
+			setup: () => () => h('div', [
+				h(KeepAlive, () => showTopic.value ? h(topic) : null),
+				h(HomeSidebar, { roomsEnabled: true }),
+			]),
+		}), { global: { ...options.global, provide: { [DI.relatedRoomIds]: shallowRef([]) } } });
+		const sidebar = () => [...view.container.querySelectorAll('a[href^="/chat/room/"] strong')].map(el => el.textContent);
+		await view.findByText('游戏');
+		expect(sidebar()).toEqual(['摄影同好群', '动画', '游戏']);
+		expect(view.getAllByText('摄影')).toHaveLength(1);
+		showTopic.value = false;
+		await nextTick();
+		await nextTick();
+		expect(sidebar()).toEqual(['摄影', '摄影交流群', '摄影同好群']);
+		showTopic.value = true;
+		await nextTick();
+		await nextTick();
+		expect(sidebar()).toEqual(['摄影同好群', '动画', '游戏']);
+	});
+
+	test('does not load or repeat search trends and reuses the home ranking when returning', async () => {
+		route.value = { route: { path: '/search' }, props: new Map() };
+		getUsers.mockImplementation(async endpoint => endpoint === 'hashtags/discover' ? [{ tag: 'art', authors: 3, posts: 5 }] : emptyResult(endpoint));
+		const view = render(HomeSidebar, options);
+		const queries = () => getUsers.mock.calls.filter(([name]) => name === 'hashtags/discover');
+		await nextTick();
+		expect(queries()).toHaveLength(0);
+		for (let i = 0; i < 2; i++) {
+			route.value = { route: { path: '/' }, props: new Map() };
+			await view.findByText('art');
+			route.value = { route: { path: '/search' }, props: new Map() };
+			await nextTick();
+			expect(view.queryByText('art')).toBeNull();
+		}
+		expect(queries()).toHaveLength(1);
+	});
 
 	test('the footer only links to the community, source and upstream credit', () => {
 		getUsers.mockImplementation(async endpoint => emptyResult(endpoint));

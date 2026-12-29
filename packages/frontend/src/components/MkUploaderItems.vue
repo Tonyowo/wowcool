@@ -67,6 +67,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					@click="onActivate(item)"
 				></button>
 				<button
+					v-if="canShowMenu(item)"
 					type="button"
 					class="_button"
 					:class="$style.menuButton"
@@ -91,7 +92,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<i class="ti ti-refresh" aria-hidden="true"></i>
 					</button>
 					<span :class="$style.position">{{ previewIndex(index) + 1 + (offset ?? 0) }}</span>
-					<button type="button" class="_button" :class="$style.remove" :disabled="locked || (item.preprocessing && !item.file.type.startsWith('video/')) || item.uploading" :aria-label="i18n.ts.remove + ' ' + item.name" @mousedown.stop @touchstart.stop @pointerdown.stop @click.stop="emit('remove', item)"><i class="ti ti-x" aria-hidden="true"></i></button>
+					<button type="button" class="_button" :class="$style.remove" :disabled="locked || item.uploading" :aria-label="i18n.ts.remove + ' ' + item.name" @mousedown.stop @touchstart.stop @pointerdown.stop @click.stop="emit('remove', item)"><i class="ti ti-x" aria-hidden="true"></i></button>
 				</template>
 			</div>
 		</template>
@@ -100,6 +101,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				v-panel
 				type="button"
 				:class="[$style.item, $style.addButton]"
+				:disabled="locked"
+				:aria-label="i18n.ts.add"
 				@click="emit('selectMore', $event)"
 			>
 				<template v-if="composer"><i class="ti ti-photo-plus" aria-hidden="true"></i> {{ i18n.ts.add }}</template>
@@ -164,7 +167,14 @@ function percent(item: UploaderItem): number | undefined {
 	return progress?.max ? Math.min(99, Math.floor(100 * progress.value / progress.max)) : undefined;
 }
 
+function canShowMenu(item: UploaderItem) {
+	// Outside the composer the menu is the only way to cancel a transfer.
+	if (!props.composer && item.uploading) return true;
+	return !props.locked && !item.uploaded && !(props.composer && item.preprocessing);
+}
+
 function onContextmenu(item: UploaderItem, ev: PointerEvent) {
+	if (!canShowMenu(item)) return;
 	if (ev.target && isLink(ev.target as HTMLElement)) return;
 	if (window.getSelection()?.toString() !== '') return;
 
@@ -358,7 +368,8 @@ async function onActivate(item: UploaderItem) {
 
 .itemSensitive {
 	position: absolute;
-	top: 10px;
+	inset: 0;
+	margin: auto;
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -367,13 +378,8 @@ async function onActivate(item: UploaderItem) {
 	border-radius: 999px;
 	backdrop-filter: blur(10px);
 	background: color(from var(--MI_THEME-bg) srgb r g b / 0.7);
-	color: #fff;
-	pointer-events: none;
-}
-
-.itemSensitive {
-	left: 10px;
 	color: var(--MI_THEME-warn);
+	pointer-events: none;
 }
 
 .root:not(.composer) {

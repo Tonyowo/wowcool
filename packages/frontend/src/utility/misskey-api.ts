@@ -27,7 +27,9 @@ export function misskeyApi<
 
 		// Bound stalled requests without retrying writes or overriding callers' deadlines.
 		const deadline = signal == null && (
-			endpoint.startsWith('notes/drafts/') || endpoint.startsWith('notes/favorites/') || endpoint === 'notes/state'
+			endpoint.startsWith('notes/drafts/') || endpoint.startsWith('notes/favorites/') || endpoint === 'notes/state' ||
+			endpoint.startsWith('notes/reactions/') || endpoint === 'notes/create' || endpoint === 'notes/delete' ||
+			endpoint === 'notes/conversation' || endpoint === 'notes/replies' || endpoint === 'notes/replies-thread'
 		) ? new AbortController() : undefined;
 		const timer = deadline && window.setTimeout(() => deadline.abort(), 30000);
 		window.fetch(`${apiUrl}/${endpoint}`, {

@@ -921,7 +921,9 @@ function onFocus() {
 function onBlur() {
 	rememberSelection();
 	focused.value = false;
-	if (!composing.value && getCurrentText() !== renderedText.value) {
+	// A mobile keyboard may dismiss its candidate panel without compositionend.
+	composing.value = false;
+	if (getCurrentText() !== renderedText.value) {
 		normalizeFromDom();
 	}
 }

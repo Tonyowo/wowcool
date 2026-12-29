@@ -12,7 +12,7 @@ import { recommendationFeedback } from '@/utility/recommendation-feedback.js';
 
 vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: vi.fn(async () => ({})), misskeyApiGet: vi.fn(async () => []) }));
 vi.mock('@/os.js', () => ({ popupMenu: vi.fn() }));
-const env = vi.hoisted(() => ({ replace: vi.fn(), guest: false, embedded: false }));
+const env = vi.hoisted(() => ({ replace: vi.fn(), scrollToTop: vi.fn(), guest: false, embedded: false }));
 vi.mock('@/i.js', () => ({ get $i() { return env.guest ? null : { id: 'alice', policies: { chatAvailability: 'available' } }; } }));
 vi.mock('@/router.js', () => {
 	const mainRouter = { replace: env.replace, currentRoute: { value: { path: '/explore' } } };
@@ -21,7 +21,7 @@ vi.mock('@/router.js', () => {
 vi.mock('@/page.js', () => ({ definePage: vi.fn() }));
 vi.mock('@/ui/_common_/home-sidebar.vue', () => ({ default: { template: `<button type="button" data-testid="sidebar" @click="$emit('expand')"/>` } }));
 vi.mock('@/pages/explore.events.vue', () => ({ default: { template: '<div/>' } }));
-vi.mock('@/pages/explore.featured.vue', () => ({ default: { template: '<div data-testid="featured"/>' } }));
+vi.mock('@/pages/explore.featured.vue', () => ({ default: { template: `<div data-testid="featured" @click="$emit('refreshed')"/>` } }));
 vi.mock('@/pages/explore.users.vue', () => ({ default: { template: '<div data-testid="users"/>' } }));
 vi.mock('@/pages/explore.roles.vue', () => ({ default: { template: '<div data-testid="roles"/>' } }));
 vi.mock('@/pages/explore.topics.vue', () => ({ default: { props: ['subscriptions'], template: '<div data-testid="topics" :data-subscribed="subscriptions"/>' } }));
@@ -30,13 +30,20 @@ const PageHeader = defineComponent({
 	props: ['tabs', 'tab'],
 	emits: ['update:tab'],
 	setup(props, { slots, emit, expose }) {
-		expose({ scrollToTop: vi.fn() });
+		expose({ scrollToTop: env.scrollToTop });
 		return () => h('section', [
 			...props.tabs.map((tab: { key: string; title: string; onClick?: (event: MouseEvent) => void }) => h('button', { onClick: tab.onClick ?? (() => emit('update:tab', tab.key)) }, tab.title)),
 			slots.header?.(),
 			slots.default?.(),
 		]);
 	},
+});
+
+test('replaces the list at the top only after a successful manual refresh', async () => {
+	const view = open('hot', true, true);
+	expect(env.scrollToTop).not.toHaveBeenCalled();
+	await fireEvent.click(view.getByTestId('featured'));
+	expect(env.scrollToTop).toHaveBeenCalledWith('instant');
 });
 
 function open(initialTab: string, community = false, mobile = false) {

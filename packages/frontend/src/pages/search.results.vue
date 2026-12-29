@@ -42,7 +42,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					{{ topics.includes(tag) ? i18n.ts._community.followingTopic : i18n.ts._community.subscriptions }}
 				</button>
 			</div>
-			<MkA v-for="room in rooms.slice(0, 2)" :key="room.id" :class="$style.room" :to="'/chat/room/' + room.id">
+			<MkA v-for="room in rooms" :key="room.id" :class="$style.room" :to="'/chat/room/' + room.id">
 				<i class="ti ti-users-group" aria-hidden="true"></i><strong class="_nowrap">{{ room.name }}</strong>
 				<small>{{ i18n.ts._community.publicRooms }} · {{ roomStatus(room) }}</small>
 			</MkA>
@@ -84,7 +84,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import XDiscoveryCover from './discovery-cover.vue';
 import feed from './community-feed.module.scss';
 import type { TopicCover } from '@/composables/use-topic-covers.js';
-import { computed, inject, ref, shallowReactive, useTemplateRef } from 'vue';
+import { computed, inject, onBeforeUnmount, ref, shallowReactive, useTemplateRef } from 'vue';
 import type { entities } from 'misskey-js';
 import type { SearchFilter } from '@/utility/search-session.js';
 import { useReadingPosition } from '@/composables/use-reading-position.js';
@@ -112,8 +112,8 @@ const emit = defineEmits<{ select: [tab: string]; filter: [filter: SearchFilter]
 const labels = i18n.ts._communitySearch;
 const mixed = props.tab === 'all';
 const limit = mixed ? 3 : 15;
-const { topics, failed, saving, loading, refresh, toggle } = useTopicSubscriptions(() => mixed || props.tab === 'topics');
 const { tag, text: query, workQuery, handle: explicitUser, hashtag: explicitTopic, quoted } = searchTerms(props.query);
+const { topics, failed, saving, loading, refresh, toggle } = useTopicSubscriptions(() => !!tag && (mixed || props.tab === 'topics'));
 const rooms = useInterestRooms(() => mixed && !props.topicFeed && $i?.policies?.chatAvailability === 'available' && tag && tag.length <= 100 && [...tag].length >= 2 ? tag : null);
 const scopes = explicitUser ? ['users', 'notes']
 	: explicitTopic ? ['topics', 'notes']
@@ -126,19 +126,27 @@ const filters = [
 	{ key: 'poll', title: i18n.ts.poll },
 ] as const;
 
-function section<T extends string | { id: string }>(key: string, fetchPage: (offset: number, last?: T) => Promise<T[]>, preview?: (rows: T[]) => T[]) {
+function section<T extends string | { id: string }>(key: string, fetchPage: (signal: AbortSignal, offset: number, last?: T) => Promise<T[]>, preview?: (rows: T[]) => T[]) {
 	const icon = key === 'topics' ? 'ti-hash' : key === 'works' ? 'ti-star' : key === 'users' ? 'ti-users' : 'ti-notes';
 	const title = props.tabs.find(t => t.key === key)?.title;
 	let offset = 0;
 	let cursor: T | undefined;
+	let request: AbortController | undefined;
+	onBeforeUnmount(() => request?.abort());
 	const state = shallowReactive({
 		key, title, icon, busy: false, error: false, more: false, items: [] as T[],
 		async load() {
 			if (state.busy) return;
 			state.busy = true;
 			state.error = false;
+			request = new AbortController();
+			const timeout = window.setTimeout(() => request?.abort(), 15000);
 			try {
-				const page = await fetchPage(offset, cursor);
+				const page = await fetchPage(request.signal, offset, cursor);
+				if (request.signal.aborted) {
+					state.error = true;
+					return;
+				}
 				cursor = page.at(-1);
 				offset += limit;
 				// A user may match both their name and their profile.
@@ -149,6 +157,8 @@ function section<T extends string | { id: string }>(key: string, fetchPage: (off
 			} catch {
 				state.error = true;
 			} finally {
+				window.clearTimeout(timeout);
+				request = undefined;
 				state.busy = false;
 			}
 		},
@@ -158,26 +168,26 @@ function section<T extends string | { id: string }>(key: string, fetchPage: (off
 	return state;
 }
 
-const users = section('users', offset => misskeyApi('users/search', {
+const users = section('users', (signal, offset) => misskeyApi('users/search', {
 	query, limit, offset, detail: true, origin: instance.federation === 'none' ? 'local' : 'combined',
-}));
-const tags = section('topics', async offset => {
+}, undefined, signal));
+const tags = section('topics', async (signal, offset) => {
 	if (!tag) return [] as string[];
-	if (!$i) return misskeyApi('hashtags/search', { query: tag, limit, offset });
-	const rows = await misskeyApi('hashtags/discover', { query: tag, offset, limit });
+	if (!$i) return misskeyApi('hashtags/search', { query: tag, limit, offset }, undefined, signal);
+	const rows = await misskeyApi('hashtags/discover', { query: tag, offset, limit }, undefined, signal);
 	return rows.map(row => row.tag);
 });
-const notes = section<entities.Note>('notes', (_, last) => {
+const notes = section<entities.Note>('notes', (signal, _, last) => {
 	const searchMode = mixed ? 'latest' : props.filter;
 	const params = {
 		limit, searchMode, untilId: last?.id,
 		untilScore: searchMode === 'popular' ? last?.searchScore : undefined,
 	};
 	return explicitTopic && tag
-		? misskeyApi('notes/search-by-tag', props.topicTags ? { query: topicQuery(props.topicTags), ...params } : { tag, ...params })
+		? misskeyApi('notes/search-by-tag', props.topicTags ? { query: topicQuery(props.topicTags), ...params } : { tag, ...params }, undefined, signal)
 		: misskeyApi('notes/search', {
 			query, ...params, ...(mixed ? {} : props.constraints), host: instance.noteSearchableScope === 'local' || instance.federation === 'none' ? '.' : undefined,
-		});
+		}, undefined, signal);
 }, page => {
 	// Keep every post in the full results. Use the spare third hit for a distinct preview.
 	const seen = new Set<string>();
@@ -189,7 +199,7 @@ const notes = section<entities.Note>('notes', (_, last) => {
 		return true;
 	});
 });
-const works = section('works', offset => misskeyApi('works/search', { query: workQuery, limit, offset }));
+const works = section('works', (signal, offset) => misskeyApi('works/search', { query: workQuery, limit, offset }, undefined, signal));
 const results = explicitUser ? [users, notes, tags, works] : explicitTopic ? [tags, works, notes, users] : [works, tags, users, notes];
 const sections = computed(() => results.filter(s => s.items.length || (s.key === 'topics' && rooms.value.length)));
 const failures = computed(() => results.filter(s => s.error));
@@ -199,6 +209,7 @@ function retryFailures() {
 }
 
 const pending = computed(() => results.some(s => s.busy));
+defineExpose({ pending });
 
 useReadingPosition(useTemplateRef('rootEl'), () => props.session, () => {
 	const current = results.find(item => item.key === props.tab);

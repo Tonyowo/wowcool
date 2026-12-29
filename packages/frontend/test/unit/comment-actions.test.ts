@@ -415,6 +415,33 @@ describe('comment actions', () => {
 		expect(view.queryByRole('button', { name: i18n.ts._community.olderReplies })).toBeNull();
 	});
 
+	test('keeps a confirmed nested reply across failed pagination and ignores a repeated receipt after collapsing', async () => {
+		const child = { ...comment(), id: 'child', replyId: 'comment', text: 'first' };
+		const mine = { ...child, id: 'mine', userId: 'me', replyId: 'child', text: 'just sent' };
+		let fail!: () => void;
+		api.mockResolvedValueOnce({ ...response([child]), hasMore: true, nextCursor: 'child' })
+			.mockImplementationOnce(() => new Promise((_resolve, reject) => { fail = () => reject(new Error('offline')); }))
+			.mockResolvedValueOnce(response([{ ...child, id: 'second', text: 'second' }, mine]));
+		const view = render(MkCommentThread, { ...options, props: { note: comment() } });
+		const toggle = view.getByRole('button', { name: i18n.tsx._community.expandReplies({ count: 1 }) });
+		await fireEvent.click(toggle);
+		await fireEvent.click(await view.findByRole('button', { name: i18n.ts._community.olderReplies }));
+		handlers.get('notePosted')!(mine);
+		fail();
+		await waitFor(() => expect(view.container.querySelector('mk-error-stub')).not.toBeNull());
+		expect(view.getAllByText('just sent')).toHaveLength(1);
+		expect(view.getByText('first')).toBeTruthy();
+		expect(api).toHaveBeenCalledTimes(2);
+		await fireEvent.click(toggle);
+		handlers.get('notePosted')!(mine);
+		await nextTick();
+		expect(toggle.getAttribute('aria-expanded')).toBe('false');
+		await fireEvent.click(toggle);
+		await view.findByText('second');
+		expect(view.getAllByText('just sent')).toHaveLength(1);
+		expect(api).toHaveBeenLastCalledWith('notes/replies-thread', expect.objectContaining({ sinceId: 'child' }));
+	});
+
 	test('does not lose a refresh when a reply is posted during loading', async () => {
 		let complete!: (value: ReturnType<typeof response>) => void;
 		api.mockImplementationOnce(() => new Promise(resolve => { complete = resolve; }))
