@@ -37,7 +37,7 @@ import ChangePasswordEndpoint from '@/server/api/endpoints/i/change-password.js'
 import CompleteResetEndpoint from '@/server/api/endpoints/reset-password.js';
 import UpdateEmailEndpoint from '@/server/api/endpoints/i/update-email.js';
 import type { MiLocalUser } from '@/models/User.js';
-import type { ChatRoomMembershipsRepository, ChatRoomsRepository, NotesRepository, PasswordResetRequestsRepository, UserProfilesRepository, UsersRepository } from '@/models/_.js';
+import type { ChatMessagesRepository, ChatRoomMembershipsRepository, ChatRoomsRepository, NotesRepository, PasswordResetRequestsRepository, UserProfilesRepository, UsersRepository } from '@/models/_.js';
 
 describe('community consistency with PostgreSQL transactions', () => {
 	let app: TestingModule;
@@ -131,10 +131,11 @@ describe('community consistency with PostgreSQL transactions', () => {
 		}
 		await chat.readRoomChatMessage(b.id, room.id, first.id);
 		expect(await chat.getUnreadConversationBreakdown(b.id)).toMatchObject({ unreadMentionConversations: 0 });
-		for (const message of messages.reverse()) await chat.deleteMessage(message);
+		const stored = app.get<ChatMessagesRepository>(DI.chatMessagesRepository);
+		for (const message of messages.reverse()) await chat.deleteMessage(await stored.findOneByOrFail({ id: message.id }));
 		expect(await chat.hasUnreadMessages(b.id)).toBe(false);
 		expect(await chat.getUnreadMarker(c.id, 'room', room.id)).toBe(first.id);
-		await chat.deleteMessage(first);
+		await chat.deleteMessage(await stored.findOneByOrFail({ id: first.id }));
 		expect(await chat.hasUnreadMessages(c.id)).toBe(false);
 	});
 

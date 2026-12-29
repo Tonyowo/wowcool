@@ -348,6 +348,12 @@ test('the complete category keeps the seasonal feature without repeating the dai
 	expect(view.getByText(i18n.ts._kuping.featured)).toBeTruthy();
 });
 
+test('a seasonal pick already visible on the daily shelf is shown only once above the catalogue', async () => {
+	const view = catalogue(games.slice(0, 2), [], 'game', games.slice(0, 1));
+	await view.findByText(i18n.ts._kuping.dailyShelf);
+	expect(view.queryByText(i18n.ts._kuping.featured)).toBeNull();
+});
+
 test('identical titles with different work IDs do not count as a duplicate category', async () => {
 	const daily = games.map(game => ({ ...game, id: game.id + '-season-2' }));
 	await catalogue(daily).findByText(i18n.ts._kuping.dailyShelf);

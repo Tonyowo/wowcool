@@ -67,7 +67,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<XCover :work="work" :class="$style.poster"/>
 					<span class="_nowrap">
 						<strong class="_nowrap" :title="work.title">{{ work.title }}</strong>
-						<small>{{ [catalogueName(work.category, work.categoryName, work.parent), work.year || ''].filter(Boolean).join(' · ') }}</small>
+						<small>{{ [catalogueName(work.category, work.categoryName, work.parent), seasonLabel(work), work.year || ''].filter(Boolean).join(' · ') }}</small>
 						<small v-if="work.count >= minimumRatings"><b>★</b> {{ work.average.toFixed(1) }}</small>
 					</span>
 				</MkA>
@@ -93,6 +93,7 @@ import XCover from './kuping-cover.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import MkNote from '@/components/MkNote.vue';
+import { seasonLabel } from './kuping-media.js';
 import { catalogueName } from '@/utility/interest-directory.js';
 import MkFollowButton from '@/components/MkFollowButton.vue';
 import { useTopicSubscriptions } from '@/composables/use-topic-subscriptions.js';

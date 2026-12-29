@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { editionQuery } from '@/misc/work-query.js';
+import { catalogueFilter, catalogueQuery } from '@/misc/work-query.js';
 import { catalogueCategory } from '@/misc/work-catalogue.js';
 import { Inject, Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
@@ -40,9 +40,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const query = this.db.getRepository(MiCommunityWork).createQueryBuilder('work')
 				.where("work.visible = true AND work.matchState IN ('single', 'separate')")
 				.andWhere(`${catalogueCategory('work')} IS NOT NULL`);
-			const { title: term, words, year, marker } = editionQuery(ps.query ?? '');
+			const { title: term, words, year, part, season, seasonField, edition } = catalogueQuery(ps.query ?? '');
 			if (term) {
-				if (marker) query.andWhere("(lower(work.title) ~ :marker OR lower(work.aliases) ~ :marker)", { marker });
+				if (part || season || edition) query.andWhere(catalogueFilter('work', ':part', ':season', ':seasonField', ':edition'), { part, season, seasonField, edition });
 				for (const [i, word] of words.entries()) {
 					const key = 'term' + i;
 					const linked = query.subQuery().select('1').from(MiCommunityWork, 'alt')

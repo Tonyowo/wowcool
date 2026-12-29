@@ -1518,6 +1518,7 @@ describe('community upgrade', () => {
 		};
 		await api('admin/update-meta', { interestRevision, interestCategories: [category] }, rootUser);
 		const [a, b] = (await api('works/search', { query: '字幕测试' }, observer)).body;
+		await db.query('UPDATE community_work SET "mediaInfo" = $1 WHERE id = $2', ['季：1', a.id]);
 		const data = { workId: a.id, language: '中文', format: 'ASS', source: 'WEB', state: 'public', episode: 2, confirmed: true, url: 'https://example.org/2' } as const;
 		expect((await api('works/save-subtitle', data, author)).status).toBe(400);
 		for (const member of [author, other]) {
@@ -1544,6 +1545,11 @@ describe('community upgrade', () => {
 		expect((await api('works/save-subtitle', { ...update, format: 'SRT' }, author)).status).toBe(400);
 		expect((await api('works/save-subtitle', update, author)).status).toBe(200);
 		expect((await read())[0].entries).toMatchObject([{ episode: 3 }, { episode: 2 }]);
+		expect((await read())[0].work).toMatchObject({ id: a.id, mediaInfo: '季：1' });
+		expect((await api('works/calendar', { workId: a.id }, observer)).body.items[0]).toMatchObject({ id: a.id, mediaInfo: '季：1' });
+		const [selected] = (await api('works/subtitles', { workId: a.id, episode: 2 }, observer)).body;
+		expect(selected).toMatchObject({ selectedEpisode: 2, latest: 3, entries: [] });
+		expect((await api('works/subtitles', { workId: a.id, episode: 4 }, observer)).body[0].selectedEpisode).toBeUndefined();
 		expect((await api('works/subtitles', { workId: b.id }, observer)).body).toEqual([]);
 		const second = await api('works/save-subtitle', { ...data, workId: b.id }, author);
 		expect(second.status).toBe(200);

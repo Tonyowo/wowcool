@@ -30,7 +30,7 @@ export const meta = {
 				items: {
 					type: 'object', optional: false, nullable: false,
 					properties: {
-						id: text, tag: text, title: text, category: text, categoryName: text, cover: text,
+						id: text, tag: text, title: text, category: text, categoryName: text, cover: text, mediaInfo: { ...text, optional: true },
 						episodes: number, watched: number, tracking: flag, enabled: flag,
 						schedule: scheduleSchema, scheduleCheckedAt: { type: 'string', optional: false, nullable: false },
 						releaseDate: text, nextEpisodeDate: text, episodeDay: text, unread: text, receipt: text,
@@ -44,7 +44,7 @@ export const meta = {
 export const paramDef = { type: 'object', properties: { workId: workIdParam }, required: [] } as const;
 
 type Row = {
-	id: string; tag: string; title: string; category: string; categoryName: string; cover: string;
+	id: string; tag: string; title: string; category: string; categoryName: string; cover: string; mediaInfo: string;
 	total: number; episodes: number; watched: number; tracking: boolean; enabled: boolean;
 	releaseDate: string; nextEpisodeDate: string; episodeDay: string; subtitleSince: Date | null; seen: unknown; batch: unknown;
 };
@@ -70,7 +70,7 @@ const calendar = `WITH shelf AS (
 	WHERE s."matchState" IN ('single','separate','linked') AND jsonb_typeof(p.value) = 'boolean'
 	ORDER BY CASE WHEN s."matchState" = 'linked' THEN s."matchId" ELSE s.id END, (s."matchState" = 'linked'), s.id
 )
-SELECT w.id, w.tag, w.title, ${catalogueCategory('w')} AS category, w."categoryName", w.cover, w.episodes, w.total,
+SELECT w.id, w.tag, w.title, ${catalogueCategory('w')} AS category, w."categoryName", w.cover, w."mediaInfo", w.episodes, w.total,
 	w."releaseDate", w."episodeDay", w."nextEpisodeDate", COALESCE(t.watched, 0) AS watched,
 	t.key IS NOT NULL AS tracking, COALESCE(b.value::boolean, t.key IS NOT NULL AND COALESCE(shelf.status, 'none') NOT IN ('paused', 'dropped')) AS enabled,
 	b."updatedAt" AS "subtitleSince", seen.value AS seen, (SELECT value FROM prefs WHERE key = '*')->w.id::text AS batch

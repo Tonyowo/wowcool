@@ -21,7 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 		</div>
 		<div v-if="searchOpen" :class="$style.search">
-			<input ref="input" v-model="text" type="search" maxlength="120" :aria-label="kp.search" :placeholder="kp.search" @keydown.esc="closeSearch"/>
+			<input ref="input" v-model="text" type="search" maxlength="120" :aria-label="kp.search" :placeholder="kp.search" @keydown.esc="closeSearch" @keydown.enter="finishSearch"/>
 		</div>
 	</template>
 	<div ref="rootEl" :class="feed.feed">
@@ -50,9 +50,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<XCover :work="work"/>
 						<span v-if="isHot" :class="$style.rank">{{ index + 1 }}</span>
 						<strong :class="$style.pickTitle" :title="work.title">{{ work.title }}</strong>
-						<small><b v-if="work.count >= minimumRatings" :title="fmt.voters({ n: work.count })">★ {{ work.average.toFixed(1) }}</b> {{ catalogueName(work.category, work.categoryName, work.parent) }}<span v-if="work.year"> · {{ work.year }}</span></small>
+						<small><b v-if="work.count >= minimumRatings" :title="fmt.voters({ n: work.count })">★ {{ work.average.toFixed(1) }}</b> {{ catalogueName(work.category, work.categoryName, work.parent) }}<span v-if="spotlight.length >= 3 && seasonLabel(work)"> · {{ seasonLabel(work) }}</span><span v-if="work.year"> · {{ work.year }}</span></small>
 						<small v-if="spotlight.length < 3 && work.count">{{ fmt.voters({ n: work.count }) }}</small>
-						<p v-if="spotlight.length < 3 && (mediaLine(work.mediaInfo) || work.description)">{{ mediaLine(work.mediaInfo) || work.description }}</p>
+						<p v-if="spotlight.length < 3 && (mediaLine(work.mediaInfo, work.title) || work.description)">{{ mediaLine(work.mediaInfo, work.title) || work.description }}</p>
 					</MkA>
 					<MkWorkInterest :work="work"/>
 				</div>
@@ -76,7 +76,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<div>
 							<strong class="_nowrap" :title="work.title">{{ work.title }}</strong>
 							<small>{{ catalogueName(work.category, work.categoryName, work.parent) }} · <time :datetime="work.releaseDate" :title="work.releaseDate">{{ work.releaseDate }}</time></small>
-							<p v-if="fresh.length < 3 && (mediaLine(work.mediaInfo) || work.description)">{{ mediaLine(work.mediaInfo) || work.description }}</p>
+							<p v-if="fresh.length < 3 && (mediaLine(work.mediaInfo, work.title) || work.description)">{{ mediaLine(work.mediaInfo, work.title) || work.description }}</p>
 						</div>
 					</MkA>
 					<MkWorkInterest v-if="$i" :work="work"/>
@@ -94,7 +94,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<h2><i class="ti ti-stars" aria-hidden="true"></i> {{ kp.featured }}</h2>
 			<small>{{ kp.seasonRule }}</small>
 			<MkA v-for="work in season" :key="work.id" :to="'/works/' + work.id" :class="$style.seasonLink">
-				<strong class="_nowrap">{{ work.title }}</strong><i class="ti ti-chevron-right" aria-hidden="true"></i>
+				<strong class="_nowrap">{{ [work.title, seasonLabel(work)].filter(Boolean).join(' · ') }}</strong><i class="ti ti-chevron-right" aria-hidden="true"></i>
 			</MkA>
 			<div :class="$style.stack">
 				<MkA v-for="work in season" :key="work.id" :to="'/works/' + work.id" :aria-label="work.title" tabindex="-1">
@@ -155,7 +155,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<XCover :work="work"/>
 					<div>
 						<strong>{{ work.title }}</strong>
-						<small><b v-if="work.count >= minimumRatings">★ {{ work.average.toFixed(1) }}</b> {{ [catalogueName(work.category, work.categoryName, work.parent), work.year || '', mediaLine(work.mediaInfo), work.aliases].filter(Boolean).join(' · ') }}</small>
+						<small><b v-if="work.count >= minimumRatings">★ {{ work.average.toFixed(1) }}</b> {{ [catalogueName(work.category, work.categoryName, work.parent), work.year || '', mediaLine(work.mediaInfo, work.title), work.aliases].filter(Boolean).join(' · ') }}</small>
 						<p v-if="work.description">{{ work.description }}</p>
 						<span class="_link">{{ hub.work }} <i class="ti ti-chevron-right" aria-hidden="true"></i></span>
 					</div>
@@ -172,7 +172,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<b v-if="work.count >= minimumRatings" :title="fmt.voters({ n: work.count })">★ {{ work.average.toFixed(1) }}</b>
 								{{ [(!selectedName || searchTerm) && catalogueName(work.category, work.categoryName, work.parent), work.year].filter(Boolean).join(' · ') }}
 							</small>
-							<small v-if="mediaLine(work.mediaInfo)" class="_nowrap" :title="mediaLine(work.mediaInfo)">{{ mediaLine(work.mediaInfo) }}</small>
+							<small v-if="mediaLine(work.mediaInfo, work.title)" class="_nowrap" :title="mediaLine(work.mediaInfo, work.title)">{{ mediaLine(work.mediaInfo, work.title) }}</small>
 							<small v-if="searchTerm && work.aliases && work.aliases !== work.title" class="_nowrap" :title="work.aliases">{{ work.aliases }}</small>
 							<small v-if="work.episodes && isSeries(work.category, work.parent)" class="_link">{{ fmt.available({ n: work.episodes }) }}</small>
 						</span>
@@ -198,7 +198,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { mediaLine } from './kuping-media.js';
+import { mediaLine, seasonLabel } from './kuping-media.js';
 import XEssays from './kuping-essays.vue';
 import XWorkAlerts from '@/pages/kuping-alerts.vue';
 import { catalogueCategory, catalogueName, catalogueCategories } from '@/utility/interest-directory.js';
@@ -304,8 +304,8 @@ const fresh = computed(() => {
 });
 const season = computed(() => {
 	const rows = discovery.value?.season ?? [];
-	if (!$i || category.value || props.featured || searchTerm.value) return rows;
-	const shown = new Set([...recentShelf.value, ...highlights.value, ...discovery.value?.fresh ?? []].map(work => work.id));
+	const recent = category.value ? [] : recentShelf.value;
+	const shown = new Set([...recent, ...spotlight.value, ...fresh.value].map(work => work.id));
 	return rows.filter(work => !shown.has(work.id));
 });
 const shelfIds = computed(() => [...recentShelf.value, ...highlights.value, ...discovery.value?.season ?? [], ...discovery.value?.fresh ?? []].map(work => work.id));
@@ -317,7 +317,7 @@ const spotlight = computed(() => {
 		return highlights.value.filter(work => !recent.has(work.id));
 	}
 	if (failed.value) return highlights.value;
-	const covered = new Set(shelfIds.value);
+	const covered = new Set([...highlights.value, ...discovery.value?.season ?? [], ...discovery.value?.fresh ?? []].map(work => work.id));
 	if (!more.value && covered.size === works.value.length && works.value.every(work => covered.has(work.id))) return [];
 	return highlights.value;
 });
@@ -370,6 +370,10 @@ onActivated(() => {
 	returning = false;
 	if (!discoveryRequest) void discover();
 });
+
+function finishSearch(event: KeyboardEvent) {
+	if (mobile.value && !event.isComposing && event.keyCode !== 229) input.value?.blur();
+}
 
 function closeSearch(event: KeyboardEvent) {
 	if (!event.isComposing && event.keyCode !== 229 && searchOpen.value) void toggleSearch();
@@ -819,16 +823,17 @@ definePage(() => ({ title: kp.name, icon: 'ti ti-star' }));
 		scrollbar-width: thin;
 		> .pick { scroll-snap-align: start; }
 	}
-	.hot:not(.shortShelf) .tile strong {
-		display: -webkit-box;
-		-webkit-line-clamp: 2;
-		-webkit-box-orient: vertical;
-		white-space: normal;
-		overflow-wrap: anywhere;
-		line-height: 1.35;
-		min-height: 2.7em;
-	}
 	.tile strong { font-size: 1rem; }
+}
+
+.hot:not(.shortShelf) .tile strong {
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	white-space: normal;
+	overflow-wrap: anywhere;
+	line-height: 1.35;
+	min-height: 2.7em;
 }
 
 .grid.shortShelf {

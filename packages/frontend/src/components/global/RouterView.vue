@@ -49,9 +49,14 @@ const currentPageComponent = shallowRef('component' in current.route ? current.r
 const currentPageProps = ref(current.props);
 let currentRoutePath = current.route.path;
 
-function pageKey(reuseOnQueryChange = false) {
+function pageKey(reuseOnQueryChange: boolean | readonly string[] = false) {
 	const path = router.getCurrentFullPath();
-	return reuseOnQueryChange ? path.split('?', 1)[0] : path;
+	if (typeof reuseOnQueryChange === 'boolean') return reuseOnQueryChange ? path.split('?', 1)[0] : path;
+	// Ignore only in-page tabs. Focused reviews and replies keep separate cached drafts.
+	const [base, query] = path.split('?');
+	const params = new URLSearchParams(query);
+	for (const name of reuseOnQueryChange) params.delete(name);
+	return params.size ? base + '?' + params.toString() : base;
 }
 
 const key = ref(current.route.viewKey ?? pageKey(current.route.reuseOnQueryChange));

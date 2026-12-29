@@ -42,7 +42,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			{{ labels.protect }}
 		</label>
 		<button v-else-if="$i" class="_textButton" :disabled="disabled" @click="mark(0)"><i class="ti ti-plus" aria-hidden="true"></i> {{ (work.category === 'tv' || work.parent === 'tv') ? labels.drama : labels.anime }}</button>
-		<MkA :to="topicPath(episodeTag(work.tag, selected))" class="_link">{{ kp.goDiscuss }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+		<MkA :to="topicPath(episodeTag(work.tag, selected))" class="_link">{{ fmt.episodeDiscussion({ n: selected }) }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 	</div>
 </section>
 </template>
@@ -70,6 +70,7 @@ const pageSize = 60;
 const expanded = ref(false);
 const editing = ref(false);
 const showTitle = ref(false);
+const emit = defineEmits<{ select: [episode: number | undefined] }>();
 const choice = ref<number>();
 const selected = computed(() => Math.min(props.count, choice.value ?? Math.max(watched.value, 1)));
 const info = computed(() => episodeInfo(props.work, selected.value, props.today));
@@ -92,6 +93,7 @@ watch([numbers, selected, expanded, strip], () => {
 		if (item.left < outer.left || item.right > outer.right) rail.scrollLeft += item.left - outer.left - 104;
 	});
 }, { flush: 'post', immediate: true });
+watch(() => choice.value == null ? undefined : selected.value, n => emit('select', n));
 watch(selected, () => {
 	showTitle.value = false;
 });
@@ -107,7 +109,7 @@ async function mark(n: number) {
 	if (!watchFailed.value) {
 		editing.value = false;
 		expanded.value = false;
-		if (!following) choice.value = undefined;
+		if (!following) choice.value = n || undefined;
 	}
 }
 

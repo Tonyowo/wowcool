@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { shallowReactive } from 'vue';
 import { afterEach, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/vue';
 import type { entities } from 'misskey-js';
@@ -14,7 +15,7 @@ import Ratings from '@/pages/kuping-ratings.vue';
 const { api, confirm, toast, remember } = vi.hoisted(() => ({
 	api: vi.fn(), confirm: vi.fn(), toast: vi.fn(), remember: vi.fn(),
 }));
-vi.mock('@/i.js', () => ({ $i: { id: 'viewer' } }));
+vi.mock('@/i.js', () => ({ $i: { id: 'viewer' }, iAmModerator: false }));
 vi.mock('@/router.js', () => ({ mainRouter: {}, useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: api }));
 vi.mock('@/utility/please-login.js', () => ({ pleaseLogin: () => true }));
@@ -61,6 +62,10 @@ test('failed refresh on return and retry keep paged reviews and an unfinished re
 	await view.findByText('two');
 	const reply = view.getAllByLabelText('reply')[1] as HTMLTextAreaElement;
 	await fireEvent.update(reply, 'unfinished reply');
+	await fireEvent.click(view.getByText(kp.discussion));
+	await fireEvent.click(view.getByText(kp.threadTitle));
+	expect(view.getAllByLabelText('reply')[1]).toBe(reply);
+	expect(reply.value).toBe('unfinished reply');
 	await fireEvent.click(view.getByText('toggle page'));
 	api.mockRejectedValueOnce(new Error('offline'));
 	await fireEvent.click(view.getByText('toggle page'));
@@ -124,7 +129,7 @@ test('updating interest mid-edit persists only the original review and advances 
 	api.mockResolvedValueOnce({ items: [item] }).mockResolvedValueOnce(summary)
 		.mockResolvedValueOnce({ version: 'v3' }).mockResolvedValueOnce({ version: 'v4' }).mockResolvedValueOnce(summary);
 	const view = renderWork();
-	await fireEvent.click(await view.findByText(kp.writeShortReview));
+	await fireEvent.click(await view.findByText(kp.editReview));
 	await fireEvent.update(view.getByRole('textbox'), 'next');
 	await fireEvent.click(view.getByText(kp.want));
 	await waitFor(() => expect(view.getByText(i18n.ts.save).hasAttribute('disabled')).toBe(false));
@@ -227,4 +232,27 @@ test('empty reviews skip sorting and subtitle requests and hide the empty messag
 	expect(api.mock.calls.some(([path]) => path === 'works/subtitles')).toBe(false);
 	await fireEvent.click(view.getByText(kp.writeShortReview));
 	expect(view.queryByText(kp.noReviews)).toBeNull();
+});
+
+test.each(['', 'next reply'])('sorting while sending clears only the submitted reply (new draft %j)', async next => {
+	const { default: Interactions } = await vi.importActual<typeof import('@/pages/kuping-interactions.vue')>('@/pages/kuping-interactions.vue');
+	const drafts = shallowReactive(new Map<string, { text: string; spoiler: boolean; pending?: entities.WorksInteractRequest }>());
+	drafts.set('r', { text: 'posting', spoiler: false });
+	const request = Promise.withResolvers<void>();
+	api.mockImplementation((name: string) => name === 'works/interact' ? request.promise : Promise.resolve([]));
+	const mount = () => render(Interactions, {
+		props: { workId: work.id, focused: false, drafts, item: { reviewId: 'r', user: { id: 'a' }, replies: 0 } as entities.WorksRatingsResponse['reviews'][number] },
+		global: { stubs: { MkButton: true, MkLoading: true, MkError: true, MkAvatar: true, MkUserName: true, MkTime: true } },
+	});
+	const first = mount();
+	await waitFor(() => expect(first.container.querySelector('mk-loading-stub')).toBeNull());
+	await fireEvent.submit(first.container.querySelector('form')!);
+	expect(drafts.get('r')?.pending?.body).toBe('posting');
+	first.unmount();
+	const second = mount();
+	if (next) await fireEvent.update(second.getByRole('textbox'), next);
+	request.resolve();
+	await request.promise;
+	await waitFor(() => expect(drafts.get('r')?.text ?? '').toBe(next));
+	expect((second.getByRole('textbox') as HTMLTextAreaElement).value).toBe(next);
 });

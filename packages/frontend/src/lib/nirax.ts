@@ -14,7 +14,7 @@ interface RouteDefBase {
 	path: string;
 	query?: Record<string, string>;
 	// Opt in only for pages that react to query props without remounting.
-	reuseOnQueryChange?: boolean;
+	reuseOnQueryChange?: boolean | readonly string[];
 	// Identical page components may opt in to keeping a shared shell across paths.
 	viewKey?: string;
 	loginRequired?: boolean;

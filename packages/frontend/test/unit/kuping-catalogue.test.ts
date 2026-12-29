@@ -4,7 +4,7 @@
  */
 
 import { expect, test } from 'vitest';
-import { gameVersionSearch, titleHasSeason, workHighlights } from '@/pages/kuping-media.js';
+import { gameVersionSearch, mediaLine, seasonLabel, seriesSearch, titleHasSeason, workHighlights } from '@/pages/kuping-media.js';
 import { i18n } from '@/i18n.js';
 import { catalogueCategories, discussionWorks, starterCategories, unrankedSuggestions, workCategories } from '@/utility/interest-directory.js';
 
@@ -63,4 +63,26 @@ test('version discovery keeps the sequel number and named expansions', () => {
 	expect(gameVersionSearch('星海重制版')).toBe('星海');
 	expect(gameVersionSearch('Star Sea III Deluxe Edition')).toBe('Star Sea III');
 	expect(gameVersionSearch('星海 DLC 月光')).toBe('星海 DLC 月光');
+});
+
+test('catalogue cards show platform first and show season only if missing from the title', () => {
+	expect(mediaLine('开发：工作室 · 平台：PS5、PC')).toBe('PS5、PC · 工作室');
+	expect(seasonLabel({ title: '长夜来信', mediaInfo: '季：2' })).toBe(i18n.tsx._kuping.mediaSeasonNumber({ n: 2 }));
+	for (const title of ['星海 第３季', '星海 第02季', '星海 第二期', '星海 S02P02']) {
+		expect(seasonLabel({ title, mediaInfo: '季：2' })).toBe('');
+		expect(mediaLine('季：2 · 远行', title)).toBe('远行');
+	}
+});
+
+test('related searches preserve game sequels and only remove explicit edition markers', () => {
+	expect(gameVersionSearch('星海纪行2（重制版）')).toBe('星海纪行2');
+	expect(gameVersionSearch('星海纪行2豪华版')).toBe('星海纪行2');
+	expect(gameVersionSearch('Star Sea III (Deluxe Edition)')).toBe('Star Sea III');
+	expect(gameVersionSearch('星海（序章）')).toBe('星海（序章）');
+	for (const title of ['星海 第二季 第二部分', '星海 S2 Part 2', '星海 S02P02', '星海 第３季', '星海 第十二季']) {
+		expect(seriesSearch(title, '')).toBe('星海');
+	}
+	expect(seriesSearch('长夜来信', '季：2')).toBe('长夜来信');
+	expect(seriesSearch('星海 2', '')).toBe('');
+	expect(seriesSearch('星海 无限篇', '')).toBe('');
 });

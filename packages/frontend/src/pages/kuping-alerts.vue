@@ -22,7 +22,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div v-for="item in unread.slice(0, 3)" :key="item.id">
 			<MkA :to="alertPath(item)" @click="read(item)">
 				<XCover :work="item" :class="$style.cover"/>
-				<span><strong>{{ item.title }}</strong><small>{{ unreadLabels(item) }}</small></span>
+				<span><strong>{{ editionTitle(item) }}</strong><small>{{ unreadLabels(item) }}</small></span>
 			</MkA>
 			<button class="_textButton" :disabled="busy" @click="read(item)">{{ i18n.ts._watchlist.read }}</button>
 		</div>
@@ -31,6 +31,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script setup lang="ts">
+import { editionTitle } from './kuping-media.js';
 import XCover from './kuping-cover.vue';
 import { watch } from 'vue';
 import { useWorkCalendar } from '@/composables/use-work-calendar.js';

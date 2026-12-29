@@ -55,8 +55,8 @@ function subtitleTab() {
 	account.canPublishSubtitles = false;
 	return render(defineComponent({
 		components: { SubtitleList },
-		props: ['active', 'workId'],
-		template: '<KeepAlive><SubtitleList v-if="active" :workId="workId"/></KeepAlive>',
+		props: ['active', 'workId', 'selectedEpisode'],
+		template: '<KeepAlive><SubtitleList v-if="active" :workId="workId" :selectedEpisode="selectedEpisode"/></KeepAlive>',
 	}), { props: { active: true, workId: row.work.id }, global: { stubs: {
 		MkA: { props: ['to'], template: '<a :href="to"><slot/></a>' },
 		MkUserName: true, MkAvatar: true, MkTime: true, MkLoading: true, MkError: true,
@@ -81,6 +81,26 @@ test('work subtitle tabs link to the exact public file batch and video episode w
 	expect(view.queryByRole('button')).toBeNull();
 	expect(write).not.toHaveBeenCalled();
 	expect(post).not.toHaveBeenCalled();
+});
+
+test('a selected episode overrides latest only when this edition contains it', async () => {
+	api.mockResolvedValueOnce([row]).mockResolvedValueOnce([{ ...row, latest: 3, selectedEpisode: 1 }]);
+	const view = subtitleTab();
+	await view.findByRole('link');
+	await view.rerender({ selectedEpisode: 1 });
+	const link = await view.findByRole('link');
+	expect(link.getAttribute('href')).toBe('/works/subtitles/edition?episode=1');
+	expect(link.textContent).toContain(i18n.tsx._watchlist.episode({ n: 1 }));
+	expect(api).toHaveBeenLastCalledWith('works/subtitles', expect.objectContaining({ episode: 1 }), undefined, expect.any(AbortSignal));
+});
+
+test('an unavailable episode explicitly labels the alternative before linking to it', async () => {
+	api.mockResolvedValue([{ ...row, latest: 3 }]);
+	const view = subtitleTab();
+	await view.rerender({ selectedEpisode: 2 });
+	const link = await view.findByRole('link');
+	expect(link.textContent).toContain(i18n.tsx._kuping.otherSubtitle({ n: 2 }));
+	expect(link.getAttribute('href')).toBe('/works/subtitles/edition?episode=3');
 });
 
 test('work subtitle tabs never keep another season, a late response or inaccessible entries on return', async () => {

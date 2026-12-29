@@ -16,9 +16,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<button v-if="discussion && work" class="_button" :class="feed.pill" :disabled="writing" @click="write()"><i class="_publishIcon" aria-hidden="true"></i> {{ i18n.ts._community.topicPost }}</button>
 		<button v-for="mode in (notes.length || busy || failed || more ? modes : [])" :key="mode" class="_button" :class="$style.sort" :aria-pressed="sort === mode" @click="changeSort(mode)">{{ mode === 'latest' ? kp.recentReviews : kp.popularReviews }}</button>
 	</div>
-	<small v-if="discussion">{{ kp.discussionHint }}</small>
 	<MkA v-if="discussion && work?.tag" :to="topicPath(work.tag)" class="_link" :class="$style.topic">#{{ work.tag }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
-	<div v-if="open && !busy && !failed && !more && !notes.length" :class="$style.empty">{{ discussion ? i18n.ts.noNotes : kp.essayEmpty }}</div>
+	<div v-if="open && !busy && !failed && !more && !notes.length" :class="$style.empty">{{ discussion ? kp.discussionHint : kp.essayEmpty }}</div>
 </section>
 <template v-if="open">
 	<slot :notes="notes" :busy="busy" :failed="failed" :more="more" :load="load" :footer="footer">
@@ -31,6 +30,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import { editionTitle } from './kuping-media.js';
 import { computed, onUnmounted, ref, shallowRef, watch } from 'vue';
 import type { entities } from 'misskey-js';
 import { url } from '@@/js/config.js';
@@ -46,6 +46,7 @@ import { useGlobalEvent } from '@/events.js';
 import { appendUnique, essayFooter, essayQuery, discussionQuery, isEssay, isReviewShare } from '@/utility/work-essay.js';
 import feed from './community-feed.module.scss';
 
+const emit = defineEmits<{ ready: [] }>();
 const props = defineProps<{ work?: entities.WorksShowResponse; discussion?: boolean; order?: 'latest' | 'hot' | 'following' }>();
 const kp = i18n.ts._kuping;
 const modes = ['latest', 'popular'] as const;
@@ -130,7 +131,10 @@ async function load() {
 		if (current === request) failed.value = true;
 	} finally {
 		window.clearTimeout(timer);
-		if (current === request) busy.value = false;
+		if (current === request) {
+			busy.value = false;
+			if (props.discussion && !disposed) emit('ready');
+		}
 	}
 }
 
@@ -151,7 +155,7 @@ async function write(initialText = '', spoiler = false): Promise<string | undefi
 			initialCw: spoiler ? kp.spoiler : undefined,
 			localDraftKey: 'essay:' + work.id + ':' + $i?.id,
 			workEssay: {
-				title: work.title,
+				title: editionTitle(work),
 				footer: footer.value,
 				onPublished: body => { published = body; },
 			},

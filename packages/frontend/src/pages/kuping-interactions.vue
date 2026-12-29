@@ -5,9 +5,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div :class="$style.actions">
-	<button class="_button" :disabled="busy || item.user.id === $i?.id" :aria-label="kp.likeReview" :aria-pressed="liked" @click="toggleLike">
+	<button v-if="item.user.id !== $i?.id" class="_button" :disabled="busy" :aria-label="kp.likeReview" :aria-pressed="liked" @click="toggleLike">
 		<i class="ti" :class="liked ? 'ti-heart-filled' : 'ti-heart'" aria-hidden="true"></i> {{ likes || kp.likeReview }}
 	</button>
+	<span v-else-if="likes"><i class="ti ti-heart" aria-hidden="true"></i> {{ likes }}</span>
 	<button class="_button" :aria-label="kp.replyReview" :aria-expanded="open" @click="toggle">
 		<i class="ti ti-message-circle" aria-hidden="true"></i> {{ open ? i18n.ts._community.collapseReplies : count ? i18n.tsx._community.expandReplies({ count }) : i18n.ts.reply }}
 	</button>
@@ -52,24 +53,39 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import { pleaseLogin } from '@/utility/please-login.js';
 import * as os from '@/os.js';
 
-const props = defineProps<{ item: entities.WorksRatingsResponse['reviews'][number]; workId: string; focused: boolean; replyId?: string }>();
+const props = defineProps<{ drafts?: Map<string, { text: string; spoiler: boolean; pending?: entities.WorksInteractRequest }>; item: entities.WorksRatingsResponse['reviews'][number]; workId: string; focused: boolean; replyId?: string }>();
 const emit = defineEmits<{ reload: []; report: [entities.UserLite, string] }>();
 const kp = i18n.ts._kuping;
 const target = { workId: props.workId, reviewId: props.item.reviewId };
 const liked = ref(props.item.liked);
 const likes = ref(props.item.likes);
 const count = ref(props.item.replies);
-const open = ref(props.focused && (count.value > 0 || !!props.replyId));
+const draft = props.drafts?.get(target.reviewId);
+const open = ref(!!draft || (props.focused && (count.value > 0 || !!props.replyId)));
 const busy = ref(false);
 const loading = ref(false);
 const failed = ref(false);
 const more = ref(false);
 const rows = shallowRef<entities.WorksRepliesResponse>([]);
-const spoiler = ref(props.item.spoiler);
+const spoiler = ref(props.item.spoiler || !!draft?.spoiler);
 const replyInput = ref<HTMLTextAreaElement>();
-const text = ref('');
+const text = ref(draft?.text ?? '');
 const length = computed(() => Array.from(text.value.trim()).length);
-let pending: entities.WorksInteractRequest | undefined;
+let pending = draft?.pending;
+watch([text, spoiler], () => {
+	if (text.value) props.drafts?.set(target.reviewId, { text: text.value, spoiler: spoiler.value, pending });
+	else props.drafts?.delete(target.reviewId);
+}, { flush: 'sync' });
+
+// A review can be remounted while its previous instance is still sending.
+watch(() => props.drafts?.get(target.reviewId), (current, previous) => {
+	if (!current && previous?.pending && previous.pending === pending && previous.text === text.value) {
+		pending = undefined;
+		text.value = '';
+		spoiler.value = props.item.spoiler;
+		void load(true);
+	}
+});
 
 watch(() => props.item, item => {
 	liked.value = item.liked;
@@ -140,7 +156,11 @@ async function send() {
 	if (pending?.body !== body || pending.spoiler !== spoiler.value) {
 		pending = { ...target, action: 'reply', replyId: crypto.randomUUID(), body, spoiler: spoiler.value };
 	}
+	const submitted = { text: text.value, spoiler: spoiler.value, pending };
+	props.drafts?.set(target.reviewId, submitted);
 	if (await act(pending)) {
+		// Clear only this submission, even if the text watcher was disposed by a sort.
+		if (props.drafts?.get(target.reviewId) === submitted) props.drafts.delete(target.reviewId);
 		pending = undefined;
 		text.value = '';
 		spoiler.value = props.item.spoiler;

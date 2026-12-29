@@ -115,49 +115,52 @@ SPDX-License-Identifier: AGPL-3.0-only
 <div ref="thread" data-scroll-anchor="work-thread" :class="[feed.tabs, $style.thread]" role="group" :aria-label="kp.name">
 	<button v-for="(label, key) in visibleSections" :key="key" class="_button" :aria-pressed="section === key" @click="selectSection(key)">{{ label }}</button>
 </div>
-<XSubtitles v-if="allowSubtitles && section === 'subtitles'" :key="work.id" :workId="work.id"/>
-<XEssays v-else-if="section === 'discussion'" :work="work" discussion/>
-<MkLoading v-else-if="loading && !summary"/>
-<MkError v-else-if="failed && !summary" @retry="loadReviews()"/>
-<XEssays v-else-if="summary" ref="essays" :work="work" :order="sort">
-	<template #default="{ notes, busy: fetching, failed: error, more: hasMore, load: loadMore, footer }">
-		<section v-if="summary && (!editing || summary.reviews.length || notes.length || summary.more || hasMore || failed || error || sort !== 'latest' || focus)" class="_panel" :class="$style.panel">
-			<MkError v-if="failed" @retry="loadReviews(true)"/>
-			<div :class="[$style.line, $style.reviewActions]">
-				<button v-if="!editing" class="_button" :class="feed.pill" :disabled="locked" @click="writeReview"><i class="ti ti-writing-sign" aria-hidden="true"></i> {{ kp.writeShortReview }}</button>
-				<button v-for="key in (summary.reviews.length || notes.length || summary.more || hasMore || sort !== 'latest' ? visibleSorts : [])" :key="key" class="_button" :class="$style.sort" :aria-pressed="sort === key" :disabled="busy || loading" @click="changeSort(key)">{{ sortLabels[key] }}</button>
-			</div>
-			<div v-if="sort === 'following'" :class="$style.hint">
-				<small>{{ summary.reviews.length || notes.length || fetching || hasMore || error ? kp.friendsHint : kp.friendsEmpty }}</small>
-				<MkA class="_link" to="/works/peers" @click.capture.exact="returnToFriends = true">{{ kp.peersTitle }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
-			</div>
-			<p v-else-if="!editing && !summary.reviews.length && !notes.length && !fetching && !hasMore && !error"><small>{{ kp.noReviews }}</small></p>
-			<small v-if="sort !== 'following' && focus && !summary.reviews.some(matches)">{{ kp.reviewGone }}</small>
-		</section>
-		<template v-for="row in merged(notes, hasMore && !(error && !notes.length)).items" :key="row.key">
-			<MkNote v-if="row.note" class="_panel" :data-scroll-anchor="row.note.id" :note="row.note" :workEssayFooter="footer" homeCard withHardMute/>
-			<article v-for="item in row.review ? [row.review] : []" :ref="el => { if (matches(item)) target = el as HTMLElement | null; }" :key="item.reviewId" class="_panel" :class="[$style.panel, $style.row, { [$style.focus]: matches(item) }]">
-				<MkAvatar :user="item.user" :class="$style.avatar"/>
-				<div>
-					<div :class="$style.line">
-						<MkUserName :user="item.user" class="_nowrap"/>
-						<b v-if="item.score">★ {{ item.score.toFixed(1) }}</b>
-						<small><MkTime :key="item.updatedAt" :time="item.updatedAt" mode="post"/></small>
-						<button v-if="$i && $i.id !== item.user.id" class="_button" :aria-label="i18n.ts.reportAbuse" @click="report(item.user, item.reviewId)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 22V4Q9 1 13 4T21 4V15Q17 18 13 15T5 15"/></svg></button>
-					</div>
-					<XSpoiler v-if="item.spoiler" :body="item.review"/>
-					<p v-else>{{ item.review }}</p>
-					<XInteractions :item="item" :workId="workId" :focused="matches(item)" :replyId="matches(item) ? replyId : undefined" @reload="loadReviews()" @report="(user, id) => report(user, item.reviewId, id)"/>
+<XSubtitles v-if="allowSubtitles && section === 'subtitles'" :key="work.id" :selectedEpisode="selectedEpisode" :workId="work.id" @ready="revealThread"/>
+<XEssays v-else-if="section === 'discussion'" :work="work" discussion @ready="revealThread"/>
+<div v-if="reviewsOpened" v-show="section === 'reviews'" :class="$style.reviews">
+	<MkLoading v-if="loading && !summary"/>
+	<MkError v-else-if="failed && !summary" @retry="loadReviews()"/>
+	<XEssays v-else-if="summary" ref="essays" :work="work" :order="sort">
+		<template #default="{ notes, busy: fetching, failed: error, more: hasMore, load: loadMore, footer }">
+			<section v-if="summary && (!editing || summary.reviews.length || notes.length || summary.more || hasMore || failed || error || sort !== 'latest' || focus)" class="_panel" :class="$style.panel">
+				<MkError v-if="failed" @retry="loadReviews(true)"/>
+				<div :class="[$style.line, $style.reviewActions]">
+					<button v-if="!editing" class="_button" :class="feed.pill" :disabled="locked" @click="writeReview"><i class="ti ti-edit" aria-hidden="true"></i> {{ entry.review ? kp.editReview : kp.writeShortReview }}</button>
+					<button v-for="key in (summary.reviews.length || notes.length || summary.more || hasMore || sort !== 'latest' ? visibleSorts : [])" :key="key" class="_button" :class="$style.sort" :aria-pressed="sort === key" :disabled="busy || loading" @click="changeSort(key)">{{ sortLabels[key] }}</button>
 				</div>
-			</article>
+				<div v-if="sort === 'following'" :class="$style.hint">
+					<small>{{ summary.reviews.length || notes.length || fetching || hasMore || error ? kp.friendsHint : kp.friendsEmpty }}</small>
+					<MkA class="_link" to="/works/peers" @click.capture.exact="returnToFriends = true">{{ kp.peersTitle }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+				</div>
+				<p v-else-if="!editing && !summary.reviews.length && !notes.length && !fetching && !hasMore && !error"><small>{{ kp.noReviews }}</small></p>
+				<small v-if="sort !== 'following' && focus && !summary.reviews.some(matches)">{{ kp.reviewGone }}</small>
+			</section>
+			<template v-for="row in merged(notes, hasMore && !(error && !notes.length)).items" :key="row.key">
+				<MkNote v-if="row.note" class="_panel" :data-scroll-anchor="row.note.id" :note="row.note" :workEssayFooter="footer" homeCard withHardMute/>
+				<article v-for="item in row.review ? [row.review] : []" :ref="el => { if (matches(item)) target = el as HTMLElement | null; }" :key="item.reviewId" class="_panel" :class="[$style.panel, $style.row, { [$style.focus]: matches(item) }]">
+					<MkAvatar :user="item.user" :class="$style.avatar"/>
+					<div>
+						<div :class="$style.line">
+							<MkUserName :user="item.user" class="_nowrap"/>
+							<b v-if="item.score">★ {{ item.score.toFixed(1) }}</b>
+							<small><MkTime :key="item.updatedAt" :time="item.updatedAt" mode="post"/></small>
+							<button v-if="$i && $i.id !== item.user.id" class="_button" :aria-label="i18n.ts.reportAbuse" @click="report(item.user, item.reviewId)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 22V4Q9 1 13 4T21 4V15Q17 18 13 15T5 15"/></svg></button>
+						</div>
+						<XSpoiler v-if="item.spoiler" :body="item.review"/>
+						<p v-else>{{ item.review }}</p>
+						<XInteractions :drafts="replies" :item="item" :workId="workId" :focused="matches(item)" :replyId="matches(item) ? replyId : undefined" @reload="loadReviews()" @report="(user, id) => report(user, item.reviewId, id)"/>
+					</div>
+				</article>
+			</template>
+			<MkButton v-if="(!error || !notes.length) && (summary.more || (hasMore && !error))" rounded :disabled="busy || fetching || loading" @click="loadNext(notes, hasMore && !error, loadMore)">{{ i18n.ts.showMore }}</MkButton>
 		</template>
-		<MkButton v-if="(!error || !notes.length) && (summary.more || (hasMore && !error))" rounded :disabled="busy || fetching || loading" @click="loadNext(notes, hasMore && !error, loadMore)">{{ i18n.ts.showMore }}</MkButton>
-	</template>
-</XEssays>
+	</XEssays>
+</div>
 </template>
 
 <script lang="ts" setup>
-import { computed, inject, nextTick, onMounted, onActivated, onDeactivated, onUnmounted, ref, shallowRef, watchEffect } from 'vue';
+import { editionTitle } from './kuping-media.js';
+import { computed, inject, nextTick, onMounted, onActivated, onDeactivated, onUnmounted, ref, shallowReactive, shallowRef, watch, watchEffect } from 'vue';
 import type { entities } from 'misskey-js';
 import { catalogueCategory } from '@/utility/interest-directory.js';
 import { journalLabels } from '@/utility/work-journal.js';
@@ -200,18 +203,51 @@ const sorts = ['latest', 'hot', 'following'] as const;
 const visibleSorts = $i ? sorts : sorts.slice(0, 2);
 const thread = shallowRef<HTMLElement | null>(null);
 
+// The loading placeholder can be shorter than the first post. Finish positioning
+// once the list renders, unless the user has already moved on.
+let alignment: AbortController | undefined;
+const threadReady = ref(false);
+
+function alignThread() {
+	alignment?.abort();
+	thread.value?.scrollIntoView({ block: 'start' });
+	if (section.value === 'reviews') return;
+	threadReady.value = false;
+	const controller = alignment = new AbortController();
+	const stop = () => controller.abort();
+	for (const event of ['wheel', 'touchstart', 'pointerdown', 'keydown']) {
+		window.addEventListener(event, stop, { passive: true, capture: true, signal: controller.signal });
+	}
+}
+
+function revealThread() {
+	threadReady.value = true;
+}
+
+async function finishAlignment() {
+	const current = alignment;
+	if (!current || current.signal.aborted || !threadReady.value || loading.value || libraryLoading.value) return;
+	// WebKit settles the scroll range a frame after the summary changes height.
+	await new Promise<void>(resolve => window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve())));
+	if (!current.signal.aborted && active.value && thread.value && thread.value.getBoundingClientRect().top > window.innerHeight / 2) {
+		thread.value.scrollIntoView({ block: 'start' });
+	}
+	current.abort();
+}
+
+onUnmounted(() => alignment?.abort());
+
 async function selectSection(key: keyof typeof sections) {
 	if (section.value === key) return;
 	if (key === 'subtitles' && (!allowSubtitles.value || !await pleaseLogin())) return;
 	section.value = key;
 	await nextTick();
-	// Keep the heading and first action visible when switching below a long synopsis.
-	thread.value?.scrollIntoView({ block: 'start' });
+	alignThread();
 }
 
 const sort = ref<typeof sorts[number]>('latest');
 const scorePicker = ref<InstanceType<typeof XStars>>();
-const props = defineProps<{ work: entities.WorksShowResponse; initialSection?: string; review?: string; reply?: string }>();
+const props = defineProps<{ work: entities.WorksShowResponse; selectedEpisode?: number; initialSection?: string; review?: string; reply?: string }>();
 const sortLabels = { latest: kp.recentReviews, hot: kp.popularReviews, following: kp.friendsTab };
 const states = ['want', 'doing', 'done'] as const;
 const labels = computed(() => {
@@ -255,6 +291,9 @@ const dirty = computed(() => {
 		(!!next.review.trim() && (current.spoiler !== next.spoiler || !!current.showcase !== !!next.showcase));
 });
 let offset = 0;
+let paged = false;
+// Keep unsent replies scoped to this work when a review moves off the current page.
+const replies = shallowReactive(new Map<string, { text: string; spoiler: boolean; pending?: entities.WorksInteractRequest }>());
 const summary = shallowRef<entities.WorksRatingsResponse>();
 // works/show already includes the public score. Distribution and personal
 // actions still require the separate reviews and library requests.
@@ -263,6 +302,7 @@ const caption = computed(() => ratingCaption(score.value.count, score.value.aver
 const loading = ref(false);
 let request: AbortController | undefined;
 const libraryLoading = ref(false);
+watch([threadReady, loading, libraryLoading], finishAlignment, { flush: 'post' });
 const libraryFailed = ref(false);
 let libraryRequest: AbortController | undefined;
 let scoreChanged = false;
@@ -350,9 +390,10 @@ async function loadReviews(returning = false) {
 		]);
 		if (current !== request) return;
 		if (returning) essays.value?.refreshFollowing();
-		if (returning && !changed && !scoreChanged && summary.value && sort.value !== 'following') {
+		if (returning && paged && !changed && !scoreChanged && summary.value && sort.value !== 'following') {
 			summary.value = { ...ratings, reviews: summary.value.reviews, more: summary.value.more };
 		} else {
+			paged = false;
 			offset = ratings.reviews.length;
 			summary.value = ratings;
 		}
@@ -403,7 +444,7 @@ async function save(data: entities.WorksRateRequest, refresh: boolean, publish =
 			history.value = [];
 			if (publish && $i) {
 				const link = url + '/works/' + workId + (savedReview ? '?review=' + savedReview : '');
-				const initialText = ['《' + props.work.title + '》' + (data.score ? ' ★ ' + data.score.toFixed(1) : ''), data.review, '[' + (savedReview ? kp.readReview : kp.name) + '](' + link + ')'].filter(Boolean).join('\n');
+				const initialText = ['《' + editionTitle(props.work) + '》' + (data.score ? ' ★ ' + data.score.toFixed(1) : ''), data.review, '[' + (savedReview ? kp.readReview : kp.name) + '](' + link + ')'].filter(Boolean).join('\n');
 				void os.post({ localDraftKey: `kuping:${workId}:${version}:${$i.id}`, initialText, initialCw: data.review && data.spoiler ? kp.spoiler : undefined });
 			}
 			scoreChanged = true;
@@ -530,6 +571,7 @@ onUnmounted(cancelLoad);
 let returning = false;
 onDeactivated(() => {
 	active.value = false;
+	alignment?.abort();
 	cancelLoad();
 	returning = true;
 });
@@ -550,6 +592,7 @@ async function changeSort(key: typeof sort.value) {
 	busy.value = true;
 	try {
 		const result = await misskeyApi('works/ratings', { workId, sort: key, ...location });
+		paged = false;
 		offset = result.reviews.length;
 		summary.value = result;
 		if (sort.value === key) essays.value?.refreshFollowing();
@@ -582,6 +625,7 @@ async function more() {
 		const start = Math.max(0, offset - 1);
 		const next = await misskeyApi('works/ratings', { workId, sort: sort.value, ...location, offset: start });
 		if (summary.value !== previous) return;
+		paged = true;
 		offset = start + next.reviews.length;
 		summary.value = { ...next, reviews: appendUnique(previous.reviews, next.reviews, row => row.reviewId) };
 	} catch {
@@ -599,14 +643,31 @@ async function report(user: entities.UserLite, owner: string, replyId?: string) 
 
 if (!focus && (props.initialSection === 'discussion' || (props.initialSection === 'subtitles' && allowSubtitles.value && $i))) {
 	section.value = props.initialSection;
-	onMounted(() => {
-		thread.value?.scrollIntoView({ block: 'start' });
-	});
+	onMounted(alignThread);
 }
+// Keep replies mounted once opened. Deep links to subtitles don't need the review list.
+const reviewsOpened = ref(section.value === 'reviews');
+watch(() => props.initialSection, value => {
+	if (focus) return;
+	const next = value === 'discussion' || (value === 'subtitles' && allowSubtitles.value && $i) ? value : 'reviews';
+	if (section.value === next) return;
+	section.value = next;
+	if (next !== 'reviews') void nextTick(() => {
+		if (active.value && section.value === next) alignThread();
+	});
+});
+watch(section, value => {
+	if (value === 'reviews') reviewsOpened.value = true;
+	if (focus || !active.value || router !== mainRouter || value === (props.initialSection ?? 'reviews')) return;
+	const route = mainRouter.currentRef.value;
+	if (route.route.path !== '/works/:workId' || route.props.get('workId') !== workId) return;
+	router.replace('/works/:workId', { params: { workId }, query: value === 'reviews' ? {} : { section: value } });
+});
 void load();
 </script>
 
 <style lang="scss" module>
+.reviews { display: contents; }
 .panel {
 	padding: clamp(15px, 3vw, 21px);
 	overflow-wrap: anywhere;

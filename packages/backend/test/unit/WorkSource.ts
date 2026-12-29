@@ -7,7 +7,7 @@ import { describe, expect, test } from 'vitest';
 import { alreadyKnown, approvedNewsDetail, newsNameKeys, newsTitle, uniqueNewsHit } from '@/misc/editorial-discovery.js';
 import { admissionIssue, editionTags, promotionalTitle, repairFields } from '@/misc/work-quality.js';
 import { archiveHits, archiveQuality, safeRequest } from '@/misc/work-archive.js';
-import { editionQuery, workQuery } from '@/misc/work-query.js';
+import { catalogueQuery, editionQuery, workQuery } from '@/misc/work-query.js';
 import { bangumiSchedule } from '@/misc/work-schedule.js';
 import { classifySeason, discoveryFeed, editorialGames, feedCandidates, gameSuggestions, matchesWorkTerm, readWork, reviewedGame, trendingShows, trendingSeasons } from '@/misc/work-source.js';
 
@@ -38,6 +38,24 @@ describe('catalogue source normalization', () => {
 		expect(feed(239).url).toContain('offset=4&year=1996');
 		expect(feed(240).year).toBe(2026);
 		expect(feed(241).year).toBeNull();
+	});
+
+	test('catalogue searches combine season and part without relaxing import matching', () => {
+		for (const term of ['星海S02P02', '《星海》第二季 第二部分', '星海 S2 Part 2', '星海 第02期 第2部分']) {
+			const query = catalogueQuery(term);
+			expect(query.words).toEqual(['星海']);
+			expect('星海 第二季 第二部分').toMatch(new RegExp(query.season!));
+			expect('星海 第十二季 第二部分').not.toMatch(new RegExp(query.season!));
+			expect('星海 s02p02').toMatch(new RegExp(query.part!));
+			expect('星海 第二季 第十二部分').not.toMatch(new RegExp(query.part!));
+			expect('星海 第二章').not.toMatch(new RegExp(query.part!));
+		}
+		expect('星海 第十二季').toMatch(new RegExp(catalogueQuery('星海 S12').season!));
+		expect(catalogueQuery('星海 S2 (2025)').year).toBe(2025);
+		for (const term of ['Cars 2', 'PS2', 'PS2 P2', '星海 P2', '星海篇']) {
+			expect(catalogueQuery(term)).toMatchObject({ season: null, part: null });
+		}
+		expect(editionQuery('星海S02P02').marker).toBeNull();
 	});
 
 	test('matches explicit season and part queries without broadening to a different edition', () => {

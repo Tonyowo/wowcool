@@ -4,7 +4,7 @@
  */
 
 import { publicWorkSubtitle } from '@/misc/public-work-subtitle.js';
-import { editionQuery } from '@/misc/work-query.js';
+import { catalogueFilter, catalogueQuery } from '@/misc/work-query.js';
 import { catalogueCategory, supportsSubtitles } from '@/misc/work-catalogue.js';
 import { Inject, Injectable } from '@nestjs/common';
 import { DataSource, In } from 'typeorm';
@@ -63,7 +63,7 @@ export const paramDef = {
 } as const;
 
 const latest = `WITH latest AS (
-	SELECT DISTINCT ON (w.id) r.*, w.id AS primary_id, ${catalogueCategory('w')} AS category, w."categoryName", w."searchText", w.year, w.title, w.aliases FROM work_rating r
+	SELECT DISTINCT ON (w.id) r.*, w.id AS primary_id, ${catalogueCategory('w')} AS category, w."categoryName", w."searchText", w."mediaInfo", w.year, w.title, w.aliases FROM work_rating r
 	JOIN community_work s ON s.id = r."workId" AND s.visible AND s."matchState" <> 'pending'
 	JOIN community_work w ON w.id = CASE WHEN s."matchState" = 'linked' THEN s."matchId" ELSE s.id END
 		AND w.visible AND ${catalogueCategory('w')} IS NOT NULL AND w."matchState" IN ('single', 'separate')
@@ -83,14 +83,14 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					COUNT(*) FILTER (WHERE status = 'dropped')::int AS dropped,
 					COUNT(*) FILTER (WHERE status = 'done')::int AS done,
 					COUNT(*) FILTER (WHERE score > 0)::int AS rated FROM latest`, [me.id]);
-			const { raw, words, year, marker } = editionQuery(ps.query ?? '');
+			const { raw, words, year, part, season, seasonField, edition } = catalogueQuery(ps.query ?? '');
 			const rows = await db.query<(MiWorkRating & { primary_id: string })[]>(latest + `
 				SELECT * FROM latest WHERE ($2::uuid IS NULL OR primary_id = $2)
 				AND ($3 = 'all' OR status = $3 OR ($3 = 'rated' AND score > 0) OR ($3 = 'showcase' AND showcase AND review <> ''))
 				AND ($5 = '' OR category = $5)
 				AND ($6 = '' OR strpos(lower(memo), $6) > 0 OR (
 					($9::int = 0 OR year = $9 OR strpos(title, $9::text) > 0 OR strpos(aliases, $9::text) > 0)
-					AND ($10::text IS NULL OR lower(title) ~ $10 OR lower(aliases) ~ $10)
+					AND ${catalogueFilter('latest', '$10', '$11', '$12', '$13')}
 					AND NOT EXISTS (SELECT 1 FROM unnest($8::text[]) AS word WHERE strpos("searchText", word) = 0
 						AND NOT EXISTS (SELECT 1 FROM community_work alt WHERE alt."matchId" = latest.primary_id
 							AND alt."matchState" = 'linked' AND alt.visible AND strpos(alt."searchText", word) > 0))
@@ -98,7 +98,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				ORDER BY CASE WHEN $7 = 'score' THEN score END DESC,
 					CASE WHEN $7 = 'finished' THEN "finishedOn" WHEN $7 = 'started' THEN "startedOn" END DESC,
 					"updatedAt" DESC, primary_id LIMIT 25 OFFSET $4`,
-			[me.id, ps.workId ?? null, ps.filter, ps.offset, ps.category ?? '', raw, ps.sort, words, year, marker]);
+			[me.id, ps.workId ?? null, ps.filter, ps.offset, ps.category ?? '', raw, ps.sort, words, year, part, season, seasonField, edition]);
 			const page = rows.slice(0, 24);
 			const works = await db.manager.findBy(MiCommunityWork, {
 				id: In(page.map(row => row.primary_id)), visible: true, matchState: In(['single', 'separate']),

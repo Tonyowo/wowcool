@@ -68,11 +68,15 @@ const chineseDigits = '零一二三四五六七八九';
 export function titleHasSeason(title: string, season: number) {
 	if (!Number.isInteger(season) || season < 1) return false;
 	const name = title.normalize('NFKC').replaceAll(/\s/g, '');
-	if (name.includes('第' + season + '季') || new RegExp('(?:^|[^a-z])(?:season|s)\\s*0*' + season + '(?![0-9])', 'i').test(title.normalize('NFKC'))) return true;
+	if (new RegExp('第0*' + season + '[季期]').test(name) || new RegExp('(?:^|[^a-z])(?:season|s)\\s*0*' + season + '(?![0-9])', 'i').test(title.normalize('NFKC'))) return true;
 	if (season > 99) return false;
 	const tens = Math.floor(season / 10);
 	const cn = (tens > 1 ? chineseDigits[tens] : '') + (tens ? '十' : '') + (season % 10 ? chineseDigits[season % 10] : '');
-	return name.includes('第' + cn + '季');
+	return name.includes('第' + cn + '季') || name.includes('第' + cn + '期');
+}
+
+function explicitSeason(title: string) {
+	return /第\s*[一二三四五六七八九十0-9]+\s*[季期]|(?:^|[^a-z])(?:season|s)\s*\d+/iu.test(title.normalize('NFKC'));
 }
 
 export function mediaProfile(text: string, title = '') {
@@ -85,7 +89,7 @@ export function mediaProfile(text: string, title = '') {
 			plain.push(part);
 			continue;
 		}
-		if (key === '季' && titleHasSeason(title, Number(part.slice(index + 1)))) continue;
+		if (key === '季' && explicitSeason(title)) continue;
 		fields.set(key, [...new Set(part.slice(index + 1).split('、').map(value => display(key, value.trim())).filter(Boolean))].join('、'));
 	}
 	const summary = ['地区', '季', '时长'].map(key => fields.get(key)).filter(Boolean);
@@ -98,8 +102,26 @@ export function mediaProfile(text: string, title = '') {
 
 // Search assistance only. Titles, records and links always use the exact work ID.
 export function gameVersionSearch(title: string) {
-	const stem = title.replace(/(?:[\s:：·-]+|(?<=[\p{Script=Han}]))(?:重制版|重製版|复刻版|復刻版|豪华版|豪華版|年度版|终极版|終極版|完整版|高清版|完全版|remake|remaster(?:ed)?|(?:deluxe|ultimate|complete|definitive|game of the year) edition|dlc)$/iu, '').trim();
-	return stem.length >= 2 ? stem : title;
+	const unwrapped = title.trim().replace(/(?:（([^（）]+)）|\(([^()]+)\)|【([^【】]+)】|\[([^\]]+)\])$/u, ' $1$2$3$4').trim();
+	const stem = unwrapped.replace(/(?:[\s:：·-]+|(?<=[\p{Script=Han}\d]))(?:重制版|重製版|复刻版|復刻版|豪华版|豪華版|年度版|终极版|終極版|完整版|高清版|完全版|remake|remaster(?:ed)?|(?:deluxe|ultimate|complete|definitive|game of the year) edition|dlc)$/iu, '').trim();
+	return stem !== unwrapped && stem.length >= 2 ? stem : title;
+}
+
+export function seasonLabel(work: { title: string; mediaInfo?: string }) {
+	const season = Number(/(?:^| · )季：(\d+)(?: · |$)/u.exec(work.mediaInfo ?? '')?.[1]);
+	return season && !explicitSeason(work.title) ? fmt.mediaSeasonNumber({ n: season }) : '';
+}
+
+export function editionTitle(work: { title: string; mediaInfo?: string }) {
+	return [work.title, seasonLabel(work)].filter(Boolean).join(' · ');
+}
+
+export function seriesSearch(title: string, mediaInfo: string) {
+	const name = title.normalize('NFKC').trim();
+	const stem = name
+		.replace(/(?:第\s*[一二三四五六七八九十0-9]+\s*(?:部分|章|篇)|(?<![a-z])part\s*\d+|(?<=(?<![a-z])s\s*\d+)\s*p\s*\d+)$/iu, '').trim()
+		.replace(/(?:第\s*[一二三四五六七八九十0-9]+\s*[季期]|(?<![a-z])(?:season|s)\s*\d+)$/iu, '').trim();
+	return stem.length >= 2 && (stem !== name || seasonLabel({ title, mediaInfo })) ? stem : '';
 }
 
 export function workHighlights(text: string, category?: string, title?: string) {
@@ -116,9 +138,10 @@ export function workHighlights(text: string, category?: string, title?: string) 
 	return { ...profile, highlights, remaining };
 }
 
-export function mediaLine(text: string) {
-	const { summary, subtitle, rows } = mediaProfile(text);
-	return [...summary, subtitle, ...rows.map(row => row.value)].filter(Boolean).join(' · ');
+export function mediaLine(text: string, title = '') {
+	const { summary, subtitle, rows, fields } = mediaProfile(text, title);
+	const details = rows.filter(row => row.label !== kp.mediaPlatform).map(row => row.value);
+	return [fields.get('平台'), ...summary, subtitle, ...details].filter(Boolean).join(' · ');
 }
 
 const jobs = new Map([

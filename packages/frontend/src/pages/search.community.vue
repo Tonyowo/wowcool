@@ -58,7 +58,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkA v-for="work in works" :key="'work-' + work.id" :to="'/works/' + work.id">
 				<XCover :work="work" :class="$style.poster"/>
 				<strong class="_nowrap">{{ work.title }}</strong>
-				<small>{{ [catalogueName(work.category, work.categoryName, work.parent), work.year].filter(Boolean).join(' · ') }}</small>
+				<small>{{ [catalogueName(work.category, work.categoryName, work.parent), seasonLabel(work), work.year].filter(Boolean).join(' · ') }}</small>
 			</MkA>
 			<MkA v-for="tag in topics" :key="'tag-' + tag" :to="topicPath(tag)">
 				<i class="ti ti-hash" aria-hidden="true"></i><strong class="_nowrap">{{ tag }}</strong><small>{{ i18n.ts._community.topic }}</small>
@@ -130,6 +130,7 @@ import { mainRouter, useRouter } from '@/router.js';
 import { randomId } from '@/utility/random-id.js';
 import { hiddenTopics, useSearchSuggestions } from '@/composables/use-search-suggestions.js';
 import XCover from './kuping-cover.vue';
+import { seasonLabel } from './kuping-media.js';
 import { catalogueName } from '@/utility/interest-directory.js';
 import { userPage } from '@@/js/user.js';
 import { matchingHistory, readSearch, saveSearch, takeSearch } from '@/utility/search-session.js';

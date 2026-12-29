@@ -17,9 +17,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkAvatar v-if="workId" :user="row.user" :class="$style.avatar" :link="false"/>
 			<XCover v-else :work="row.work" :class="$style.cover"/>
 			<div :class="$style.metadata">
-				<strong><MkUserName v-if="workId" :user="row.user"/><template v-else>{{ row.work.title }}</template></strong>
+				<strong><MkUserName v-if="workId" :user="row.user"/><template v-else>{{ editionTitle(row.work) }}</template></strong>
 				<span>{{ row.language }} · {{ subtitleFormatLabel(row.format) }} · {{ row.source }}</span>
-				<small><span>{{ row.latest ? i18n.tsx._watchlist.episode({ n: row.latest }) : l.batch }}</span> <MkTime :time="row.updatedAt"/></small>
+				<small v-if="selectedEpisode && !row.selectedEpisode && row.latest && row.latest !== selectedEpisode">{{ i18n.tsx._kuping.otherSubtitle({ n: selectedEpisode }) }}</small>
+				<small><span>{{ episodeLabel(row) }}</span> <MkTime :time="row.updatedAt"/></small>
 			</div>
 			<i class="ti ti-chevron-right" aria-hidden="true"></i>
 		</MkA>
@@ -36,6 +37,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import { editionTitle } from './kuping-media.js';
 import { defineAsyncComponent, onActivated, onBeforeUnmount, onDeactivated, ref, shallowRef, watch } from 'vue';
 import type { entities } from 'misskey-js';
 import { subtitleFormatLabel } from '@/utility/subtitle-format.js';
@@ -47,8 +49,9 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import XCover from './kuping-cover.vue';
 import feed from './community-feed.module.scss';
 
-const props = defineProps<{ workId?: string; drafts?: boolean }>();
+const props = defineProps<{ workId?: string; selectedEpisode?: number; drafts?: boolean }>();
 const router = useRouter();
+const emit = defineEmits<{ ready: [] }>();
 const base = '/works/subtitles/';
 const l = i18n.ts._subtitles;
 const states = ['public', 'draft', 'hidden'] as const;
@@ -59,8 +62,13 @@ const failed = ref(false);
 const more = ref(false);
 let request: AbortController | undefined;
 
+function episodeLabel(row: entities.WorksSubtitlesResponse[number]) {
+	const n = row.selectedEpisode ?? row.latest;
+	return n ? i18n.tsx._watchlist.episode({ n }) : l.batch;
+}
+
 function editionPath(row: entities.WorksSubtitlesResponse[number], editing: boolean) {
-	return base + (editing ? 'edit/' : '') + row.id + '?episode=' + row.latest;
+	return base + (editing ? 'edit/' : '') + row.id + '?episode=' + (row.selectedEpisode ?? row.latest);
 }
 
 async function load() {
@@ -71,7 +79,7 @@ async function load() {
 	failed.value = false;
 	try {
 		const result = await misskeyApi('works/subtitles', {
-			workId: props.workId, mine: !props.workId, state: state.value, offset: rows.value.length,
+			workId: props.workId, episode: props.selectedEpisode, mine: !props.workId, state: state.value, offset: rows.value.length,
 		}, undefined, current.signal);
 		if (current.signal.aborted) return;
 		more.value = result.length === 20;
@@ -81,7 +89,10 @@ async function load() {
 		if (request === current) failed.value = true;
 	} finally {
 		window.clearTimeout(timeout);
-		if (request === current) busy.value = false;
+		if (request === current) {
+			busy.value = false;
+			if (!current.signal.aborted) emit('ready');
+		}
 	}
 }
 
@@ -108,7 +119,7 @@ function start() {
 	});
 }
 
-watch([state, () => props.workId], reload, { immediate: true });
+watch([state, () => props.workId, () => props.selectedEpisode], reload, { immediate: true });
 let returning = false;
 onDeactivated(() => {
 	returning = true;

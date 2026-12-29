@@ -20,7 +20,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkA class="_panel" :class="[$style.panel, $style.row]" :to="'/works/' + work.id + (subtitleId ? '?section=subtitles' : '')">
 				<XCover :work="work" :class="$style.cover"/>
 				<div class="_gaps_s">
-					<strong>{{ work.title }}</strong>
+					<strong>{{ editionTitle(work) }}</strong>
 					<small v-if="work.year || work.total">{{ [work.year || '', work.total ? i18n.tsx._kuping.episodes({ n: work.total }) : ''].filter(Boolean).join(' · ') }}</small>
 				</div>
 				<i class="ti ti-chevron-right" aria-hidden="true"></i>
@@ -106,6 +106,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import { editionTitle } from './kuping-media.js';
 import { computed, onActivated, onBeforeUnmount, onDeactivated, reactive, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import type { entities } from 'misskey-js';
 import { url } from '@@/js/config.js';
@@ -199,11 +200,9 @@ watch([episodeList, episode], () => {
 
 function selectDetail(n: number) {
 	resource.value.episode = n;
-	if (router !== mainRouter) return;
-	// The same URL can be opened again from a list. Restore manual selection only on this history entry.
-	try {
-		window.history.replaceState({ ...window.history.state, subtitleSelection: { id: props.subtitleId, episode: n } }, '');
-	} catch { /* The current selection is still usable when history writes are unavailable. */ }
+	if (router === mainRouter && props.subtitleId && String(n) !== props.selected) {
+		router.replace('/works/subtitles/:subtitleId', { params: { subtitleId: props.subtitleId }, query: { episode: String(n) } });
+	}
 }
 
 function changeEpisode(event: Event) {
@@ -231,7 +230,7 @@ function select(n: number) {
 	confirmed.value = false;
 }
 
-async function load(keepEpisode?: number) {
+async function load() {
 	request?.abort();
 	const current = request = new AbortController();
 	loading.value = true;
@@ -262,8 +261,8 @@ async function load(keepEpisode?: number) {
 			const [result] = await misskeyApi('works/subtitles', { id: props.subtitleId ?? props.editionId, mine: !!props.editionId }, undefined, current.signal);
 			if (!result || current.signal.aborted || result.id !== (props.subtitleId ?? props.editionId) || !result.entries.length) return;
 			if (props.subtitleId && result.state !== 'public') return;
-			const selected = result.entries.find(item => keepEpisode == null ? String(item.episode) === props.selected : item.episode === keepEpisode);
-			if ((props.selected != null || keepEpisode != null) && !selected) return;
+			const selected = result.entries.find(item => String(item.episode) === props.selected);
+			if (props.selected != null && !selected) return;
 			row.value = result;
 			work.value = result.work;
 			video.value = isVideoFormat(result.format);
@@ -316,7 +315,7 @@ async function share() {
 			if (item?.id === r.work.id) shareTag = topicNames([item.tag])[0];
 		}
 		if (episode.value !== n) return;
-		const caption = ['《' + r.work.title + '》' + l.title, label(n), ...editionTags.value].join(' · ');
+		const caption = ['《' + editionTitle(r.work) + '》' + l.title, label(n), ...editionTags.value].join(' · ');
 		await os.post({
 			initialText: caption + '\n' + url + '/works/subtitles/' + r.id + '?episode=' + n,
 			initialHashtags: shareTag ? '#' + shareTag : undefined,
@@ -329,7 +328,7 @@ async function share() {
 
 function back() {
 	if (router === mainRouter && window.history.state?.fromApp) window.history.back();
-	else if (work.value) router.replace('/works/:workId', { params: { workId: work.value.id } });
+	else if (work.value) router.replace('/works/:workId', { params: { workId: work.value.id }, query: props.subtitleId ? { section: 'subtitles' } : {} });
 	else router.replace('/works');
 }
 
@@ -350,10 +349,18 @@ onActivated(() => {
 		return;
 	}
 	refreshOnReturn = false;
-	const previous = router === mainRouter ? window.history.state?.subtitleSelection : null;
-	void load(props.subtitleId && previous?.id === props.subtitleId ? previous.episode : undefined);
+	void load();
 });
-watch(() => [props.workId, props.editionId, props.subtitleId, props.selected], () => load(), { immediate: true });
+watch([() => props.workId, () => props.editionId, () => props.subtitleId, () => props.selected], ([, , id, selected]) => {
+	if (id && row.value?.id === id && !loading.value) {
+		const match = row.value.entries.find(item => String(item.episode) === selected);
+		if (match) {
+			select(match.episode);
+			return;
+		}
+	}
+	void load();
+}, { immediate: true });
 onBeforeUnmount(() => request?.abort());
 definePage(() => ({ title: heading.value, icon: 'ti ti-badge-cc' }));
 </script>

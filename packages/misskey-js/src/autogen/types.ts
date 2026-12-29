@@ -44235,6 +44235,7 @@ export interface operations {
                             category: string;
                             categoryName: string;
                             cover: string;
+                            mediaInfo?: string;
                             episodes: number;
                             watched: number;
                             tracking: boolean;
@@ -46435,6 +46436,7 @@ export interface operations {
                     id?: string;
                     workId?: string;
                     mine?: boolean;
+                    episode?: number;
                     /** @enum {string} */
                     state?: 'public' | 'draft' | 'hidden';
                     /** @default 0 */
@@ -46458,10 +46460,12 @@ export interface operations {
                         format: string;
                         source: string;
                         latest: number;
+                        selectedEpisode?: number;
                         work: {
                             id: string;
                             title: string;
                             cover: string;
+                            mediaInfo?: string;
                             year: number;
                             total: number;
                         };

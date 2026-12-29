@@ -25,9 +25,9 @@ export const meta = {
 		type: 'array', items: {
 			type: 'object', properties: {
 				id: text, revision: text, state: text, updatedAt: text,
-				language: text, format: text, source: text, latest: number,
+				language: text, format: text, source: text, latest: number, selectedEpisode: { ...number, optional: true },
 				work: { type: 'object', optional: false, nullable: false, properties: {
-					id: text, title: text, cover: text, year: number, total: number,
+					id: text, title: text, cover: text, mediaInfo: { ...text, optional: true }, year: number, total: number,
 				} },
 				user: { type: 'object', ref: 'UserLite', optional: false, nullable: false },
 				entries: { type: 'array', optional: false, nullable: false, items: {
@@ -42,6 +42,7 @@ export const paramDef = {
 	type: 'object',
 	properties: {
 		id: workIdParam, workId: workIdParam, mine: { type: 'boolean' },
+		episode: { type: 'integer', minimum: 1, maximum: 99999 },
 		state: { type: 'string', enum: ['public', 'draft', 'hidden'] },
 		offset: { type: 'integer', minimum: 0, maximum: 100000, default: 0 },
 	},
@@ -72,9 +73,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const members = await users.packMany([...new Set(rows.map(row => row.userId))], me, { schema: 'UserLite' });
 			return rows.map(({ id, state, revision, language, format, source, updatedAt, work, userId, entries }) => ({
 				id, state, revision, language, format, source, updatedAt: updatedAt.toISOString(),
-				work: { id: work.id, title: work.title, cover: work.cover, year: work.year, total: work.total },
+				work: { id: work.id, title: work.title, cover: work.cover, mediaInfo: work.mediaInfo, year: work.year, total: work.total },
 				user: members.find(u => u.id === userId)!,
 				latest: entries.some(e => !e.episode) ? 0 : Math.max(...entries.map(e => e.episode)),
+				selectedEpisode: ps.episode && entries.some(e => e.episode === ps.episode) ? ps.episode : undefined,
 				entries: ps.id ? entries : [],
 			}));
 		});

@@ -314,6 +314,7 @@ export const ROUTE_DEF = [{
 	loginRequired: true,
 }, {
 	path: '/works/subtitles/:subtitleId',
+	reuseOnQueryChange: true,
 	query: { episode: 'selected' },
 	component: page(() => import('@/pages/kuping-subtitles.vue')),
 	loginRequired: true,
@@ -325,6 +326,7 @@ export const ROUTE_DEF = [{
 	component: page(() => import('@/pages/kuping-character.vue')),
 }, {
 	path: '/works/:workId',
+	reuseOnQueryChange: ['section'],
 	query: { review: 'review', reply: 'reply', section: 'initialSection' },
 	component: page(() => import('@/pages/kuping-work.vue')),
 }, {

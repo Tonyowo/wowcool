@@ -781,3 +781,48 @@ test('existing animations refresh complete credits on demand with single-flight,
 		await db.destroy();
 	}
 });
+
+test('catalogue and library resolve the same edition despite conflicting aliases', async () => {
+	const db = await initTestDb(true);
+	const works = db.getRepository(MiCommunityWork);
+	const ids: string[] = [];
+	async function save(title: string, aliases: string, mediaInfo: string, category = 'tv') {
+		const id = randomUUID();
+		await works.insert({
+			id, category, categoryName: category === 'tv' ? '电视剧' : '游戏', tag: 'edition' + ids.length,
+			title, aliases, mediaInfo, parent: '', year: 2025, cover: '', description: '', total: 0, episodes: 0,
+			characters: [], searchText: (title + ' ' + aliases).normalize('NFKC').toLowerCase(), visible: true, featured: false, position: ids.length,
+		});
+		ids.push(id);
+		const rating = await api('works/rate', { workId: id, status: 'want', version: null, score: 0, review: '', spoiler: false }, member);
+		expect(rating.status).toBe(200);
+		return id;
+	}
+	try {
+		const part = await save('星海 第二季 第二部分', 'Star Sea', '季：1');
+		await save('星海 第二季 第十二部分', 'Star Sea S2 Part 2', '季：2');
+		await save('星海 第一季 第二部分', 'Star Sea S2 Part 2', '季：2');
+		await save('星海 第二季', 'Star Sea S1 Part 2', '');
+		await save('星海 第二部分', 'Star Sea S2 Part 1', '');
+		const spaced = await save('远山 S２ P２', '', '');
+		const tv = await save('长夜来信', '', '地区：CN · 季：2 · 类型：Drama');
+		await save('长夜来信', '长夜来信 S2', '季：12');
+		const dual = await save('雪原', 'Far S1 Part 1 / Far S2 Part 2', '');
+		const game = await save('晨光 2 豪华版', '', '', 'game');
+		const remake = await save('晨光 2（重制版）', '晨光 2 豪华版', '', 'game');
+		await save('晨光 12 豪华版', '', '', 'game');
+		for (const [query, expected] of [
+			['雪原 S1 Part 2', ''], ['雪原 S2 Part 1', ''], ['雪原 S2 Part 2', dual],
+			['晨光 2（豪华版）', game], ['晨光 2 豪华版', game], ['晨光 2 重制版', remake],
+			['星海 S2 Part 2', part], ['星海S02P02', part], ['长夜来信 第二季', tv], ['远山 S2 P2', spaced],
+		]) {
+			const search = await api('works/search', { query }, member);
+			expect(search.body.map(row => row.id)).toEqual(expected ? [expected] : []);
+			const library = await api('works/library', { query }, member);
+			expect(library.body.items.map(row => row.work.id)).toEqual(expected ? [expected] : []);
+		}
+	} finally {
+		if (ids.length) await works.delete(ids);
+		await db.destroy();
+	}
+});

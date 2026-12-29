@@ -22,7 +22,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<p>{{ kp.missing }}</p>
 			<MkA class="_link" to="/works">{{ kp.explore }}</MkA>
 		</section>
-		<XRatings v-else ref="ratings" :key="work.id + review + reply + initialSection" :initialSection="initialSection" :work="work" :review="review" :reply="reply">
+		<XRatings v-else ref="ratings" :key="work.id + review + reply" :selectedEpisode="selectedEpisode" :initialSection="initialSection" :work="work" :review="review" :reply="reply">
 			<template #intro>
 				<div :class="$style.intro">
 					<h1>{{ work.title }}</h1>
@@ -50,14 +50,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</div>
 					</dl>
 				</details>
-				<div v-if="game || sources.length" :class="$style.sources">
-					<MkA v-if="game" class="_link" :to="'/works?category=game&amp;q=' + encodeURIComponent(gameVersionSearch(work.title))"><i class="ti ti-list-search" aria-hidden="true"></i> {{ kp.findVersions }}</MkA>
+				<div v-if="relatedSearch || sources.length" :class="$style.sources">
+					<MkA v-if="relatedSearch" class="_link" :to="relatedSearch"><i class="ti ti-list-search" aria-hidden="true"></i> {{ game ? kp.findVersions : kp.findSeries }}</MkA>
 					<span v-if="sources.length">{{ kp.source }}</span>
 					<a v-for="url in sources" :key="url" :href="url" target="_blank" rel="noopener noreferrer" class="_link">{{ url.startsWith('https://bgm.tv/') ? 'Bangumi' : 'NeoDB' }} <i class="ti ti-external-link" aria-hidden="true"></i></a>
 				</div>
 			</template>
 			<XProgress v-if="$i && (game || reading)" :key="work.id" :workId="work.id" :game="game" :platforms="profile.platforms"/>
-			<XEpisodes v-if="count" :key="work.id" :work="work" :count="count" :today="today"/>
+			<XEpisodes v-if="count" :key="work.id" :work="work" :count="count" :today="today" @select="selectedEpisode = $event"/>
 			<section v-if="series && plans.length" class="_panel" :class="$style.panel">
 				<h2><i class="ti ti-clock-play" aria-hidden="true"></i> {{ kp.episodePlans }}</h2>
 				<small>{{ kp.episodeSource }}</small>
@@ -77,7 +77,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { catalogueCategory, catalogueName } from '@/utility/interest-directory.js';
-import { gameVersionSearch, workHighlights } from './kuping-media.js';
+import { gameVersionSearch, seriesSearch, workHighlights } from './kuping-media.js';
 import XProgress from './kuping-progress.vue';
 import XWorkAlerts from '@/pages/kuping-alerts.vue';
 import { useInterval } from '@@/js/use-interval.js';
@@ -109,6 +109,12 @@ const fmt = i18n.tsx._kuping;
 const work = shallowRef<entities.WorksShowResponse>();
 const category = computed(() => work.value && catalogueCategory(work.value.category, work.value.parent));
 const series = computed(() => category.value === 'anime' || category.value === 'tv');
+const relatedSearch = computed(() => {
+	const item = work.value;
+	if (!item) return '';
+	const term = game.value ? gameVersionSearch(item.title) : series.value ? seriesSearch(item.title, item.mediaInfo) : '';
+	return term ? '/works?category=' + category.value + '&q=' + encodeURIComponent(term) : '';
+});
 const profile = computed(() => workHighlights(work.value?.mediaInfo ?? '', category.value, work.value?.title));
 const game = computed(() => category.value === 'game');
 const reading = computed(() => ['manga', 'novel', 'book'].includes(work.value?.category ?? ''));
@@ -145,7 +151,10 @@ function back() {
 	else router.replace('/works');
 }
 
+const selectedEpisode = ref<number>();
+
 async function load() {
+	selectedEpisode.value = undefined;
 	request?.abort();
 	const current = new AbortController();
 	request = current;

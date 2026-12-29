@@ -14821,6 +14821,18 @@ export interface Locale extends ILocale {
          */
         "writeShortReview": string;
         /**
+         * レビューを編集
+         */
+        "editReview": string;
+        /**
+         * 第{n}話の感想
+         */
+        "episodeDiscussion": ParameterizedString<"n">;
+        /**
+         * 第{n}話は未収録。ほかの話数を表示
+         */
+        "otherSubtitle": ParameterizedString<"n">;
+        /**
          * 質問や考察、攻略情報はこちらへ。評価や感想はレビューへ。
          */
         "discussionHint": string;
@@ -16496,6 +16508,10 @@ export interface Locale extends ILocale {
          * 別バージョンを検索
          */
         "findVersions": string;
+        /**
+         * 同じシリーズを検索
+         */
+        "findSeries": string;
         /**
          * 更新・字幕通知
          */

@@ -30,13 +30,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkA :to="'/works/' + work.id">
 						<XCover :work="work"/>
 						<div>
-							<strong class="_nowrap">{{ work.title }}</strong>
+							<strong class="_nowrap">{{ editionTitle(work) }}</strong>
 							<small>{{ i18n.tsx._kuping.progress({ n: watched }) }} / {{ length }}</small>
-							<progress :aria-label="work.title" :max="length" :value="watched"></progress>
+							<progress :aria-label="editionTitle(work)" :max="length" :value="watched"></progress>
 						</div>
 					</MkA>
-					<button v-if="watched < work.episodes" class="_button" :aria-label="work.title + ' · ' + i18n.tsx._kuping.calendarContinue({ n: watched + 1 })" :title="i18n.tsx._kuping.calendarContinue({ n: watched + 1 })" :disabled="progressLoading || savingProgress" @click="advance(work.tag, watched)">+1</button>
-					<MkA v-else :to="'/works/' + work.id" :aria-label="work.title + ' · ' + kp.detailTitle" :class="$style.resume"><i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+					<button v-if="watched < work.episodes" class="_button" :aria-label="editionTitle(work) + ' · ' + i18n.tsx._kuping.calendarContinue({ n: watched + 1 })" :title="i18n.tsx._kuping.calendarContinue({ n: watched + 1 })" :disabled="progressLoading || savingProgress" @click="advance(work.tag, watched)">+1</button>
+					<MkA v-else :to="'/works/' + work.id" :aria-label="editionTitle(work) + ' · ' + kp.detailTitle" :class="$style.resume"><i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 				</div>
 			</div>
 		</section>
@@ -81,25 +81,25 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<label v-if="managing" :class="$style.pick">
 						<input v-model="selected" type="checkbox" :disabled="busy || (selected.length >= 24 && !selected.includes(item.work.id))" :value="item.work.id"/>
 						<XCover :work="item.work"/>
-						<strong class="_nowrap">{{ item.work.title }}</strong>
+						<strong :class="$style.workTitle">{{ item.work.title }}<span v-if="seasonLabel(item.work)" :class="$style.season">{{ seasonLabel(item.work) }}</span></strong>
 					</label>
 					<MkA v-else :to="'/works/' + item.work.id">
 						<XCover :work="item.work"/>
-						<strong :class="$style.workTitle" :title="item.work.title">{{ item.work.title }}</strong>
+						<strong :class="$style.workTitle" :title="editionTitle(item.work)">{{ item.work.title }}<span v-if="seasonLabel(item.work)" :class="$style.season">{{ seasonLabel(item.work) }}</span></strong>
 					</MkA>
-					<small class="_nowrap"><i v-if="item.showcase && item.review" class="ti ti-user-check" role="img" :title="kp.journalProfile" :aria-label="kp.journalProfile"></i> {{ catalogueName(item.work.category, item.work.categoryName, item.work.parent) }}{{ item.work.year ? ' · ' + item.work.year : '' }} <b v-if="item.score" :title="kp.myScore"><template v-if="!managing && result.items.length === 1"> · {{ kp.myScore }}&nbsp;</template>★ {{ item.score.toFixed(1) }}</b></small>
+					<small :class="$style.meta"><i v-if="item.showcase && item.review" class="ti ti-user-check" role="img" :title="kp.journalProfile" :aria-label="kp.journalProfile"></i> <span>{{ catalogueName(item.work.category, item.work.categoryName, item.work.parent) }}{{ item.work.year ? ' · ' + item.work.year : '' }}</span> <b v-if="item.score" :title="kp.myScore"><template v-if="!managing && result.items.length === 1"> · {{ kp.myScore }}&nbsp;</template>★ {{ item.score.toFixed(1) }}</b></small>
 					<small v-if="item.finishedOn && item.status === 'done'">{{ item.finishedOn }}</small>
 					<small v-else-if="item.work.episodes && item.status === 'doing' && watchlist?.has(item.work.tag)">{{ i18n.tsx._kuping.progress({ n: watchlist.get(item.work.tag)!.watched }) }}</small>
 					<div v-if="!managing" :class="$style.editions">
-						<MkA :to="'/works/' + item.work.id + '?section=discussion'" :aria-label="item.work.title + ' · ' + kp.discussion">
+						<MkA :to="'/works/' + item.work.id + '?section=discussion'" :aria-label="editionTitle(item.work) + ' · ' + kp.discussion">
 							<i class="ti ti-messages" aria-hidden="true"></i> {{ kp.discussion }}
 						</MkA>
-						<MkA v-if="item.hasSubtitles && catalogueCategory(item.work.category, item.work.parent) !== 'game'" :to="'/works/' + item.work.id + '?section=subtitles'" :aria-label="item.work.title + ' · ' + i18n.ts._subtitles.title">
+						<MkA v-if="item.hasSubtitles && catalogueCategory(item.work.category, item.work.parent) !== 'game'" :to="'/works/' + item.work.id + '?section=subtitles'" :aria-label="editionTitle(item.work) + ' · ' + i18n.ts._subtitles.title">
 							<i class="ti ti-badge-cc" aria-hidden="true"></i> {{ i18n.ts._subtitles.title }}
 						</MkA>
 					</div>
-					<button v-if="!managing && catalogueCategory(item.work.category, item.work.parent) === 'game'" class="_button" :aria-label="item.work.title + ' · ' + kp.playRecord" :class="$style.game" :aria-expanded="game?.id === item.work.id" @click="activeGame = item.work.id"><i class="ti ti-device-gamepad" aria-hidden="true"></i> {{ kp.playRecord }}</button>
-					<button v-if="!managing" class="_button" :class="$style.edit" :aria-label="item.work.title + ' · ' + kp.journal" @click="openJournal(item.work.id, load)">
+					<button v-if="!managing && catalogueCategory(item.work.category, item.work.parent) === 'game'" class="_button" :aria-label="editionTitle(item.work) + ' · ' + kp.playRecord" :class="$style.game" :aria-expanded="game?.id === item.work.id" @click="activeGame = item.work.id"><i class="ti ti-device-gamepad" aria-hidden="true"></i> {{ kp.playRecord }}</button>
+					<button v-if="!managing" class="_button" :class="$style.edit" :aria-label="editionTitle(item.work) + ' · ' + kp.journal" @click="openJournal(item.work.id, load)">
 						<i class="ti ti-notebook" aria-hidden="true"></i> {{ item.status === 'none' ? kp.setStatus : journalLabels(item.work.category, item.work.parent)[item.status] }}
 					</button>
 					<small v-else>{{ journalLabels(item.work.category, item.work.parent)[item.status] }}</small>
@@ -137,7 +137,7 @@ import { useRouter } from '@/router.js';
 import { definePage } from '@/page.js';
 import MkModalWindow from '@/components/MkModalWindow.vue';
 import MkButton from '@/components/MkButton.vue';
-import { mediaProfile } from './kuping-media.js';
+import { editionTitle, mediaProfile, seasonLabel } from './kuping-media.js';
 import XProgress from './kuping-progress.vue';
 import XCover from './kuping-cover.vue';
 import XFrame from './kuping-frame.vue';
@@ -393,6 +393,7 @@ definePage(() => ({ title: kp.library, icon: 'ti ti-books' }));
 }
 .game { min-height: 32px; font-size: 12px; color: var(--MI_THEME-accent); text-align: left; }
 .edit { display: block; width: 100%; color: var(--MI_THEME-accent); background: var(--MI_THEME-accentedBg); border-radius: 20px; margin-top: auto; min-height: 38px; font-size: 13px; }
+.season { display: block; white-space: nowrap; color: var(--home-muted, var(--MI_THEME-fg)); font-size: 12px; font-weight: 500; }
 .grid .workTitle {
 	display: -webkit-box;
 	-webkit-box-orient: vertical;
@@ -414,6 +415,18 @@ definePage(() => ({ title: kp.library, icon: 'ti ti-books' }));
 		> small { white-space: normal; }
 		.edit { width: fit-content; padding-inline: 16px; min-height: 42px; }
 	}
+}
+.grid .workTitle:has(.season) {
+	display: block;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+.grid article small.meta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 2px 5px;
+	b { white-space: nowrap; }
 }
 .grid article { display: flex; flex-direction: column; min-width: 0; small:last-of-type:not(:has(+ .game)) { margin-bottom: 7px; } }
 .stats {

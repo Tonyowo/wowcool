@@ -50,18 +50,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<span>{{ group.rows.length }}</span>
 				</div>
 				<article v-for="{ item, label, key, planned } in group.rows" :key="key" :data-scroll-anchor="key" :class="$style.row">
-					<MkA :to="selected === 'alerts' ? alertPath(item) : '/works/' + item.id" :aria-label="item.title" @click="selected === 'alerts' && read(item)"><XCover :work="item"/></MkA>
+					<MkA :to="selected === 'alerts' ? alertPath(item) : '/works/' + item.id" :aria-label="editionTitle(item)" @click="selected === 'alerts' && read(item)"><XCover :work="item"/></MkA>
 					<div>
-						<MkA :to="selected === 'alerts' ? alertPath(item) : '/works/' + item.id" @click="selected === 'alerts' && read(item)"><strong>{{ item.title }}</strong></MkA>
+						<MkA :to="selected === 'alerts' ? alertPath(item) : '/works/' + item.id" @click="selected === 'alerts' && read(item)"><strong>{{ editionTitle(item) }}</strong></MkA>
 						<small>{{ label }}</small>
 						<small>{{ catalogueName(item.category, item.categoryName) }}<template v-if="item.tracking && item.episodes"> · {{ fmt.progress({ n: item.watched }) }} / {{ item.episodes }}</template></small>
 						<div :class="$style.actions">
 							<button v-if="item.unread && selected === 'alerts'" class="_textButton" :disabled="busy" @click="read(item)">{{ i18n.ts._watchlist.read }}</button>
 							<button v-if="!planned && item.tracking && item.watched < item.episodes" class="_textButton" :disabled="progressLoading || savingProgress" @click="advance(item)">{{ fmt.calendarContinue({ n: item.watched + 1 }) }}</button>
-							<MkA class="_link" :to="topicPath(!planned && item.episodes ? episodeTag(item.tag, Math.min(item.watched + 1, item.episodes)) : item.tag)">{{ kp.discussion }}</MkA>
+							<MkA v-if="!planned && item.episodes" class="_link" :to="topicPath(episodeTag(item.tag, Math.min(item.watched + 1, item.episodes)))">{{ fmt.episodeDiscussion({ n: Math.min(item.watched + 1, item.episodes) }) }}</MkA>
+							<MkA v-else class="_link" :to="'/works/' + item.id + '?section=discussion'">{{ kp.discussion }}</MkA>
 						</div>
 					</div>
-					<button class="_button" :aria-label="item.title + ' · ' + (item.enabled ? kp.bellOn : kp.bellOff)" :aria-pressed="item.enabled" :disabled="busy" @click="toggle(item)">
+					<button class="_button" :aria-label="editionTitle(item) + ' · ' + (item.enabled ? kp.bellOn : kp.bellOff)" :aria-pressed="item.enabled" :disabled="busy" @click="toggle(item)">
 						<i class="ti" :class="item.enabled ? 'ti-bell' : 'ti-bell-off'" aria-hidden="true"></i>
 					</button>
 				</article>
@@ -73,6 +74,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script setup lang="ts">
+import { editionTitle } from './kuping-media.js';
 import { catalogueName } from '@/utility/interest-directory.js';
 import { useReadingPosition } from '@/composables/use-reading-position.js';
 import { computed, ref, useTemplateRef, watch } from 'vue';

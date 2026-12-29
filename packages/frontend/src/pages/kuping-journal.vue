@@ -14,7 +14,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div :class="$style.title">
 				<XCover :work="item.work" :class="$style.cover"/>
 				<div>
-					<strong>{{ item.work.title }}</strong>
+					<strong>{{ editionTitle(item.work) }}</strong>
 					<small>{{ catalogueName(item.work.category, item.work.categoryName, item.work.parent) }} <b v-if="item.score"> · ★ {{ item.score.toFixed(1) }}</b></small>
 					<small v-if="progress && item.work.episodes">{{ i18n.tsx._kuping.progress({ n: progress.watched }) }} / {{ item.work.episodes }}</small>
 				</div>
@@ -59,6 +59,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import { editionTitle } from './kuping-media.js';
 import { computed, onMounted, ref, shallowRef, useTemplateRef } from 'vue';
 import type { entities } from 'misskey-js';
 import { catalogueName } from '@/utility/interest-directory.js';
@@ -96,6 +97,7 @@ async function load() {
 	failed.value = false;
 	try {
 		const data = await misskeyApi('works/library', { workId: props.workId });
+		if (data.items[0] && data.items[0].work.id !== props.workId) throw new Error('Unexpected library entry');
 		item.value = data.items[0];
 		draft.value = item.value ? journalDraft(item.value) : undefined;
 		history.value = undefined;
