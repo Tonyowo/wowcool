@@ -18427,9 +18427,37 @@ export interface Locale extends ILocale {
          */
         "mediaAndData": string;
         /**
-         * ヘルプとアカウント切替
+         * ヘルプとサポート
          */
         "support": string;
+        /**
+         * アカウント管理
+         */
+        "accountHub": string;
+        /**
+         * このブラウザの全アカウントからログアウトし、端末の設定を消去します。必要な設定は先にバックアップしてください。アカウントは削除されません。
+         */
+        "browserLogout": string;
+        /**
+         * アカウントを完全に削除
+         */
+        "closePermanently": string;
+        /**
+         * 開発者向け設定
+         */
+        "developerTools": string;
+        /**
+         * 個別チャットで相手の名前を表示
+         */
+        "senderName": string;
+        /**
+         * パソコンで Enter キーで送信
+         */
+        "enterSend": string;
+        /**
+         * オンの場合は Shift + Enter で改行、オフの場合は Ctrl / ⌘ + Enter で送信します。タッチ端末では Enter で常に改行します。
+         */
+        "touchEnter": string;
         /**
          * 画像と動画のファイル名はアップロード時に自動でランダム化されます。
          */

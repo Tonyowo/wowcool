@@ -18,7 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkButton rounded type="submit" :disabled="locked">{{ i18n.ts.search }}</MkButton>
 		</form>
 		<MkLoading v-if="loading && !rows.length"/>
-		<p v-else-if="!rows.length && !failed" role="status">{{ i18n.ts.nothing }}</p>
+		<p v-else-if="!rows.length && !failed" role="status">{{ i18n.ts._communityLibrary.noResults }}</p>
 		<article v-for="row in rows" :key="row.eventId" class="_panel _gaps_s" :class="$style.card">
 			<header>
 				<MkA :to="'/works/' + row.workId" class="_link">{{ row.title }}</MkA>
@@ -130,6 +130,7 @@ function search() {
 }
 
 function switchTab(tab: State) {
+	if (locked.value || tab === state.value) return;
 	state.value = tab;
 	search();
 }
@@ -179,12 +180,11 @@ definePage(() => ({ title: kp.scoreAudit, icon: 'ti ti-file-star' }));
 	padding: 6px;
 	gap: 4px;
 	button {
-		flex: 1;
-		white-space: nowrap;
+		flex: 1 0 4em;
+		overflow-wrap: anywhere;
 		border-radius: 20px;
 		padding: 10px 4px;
-		font-size: 14px;
-		min-height: 40px;
+		min-height: 44px;
 		&[aria-pressed=true] { color: var(--MI_THEME-accent); background: var(--MI_THEME-accentedBg); font-weight: 600; }
 	}
 }

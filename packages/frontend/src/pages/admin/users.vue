@@ -33,17 +33,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</MkInput>
 				<small :class="$style.scope">{{ iAmAdmin ? i18n.ts._communityPanel.adminAccess : i18n.ts._communityPanel.staffAccess }}</small>
 			</div>
-			<div v-if="!expanded || filters.length" :class="$style.current">
+			<div v-if="!expanded || filters.length || searchUsername.trim()" :class="$style.current">
 				<small>{{ [activeOrigin === 'local' ? i18n.ts.local : '', ...filters].filter(Boolean).join(' · ') }}</small>
-				<button v-if="filters.length" type="button" class="_textButton" @click="resetQuery">{{ i18n.ts.reset }}</button>
+				<button v-if="filters.length || searchUsername.trim()" type="button" class="_textButton" @click="resetQuery">{{ i18n.ts.reset }}</button>
 			</div>
 
-			<MkPagination v-slot="{items}" :paginator="paginator">
-				<div :class="$style.users">
-					<MkA v-for="user in items" :key="user.id" :class="$style.user" :to="`/admin/user/${user.id}`">
-						<MkUserCardMini :user="user" :withChart="false"/>
-					</MkA>
-				</div>
+			<MkPagination :paginator="paginator">
+				<template #empty><MkResult type="empty" :text="i18n.ts.noUsers"/></template>
+				<template #default="{items}">
+					<div :class="$style.users">
+						<MkA v-for="user in items" :key="user.id" :class="$style.user" :to="`/admin/user/${user.id}`">
+							<MkUserCardMini :user="user" :withChart="false"/>
+						</MkA>
+					</div>
+				</template>
 			</MkPagination>
 		</div>
 	</div>

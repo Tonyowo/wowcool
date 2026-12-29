@@ -10,9 +10,19 @@ import Accounts from '@/pages/settings/accounts.vue';
 import { i18n } from '@/i18n.js';
 
 const actions = vi.hoisted(() => ({
-	confirm: vi.fn(), popupMenu: vi.fn(), alert: vi.fn(), getAccountWithSigninDialog: vi.fn(),
+	signout: vi.fn(), current: vi.fn(() => true), confirm: vi.fn(), popupMenu: vi.fn(), alert: vi.fn(), getAccountWithSigninDialog: vi.fn(),
 	getAccountWithSignupDialog: vi.fn(), removeAccount: vi.fn(), switchAccount: vi.fn(),
 }));
+vi.mock('@/signout.js', () => actions);
+vi.mock('@/pages/settings/session.js', () => ({ settingsSession: () => actions.current }));
+vi.mock('@/preferences.js', () => ({ prefer: { r: { devMode: { value: false } } } }));
+vi.mock('@/pages/settings/migration.vue', () => ({ default: {} }));
+vi.mock('@/components/MkButton.vue', () => ({ default: {} }));
+vi.mock('@/components/MkInfo.vue', () => ({ default: {} }));
+vi.mock('@/components/MkKeyValue.vue', () => ({ default: {} }));
+vi.mock('@/pages/settings/reveal-search.js', () => ({ useRevealSearch: () => ({}) }));
+vi.mock('@/components/MkRolePreview.vue', () => ({ default: {} }));
+vi.mock('@/components/MkFolder.vue', () => ({ default: { template: '<div/>' } }));
 vi.mock('@/i.js', () => ({ ensureSignin: () => ({ id: 'me', username: 'alice' }) }));
 vi.mock('@/instance.js', () => ({ instance: { disableRegistration: true } }));
 vi.mock('@/page.js', () => ({ definePage: vi.fn() }));
@@ -25,7 +35,8 @@ vi.mock('@/pages/settings/account-panel.vue', () => ({ default: { template: '<ma
 
 const global = { stubs: {
 	SearchMarker: { template: '<div><slot/></div>' },
-	MkAvatar: true, MkUserName: true,
+	MkAvatar: true, MkUserName: true, MkTime: true, MkKeyValue: true,
+	SearchLabel: { template: '<span><slot/></span>' },
 } };
 
 afterEach(() => {
@@ -62,4 +73,17 @@ test('switching and removing another account are distinct, and removal confirms 
 	await remove.action();
 	expect(actions.removeAccount).toHaveBeenCalledWith(host, 'bob', 'session');
 	expect(actions.alert).toHaveBeenCalledWith(expect.objectContaining({ text: i18n.ts._communityAccount.stale }));
+});
+
+test('sign out requires confirmation and the same active account', async () => {
+	const page = render(Accounts, { global });
+	const button = page.getByText(i18n.ts._communityPreferences.exitAccount);
+	actions.confirm.mockResolvedValueOnce({ canceled: true }).mockResolvedValue({ canceled: false });
+	await fireEvent.click(button);
+	expect(actions.signout).not.toHaveBeenCalled();
+	actions.current.mockReturnValueOnce(false);
+	await fireEvent.click(button);
+	expect(actions.signout).not.toHaveBeenCalled();
+	await fireEvent.click(button);
+	expect(actions.signout).toHaveBeenCalledOnce();
 });

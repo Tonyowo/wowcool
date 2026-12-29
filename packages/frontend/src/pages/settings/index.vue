@@ -71,10 +71,8 @@ import { hideList } from '@/utility/temporary-hide.js';
 import { visibleSettings } from '@/utility/settings-visibility.js';
 import { instance } from '@/instance.js';
 import { definePage, provideMetadataReceiver, provideReactiveMetadata } from '@/page.js';
-import * as os from '@/os.js';
 import { useRouter } from '@/router.js';
 import { store } from '@/store.js';
-import { signout } from '@/signout.js';
 import { filterSearchIndexes, genSearchIndexes } from '@/utility/inapp-search.js';
 
 const allSettings = await import('search-index:settings').then(({ searchIndexes }) => {
@@ -163,6 +161,11 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 		to: '/settings/profile',
 		active: ['profile', 'avatarDecoration'].includes(currentPage.value?.route.name ?? ''),
 	}, {
+		icon: 'ti ti-user-share',
+		text: prefs.accountHub,
+		to: '/settings/accounts',
+		active: currentPage.value?.route.name === 'accounts',
+	}, {
 		icon: 'ti ti-shield-check',
 		text: i18n.ts._communityAccount.security,
 		to: '/settings/security',
@@ -233,25 +236,6 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 		icon: 'ti ti-help-circle',
 		text: i18n.ts._communityGuide.help,
 		to: '/contact',
-	}, {
-		icon: 'ti ti-user-share',
-		text: i18n.ts._communityAccount.accounts,
-		to: '/settings/accounts',
-		active: currentPage.value?.route.name === 'accounts',
-	}, {
-		type: 'button',
-		icon: 'ti ti-power',
-		text: prefs.exitAccount,
-		action: async () => {
-			const { canceled } = await os.confirm({
-				type: 'warning',
-				title: i18n.ts.logoutConfirm,
-				text: i18n.ts.logoutWillClearClientData,
-			});
-			if (canceled) return;
-			signout();
-		},
-		danger: true,
 	}],
 }]);
 

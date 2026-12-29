@@ -73,10 +73,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 				</form>
 			</article>
-			<small v-if="!rows.length">{{ userId != null ? labels.conflict : i18n.ts.nothing }}</small>
+			<small v-if="!rows.length" role="status">{{ userId != null ? labels.conflict : i18n.ts.noUsers }}</small>
 			<div class="_buttons">
-				<MkButton v-if="offset" rounded :disabled="locked" @click="move(-1)">{{ i18n.ts.goBack }}</MkButton>
-				<MkButton v-if="more" rounded :disabled="locked" @click="move(1)">{{ i18n.ts.next }}</MkButton>
+				<MkButton v-if="offset && userId == null" rounded :disabled="locked" @click="move(-1)">{{ i18n.ts.goBack }}</MkButton>
+				<MkButton v-if="more && userId == null" rounded :disabled="locked" @click="move(1)">{{ i18n.ts.next }}</MkButton>
 			</div>
 		</template>
 	</div>

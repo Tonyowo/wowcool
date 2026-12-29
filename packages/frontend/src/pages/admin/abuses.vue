@@ -42,12 +42,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 		<div class="_panel _gaps_s" :class="$style.controls">
 			<div :class="$style.heading">
-				<h2>{{ labels.queue }}</h2>
+				<h2>{{ stateDef.find(item => item.value === state)?.label }}</h2>
 				<button type="button" class="_button" :class="$style.toggle" :aria-expanded="expanded" @click="expanded = !expanded">
 					<i class="ti ti-filter" aria-hidden="true"></i>{{ i18n.ts.filter }}
 				</button>
 			</div>
-			<small v-if="!expanded && selectedFilters.length" :class="$style.filters">{{ selectedFilters.join(' · ') }}</small>
+			<div v-if="selectedFilters.length" :class="$style.heading">
+				<small v-if="!expanded" :class="$style.filters">{{ selectedFilters.join(' · ') }}</small>
+				<button type="button" class="_textButton" @click="resetOrigins">{{ i18n.ts.reset }}</button>
+			</div>
 			<div v-if="expanded" :class="$style.inputs">
 				<MkSelect v-model="state" :items="stateDef">
 					<template #label>{{ i18n.ts.state }}</template>
@@ -120,7 +123,6 @@ const { model: targetUserOrigin, def: targetUserOriginDef } = useMkSelect({ item
 
 const expanded = ref(false);
 const selectedFilters = computed(() => [
-	state.value !== 'unresolved' && state.value !== 'reviewable' && stateDef.find(item => item.value === state.value)?.label,
 	targetUserOrigin.value !== 'combined' && labels.targetSource + ' · ' + origins.find(item => item.value === targetUserOrigin.value)?.label,
 	reporterOrigin.value !== 'combined' && labels.reporterSource + ' · ' + origins.find(item => item.value === reporterOrigin.value)?.label,
 ].filter(Boolean));
@@ -166,6 +168,9 @@ onDeactivated(() => { active = false; });
 function selectQueue(key: 'unresolved' | 'reviewable') {
 	expanded.value = false;
 	state.value = key;
+}
+
+function resetOrigins() {
 	reporterOrigin.value = 'combined';
 	targetUserOrigin.value = 'combined';
 }
@@ -200,7 +205,7 @@ const headerActions = computed(() => iAmModerator ? [{
 }] : []);
 
 definePage(() => ({
-	title: i18n.ts.abuseReports,
+	title: labels.queue,
 	icon: 'ti ti-exclamation-circle',
 }));
 </script>
@@ -254,8 +259,9 @@ definePage(() => ({
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		flex-direction: column;
-		padding: 14px 4px;
+		flex-wrap: wrap;
+		min-height: 52px;
+		padding: 8px 4px;
 		border-radius: 14px;
 		background: var(--MI_THEME-bg);
 		gap: 6px;
@@ -268,7 +274,8 @@ definePage(() => ({
 		}
 
 		b {
-			font-size: 1.7em;
+			order: 1;
+			font-size: 1.25em;
 		}
 
 		&[aria-pressed=true] {
@@ -276,7 +283,7 @@ definePage(() => ({
 			box-shadow: inset 0 0 0 1px var(--MI_THEME-accent);
 		}
 
-		&:hover {
+		&:hover:not([aria-pressed=true]) {
 			background: var(--MI_THEME-panelHighlight);
 			text-decoration: none;
 		}

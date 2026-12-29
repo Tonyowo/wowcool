@@ -29,8 +29,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</dl>
 	<button v-if="!loadingTotals && !totals" type="button" class="_textButton" @click="loadTotals">{{ i18n.ts._viewFeedback.failed }} · {{ i18n.ts.retry }}</button>
 	<div :class="$style.period">
-		<strong>{{ labels.live }}</strong>
-		<small v-if="week">{{ week.start }} – {{ week.end }}</small>
+		<div>
+			<strong>{{ labels.live }}</strong>
+			<small v-if="week">{{ week.start }} – {{ week.end }}</small>
+		</div>
+		<MkA class="_link" to="/admin/community-pulse">{{ labels.title }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 	</div>
 	<MkError v-if="failed" @retry="load(true)"/>
 	<MkLoading v-else-if="week === undefined || (loading && !week)"/>
@@ -42,10 +45,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div><b>{{ item.data.value }}</b> <small>{{ item.data.fraction }}</small></div>
 			</div>
 		</div>
-		<footer>
-			<small v-if="cards.some(item => item.data.value === '—')">{{ labels.privacy }}</small>
-			<MkA class="_link" to="/admin/community-pulse">{{ labels.title }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
-		</footer>
+		<small v-if="cards.some(item => item.data.value === '—')">{{ labels.privacy }}</small>
 	</template>
 </section>
 </template>
@@ -130,7 +130,7 @@ onMounted(load);
 }
 
 .summary {
-	header, header > div, .period, footer {
+	header, header > div, .period, .period > div {
 		display: flex;
 		align-items: center;
 		gap: 6px 12px;
@@ -149,10 +149,9 @@ onMounted(load);
 		&[aria-disabled=false]:hover, &:focus-visible { background: var(--MI_THEME-accentedBg); }
 	}
 
-	footer {
+	.period {
 		justify-content: space-between;
-		font-size: .94rem;
-		a { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; margin-inline-start: auto; }
+		a { font-size: .94rem; display: inline-flex; align-items: center; gap: 4px; min-height: 44px; margin-inline-start: auto; }
 	}
 	small { color: var(--home-muted, var(--MI_THEME-fg)); font-size: .88rem; }
 }
@@ -180,7 +179,7 @@ onMounted(load);
 	}
 }
 
-.period { border-top: 1px solid var(--MI_THEME-divider); padding-top: 12px; margin-top: 6px; }
+.period { border-top: 1px solid var(--MI_THEME-divider); padding-top: 4px; margin-top: 6px; }
 
 .grid {
 	display: grid;

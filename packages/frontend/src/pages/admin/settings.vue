@@ -9,10 +9,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<SearchMarker path="/admin/settings" :label="i18n.ts._communityPanel.siteBasics" :keywords="['general', 'settings']" icon="ti ti-world-cog">
 			<div class="_gaps_m">
 				<SearchMarker v-slot="slotProps" :keywords="['information', 'meta']">
-					<MkFolder :defaultOpen="slotProps.isParentOfTarget || !meta.name || !meta.maintainerEmail">
+					<MkFolder :defaultOpen="slotProps.isParentOfTarget || !meta.name || !meta.maintainerName || !meta.maintainerEmail || !meta.inquiryUrl">
 						<template #caption>{{ infoForm.savedState.name }}</template>
 						<template #icon><SearchIcon><i class="ti ti-info-circle"></i></SearchIcon></template>
-						<template #label><SearchLabel>{{ i18n.ts.info }}</SearchLabel></template>
+						<template #label><SearchLabel>{{ i18n.ts.basicInfo }}</SearchLabel></template>
 						<template v-if="infoForm.modified.value" #footer>
 							<MkFormFooter :form="infoForm"/>
 						</template>

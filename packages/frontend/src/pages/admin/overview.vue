@@ -14,17 +14,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<XUsers/>
 		</section>
 
-		<MkFolder :class="$style.full" :canPage="false" @opened="showActivity = true">
+		<MkFolder :class="$style.full" :canPage="false" @opened="showActivity = true" @closed="showActivity = false">
 			<template #icon><i class="ti ti-chart-grid-dots" aria-hidden="true"></i></template>
 			<template #label>{{ i18n.ts._communityPanel.activityMap }}</template>
 			<XHeatmap v-if="showActivity"/>
 		</MkFolder>
-		<MkFolder :class="$style.full" :canPage="false" @opened="showVisits = true">
+		<MkFolder :class="$style.full" :canPage="false" @opened="showVisits = true" @closed="showVisits = false">
 			<template #icon><i class="ti ti-chart-bar" aria-hidden="true"></i></template>
 			<template #label>{{ i18n.ts._communityPulse.legacyVisits }}</template>
 			<XActiveUsers v-if="showVisits"/>
 		</MkFolder>
-		<MkFolder :class="$style.full" :canPage="false" @opened="showRetention = true">
+		<MkFolder :class="$style.full" :canPage="false" @opened="showRetention = true" @closed="showRetention = false">
 			<template #icon><i class="ti ti-calendar-repeat" aria-hidden="true"></i></template>
 			<template #label>{{ i18n.ts._communityPulse.legacyRetention }}</template>
 			<small>{{ i18n.ts._communityPulse.legacyHint }}</small>

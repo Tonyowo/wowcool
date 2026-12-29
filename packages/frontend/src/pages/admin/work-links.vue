@@ -17,9 +17,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkInput v-model="query" type="search" :disabled="busy || !!editing" :maxLength="120"><template #label>{{ kp.search }}</template></MkInput>
 			<MkButton rounded type="submit" :disabled="busy || !!editing">{{ i18n.ts.search }}</MkButton>
 		</form>
-		<MkError v-if="failed" @retry="load()"/>
-		<MkLoading v-else-if="loading"/>
-		<p v-else-if="!rows.length" role="status">{{ kp.reviewEmpty }}</p>
+		<MkLoading v-if="loading"/>
+		<p v-else-if="!rows.length && !failed" role="status">{{ kp.reviewEmpty }}</p>
 		<template v-else>
 			<article v-for="row in rows" :key="row.work.id" class="_panel _gaps" :class="$style.card">
 				<strong v-if="row.target"><i class="ti ti-link" aria-hidden="true"></i> {{ row.explicit ? kp.sameId : row.state === 'pending' ? kp.sameTag : kp.manualMatch }}</strong>
@@ -29,10 +28,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<div>
 							<small v-if="row.target">{{ work.id === row.work.id ? kp.incoming : kp.primary }}</small>
 							<strong>{{ work.title }}</strong>
-							<small>{{ [work.categoryName, work.year || '', work.total ? i18n.tsx._kuping.episodes({ n: work.total }) : '', work.mediaInfo, work.aliases].filter(Boolean).join(' · ') }}</small>
+							<small>{{ [work.categoryName, work.year || '', work.total ? i18n.tsx._kuping.episodes({ n: work.total }) : '', reviewInfo(work).summary].filter(Boolean).join(' · ') }}</small>
 							<a v-if="work.sourceUrl" :href="work.sourceUrl" class="_link" target="_blank" rel="noopener noreferrer">{{ work.sourceUrl.startsWith('https://bgm.tv/') ? 'Bangumi' : 'NeoDB' }} <i class="ti ti-external-link" aria-hidden="true"></i></a>
 							<MkA v-if="!row.hidden" style="margin-inline-start: 6px;" :to="'/works/' + work.id" class="_link">{{ i18n.ts._communityWorks.work }}</MkA>
 						</div>
+						<details v-if="reviewInfo(work).details" :class="$style.metadata">
+							<summary>{{ i18n.ts.details }}</summary>
+							<small>{{ reviewInfo(work).details }}</small>
+						</details>
 					</div>
 				</div>
 				<XEdit v-if="editing === row.work.id" :row="row" @cancel="editing = ''" @saved="refresh"/>
@@ -62,7 +65,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</template>
 			</article>
 		</template>
-		<MkButton v-if="more" full rounded :disabled="busy || !!editing" @click="load(true)">{{ i18n.ts.more }}</MkButton>
+		<MkError v-if="failed" @retry="load(rows.length > 0)"/>
+		<MkButton v-else-if="more" full rounded :disabled="busy || !!editing" @click="load(true)">{{ i18n.ts.more }}</MkButton>
 	</div>
 </PageWithHeader>
 </template>
@@ -152,6 +156,17 @@ function choose(row: Row) {
 
 watch(term, () => results.value = undefined);
 
+// Keep season, edition, platform and unknown fields visible when comparing candidates.
+function reviewInfo(work: Row['work']) {
+	const summary: string[] = [];
+	const credits: string[] = [];
+	for (const field of (work.mediaInfo ?? '').split(' · ')) {
+		if (/^(主演|编剧|导演)[：:]/.test(field)) credits.push(field);
+		else if (field) summary.push(field);
+	}
+	return { summary: summary.join(' · '), details: [...credits, work.aliases].filter(Boolean).join(' · ') };
+}
+
 function label(work: Row['work']) {
 	return [work.title, work.year || '', work.total ? i18n.tsx._kuping.episodes({ n: work.total }) : '', work.sourceUrl ? (work.sourceUrl.startsWith('https://bgm.tv/') ? 'Bangumi' : 'NeoDB') : ''].filter(Boolean).join(' · ');
 }
@@ -208,7 +223,8 @@ definePage(() => ({ title: kp.links, icon: 'ti ti-file-settings' }));
 	flex-wrap: wrap;
 	gap: 4px;
 	> button {
-		flex: 1 0 84px;
+		flex: 1 0 3.6em;
+		overflow-wrap: anywhere;
 		min-height: 44px;
 		border-radius: 20px;
 		&[aria-pressed=true] {
@@ -219,11 +235,16 @@ definePage(() => ({ title: kp.links, icon: 'ti ti-file-settings' }));
 	}
 }
 .search { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 12px; }
+.metadata {
+	grid-column: 1 / -1;
+	summary { color: var(--MI_THEME-accent); cursor: pointer; padding-block: 6px; }
+}
 .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 14px; }
 .item {
 	display: grid;
 	grid-template-columns: 72px minmax(0, 1fr);
-	gap: 14px;
+	gap: 4px 14px;
+	align-content: start;
 	align-items: center;
 	line-height: 1.65;
 	small, strong { display: block; }

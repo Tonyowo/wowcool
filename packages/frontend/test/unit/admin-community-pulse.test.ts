@@ -146,8 +146,11 @@ test('the dashboard distinguishes no data from a failed request and keeps its de
 	load.mockResolvedValueOnce([]).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([previous, current, live]);
 	const page = render(Stats, { global });
 	expect(await page.findByText(i18n.ts.nothing)).toBeTruthy();
+	const link = page.getByRole('link', { name: labels.title });
 	await fireEvent.click(page.getByRole('button', { name: i18n.ts.reload }));
-	await fireEvent.click(await page.findByText('retry'));
+	const retry = await page.findByText('retry');
+	expect(page.getByRole('link', { name: labels.title })).toBe(link);
+	await fireEvent.click(retry);
 	expect(await page.findByText('10')).toBeTruthy();
 	expect(page.getByRole('link', { name: labels.title }).getAttribute('href')).toBe('/admin/community-pulse');
 });

@@ -66,6 +66,28 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 		</details>
 	</SearchMarker>
+	<template v-if="$i.policies.chatAvailability !== 'unavailable'">
+		<SearchMarker :keywords="['chat', 'messaging', i18n.ts.directMessage]" icon="ti ti-messages">
+			<details v-reveal-search :class="ui.details">
+				<summary><span :class="ui.sectionTitle"><i class="ti ti-messages" aria-hidden="true"></i><SearchLabel>{{ i18n.ts.chat }}</SearchLabel></span></summary>
+				<SearchMarker :keywords="['sender', i18n.ts._settings._chat.showSenderName]">
+					<MkPreferenceContainer k="chat.showSenderName">
+						<MkSwitch v-model="chatShowSenderName">
+							<template #label><SearchLabel>{{ i18n.ts._communityPreferences.senderName }}</SearchLabel></template>
+						</MkSwitch>
+					</MkPreferenceContainer>
+				</SearchMarker>
+				<SearchMarker :keywords="['send', 'enter', 'newline', i18n.ts._chat.newline, i18n.ts._settings._chat.sendOnEnter]">
+					<MkPreferenceContainer k="chat.sendOnEnter">
+						<MkSwitch v-model="chatSendOnEnter">
+							<template #label><SearchLabel>{{ i18n.ts._communityPreferences.enterSend }}</SearchLabel></template>
+							<template #caption>{{ labels.touchEnter }}</template>
+						</MkSwitch>
+					</MkPreferenceContainer>
+				</SearchMarker>
+			</details>
+		</SearchMarker>
+	</template>
 	<p :class="ui.hint">{{ labels.deviceSave }}</p>
 	<details v-reveal-search :class="ui.details">
 		<summary>{{ i18n.ts.advancedSettings }}</summary>
@@ -208,7 +230,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 									</MkPreferenceContainer>
 								</SearchMarker>
 
-								<SearchMarker :keywords="['pinned', 'list']">
+								<SearchMarker v-if="!prefer.r.communityDesktopNavigation.value" :keywords="['pinned', 'list', 'classic-sidebar']">
 									<MkFolder>
 										<template #label><SearchLabel>{{ i18n.ts.pinnedList }}</SearchLabel></template>
 										<!-- 複数ピン止め管理できるようにしたいけどめんどいので一旦ひとつのみ -->
@@ -406,47 +428,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</div>
 					</MkFolder>
 				</SearchMarker>
-
-				<template v-if="$i.policies.chatAvailability !== 'unavailable'">
-					<SearchMarker v-slot="slotProps" :keywords="['chat', 'messaging']">
-						<MkFolder :canPage="!slotProps.isParentOfTarget" :defaultOpen="slotProps.isParentOfTarget">
-							<template #label><SearchLabel>{{ i18n.ts.directMessage }}</SearchLabel></template>
-							<template #icon><SearchIcon><i class="ti ti-messages"></i></SearchIcon></template>
-
-							<div class="_gaps_s">
-								<SearchMarker :keywords="['show', 'sender', 'name']">
-									<MkPreferenceContainer k="chat.showSenderName">
-										<MkSwitch v-model="chatShowSenderName">
-											<template #label><SearchLabel>{{ i18n.ts._settings._chat.showSenderName }}</SearchLabel></template>
-										</MkSwitch>
-									</MkPreferenceContainer>
-								</SearchMarker>
-
-								<SearchMarker :keywords="['send', 'enter', 'newline']">
-									<MkPreferenceContainer k="chat.sendOnEnter">
-										<MkSwitch v-model="chatSendOnEnter">
-											<template #label><SearchLabel>{{ i18n.ts._settings._chat.sendOnEnter }}</SearchLabel></template>
-											<template #caption>
-												<div class="_gaps_s">
-													<div>
-														<b>{{ i18n.ts._settings.ifOn }}:</b>
-														<div>{{ i18n.ts._chat.send }}: Enter</div>
-														<div>{{ i18n.ts._chat.newline }}: Shift + Enter</div>
-													</div>
-													<div>
-														<b>{{ i18n.ts._settings.ifOff }}:</b>
-														<div>{{ i18n.ts._chat.send }}: Ctrl + Enter</div>
-														<div>{{ i18n.ts._chat.newline }}: Enter</div>
-													</div>
-												</div>
-											</template>
-										</MkSwitch>
-									</MkPreferenceContainer>
-								</SearchMarker>
-							</div>
-						</MkFolder>
-					</SearchMarker>
-				</template>
 
 				<SearchMarker v-slot="slotProps" :keywords="['accessibility']">
 					<MkFolder :canPage="!slotProps.isParentOfTarget" :defaultOpen="slotProps.isParentOfTarget">

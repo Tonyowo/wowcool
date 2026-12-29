@@ -8,21 +8,26 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div v-if="iAmModerator" class="_spacer _gaps" :class="$style.page" style="--MI_SPACER-w: 900px;">
 		<form :class="$style.row" @submit.prevent="search">
 			<input v-model="query" type="search" maxlength="100" :disabled="busy" :placeholder="t.search" :aria-label="t.search">
-			<button class="_button" :disabled="busy" type="submit"><i class="ti ti-search"></i> {{ i18n.ts.search }}</button>
+			<button class="_button" :disabled="busy" type="submit"><i class="ti ti-search" aria-hidden="true"></i> {{ i18n.ts.search }}</button>
 		</form>
 		<div :class="$style.row">
 			<small>{{ t.audit }}</small>
-			<MkA class="_link" to="/admin/abuses">{{ i18n.ts.abuseReports }}</MkA>
+			<MkA class="_link" to="/admin/abuses">{{ i18n.ts._communityModeration.queue }}</MkA>
 		</div>
 		<MkLoading v-if="busy && !rows.length"/>
 		<button v-if="failed" class="_button" :disabled="busy" @click="loadRooms(rows.length > 0)">{{ i18n.ts.error }} · {{ i18n.ts.retry }}</button>
-		<MkInfo v-else-if="!busy && !rows.length">{{ i18n.ts.nothing }}</MkInfo>
+		<MkInfo v-else-if="!busy && !rows.length">{{ i18n.ts._communityLibrary.noResults }}</MkInfo>
 		<section v-for="row in rows" :key="row.room.id" class="_panel _gaps_s" :class="$style.card">
-			<h3><i class="ti ti-users-group"></i> {{ row.room.name }}</h3>
+			<h3>{{ row.room.name }}</h3>
+			<small :class="$style.policy">
+				<i :class="visibility[row.room.discoverability].icon" aria-hidden="true"></i>
+				{{ visibility[row.room.discoverability].label }}
+				<template v-if="!row.room.isPaused"> · {{ row.room.allowJoinRequest && row.room.joinPolicy !== 'invite_only' ? group.approval : group.inviteOnly }}</template>
+			</small>
 			<div :class="$style.row">
 				<MkAvatar :user="row.room.owner" style="width: 28px; height: 28px;"/>
-				<MkA class="_link" :to="'/admin/user/' + row.room.ownerId">@{{ row.room.owner.username }}</MkA>
-				<small>{{ i18n.ts.members }} · {{ row.room.memberCount }}</small>
+				<MkA class="_link" :to="'/admin/user/' + row.room.ownerId">{{ group.owner }} · @{{ row.room.owner.username }}</MkA>
+				<small>{{ i18n.tsx._groupChat.members({ n: row.room.memberCount }) }}</small>
 			</div>
 			<small :class="$style.row">
 				<span>{{ i18n.ts.createdAt }} <MkTime :time="row.room.createdAt" mode="detail"/></span>
@@ -75,6 +80,12 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 type Row = Endpoints['admin/chat-rooms']['res'][number];
 type Action = Endpoints['admin/moderate-chat-room']['req']['action'];
 const t = i18n.ts._roomModeration;
+const group = i18n.ts._groupChat;
+const visibility = {
+	public: { label: group.listed, icon: 'ti ti-world' },
+	private: { label: group.privateGroup, icon: 'ti ti-lock' },
+	unlisted: { label: group.linkOnly, icon: 'ti ti-link' },
+};
 const query = ref('');
 let filter = '';
 const rows = ref<Row[]>([]);
@@ -206,7 +217,10 @@ definePage(() => ({ title: i18n.ts._communityPanel.groupAdmin, icon: 'ti ti-mess
 	small { color: var(--MI_THEME-fgTransparentWeak, var(--MI_THEME-fg)); }
 }
 
+.policy { display: block; line-height: 1.6; }
 .card {
+	border: 1px solid var(--MI_THEME-divider);
+	border-radius: var(--MI-radius);
 	padding: clamp(14px, 3vw, 22px);
 	h3 { margin: 0; font-size: 1.08em; }
 	article { border-top: 1px solid var(--MI_THEME-divider); padding-top: 14px; }

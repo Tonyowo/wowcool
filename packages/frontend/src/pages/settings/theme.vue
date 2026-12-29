@@ -28,7 +28,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 	<p :class="ui.hint">{{ labels.instant }}</p>
 	<details v-reveal-search :class="ui.details">
-		<summary>{{ i18n.ts.advancedSettings }}</summary>
+		<summary>{{ prefer.r.devMode.value ? i18n.ts.advancedSettings : i18n.ts.syncBetweenDevices }}</summary>
 		<div class="_gaps_m">
 			<MkA v-if="prefer.r.devMode.value" to="/theme-editor" :class="ui.row"><i class="ti ti-brush" aria-hidden="true"></i><span>{{ i18n.ts._toolbox.edit }}</span><i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 			<SearchMarker :keywords="['sync', 'themes', 'devices']">
