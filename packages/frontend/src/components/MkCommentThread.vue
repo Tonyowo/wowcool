@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div ref="thread" :class="$style.thread" :data-comment-thread="note.id" :data-restricted-thread="restricted || undefined">
 	<button v-if="tracking" ref="back" type="button" class="_button" :class="[$style.loadReplies, $style.back]" @click="leaveConversation">
-		<i class="ti ti-arrow-left" aria-hidden="true"></i>{{ i18n.ts._messageCenter.returnToReply }}
+		<i class="ti ti-arrow-left" aria-hidden="true"></i>{{ i18n.ts._communityContent.allComments }}
 	</button>
 	<MkNote v-if="!authorOnly" :data-comment-id="note.id" :returnToChild="note.id === trail.at(-1)?.parent" :note="note" :postAuthorId="postAuthorId" compact @returnToReply="returnToReply">
 		<template #replyPreview>
@@ -44,14 +44,22 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</MkInfo>
 			<MkInfo v-if="truncated" warn>{{ i18n.ts._community.threadLimit }}</MkInfo>
 			<MkError v-if="error" @retry="loadReplies()"/>
-			<MkLoading v-else-if="loading"/>
-			<MkButton v-else-if="hasMore" @click="loadReplies()">{{ i18n.ts._community.olderReplies }}</MkButton>
-			<MkResult v-else-if="visibleReplies.length === 0 && !missingTarget" type="empty" :text="authorOnly ? i18n.ts._community.noAuthorComments : undefined"/>
+			<MkLoading v-else-if="loading && !cursor"/>
+			<MkResult v-else-if="!hasMore && visibleReplies.length === 0 && !missingTarget" type="empty" :text="authorOnly ? i18n.ts._community.noAuthorComments : undefined"/>
 		</template>
 	</div>
-	<div v-if="!authorOnly && canExpand && !tracking" :class="$style.threadActions">
+	<div v-if="!tracking && (authorOnly ? showMore : canExpand)" :class="[$style.threadActions, { [$style.authorActions]: authorOnly }]">
 		<button
-			ref="toggle" type="button" class="_button" :class="$style.loadReplies"
+			v-if="showMore" type="button" class="_button" :class="$style.loadReplies"
+			:aria-controls="replyListId" :aria-busy="loading || undefined" :aria-disabled="loading || undefined"
+			@click="loadMore($event)"
+		>
+			<MkLoading v-if="loading" em aria-hidden="true"/>
+			<i v-else class="ti ti-chevron-down" aria-hidden="true"></i>
+			<span>{{ i18n.ts._community.olderReplies }}</span>
+		</button>
+		<button
+			v-if="!authorOnly" ref="toggle" type="button" class="_button" :class="$style.loadReplies"
 			:aria-controls="loaded && !previewReply ? replyListId : undefined" :aria-expanded="expanded" @click="toggleReplies($event.detail === 0)" @keydown.enter.stop.prevent="!$event.repeat && toggleReplies(true)"
 		>
 			<i aria-hidden="true" class="ti" :class="expanded ? 'ti-chevron-up' : 'ti-chevron-down'"></i>
@@ -253,7 +261,9 @@ const truncated = ref(false);
 const error = ref(false);
 const threadNoteIds = new Set([props.note.id]);
 const deleted = new Set<string>();
-let cursor: string | undefined;
+const cursor = ref<string>();
+const showMore = computed(() => expanded.value && hasMore.value && !error.value && !!cursor.value);
+const oldestFirst = computed(() => props.authorOnly ? props.oldestFirst : !props.resumeReplyId);
 let reloadPending = false;
 
 onMounted(() => {
@@ -282,6 +292,26 @@ async function toggleReplies(keyboard = false) {
 	}
 }
 
+async function loadMore(event: MouseEvent) {
+	if (loading.value) return;
+	const button = event.currentTarget;
+	const previous = event.detail === 0 && button === window.document.activeElement
+		? new Set(visibleReplies.value.map(item => item.id)) : null;
+	await loadReplies();
+	// Continue from the first new reply without moving keyboard focus if the reader moved on.
+	if (!previous) return;
+	await nextTick();
+	if (!expanded.value || tracking.value || error.value || !replyList.value) return;
+	const active = window.document.activeElement;
+	if (active !== button && active !== window.document.body) return;
+	for (const item of replyList.value.querySelectorAll<HTMLElement>('[data-comment-id]')) {
+		if (item.dataset.commentId && !previous.has(item.dataset.commentId)) {
+			item.focus();
+			break;
+		}
+	}
+}
+
 // The preview and full reply share this cache across expand/collapse.
 useGlobalEvent('noteUpdated', updated => {
 	const index = replies.value.findIndex(reply => reply.id === updated.id);
@@ -304,21 +334,23 @@ useGlobalEvent('noteDeleted', id => {
 
 useGlobalEvent('notePosted', posted => {
 	if (posted.userId && posted.userId !== $i?.id) return;
+	if (props.authorOnly && posted.userId !== props.note.userId) return;
 	if (posted.id && (deleted.has(posted.id) || replies.value.some(item => item.id === posted.id))) return;
+	if (posted.replyId == null) return;
 	if (tracking.value && pathItems.value.some(reply => reply.id === posted.replyId)) {
 		if (!pathItems.value.some(reply => reply.id === posted.id)) pathItems.value.push(posted);
-		threadNoteIds.add(posted.id);
-		if (hasMore.value) recentIds.add(posted.id);
-		replies.value.push(posted);
-		return;
+	} else {
+		if (!threadNoteIds.has(posted.replyId)) return;
+		stopPath();
 	}
-	if (posted.replyId == null || (!threadNoteIds.has(posted.replyId) && !(props.authorOnly && posted.userId === props.postAuthorId))) return;
-	stopPath();
-	if (posted.id && !props.authorOnly && !props.resumeReplyId) {
+	if (posted.id) {
 		expanded.value = true;
 		threadNoteIds.add(posted.id);
-		if (hasMore.value) recentIds.add(posted.id);
-		replies.value.push(posted);
+		// Notification pages prepend older results. Author pages may run in either
+		// direction. Only reserve space at the end when paging towards newer IDs.
+		if (hasMore.value && oldestFirst.value) recentIds.add(posted.id);
+		if (props.authorOnly && !props.oldestFirst) replies.value.unshift(posted);
+		else replies.value.push(posted);
 		// Keep the current page, including its retry action, while older replies load.
 		if (!loaded.value) void loadReplies();
 		return;
@@ -331,7 +363,7 @@ async function reloadReplies() {
 	reloadPending = false;
 	recentIds.clear();
 	replies.value = [];
-	cursor = undefined;
+	cursor.value = undefined;
 	await loadReplies();
 }
 
@@ -344,17 +376,16 @@ async function loadReplies(open = true) {
 	error.value = false;
 	try {
 		// Sort top-level comments independently. Keep each conversation in reading order.
-		const oldestFirst = props.authorOnly ? props.oldestFirst : !props.resumeReplyId;
 		let response = await misskeyApi('notes/replies-thread', {
 			noteId: props.note.id,
 			// Deep links may need a larger first page. Ordinary threads open one short page at a time.
-			limit: props.resumeReplyId && cursor == null ? 100 : pageSize,
+			limit: props.resumeReplyId && cursor.value == null ? 100 : pageSize,
 			authorOnly: props.authorOnly,
-			oldestFirst,
-			...(oldestFirst ? { sinceId: cursor } : { untilId: cursor }),
+			oldestFirst: oldestFirst.value,
+			...(oldestFirst.value ? { sinceId: cursor.value } : { untilId: cursor.value }),
 		});
 		const target = props.resumeReplyId;
-		if (target && !props.authorOnly && !cursor && response.hasMore && !response.items.some(item => item.id === target)) {
+		if (target && !props.authorOnly && !cursor.value && response.hasMore && !response.items.some(item => item.id === target)) {
 			// Jump directly to the visible page ending at an older reply. Do not scan
 			// all intervening pages or bypass the server's thread visibility filter.
 			const after = await misskeyApi('notes/replies-thread', {
@@ -366,17 +397,17 @@ async function loadReplies(open = true) {
 				if (around.items[0]?.id === target) response = around;
 			}
 		}
-		if (response.hasMore && (!response.nextCursor || response.nextCursor === cursor)) throw new Error('Invalid reply cursor');
+		if (response.hasMore && (!response.nextCursor || response.nextCursor === cursor.value)) throw new Error('Invalid reply cursor');
 		for (const reply of response.items) {
 			if (!deleted.has(reply.id)) threadNoteIds.add(reply.id);
 			if (recentIds.delete(reply.id)) replies.value = replies.value.filter(item => item.id !== reply.id);
 		}
 		const existing = new Set(replies.value.map(item => item.id));
 		const page = response.items.filter(item => !existing.has(item.id) && !deleted.has(item.id));
-		if (!props.authorOnly && !oldestFirst) replies.value.unshift(...page.reverse());
+		if (!props.authorOnly && !oldestFirst.value) replies.value.unshift(...page.reverse());
 		else replies.value.splice(replies.value.length - recentIds.size, 0, ...page);
 		if (!response.hasMore) recentIds.clear();
-		cursor = response.nextCursor ?? undefined;
+		cursor.value = response.nextCursor ?? undefined;
 		hasMore.value = response.hasMore;
 		truncated.value = response.truncated;
 	} catch { error.value = true; } finally {
@@ -449,6 +480,11 @@ async function loadReplies(open = true) {
 	gap: 0 16px;
 
 	> .loadReplies { margin-inline-start: 0; }
+
+	&.authorActions {
+		margin-inline: var(--inset, 16px);
+		justify-content: center;
+	}
 }
 
 .replies {

@@ -231,8 +231,30 @@ function getTokenAfter(offset: number) {
 	return getTokenBoundaries().find(segment => segment.start === offset);
 }
 
+const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+
+function adjacentCaret(offset: number, backwards: boolean) {
+	const token = backwards ? getTokenBefore(offset) : getTokenAfter(offset);
+	if (token) return backwards ? token.start : token.end;
+
+	// DOM offsets are UTF-16 units. Never split a supplementary Han character
+	// or a letter and its tone mark when the next key inserts a line break.
+	const part = graphemes.segment(renderedText.value).containing(backwards ? offset - 1 : offset);
+	if (!part) return offset;
+	return backwards ? part.index : part.index + part.segment.length;
+}
+
+// Keep this marker local to an unchanged edit. A user-entered space, an
+// existing draft or pasted text must never be consumed with the emoji.
+let emojiSpace: { text: string; offset: number } | null = null;
+
+function rememberEmojiSpace(text: string, offset: number | null) {
+	emojiSpace = offset == null ? null : { text, offset };
+}
+
 watch(() => props.modelValue, (value) => {
 	const next = value ?? '';
+	if (emojiSpace?.text !== next) emojiSpace = null;
 	if (composing.value || next === renderedText.value) return;
 
 	const selection = focused.value ? getSelectionRange() : null;
@@ -740,33 +762,21 @@ function getTokenCaretOffsetFromPointer(ev: PointerEvent) {
 	if (editorEl.value == null) return null;
 
 	const tokenEls = Array.from(editorEl.value.querySelectorAll<HTMLElement>('[data-raw]'));
-	let best: { offset: number; distance: number } | null = null;
-
 	for (const tokenEl of tokenEls) {
 		const raw = tokenEl.dataset.raw;
 		if (raw == null) continue;
 
 		const rects = Array.from(tokenEl.getClientRects());
 		for (const rect of rects) {
-			const verticalTolerance = Math.max(4, rect.height * 0.35);
-			if (ev.clientY < rect.top - verticalTolerance || ev.clientY > rect.bottom + verticalTolerance) continue;
-
+			// Snap only inside the token. A wide work chip must not capture
+			// clicks on several characters of adjacent editable text.
+			if (ev.clientX < rect.left || ev.clientX > rect.right || ev.clientY < rect.top || ev.clientY > rect.bottom) continue;
 			const start = getPointOffset(tokenEl, 0);
-			const end = start + raw.length;
-			const midpoint = rect.left + (rect.width / 2);
-			const offset = ev.clientX < midpoint ? start : end;
-			const boundary = ev.clientX < midpoint ? rect.left : rect.right;
-			const distance = Math.abs(ev.clientX - boundary);
-			const horizontalTolerance = Math.max(10, rect.width * 0.75);
-
-			if (distance > horizontalTolerance) continue;
-			if (best == null || distance < best.distance) {
-				best = { offset, distance };
-			}
+			return ev.clientX < rect.left + rect.width / 2 ? start : start + raw.length;
 		}
 	}
 
-	return best?.offset ?? null;
+	return null;
 }
 
 function focus() {
@@ -802,7 +812,12 @@ function replaceSelection(value: string, options: ApplyTextUpdateOptions = {}) {
 }
 
 function replaceRange(start: number, end: number, value: string, options: ApplyTextUpdateOptions = {}) {
-	const nextText = renderedText.value.slice(0, start) + value + renderedText.value.slice(end);
+	const removesEmoji = value === '' && end > start && emojiSpace?.text === renderedText.value && emojiSpace.offset === end;
+	// Retain a single separator while consecutive custom emoji still need it.
+	const retainSpace = removesEmoji && getTokenBefore(start)?.type === 'customEmoji';
+	const after = renderedText.value.slice(removesEmoji && !retainSpace ? end + 1 : end);
+	const nextText = renderedText.value.slice(0, start) + value + after;
+	rememberEmojiSpace(nextText, retainSpace ? start : null);
 	const nextCursor = start + value.length;
 	applyTextUpdate(nextText, nextCursor, nextCursor, options);
 }
@@ -815,9 +830,7 @@ function deleteBackward(options: ApplyTextUpdateOptions = {}) {
 	}
 	if (start === 0) return;
 
-	const token = getTokenBefore(start);
-	const deleteStart = token?.start ?? Math.max(0, start - 1);
-	replaceRange(deleteStart, end, '', options);
+	replaceRange(adjacentCaret(start, true), end, '', options);
 }
 
 function deleteForward(options: ApplyTextUpdateOptions = {}) {
@@ -828,9 +841,7 @@ function deleteForward(options: ApplyTextUpdateOptions = {}) {
 	}
 	if (end >= renderedText.value.length) return;
 
-	const token = getTokenAfter(end);
-	const deleteEnd = token?.end ?? Math.min(renderedText.value.length, end + 1);
-	replaceRange(start, deleteEnd, '', options);
+	replaceRange(start, adjacentCaret(end, false), '', options);
 }
 
 function normalizeFromDom(afterComposition = false) {
@@ -968,7 +979,7 @@ function onPointerUp(ev: PointerEvent) {
 }
 
 function onBeforeInput(ev: InputEvent) {
-	if (props.disabled || props.readonly || composing.value || ev.isComposing) return;
+	if (props.disabled || props.readonly || composing.value || ev.isComposing || !ev.cancelable) return;
 
 	const selection = getSelectionRange();
 	const start = Math.min(selection.start, selection.end);
@@ -977,14 +988,10 @@ function onBeforeInput(ev: InputEvent) {
 	switch (ev.inputType) {
 		case 'insertText':
 		case 'insertReplacementText':
-			if (isSelectionInTokenCaretAnchor()) {
+			if (isSelectionInTokenCaretAnchor() || (start !== end && rangeIntersectsToken(start, end))) {
 				ev.preventDefault();
-				replaceRange(start, end, ev.data ?? '', { skipNextInputNormalization: true });
-				return;
-			}
-			if (start !== end && rangeIntersectsToken(start, end)) {
-				ev.preventDefault();
-				replaceRange(start, end, ev.data ?? '', { skipNextInputNormalization: true });
+				const value = ev.data || ev.dataTransfer?.getData('text/plain');
+				if (value) replaceRange(start, end, value, { skipNextInputNormalization: true });
 			}
 			return;
 
@@ -1033,10 +1040,7 @@ function onKeydown(ev: KeyboardEvent) {
 		const selection = getSelectionRange();
 		if (selection.start === selection.end) {
 			ev.preventDefault();
-			const offset = selection.start;
-			const nextOffset = ev.key === 'ArrowLeft'
-				? (getTokenBefore(offset)?.start ?? Math.max(0, offset - 1))
-				: (getTokenAfter(offset)?.end ?? Math.min(renderedText.value.length, offset + 1));
+			const nextOffset = adjacentCaret(selection.start, ev.key === 'ArrowLeft');
 			setSelectionRange(nextOffset, nextOffset);
 			return;
 		}
@@ -1064,7 +1068,8 @@ function onPaste(ev: ClipboardEvent) {
 	if (ev.defaultPrevented || props.disabled || props.readonly) return;
 
 	ev.preventDefault();
-	replaceSelection(ev.clipboardData?.getData('text') ?? '', { skipNextInputNormalization: true });
+	const text = ev.clipboardData?.getData('text');
+	if (text) replaceSelection(text, { skipNextInputNormalization: true });
 }
 
 function onCopy(ev: ClipboardEvent) {
@@ -1081,7 +1086,8 @@ function onCut(ev: ClipboardEvent) {
 	if (text === '') return;
 
 	ev.preventDefault();
-	ev.clipboardData?.setData('text/plain', text);
+	if (!ev.clipboardData) return;
+	ev.clipboardData.setData('text/plain', text);
 	replaceSelection('', { skipNextInputNormalization: true });
 }
 
@@ -1107,6 +1113,7 @@ defineExpose({
 	getRootEl: () => editorEl.value,
 	focus,
 	blur,
+	rememberEmojiSpace,
 	rememberSelection,
 	getSelectionRange,
 	setSelectionRange,

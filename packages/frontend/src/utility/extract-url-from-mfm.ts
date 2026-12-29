@@ -9,7 +9,12 @@ import { editorialParagraphs } from './editorial-paragraphs.js';
 
 // unique without hash
 // [ http://a/#1, http://a/#2, http://b/#3 ] => [ http://a/#1, http://b/#3 ]
-const removeHash = (x: string) => x.replace(/#[^#]*$/, '');
+const removeHash = (x: string) => x.split('#', 1)[0];
+
+// Classify cards and composer selections identically. The body keeps the original fragment link.
+export function workPreviewPath(link: string, origin = window.location.origin) {
+	return workPath(removeHash(link), origin);
+}
 
 // Match the same fragment grouping used when rendering inline cards.
 export function hasInlinePreview(anchor: Element, url: string): boolean {
@@ -38,7 +43,7 @@ export function linkedWorkIds(text: string, origin = window.location.origin): st
 	if (!text.includes('/works/')) return [];
 	const ids = new Set<string>();
 	for (const link of extractUrlFromMfm(mfm.parse(text))) {
-		const path = workPath(removeHash(link), origin);
+		const path = workPreviewPath(link, origin);
 		if (path) ids.add(path.split('?')[0].slice('/works/'.length));
 	}
 	return [...ids];

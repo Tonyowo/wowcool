@@ -64,6 +64,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					v-if="isPreviewable(item.file.type) && !(composer && item.uploadFailed)"
 					type="button" class="_button" :class="$style.preview"
 					:aria-label="i18n.ts.preview + ' · ' + item.name"
+					:aria-description="item.caption || undefined"
 					@click="onActivate(item)"
 				></button>
 				<button

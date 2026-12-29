@@ -22,9 +22,9 @@ import * as os from '@/os.js';
 import { authorFilter } from '@/utility/author-filter.js';
 import { reactionPicker } from '@/utility/reaction-picker.js';
 import { essayBody } from '@/utility/work-essay.js';
-import { notePreviewCards, workPath } from '@/utility/work-path.js';
+import { notePreviewCards } from '@/utility/work-path.js';
 import { isEnabledUrlPreview } from '@/utility/url-preview.js';
-import { editorialFooter, extractUrlFromMfm, withoutPreviewLines } from '@/utility/extract-url-from-mfm.js';
+import { editorialFooter, extractUrlFromMfm, withoutPreviewLines, workPreviewPath } from '@/utility/extract-url-from-mfm.js';
 import { getNoteClipMenu, getNoteMenu, getRenoteMenu, getDeleteNoteMenu, getAbuseNoteMenu, getCopyNoteLinkMenu } from '@/utility/get-note-menu.js';
 import { useNoteCapture } from '@/composables/use-note-capture.js';
 import { deepClone } from '@/utility/clone.js';
@@ -176,7 +176,7 @@ export function useNote(
 
 	// 導出値
 	// 編集イベントで本文が変わるため導出値を再計算する
-	const isMyRenote = $i != null && ($i.id === rawNote.userId);
+	const isMyRenote = isRenote && $i != null && $i.id === rawNote.userId;
 	// Only the matching work page omits the generated footer. Keep the full note for moderation, editing and sharing.
 	const displayText = computed(() => props.workEssayFooter && appearNote.text
 		? essayBody(appearNote.text, props.workEssayFooter) || appearNote.text
@@ -189,7 +189,7 @@ export function useNote(
 		const cards = extractUrlFromMfm(originalNodes.value)
 			.filter(link => appearNote.renote?.url !== link && appearNote.renote?.uri !== link)
 			.map((link, index) => ({
-				link, path: workPath(link),
+				link, path: workPreviewPath(link),
 				leadImage: editorial.value && index === 0 && !appearNote.files?.length && !appearNote.fileIds?.length && !appearNote.cw,
 			}))
 			.filter(card => card.path || isEnabledUrlPreview.value);
@@ -217,7 +217,11 @@ export function useNote(
 	// MkNote measures these candidates and folds only overflowing text.
 	const isLong = computed(() => appearNote.cw == null && ((displayText.value?.length ?? 0) > 200 || shouldCollapsed(appearNote, [], false)));
 	const collapsed = ref(appearNote.cw == null && isLong.value);
-	const canRenote = (!appearNote.channel || appearNote.channel.allowRenoteToExternal) && (['public', 'home'].includes(appearNote.visibility) || (appearNote.visibility === 'followers' && !appearNote.audienceOwnerId && appearNote.userId === $i?.id));
+	const canRenote = computed(() => !isDeleted.value && !archived.value && !appearNote.deletedAt && !appearNote.isHidden &&
+		(!isRenote || rawNote.renote?.id === appearNote.id) &&
+		(!appearNote.channel || appearNote.channel.allowRenoteToExternal) &&
+		(appearNote.visibility === 'public' || appearNote.visibility === 'home' ||
+			(appearNote.visibility === 'followers' && !appearNote.audienceOwnerId && appearNote.userId === $i?.id)));
 	const showTicker = (instance.federation !== 'none' && prefer.s.instanceTicker === 'always') || (prefer.s.instanceTicker === 'remote' && appearNote.user.instance);
 	const renoteCollapsed = ref(prefer.s.collapseRenotes && isRenote && (($i && ($i.id === rawNote.userId || $i.id === appearNote.userId)) || ($appearNote.myReaction != null)));
 
@@ -290,18 +294,21 @@ export function useNote(
 	}
 
 	// 共通アクション関数群
+	function repostActions(anchor: UseNoteElements['renoteButton']) {
+		subscribeManuallyToNoteCapture();
+		return getRenoteMenu({ note: rawNote, renoteButton: anchor, canRenote }).menu;
+	}
+
 	async function renote() {
-		if (!canRenote || archived.value || props.mock) return;
+		if (!canRenote.value || props.mock) return;
 		// A guest can select repost from an already open comment menu.
 		if (!await pleaseLogin({ noteId: appearNote.id, action: 'renote', openOnRemote: pleaseLoginContext })) return;
 		showMovedDialog();
 		const anchor = props.compact ? els.menuButton : els.renoteButton;
-		if (!anchor || menuOpen.value) return;
+		if (!anchor || menuOpen.value || !canRenote.value) return;
 		menuOpen.value = true;
 		try {
-			const { menu } = getRenoteMenu({ note: rawNote, renoteButton: anchor });
-			subscribeManuallyToNoteCapture();
-			await os.popupMenu(menu, anchor.value, { width: 232 });
+			await os.popupMenu(repostActions(anchor), anchor.value, { width: 232, menuTitle: i18n.ts._community.reposts });
 		} finally {
 			menuOpen.value = false;
 		}
@@ -435,14 +442,11 @@ export function useNote(
 
 	function addInteractionActions(menu: MenuItem[]) {
 		if (archived.value) return;
-		if (props.compact && canRenote) {
+		if (props.compact && canRenote.value) {
 			const item = { icon: 'ti ti-repeat', text: i18n.ts._community.reposts };
 			menu.unshift($i && !$i.movedTo ? {
 				...item, type: 'parent',
-				children: () => {
-					subscribeManuallyToNoteCapture();
-					return getRenoteMenu({ note: rawNote, renoteButton: els.menuButton }).menu;
-				},
+				children: () => repostActions(els.menuButton),
 			} : { ...item, action: renote });
 		}
 		if (appearNote.reactionAcceptance === 'likeOnly' || likePending.value) return;
@@ -526,12 +530,17 @@ export function useNote(
 		menuOpen.value = true;
 		try {
 			if (!await pleaseLogin({ noteId: appearNote.id, action: 'renote', openOnRemote: pleaseLoginContext })) return;
-			const menuItems: MenuItem[] = [{
+			const menuItems: MenuItem[] = [];
+			// On the repost page the header already shares this exact permalink.
+			if (!props.standalone) menuItems.push({
 				type: 'link',
 				text: i18n.ts.renoteDetails,
 				icon: 'ti ti-info-circle',
 				to: notePage(rawNote),
-			}, getCopyNoteLinkMenu(rawNote, i18n.ts.copyLinkRenote), { type: 'divider' }];
+			});
+			if (!props.standalone || !rawNote.renote || appearNote.deletedAt || appearNote.isHidden) {
+				menuItems.push(getCopyNoteLinkMenu(rawNote, i18n.ts.copyLinkRenote), { type: 'divider' });
+			}
 			if (!isMyRenote) menuItems.push(getAbuseNoteMenu(rawNote, i18n.ts.reportAbuseRenote));
 			if (isMyRenote || $i?.isModerator || $i?.isAdmin) menuItems.push(getDeleteNoteMenu(rawNote));
 			await os.popupMenu(menuItems, els.renoteTime?.value);

@@ -19,6 +19,7 @@ export function useComposerEmoji(editor: Readonly<Ref<InstanceType<typeof MkPost
 	});
 	let start = 0;
 	let end = 0;
+	let addedSpace = false;
 
 	function dismissEmoji() {
 		if (!emojiOpen.value) return false;
@@ -31,6 +32,7 @@ export function useComposerEmoji(editor: Readonly<Ref<InstanceType<typeof MkPost
 	function toggleEmoji() {
 		if (dismissEmoji() || !editor.value) return;
 		({ start, end } = editor.value.getSelectionRange());
+		addedSpace = false;
 		editor.value.blur();
 		emojiOpen.value = true;
 		nextTick(() => editor.value?.getRootEl()?.scrollIntoView({ block: 'nearest' }));
@@ -40,12 +42,21 @@ export function useComposerEmoji(editor: Readonly<Ref<InstanceType<typeof MkPost
 	function chooseEmoji(emoji: string) {
 		if (!emojiOpen.value) return;
 		const caret = start + emoji.length;
-		text.value = text.value.slice(0, start) + emoji + text.value.slice(end);
+		// MFM treats :name:ABC as literal text. Leave the caret before the
+		// separator so consecutive picks stay together, including in chat.
+		const after = text.value.slice(addedSpace ? end + 1 : end);
+		const needsSpace = emoji.startsWith(':') && /^[a-zA-Z0-9]/.test(after);
+		text.value = text.value.slice(0, start) + emoji + (needsSpace ? ' ' : '') + after;
 		start = end = caret;
+		addedSpace = needsSpace;
+		if (needsSpace) editor.value?.rememberEmojiSpace(text.value, caret);
 	}
 
 	watch(text, value => {
-		if (emojiOpen.value) start = end = value.length;
+		if (emojiOpen.value) {
+			start = end = value.length;
+			addedSpace = false;
+		}
 	}, { flush: 'sync' });
 	onDeactivated(() => {
 		emojiOpen.value = false;

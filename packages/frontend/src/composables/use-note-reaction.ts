@@ -4,6 +4,7 @@
  */
 
 import { computed, reactive } from 'vue';
+import type { entities } from 'misskey-js';
 import { noteEvents } from '@/composables/use-note-capture.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { globalEvents } from '@/events.js';
@@ -18,6 +19,17 @@ const pending = reactive(new Set<string>());
 
 function comparable(value: string) {
 	return value.replace('@.', '').replace(/[\ufe0e\ufe0f]/g, '');
+}
+
+function confirmsRemoval(note: entities.Note): boolean {
+	// notes/show omits myReaction when the viewer has no reaction, even if others do.
+	// Check the whole reaction summary before trusting an omitted field.
+	if (note.myReaction !== undefined) return note.myReaction === null;
+	if (note.reactionCount === 0) return true;
+	if (!note.reactions || typeof note.reactions !== 'object' || Array.isArray(note.reactions)) return false;
+	const counts = Object.values(note.reactions);
+	return counts.length > 0 && counts.every(count => Number.isSafeInteger(count) && count > 0) &&
+		counts.reduce((total, count) => total + count, 0) === note.reactionCount;
 }
 
 async function writeReaction(noteId: string, reaction: string | null) {
@@ -38,8 +50,7 @@ async function writeReaction(noteId: string, reaction: string | null) {
 		if (note?.id !== noteId || note.isHidden || note.deletedAt) throw error;
 		if (reaction) {
 			if (!note.myReaction || comparable(note.myReaction) !== comparable(reaction)) throw error;
-		} else if (note.myReaction !== null && !(note.myReaction === undefined && note.reactionCount === 0)) {
-			// The API omits myReaction when the last reaction disappears.
+		} else if (!confirmsRemoval(note)) {
 			throw error;
 		}
 	}

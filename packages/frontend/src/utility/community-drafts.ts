@@ -66,6 +66,19 @@ export function createDraftSession() {
 		slot = draft && { key, updatedAt: draft.updatedAt };
 	}
 
+	// An untouched second editor must not silently turn the first one's
+	// in-flight or already published draft into a fresh, sendable copy.
+	function requiresReview(key: string) {
+		// Cloud drafts have no local slot until the first edit or send.
+		if (!slot && key.startsWith('cloud:')) {
+			const data = readDrafts()[key]?.data;
+			return !!(data?.publicationId || data?.publishUnknown);
+		}
+		if (!slot || originalKey(slot.key) !== originalKey(key)) return false;
+		const current = readDrafts()[slot.key];
+		return !current || current.updatedAt !== slot.updatedAt || !!(current.data.publicationId || current.data.publishUnknown);
+	}
+
 	function write(key: string, draft: Omit<StoredDrafts[string], 'updatedAt'> | null) {
 		const drafts = readDrafts();
 		const sameSource = slot && originalKey(slot.key) === originalKey(key);
@@ -97,7 +110,7 @@ export function createDraftSession() {
 		return target;
 	}
 
-	return { restored, write };
+	return { restored, write, requiresReview };
 }
 
 export function getDeviceDrafts(drafts: StoredDrafts, userId: string) {

@@ -34,8 +34,63 @@ function run(item: MenuItem) {
 }
 
 function action(index: number) {
-	return run(getRenoteMenu({ note: target, renoteButton: undefined }).menu[index]);
+	return run(getRenoteMenu({ note: target, renoteButton: undefined, canRenote: ref(true) }).menu[index]);
 }
+
+test('the footer of my own repost undoes only that repost and quotes the original', async () => {
+	const { menu } = getRenoteMenu({ note: createdNote, renoteButton: undefined, canRenote: ref(true) });
+	expect(menu).toEqual([
+		expect.objectContaining({ text: i18n.ts.unrenote, icon: 'ti ti-repeat-off', danger: true }),
+		expect.objectContaining({ text: i18n.ts._communityViewing.quoteRepost }),
+	]);
+	await run(menu[1]);
+	expect(mocks.post).toHaveBeenCalledExactlyOnceWith({ renote: target }, undefined);
+	mocks.confirm.mockResolvedValueOnce({ canceled: false });
+	await Promise.all([run(menu[0]), run(getDeleteNoteMenu(createdNote))]);
+	expect(mocks.apiWithDialog).toHaveBeenCalledExactlyOnceWith('notes/delete', { noteId: createdNote.id });
+	expect(mocks.api).not.toHaveBeenCalled();
+});
+
+test.each([
+	[{ ...createdNote, userId: 'other' }, target.id],
+	[{ ...createdNote, text: 'A quote' }, createdNote.id],
+])('a repost by another user or an authored quote still offers a direct repost', async (post, id) => {
+	const { menu } = getRenoteMenu({ note: post, renoteButton: undefined, canRenote: ref(true) });
+	mocks.api.mockResolvedValueOnce({ createdNote: { ...createdNote, id: 'another-repost', renoteId: id } });
+	await run(menu[0]);
+	expect(mocks.api).toHaveBeenCalledExactlyOnceWith('notes/create', expect.objectContaining({ renoteId: id }));
+	expect(mocks.apiWithDialog).not.toHaveBeenCalled();
+});
+
+test('an open repost menu stops both actions if the original becomes unavailable', async () => {
+	const props = { note: target, renoteButton: undefined, canRenote: ref(true) };
+	const { menu } = getRenoteMenu(props);
+	props.canRenote.value = false;
+	await run(menu[0]);
+	await run(menu[1]);
+	expect(mocks.post).not.toHaveBeenCalled();
+	expect(mocks.api).not.toHaveBeenCalled();
+	expect(mocks.toast).toHaveBeenCalledWith(i18n.ts._communityViewing.sourceUnavailable);
+	expect(getRenoteMenu(props).menu).toEqual([{ type: 'label', text: i18n.ts._communityViewing.sourceUnavailable }]);
+});
+
+test('a visibility rejection reports a missing or inaccessible source rather than an unknown submission', async () => {
+	mocks.api.mockRejectedValueOnce({ code: 'CANNOT_RENOTE_DUE_TO_VISIBILITY' });
+	await action(0);
+	expect(mocks.alert).toHaveBeenCalledExactlyOnceWith({ type: 'error', text: i18n.ts._communityViewing.sourceUnavailable });
+	expect(mocks.emit).not.toHaveBeenCalled();
+});
+
+test('the audience shown in the menu cannot silently broaden while it is open', async () => {
+	const source = note();
+	source.visibility = 'followers';
+	source.userId = 'me';
+	const { menu } = getRenoteMenu({ note: source, renoteButton: undefined, canRenote: ref(true) });
+	source.visibility = 'public';
+	await run(menu[0]);
+	expect(mocks.api).not.toHaveBeenCalled();
+	expect(mocks.toast).toHaveBeenCalledWith(i18n.ts.tryAgain);
+});
 
 test('reposts share a lock across menus and allow retry after rejection without blocking quotes', async () => {
 	mocks.api.mockRejectedValueOnce({ code: 'RATE_LIMIT_EXCEEDED' }).mockResolvedValueOnce({ createdNote });

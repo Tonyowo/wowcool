@@ -5,7 +5,7 @@
 
 import * as Misskey from 'misskey-js';
 import { url } from '@@/js/config.js';
-import { splitAudience } from './post-audience.js';
+import { restrictAudience, splitAudience } from './post-audience.js';
 import { audienceLabel } from './audience-label.js';
 import { getHideMenu, hideTemporarily } from '@/utility/hide-actions.js';
 import { changeFavorite } from '@/composables/use-note-favorite.js';
@@ -227,7 +227,7 @@ export function getDeleteNoteMenu(note: Misskey.entities.Note): MenuItem {
 	const repost = Misskey.note.isPureRenote(note);
 	const text = repost ? i18n.ts.unrenote : i18n.ts.delete;
 	return {
-		icon: 'ti ti-trash',
+		icon: repost ? 'ti ti-repeat-off' : 'ti ti-trash',
 		text,
 		danger: true,
 		action: async () => {
@@ -544,16 +544,6 @@ export function getNoteMenu(props: {
 	return menuItems;
 }
 
-type Visibility = (typeof Misskey.noteVisibilities)[number];
-
-function smallerVisibility(a: Visibility, b: Visibility): Visibility {
-	if (a === 'specified' || b === 'specified') return 'specified';
-	if (a === 'followers' || b === 'followers') return 'followers';
-	if (a === 'home' || b === 'home') return 'home';
-	// if (a === 'public' || b === 'public')
-	return 'public';
-}
-
 const pendingReposts = new Set<string>();
 const quoting = new Set<string>();
 const unconfirmedReposts = new Set<string>();
@@ -561,17 +551,24 @@ const unconfirmedReposts = new Set<string>();
 export function getRenoteMenu(props: {
 	note: Misskey.entities.Note;
 	renoteButton: Ref<HTMLElement | null> | undefined;
+	canRenote: Readonly<Ref<boolean>>;
 	mock?: boolean;
 }) {
 	const appearNote = getAppearNote(props.note) ?? props.note;
 
 	const normalRenoteItems: MenuItem[] = [];
+	const unavailable = i18n.ts._communityViewing.sourceUnavailable;
+	if (!props.canRenote.value) return { menu: [{ type: 'label', text: unavailable } satisfies MenuItem] };
 
-	if (!appearNote.channel || appearNote.channel.allowRenoteToExternal) {
+	// Undo a known wrapper only. An authored quote is itself a post.
+	const ownRepost = !props.mock && $i?.id === props.note.userId && Misskey.note.isPureRenote(props.note);
+	if (ownRepost) {
+		normalRenoteItems.push(getDeleteNoteMenu(props.note));
+	} else {
 		const configured = prefer.s.rememberNoteVisibility ? store.s.visibility : prefer.s.defaultNoteVisibility;
 		const selected = splitAudience(configured);
-		const scope = smallerVisibility(appearNote.visibility, selected.visibility);
-		const visibility = appearNote.channel?.isSensitive ? smallerVisibility(scope, 'home') : scope;
+		const audience = () => restrictAudience(selected.visibility, appearNote.visibility, appearNote.channel?.isSensitive ? 'home' : undefined);
+		const visibility = audience();
 		const directRepost = i18n.ts._communityViewing.directRepost;
 
 		normalRenoteItems.push({
@@ -590,6 +587,11 @@ export function getRenoteMenu(props: {
 							type: 'warning', text: i18n.ts._community.publishUnknown, okText: directRepost,
 						});
 						if (canceled) return;
+					}
+					// A live update can invalidate the open menu or the audience shown on it.
+					if (!props.canRenote.value || visibility !== audience()) {
+						os.toast(props.canRenote.value ? i18n.ts.tryAgain : unavailable);
+						return;
 					}
 					const el = props.renoteButton?.value;
 					if (el && prefer.s.animation) {
@@ -617,26 +619,31 @@ export function getRenoteMenu(props: {
 					const unknown = typeof code !== 'string' || code === 'INTERNAL_ERROR';
 					if (unknown) unconfirmedReposts.add(appearNote.id);
 					await os.alert({ type: 'error', text: unknown ? i18n.ts._community.publishUnknown
-						: code === 'RATE_LIMIT_EXCEEDED' ? i18n.ts.cannotPerformTemporaryDescription : i18n.ts.somethingHappened });
+						: code === 'RATE_LIMIT_EXCEEDED' ? i18n.ts.cannotPerformTemporaryDescription
+						: code === 'NO_SUCH_RENOTE_TARGET' || code.startsWith('CANNOT_RENOTE_') ? unavailable : i18n.ts.somethingHappened });
 				} finally {
 					pendingReposts.delete(appearNote.id);
 				}
 			},
 		});
-		if (!props.mock) normalRenoteItems.push({
-			text: i18n.ts._communityViewing.quoteRepost,
-			icon: 'ti ti-quote',
-			action: async () => {
-				if (quoting.has(appearNote.id)) return;
-				quoting.add(appearNote.id);
-				try {
-					await os.post({ renote: appearNote }, props.renoteButton?.value);
-				} finally {
-					quoting.delete(appearNote.id);
-				}
-			},
-		});
 	}
+	if (!props.mock) normalRenoteItems.push({
+		text: i18n.ts._communityViewing.quoteRepost,
+		icon: 'ti ti-quote',
+		action: async () => {
+			if (quoting.has(appearNote.id)) return;
+			if (!props.canRenote.value) {
+				os.toast(unavailable);
+				return;
+			}
+			quoting.add(appearNote.id);
+			try {
+				await os.post({ renote: appearNote }, props.renoteButton?.value);
+			} finally {
+				quoting.delete(appearNote.id);
+			}
+		},
+	});
 
 	return { menu: normalRenoteItems };
 }

@@ -251,6 +251,13 @@ export function useLongPressGridSort<T extends SortableItem>(options: {
 			}
 		}
 
+		// A short final row still has valid empty columns. Releasing there
+		// appends the tile, but releasing outside the grid cancels the drag.
+		const last = slots.at(-1);
+		if (nearestId == null && options.composer?.() && last && clientY >= last.top && clientY <= last.bottom &&
+			slots.some(rect => clientX >= rect.left && clientX <= rect.right)) {
+			nearestId = tiles.at(-1)?.dataset.gridSortId ?? null;
+		}
 		return nearestId === touchDraggingItemId.value ? null : nearestId;
 	}
 

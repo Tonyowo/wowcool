@@ -197,12 +197,12 @@ export function useUploader(options: {
 
 	function getMenu(item: UploaderItem): MenuItem[] {
 		const menu: MenuItem[] = [];
+		const editable = !item.preprocessing && !item.uploading && !item.uploaded;
+		const image = editable && IMAGE_EDITING_SUPPORTED_TYPES.includes(item.file.type);
+		const canEditImage = image && uploaderFeatures.value.imageEditing;
+		const canWatermark = image && uploaderFeatures.value.watermark && $i.policies.watermarkAvailable;
 
-		if (
-			!item.preprocessing &&
-			!item.uploading &&
-			!item.uploaded
-		) {
+		if (editable) {
 			menu.push({
 				icon: 'ti ti-forms',
 				text: i18n.ts.rename,
@@ -213,8 +213,8 @@ export function useUploader(options: {
 						placeholder: item.name,
 						default: item.name,
 					});
-					if (canceled) return;
-					if (result.trim() === '') return;
+					// Confirming the suggested local name must not replace the private upload name.
+					if (canceled || !result.trim() || result.trim() === item.name.trim()) return;
 
 					item.name = result;
 					item.uploadName = result;
@@ -249,7 +249,8 @@ export function useUploader(options: {
 				},
 			});
 
-			if (isPreviewable(item.file.type)) {
+			// In the composer a failed tile's preview button is replaced by Retry.
+			if ((!options.inlineUpload || item.uploadFailed) && isPreviewable(item.file.type)) {
 				menu.push({
 					text: i18n.ts.preview,
 					icon: 'ti ti-photo-search',
@@ -260,9 +261,8 @@ export function useUploader(options: {
 								id: item.id,
 								type: getType(item.file.type),
 								url: item.objectUrl,
-								thumbnail: item.thumbnail,
+								thumbnailUrl: item.thumbnail,
 								filename: getUploadName(item),
-								caption: item.caption ?? null,
 							}));
 
 						const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkLightbox.vue').then(x => x.default), {
@@ -275,18 +275,10 @@ export function useUploader(options: {
 				});
 			}
 
-			menu.push({
-				type: 'divider',
-			});
+			if (canEditImage || canWatermark) menu.push({ type: 'divider' });
 		}
 
-		if (
-			uploaderFeatures.value.imageEditing &&
-			IMAGE_EDITING_SUPPORTED_TYPES.includes(item.file.type) &&
-			!item.preprocessing &&
-			!item.uploading &&
-			!item.uploaded
-		) {
+		if (canEditImage) {
 			menu.push({
 				type: 'parent',
 				icon: 'ti ti-photo-edit',
@@ -319,14 +311,7 @@ export function useUploader(options: {
 			});
 		}
 
-		if (
-			uploaderFeatures.value.watermark &&
-			$i.policies.watermarkAvailable &&
-			IMAGE_EDITING_SUPPORTED_TYPES.includes(item.file.type) &&
-			!item.preprocessing &&
-			!item.uploading &&
-			!item.uploaded
-		) {
+		if (canWatermark) {
 			function change(layers: WatermarkLayers | null, preset?: WatermarkPreset | null) {
 				item.watermarkPreset = preset ?? null;
 				item.watermarkLayers = layers;
@@ -372,13 +357,7 @@ export function useUploader(options: {
 			});
 		}
 
-		if (
-			uploaderFeatures.value.imageEditing &&
-			IMAGE_EDITING_SUPPORTED_TYPES.includes(item.file.type) &&
-			!item.preprocessing &&
-			!item.uploading &&
-			!item.uploaded
-		) {
+		if (canEditImage) {
 			function change(params: ImageFrameParams | null) {
 				item.imageFrameParams = params;
 				void preprocess(item);
@@ -435,12 +414,13 @@ export function useUploader(options: {
 			});
 		}
 
-		if (!item.preprocessing && !item.uploading && !item.uploaded) {
+		// Composer tiles already expose Remove. Only the standalone uploader
+		// can start a single upload without changing the post's attachment order.
+		if (!options.inlineUpload && editable) {
 			menu.push({
 				type: 'divider',
 			});
-			// Composer attachments must upload in grid order.
-			if (!options.inlineUpload && !uploading.value) {
+			if (!uploading.value) {
 				menu.push({
 					icon: 'ti ti-upload',
 					text: i18n.ts.upload,

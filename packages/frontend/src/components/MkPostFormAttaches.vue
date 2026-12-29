@@ -39,6 +39,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<button
 					type="button" class="_button" :class="$style.preview"
 					:aria-label="(isPreviewable(item.type) ? i18n.ts.preview : i18n.ts.menu) + ' · ' + item.name"
+					:aria-description="item.comment || undefined"
 					@click="onFileClick(item, $event)"
 				></button>
 				<button
@@ -291,7 +292,7 @@ function showFileMenu(file: Misskey.entities.DriveFile, ev: MouseEvent | Pointer
 		action: () => { describe(file); },
 	});
 
-	if (isPreviewable(file.type)) {
+	if (!props.composer && isPreviewable(file.type)) {
 		menuItems.push({
 			text: i18n.ts.preview,
 			icon: 'ti ti-photo-search',

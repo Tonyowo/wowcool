@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <MkModalWindow ref="dialog" :width="460" :height="510" @close="dialog?.close()" @esc="dialog?.close()" @closed="emit('closed')">
-	<template #header>{{ title ?? i18n.ts._kuping.insertWork }}</template>
+	<template #header>{{ title ?? i18n.ts._communityLayout.matchWork }}</template>
 	<div :class="$style.search">
 		<MkInput v-model="query" type="search" autofocus :ariaLabel="i18n.ts._kuping.search" :maxLength="120" :placeholder="i18n.ts._kuping.search">
 			<template #prefix><i class="ti ti-search" aria-hidden="true"></i></template>
@@ -17,8 +17,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<button v-for="work in rows" :key="work.id" class="_button" :class="$style.work" :disabled="linkedIds?.includes(work.id)" @click="select(work)">
 		<XCover :work="work" :class="$style.cover"/>
 		<span>
-			<strong>{{ work.title }}</strong>
-			<small>{{ [work.categoryName, work.year || null, work.tag && '#' + work.tag].filter(Boolean).join(' · ') }}</small>
+			<strong>{{ editionTitle(work) }}</strong>
+			<small>{{ workDetails(work) }}</small>
 		</span>
 		<strong v-if="linkedIds?.includes(work.id)" :class="$style.linked"><i class="ti ti-check" aria-hidden="true"></i> {{ i18n.ts._kuping.linked }}</strong>
 		<i v-else class="ti ti-plus" aria-hidden="true"></i>
@@ -31,6 +31,7 @@ import { ref, shallowRef, useTemplateRef, watch } from 'vue';
 import type { entities } from 'misskey-js';
 import MkModalWindow from '@/components/MkModalWindow.vue';
 import MkInput from '@/components/MkInput.vue';
+import { editionTitle, mediaProfile } from '@/pages/kuping-media.js';
 import XCover from '@/pages/kuping-cover.vue';
 import { i18n } from '@/i18n.js';
 import { catalogueCategory } from '@/utility/interest-directory.js';
@@ -49,6 +50,12 @@ const loading = ref(false);
 const failed = ref(false);
 const retry = ref(0);
 let selected = false;
+
+function workDetails(work: Work) {
+	const platforms = catalogueCategory(work.category, work.parent) === 'game' ? mediaProfile(work.mediaInfo ?? '', work.title).platforms.slice(0, 2) : [];
+	const tag = work.tag && work.tag !== work.title && '#' + work.tag;
+	return [work.categoryName, work.year, platforms.join(' / ') || tag].filter(Boolean).join(' · ');
+}
 
 function select(work: Work) {
 	if (selected || props.linkedIds?.includes(work.id)) return;

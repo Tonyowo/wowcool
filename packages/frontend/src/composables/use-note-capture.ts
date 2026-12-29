@@ -35,11 +35,18 @@ const fetchEvent = new EventEmitter<{
 const pollingQueue = new Map<string, {
 	referenceCount: number;
 	lastAddedAt: number;
+	pendingPoll?: symbol;
 }>();
+
+// Match the server's local emoji names and preserve variation selectors inside joined emoji.
+function normalizeReaction(name: string): string {
+	if (name.startsWith(':')) return name.replace(/^:([\w+-]+):$/, ':$1@.:');
+	return name.includes('\u200d') ? name : name.replace(/[\ufe0e\ufe0f]/g, '');
+}
 
 function normalizeReactions(reactions: Misskey.entities.Note['reactions']) {
 	return Object.entries(reactions).reduce((acc, [name, count]) => {
-		const normalizedName = name.replace(/^:(\w+):$/, ':$1@.:');
+		const normalizedName = normalizeReaction(name);
 		if (acc[normalizedName] == null) {
 			acc[normalizedName] = count;
 		} else {
@@ -98,11 +105,16 @@ createVisibilityAwareInterval(() => {
 
 	if (ids.length === 0) return;
 
+	const ticket = Symbol();
+	for (const id of ids) pollingQueue.get(id)!.pendingPoll = ticket;
+
 	// まとめてリクエストするのではなく、個別にHTTPリクエスト投げてCDNにキャッシュさせた方がサーバーの負荷低減には良いかもしれない？
 	misskeyApi('notes/show-partial-bulk', {
 		noteIds: ids,
 	}).then((items) => {
 		for (const item of items) {
+			// Ignore snapshots which predate a confirmed interaction or newer poll.
+			if (pollingQueue.get(item.id)?.pendingPoll !== ticket) continue;
 			fetchEvent.emit(item.id, {
 				reactions: item.reactions,
 				reactionEmojis: item.reactionEmojis,
@@ -120,7 +132,7 @@ function pollingSubscribe(props: {
 	const { note, $note } = props;
 
 	function onFetched(data: Pick<Misskey.entities.Note, 'reactions' | 'reactionEmojis'>): void {
-		$note.reactions = data.reactions;
+		$note.reactions = normalizeReactions(data.reactions);
 		$note.reactionCount = Object.values(data.reactions).reduce((a, b) => a + b, 0);
 		$note.reactionEmojis = data.reactionEmojis;
 	}
@@ -128,16 +140,16 @@ function pollingSubscribe(props: {
 	pollingEnqueue(note);
 	fetchEvent.on(note.id, onFetched);
 
-	onUnmounted(() => {
+	return () => {
 		pollingDequeue(note);
 		fetchEvent.off(note.id, onFetched);
-	});
+	};
 }
 
 function realtimeSubscribe(props: {
 	note: Misskey.entities.Note;
 	$note: ReactiveNoteData;
-}): void {
+}) {
 	const { note, $note } = props;
 	const connection = useStream();
 
@@ -183,7 +195,7 @@ function realtimeSubscribe(props: {
 				$note.reactions = normalizeReactions(body.reactions);
 				$note.reactionCount = body.reactionCount;
 				$note.reactionEmojis = body.reactionEmojis;
-				if (body.myReaction !== undefined) $note.myReaction = body.myReaction;
+				if (body.myReaction !== undefined) $note.myReaction = body.myReaction && normalizeReaction(body.myReaction);
 				$note.pollChoices = body.poll?.choices ?? [];
 				break;
 			}
@@ -207,10 +219,10 @@ function realtimeSubscribe(props: {
 	capture(true);
 	connection.on('_connected_', onStreamConnected);
 
-	onUnmounted(() => {
+	return () => {
 		decapture(true);
 		connection.off('_connected_', onStreamConnected);
-	});
+	};
 }
 
 export type ReactiveNoteData = {
@@ -238,7 +250,7 @@ export function useNoteCapture(props: {
 		reactions: normalizeReactions(note.reactions),
 		reactionCount: note.reactionCount,
 		reactionEmojis: note.reactionEmojis,
-		myReaction: note.myReaction,
+		myReaction: note.myReaction && normalizeReaction(note.myReaction),
 		pollChoices: note.poll?.choices ?? [],
 	});
 
@@ -251,15 +263,19 @@ export function useNoteCapture(props: {
 	let latestPollVotedKey: string | null = null;
 
 	function onReacted(ctx: { userId: Misskey.entities.User['id']; reaction: string; emoji?: { name: string; url: string; } | null; }): void {
-		let normalizedName = ctx.reaction.replace(/^:(\w+):$/, ':$1@.:');
-		normalizedName = normalizedName.match('\u200d') ? normalizedName : normalizedName.replace(/\ufe0f/g, '');
+		const normalizedName = normalizeReaction(ctx.reaction);
 		if ($i && ctx.userId === $i.id) {
 			if ($note.myReaction === normalizedName) return;
 			if ($note.myReaction) onUnreacted({ userId: ctx.userId, reaction: $note.myReaction });
-		} else if (reactionUserMap.get(ctx.userId) === normalizedName) {
-			return;
+		} else {
+			const previous = reactionUserMap.get(ctx.userId);
+			if (previous === normalizedName) return;
+			// Another reader may switch emoji before removal of the previous one arrives.
+			if (typeof previous === 'string') onUnreacted({ userId: ctx.userId, reaction: previous });
 		}
 		reactionUserMap.set(ctx.userId, normalizedName);
+		const polling = pollingQueue.get(note.id);
+		if (polling) delete polling.pendingPoll;
 
 		if (ctx.emoji && !(ctx.emoji.name in $note.reactionEmojis)) {
 			$note.reactionEmojis[ctx.emoji.name] = ctx.emoji.url;
@@ -276,8 +292,7 @@ export function useNoteCapture(props: {
 	}
 
 	function onUnreacted(ctx: { userId: Misskey.entities.User['id']; reaction: string; emoji?: { name: string; url: string; } | null; }): void {
-		let normalizedName = ctx.reaction.replace(/^:(\w+):$/, ':$1@.:');
-		normalizedName = normalizedName.match('\u200d') ? normalizedName : normalizedName.replace(/\ufe0f/g, '');
+		const normalizedName = normalizeReaction(ctx.reaction);
 
 		// 確実に一度リアクションされて取り消されている場合のみ処理をとめる（APIで初回読み込み→Streamでアップデート等の場合、reactionUserMapに情報がないため）
 		const current = reactionUserMap.get(ctx.userId);
@@ -288,6 +303,8 @@ export function useNoteCapture(props: {
 			return;
 		}
 		reactionUserMap.set(ctx.userId, noReaction);
+		const polling = pollingQueue.get(note.id);
+		if (polling) delete polling.pendingPoll;
 
 		const currentCount = $note.reactions[normalizedName] || 0;
 
@@ -317,30 +334,21 @@ export function useNoteCapture(props: {
 		$note.pollChoices = choices;
 	}
 
-	let subscribed = false;
+	let unsubscribe: (() => void) | undefined;
+	let disposed = false;
 
 	function subscribe() {
-		if (subscribed) return;
-		subscribed = true;
-		if (mock) {
-			// モックモードでは購読しない
-			return;
-		}
+		if (disposed || unsubscribe || mock || !$i) return;
 
-		if ($i && (store.s.realtimeMode || props.forceCapture || note.hasReplyVisibleContent)) {
-			realtimeSubscribe({
-				note,
-				$note,
-			});
-		} else if ($i) {
-			pollingSubscribe({
-				note,
-				$note,
-			});
-		}
+		unsubscribe = store.s.realtimeMode || props.forceCapture || note.hasReplyVisibleContent
+			? realtimeSubscribe({ note, $note })
+			: pollingSubscribe({ note, $note });
 	}
 
+	// Older posts subscribe from a click, outside setup. Register their lifetime here.
 	onUnmounted(() => {
+		disposed = true;
+		unsubscribe?.();
 		noteEvents.off(`reacted:${note.id}`, onReacted);
 		noteEvents.off(`unreacted:${note.id}`, onUnreacted);
 		noteEvents.off(`pollVoted:${note.id}`, onPollVoted);

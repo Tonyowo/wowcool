@@ -6,7 +6,9 @@
 import { afterEach, assert, describe, test, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/vue';
 import { defineComponent, nextTick, ref, shallowRef } from 'vue';
+import { parse } from 'mfm-js';
 import { preferState } from '../setup.unit.js';
+import { useComposerEmoji } from '@/composables/use-composer-emoji.js';
 
 const customEmoji = {
 	name: 'miku',
@@ -132,6 +134,117 @@ describe('MkPostFormTextEditor', () => {
 		assert.equal(card?.getAttribute('data-raw'), local);
 		assert.equal(card?.textContent, '《星际穿越》');
 		assert.include(editor.textContent, external);
+	});
+
+	test('a tap on text beside a wide work link does not jump to the link boundary', async () => {
+		const { default: Editor } = await import('@/components/MkPostFormTextEditor.vue');
+		const link = '[钢之炼金术师](' + window.location.origin + '/works/09cfa81e-7b92-40ac-bb81-706320a70182)';
+		const view = render(Editor, { props: { modelValue: link + '我很喜欢' } });
+		const editor = view.getByRole('textbox');
+		editor.focus();
+		const card = editor.querySelector('[data-raw]')!;
+		card.getClientRects = () => [new DOMRect(0, 0, 160, 24)] as unknown as DOMRectList;
+		const point = { clientX: 192, clientY: 10, button: 0 };
+		editor.dispatchEvent(new MouseEvent('pointerdown', point));
+		window.getSelection()!.collapse(editor.lastChild, 2);
+		editor.dispatchEvent(new MouseEvent('pointerup', point));
+		editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
+		assert.deepEqual(view.emitted()['update:modelValue'], [[link + '我很\n喜欢']]);
+	});
+
+	test.each(['ABC', '2026', '中文', ' ABC', '_'])('picker emoji render in both the composer and MFM before %s', async suffix => {
+		const { default: Editor } = await import('@/components/MkPostFormTextEditor.vue');
+		const editorRef = ref<InstanceType<typeof Editor> | null>(null);
+		const text = ref('你好' + suffix);
+		let panel: ReturnType<typeof useComposerEmoji>;
+		const view = render(defineComponent({
+			components: { Editor },
+			setup() {
+				panel = useComposerEmoji(editorRef, text);
+				return { editorRef, text };
+			},
+			template: '<Editor ref="editorRef" v-model="text" />',
+		}));
+		const editor = view.getByRole('textbox');
+		editor.focus();
+		editorRef.value!.setSelectionRange(2, 2);
+		panel!.toggleEmoji();
+		panel!.chooseEmoji(':miku:');
+		panel!.chooseEmoji(':miku:');
+		await nextTick();
+		await nextTick();
+		panel!.dismissEmoji();
+		const trailing = ['ABC', '2026'].includes(suffix) ? ' ' + suffix : suffix;
+		assert.equal(text.value, '你好:miku::miku:' + trailing);
+		assert.lengthOf(editor.querySelectorAll('[data-editor-token="customEmoji"]'), 2);
+		assert.lengthOf(parse(text.value).filter(token => token.type === 'emojiCode'), 2);
+		for (const expected of ['你好:miku:' + trailing, '你好' + suffix]) {
+			editor.dispatchEvent(new InputEvent('beforeinput', { inputType: 'deleteContentBackward', cancelable: true }));
+			await nextTick();
+			assert.equal(text.value, expected);
+		}
+	});
+
+	test('a paste with no plain text never clears the selected text or emoji', async () => {
+		const { default: Editor } = await import('@/components/MkPostFormTextEditor.vue');
+		const view = render(Editor, { props: { modelValue: '你好:miku:😀' } });
+		const editor = view.getByRole('textbox');
+		editor.focus();
+		window.getSelection()!.selectAllChildren(editor);
+		const paste = new Event('paste', { cancelable: true });
+		Object.defineProperty(paste, 'clipboardData', { value: { getData: () => '' } });
+		editor.dispatchEvent(paste);
+		assert.isTrue(paste.defaultPrevented);
+		assert.isUndefined(view.emitted()['update:modelValue']);
+	});
+
+	test('leaves a selection intact if the clipboard is unavailable during cut', async () => {
+		const { default: Editor } = await import('@/components/MkPostFormTextEditor.vue');
+		const view = render(Editor, { props: { modelValue: '中文😀' } });
+		const editor = view.getByRole('textbox');
+		editor.focus();
+		window.getSelection()!.selectAllChildren(editor);
+		const cut = new Event('cut', { cancelable: true });
+		editor.dispatchEvent(cut);
+		assert.isTrue(cut.defaultPrevented);
+		assert.isUndefined(view.emitted()['update:modelValue']);
+	});
+
+	test('uses the keyboard replacement text from dataTransfer for a selection containing tokens', async () => {
+		const { default: Editor } = await import('@/components/MkPostFormTextEditor.vue');
+		const view = render(Editor, { props: { modelValue: '旧文:miku:' } });
+		const editor = view.getByRole('textbox');
+		editor.focus();
+		window.getSelection()!.selectAllChildren(editor);
+		const replace = new InputEvent('beforeinput', { inputType: 'insertReplacementText', cancelable: true });
+		Object.defineProperty(replace, 'dataTransfer', { value: { getData: () => '新文🌱' } });
+		editor.dispatchEvent(replace);
+		assert.isTrue(replace.defaultPrevented);
+		assert.deepEqual(view.emitted()['update:modelValue'], [['新文🌱']]);
+	});
+
+	test('lets the browser finish a noncancelable replacement and commits its input once', async () => {
+		const { default: Editor } = await import('@/components/MkPostFormTextEditor.vue');
+		const view = render(Editor, { props: { modelValue: '之前:miku:' } });
+		const editor = view.getByRole('textbox');
+		editor.focus();
+		window.getSelection()!.selectAllChildren(editor);
+		editor.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertReplacementText', data: '现在', cancelable: false }));
+		assert.isUndefined(view.emitted()['update:modelValue']);
+		editor.textContent = '现在';
+		editor.dispatchEvent(new InputEvent('input'));
+		assert.deepEqual(view.emitted()['update:modelValue'], [['现在']]);
+	});
+
+	test.each(['ArrowLeft', 'ArrowRight'])('%s moves by whole characters before inserting a newline', async key => {
+		const { default: Editor } = await import('@/components/MkPostFormTextEditor.vue');
+		const view = render(Editor, { props: { modelValue: '𠮷e\u0301:miku:' } });
+		const editor = view.getByRole('textbox');
+		editor.focus();
+		window.getSelection()!.collapse(editor.firstChild, key === 'ArrowLeft' ? 4 : 0);
+		editor.dispatchEvent(new KeyboardEvent('keydown', { key, cancelable: true }));
+		editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
+		assert.deepEqual(view.emitted()['update:modelValue'], [['𠮷\ne\u0301:miku:']]);
 	});
 
 	test('round-trips native block offsets before the next render', async () => {

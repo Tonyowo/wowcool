@@ -104,6 +104,30 @@ test('lost removal accepts an explicit empty state but never an incomplete respo
 	expect(mocks.api.mock.calls.map(call => call[0])).toEqual(['notes/reactions/delete', 'notes/show', 'notes/reactions/delete', 'notes/show']);
 });
 
+test('a lost removal can be confirmed when other readers still have reactions', async () => {
+	const card = useNoteReaction('others', () => '❤');
+	mocks.api.mockRejectedValueOnce(new TypeError('network')).mockResolvedValueOnce({
+		id: 'others', reactions: { '❤': 2, '🎉': 1 }, reactionCount: 3,
+	});
+	await card.submit(null);
+	expect(mocks.api.mock.calls.map(call => call[0])).toEqual(['notes/reactions/delete', 'notes/show']);
+	expect(mocks.emit).toHaveBeenCalledExactlyOnceWith('unreacted:others', { userId: 'me', reaction: '❤' });
+	expect(mocks.alert).not.toHaveBeenCalled();
+});
+
+test.each([
+	{ reactionCount: 2 },
+	{ reactionCount: 2, reactions: { '❤': 1 } },
+	{ reactionCount: 2, reactions: { '❤': 2 }, myReaction: '❤' },
+	{ reactionCount: 2, reactions: { '❤': 2 }, isHidden: true },
+])('a failed removal never clears the heart on insufficient evidence %j', async summary => {
+	const card = useNoteReaction('uncertain', () => '❤');
+	mocks.api.mockRejectedValueOnce(new TypeError('network')).mockResolvedValueOnce({ id: 'uncertain', ...summary });
+	await card.submit(null);
+	expect(mocks.emit).not.toHaveBeenCalled();
+	expect(mocks.alert).toHaveBeenCalledOnce();
+});
+
 test('a newer streamed emoji takes precedence over a late verification', async () => {
 	let value: string | null = null;
 	const card = useNoteReaction('stream', () => value);

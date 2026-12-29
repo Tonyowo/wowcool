@@ -47,8 +47,8 @@ async function fetchBatch(noteIds: string[]) {
 	for (const id of noteIds) reads.set(id, ticket);
 	try {
 		const result = await misskeyApi('notes/favorites/statuses', { noteIds });
-		// An empty or malformed response must not turn every visible saved note into an unsaved one.
-		if (!Array.isArray(result) || result.some(id => typeof id !== 'string')) throw new Error('Invalid favorite statuses');
+		// An empty list is valid. A response for a different batch must not clear saved items.
+		if (!Array.isArray(result) || result.some(id => !noteIds.includes(id))) throw new Error('Invalid favorite statuses');
 		const saved = new Set(result);
 		for (const id of noteIds) {
 			if (reads.get(id) !== ticket) continue;

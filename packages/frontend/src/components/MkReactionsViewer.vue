@@ -79,19 +79,18 @@ function canReact(reaction: string) {
 		: isSupportedEmoji(reaction);
 }
 
-watch([() => props.reactions, () => props.maxNumber], ([newSource, maxNumber]) => {
+watch([() => props.reactions, () => props.maxNumber, () => props.myReaction], ([newSource, maxNumber]) => {
 	let newReactions: [string, number][] = [];
-	hasMoreReactions.value = Object.keys(newSource).length > maxNumber;
 
 	for (let i = 0; i < _reactions.value.length; i++) {
 		const reaction = _reactions.value[i][0];
-		if (reaction in newSource && newSource[reaction] !== 0) {
+		if (newSource[reaction] > 0) {
 			_reactions.value[i][1] = newSource[reaction];
 			newReactions.push(_reactions.value[i]);
 		}
 	}
 
-	const sorted = Object.entries(newSource);
+	const sorted = Object.entries(newSource).filter(([, count]) => count > 0);
 	if (prefer.s.showAvailableReactionsFirstInNote) {
 		// ソートの比較関数内で評価すると同じ絵文字に対して何度も実行されるため、事前に1回だけ評価しておく
 		const canReactCache = new Map<string, boolean>();
@@ -111,15 +110,17 @@ watch([() => props.reactions, () => props.maxNumber], ([newSource, maxNumber]) =
 	const newReactionsNames = new Set(newReactions.map(([x]) => x));
 	newReactions = [
 		...newReactions,
-		...sorted.filter(([y], i) => i < maxNumber && !newReactionsNames.has(y)),
+		...sorted.filter(([y]) => !newReactionsNames.has(y)),
 	];
 
 	newReactions = newReactions.slice(0, props.maxNumber);
 
-	if (props.myReaction && newSource[props.myReaction] && !newReactions.some(([x]) => x === props.myReaction)) {
+	if (props.myReaction && newSource[props.myReaction] > 0 && !newReactions.some(([x]) => x === props.myReaction)) {
 		newReactions.push([props.myReaction, newSource[props.myReaction]]);
 	}
 
+	// My reaction can be shown in addition to the limit, leaving nothing behind “more”.
+	hasMoreReactions.value = sorted.length > newReactions.length;
 	_reactions.value = newReactions;
 }, { immediate: true, deep: true });
 </script>

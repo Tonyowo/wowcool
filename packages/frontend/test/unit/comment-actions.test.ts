@@ -5,12 +5,14 @@
 
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/vue';
-import { nextTick } from 'vue';
+import { nextTick, reactive, ref } from 'vue';
 import type { entities } from 'misskey-js';
+import { preferReactive } from '../setup.unit.js';
 import { note as fakeNote } from '../../.storybook/fakes.js';
 import { hotkeyDirective } from '@/directives/hotkey.js';
 import { conversationPath } from '@/utility/comment-branches.js';
 import MkCommentThread from '@/components/MkCommentThread.vue';
+import MkNoteDetailed from '@/components/MkNoteDetailed.vue';
 import MkNote from '@/components/MkNote.vue';
 import MkUserName from '@/components/global/MkUserName.vue';
 import * as os from '@/os.js';
@@ -34,6 +36,9 @@ vi.mock('@/composables/use-note.js', async () => {
 			$appearNote: props.note,
 			muted: ref(false),
 			liked: ref(false),
+			likeCount: ref(props.note.reactionCount),
+			archived: ref(false),
+			showContent: ref(true),
 			extraReactions: ref({}),
 			isDeleted: ref(false),
 			renoteCollapsed: ref(false),
@@ -56,7 +61,7 @@ vi.mock('@/i.js', async importOriginal => ({ ...await importOriginal<typeof impo
 vi.mock('@/router.js', () => ({ useRouter: () => ({ push }) }));
 vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: (endpoint: string, ...args: unknown[]) => endpoint === 'i/registry/get-all' ? Promise.resolve({}) : api(endpoint, ...args) }));
 vi.mock('@/events.js', () => ({ useGlobalEvent: (name: string, handler: (payload: any) => void) => handlers.set(name, handler) }));
-vi.mock('@/components/MkNoteHeader.vue', () => ({ default: { template: '<div />' } }));
+vi.mock('@/components/MkNoteHeader.vue', () => ({ default: { template: '<div><slot name="replyTarget" /></div>' } }));
 vi.mock('@/components/MkNoteSub.vue', () => ({ default: { template: '<div data-testid="parent-preview" />' } }));
 vi.mock('@/components/MkNoteSimple.vue', () => ({ default: { template: '<div />' } }));
 vi.mock('@/components/MkReactionsViewer.vue', () => ({ default: { template: '<div />' } }));
@@ -273,6 +278,48 @@ describe('comment actions', () => {
 		expect(view.queryByRole('button', { name: i18n.ts._community.collapseReplies })).toBeNull();
 	});
 
+	test('keeps pagination next to collapse, ignores repeated clicks and continues keyboard reading at the next reply', async () => {
+		let complete!: (value: ReturnType<typeof response>) => void;
+		const first = { ...comment(), id: 'first', replyId: 'comment', text: 'first' };
+		api.mockResolvedValueOnce({ ...response([first]), hasMore: true, nextCursor: first.id })
+			.mockImplementationOnce(() => new Promise(resolve => { complete = resolve; }));
+		const view = render(MkCommentThread, { ...options, props: { note: comment() } });
+		await fireEvent.click(view.getByRole('button', { name: i18n.tsx._community.expandReplies({ count: 1 }) }));
+		const more = await view.findByRole('button', { name: i18n.ts._community.olderReplies });
+		const collapse = view.getByRole('button', { name: i18n.ts._community.collapseReplies });
+		expect(more.nextElementSibling).toBe(collapse);
+		expect(more.getAttribute('aria-controls')).toBe(collapse.getAttribute('aria-controls'));
+		more.focus();
+		await fireEvent.click(more, { detail: 0 });
+		await fireEvent.click(more, { detail: 0 });
+		expect(more.getAttribute('aria-busy')).toBe('true');
+		expect(document.activeElement).toBe(more);
+		expect(api).toHaveBeenCalledTimes(2);
+		complete(response([first, { ...first, id: 'next', text: 'another reply' }]));
+		await waitFor(() => expect(document.activeElement?.getAttribute('data-comment-id')).toBe('next'));
+		expect(view.queryByRole('button', { name: i18n.ts._community.olderReplies })).toBeNull();
+	});
+
+	test('keeps a thread collapsed when the last page arrives after the reader left', async () => {
+		let complete!: (value: ReturnType<typeof response>) => void;
+		const first = { ...comment(), id: 'first', replyId: 'comment', text: 'first' };
+		api.mockResolvedValueOnce({ ...response([first]), hasMore: true, nextCursor: first.id })
+			.mockImplementationOnce(() => new Promise(resolve => { complete = resolve; }));
+		const view = render(MkCommentThread, { ...options, props: { note: comment() } });
+		const toggle = view.getByRole('button', { name: i18n.tsx._community.expandReplies({ count: 1 }) });
+		await fireEvent.click(toggle);
+		await fireEvent.click(await view.findByRole('button', { name: i18n.ts._community.olderReplies }));
+		toggle.focus();
+		await fireEvent.click(toggle);
+		complete(response([{ ...first, id: 'last', text: 'final reply' }]));
+		await view.findByRole('button', { name: i18n.tsx._community.expandReplies({ count: 2 }) });
+		expect(document.activeElement).toBe(toggle);
+		expect(toggle.getAttribute('aria-expanded')).toBe('false');
+		await fireEvent.click(toggle);
+		expect(view.getByText('final reply')).toBeTruthy();
+		expect(api).toHaveBeenCalledTimes(2);
+	});
+
 	test('tracks only ancestors and descendants, including interleaved replies', () => {
 		const items = [['a', 'root'], ['b', 'a'], ['c', 'a'], ['d', 'b'], ['e', 'c'], ['f', 'd'], ['g', 'b']].map(([id, replyId]) => ({ id, replyId }));
 		expect(conversationPath(items, 'b').map(row => row.id)).toEqual(['a', 'b', 'd', 'f', 'g']);
@@ -324,7 +371,13 @@ describe('comment actions', () => {
 		await fireEvent.click(await view.findByRole('button', { name: i18n.ts.showMore }));
 		await view.findByText('next page');
 		expect(api.mock.calls[2][1]).toMatchObject({ conversationId: 'child', sinceId: 'path-cursor', oldestFirst: true });
-		await fireEvent.click(view.getByText(i18n.ts._messageCenter.returnToReply));
+		const selected = view.getByText('selected reply').closest('[data-comment-id]')!;
+		await fireEvent.click(selected.querySelector('[data-comment-body] button')!);
+		await waitFor(() => expect(document.activeElement?.getAttribute('data-comment-id')).toBe('parent'));
+		expect(view.getByRole('button', { name: i18n.ts._communityContent.allComments })).toBeTruthy();
+		await fireEvent.click(view.getByRole('button', { name: i18n.ts._messageCenter.returnToReply }));
+		await waitFor(() => expect(document.activeElement).toBe(selected));
+		await fireEvent.click(view.getByRole('button', { name: i18n.ts._communityContent.allComments }));
 		expect(view.queryByText('next page')).toBeNull();
 		expect(view.getByRole('button', { name: i18n.ts._community.olderReplies })).toBeTruthy();
 	});
@@ -348,6 +401,60 @@ describe('comment actions', () => {
 		await view.findByText('older selected reply');
 		expect(api).toHaveBeenNthCalledWith(2, 'notes/replies-thread', { noteId: 'comment', sinceId: 'target', oldestFirst: true, limit: 1 });
 		expect(api).toHaveBeenLastCalledWith('notes/replies-thread', { noteId: 'comment', untilId: 'next', limit: 20 });
+	});
+
+	test('retains the located reply, loaded history and cursor when responding to a notification', async () => {
+		const target = { ...comment(), id: 'target', replyId: 'comment', text: 'selected' };
+		const mine = { ...target, id: 'mine', userId: 'me', replyId: 'target', text: 'my answer' };
+		api.mockResolvedValueOnce({ ...response([target]), hasMore: true, nextCursor: 'target' })
+			.mockResolvedValueOnce({ ...response([{ ...target, id: 'older', text: 'older answer' }]), hasMore: true, nextCursor: 'older' })
+			.mockResolvedValueOnce(response([{ ...target, id: 'first', text: 'first answer' }]));
+		const view = render(MkCommentThread, { ...options, props: { note: comment(), resumeReplyId: 'target' } });
+		const more = () => view.findByRole('button', { name: i18n.ts._community.olderReplies });
+		await fireEvent.click(await more());
+		await view.findByText('older answer');
+		handlers.get('notePosted')!(mine);
+		handlers.get('notePosted')!(mine);
+		await nextTick();
+		expect(api).toHaveBeenCalledTimes(2);
+		expect(view.getAllByText('my answer')).toHaveLength(1);
+		await fireEvent.click(await more());
+		await view.findByText('first answer');
+		expect(api).toHaveBeenLastCalledWith('notes/replies-thread', expect.objectContaining({ untilId: 'older' }));
+		expect([...view.container.querySelectorAll('[data-comment-id]')].map(el => el.getAttribute('data-comment-id')))
+			.toEqual(['comment', 'first', 'older', 'target', 'mine']);
+	});
+
+	test('does not reload or show a reader’s own reply in the author filter', async () => {
+		const authorReply = { ...comment(), id: 'author-comment', userId: 'author', replyId: 'comment', text: 'author reply' };
+		api.mockResolvedValueOnce(response([authorReply]));
+		const view = render(MkCommentThread, { ...options, props: {
+			note: { ...comment(), userId: 'author' }, postAuthorId: 'author', authorOnly: true,
+		} });
+		await view.findByText('author reply');
+		handlers.get('notePosted')!({ ...authorReply, id: 'mine', userId: 'me', replyId: authorReply.id, text: 'reader reply' });
+		await nextTick();
+		expect(api).toHaveBeenCalledOnce();
+		expect(view.queryByText('reader reply')).toBeNull();
+		expect(view.getByText('author reply')).toBeTruthy();
+	});
+
+	test.each([true, false])('keeps author pagination and order when the author responds (oldest first %s)', async oldestFirst => {
+		const authorReply = { ...comment(), id: 'previous', userId: 'me', replyId: 'comment', text: 'previous answer' };
+		api.mockResolvedValueOnce({ ...response([authorReply]), hasMore: true, nextCursor: 'previous' })
+			.mockResolvedValueOnce(response([{ ...authorReply, id: 'another', text: 'another answer' }]));
+		const view = render(MkCommentThread, { ...options, props: {
+			note: { ...comment(), userId: 'me' }, postAuthorId: 'me', authorOnly: true, oldestFirst,
+		} });
+		await view.findByText('previous answer');
+		handlers.get('notePosted')!({ ...authorReply, id: 'unrelated', replyId: 'other-post', text: 'elsewhere' });
+		handlers.get('notePosted')!({ ...authorReply, id: 'mine', text: 'new answer' });
+		await nextTick();
+		expect(api).toHaveBeenCalledOnce();
+		await fireEvent.click(await view.findByRole('button', { name: i18n.ts._community.olderReplies }));
+		await view.findByText('another answer');
+		expect([...view.container.querySelectorAll('[data-comment-id]')].map(el => el.getAttribute('data-comment-id')))
+			.toEqual(oldestFirst ? ['previous', 'another', 'mine'] : ['mine', 'previous', 'another']);
 	});
 
 	test('folds and reopens replies without fetching twice', async () => {
@@ -467,5 +574,43 @@ describe('comment actions', () => {
 		complete(response());
 		await waitFor(() => expect(view.queryByText('nested reply')).not.toBeNull());
 		expect(api).toHaveBeenCalledTimes(3);
+	});
+});
+
+describe('detail interaction tabs', () => {
+	preferReactive.enableInfiniteScroll = ref(false);
+	const detailOptions = {
+		...options.global,
+		directives: { ...options.global.directives, appear: {} },
+		stubs: { ...options.global.stubs, MkTime: true, MkAcct: true, MkPullToRefresh: { template: '<div><slot/></div>' } },
+	};
+
+	test('retains the loaded thread on a round trip to reactions and refreshes only an open roster', async () => {
+		const note = reactive({ ...fakeNote(), reactions: { '❤': 1 }, reactionCount: 1 });
+		api.mockImplementation(async endpoint => endpoint === 'notes/replies' ? [{ ...comment(), repliesCount: 0 }] : []);
+		const view = render(MkNoteDetailed, { props: { note, standalone: true }, global: detailOptions });
+		const tab = (name: string) => Array.from(view.container.querySelectorAll('button[aria-pressed]:not([aria-label])')).find(button => button.textContent?.includes(name))!;
+		const calls = (name: string) => api.mock.calls.filter(([path]) => path === name).length;
+		await waitFor(() => expect(view.container.querySelector('[data-comment-thread]')).not.toBeNull());
+		const thread = view.container.querySelector('[data-comment-thread]');
+		await fireEvent.click(tab(i18n.ts._community.like));
+		expect(calls('notes/reactions')).toBe(1);
+		note.myReaction = '❤';
+		await nextTick();
+		expect(calls('notes/reactions')).toBe(2);
+		await fireEvent.click(tab(i18n.ts._community.comment));
+		expect(view.container.querySelector('[data-comment-thread]')).toBe(thread);
+		expect(calls('notes/replies')).toBe(1);
+		note.myReaction = null;
+		await nextTick();
+		expect(calls('notes/reactions')).toBe(2);
+	});
+
+	test('opens a repost permalink without loading comments until requested', async () => {
+		api.mockResolvedValue([]);
+		const view = render(MkNoteDetailed, { props: { note: { ...fakeNote(), renoteCount: 1 }, standalone: true, initialTab: 'renotes' }, global: detailOptions });
+		expect(api.mock.calls.some(([path]) => path === 'notes/replies')).toBe(false);
+		await fireEvent.click(view.getByRole('button', { pressed: false, name: i18n.ts._community.comment }));
+		expect(api.mock.calls.some(([path]) => path === 'notes/replies')).toBe(true);
 	});
 });

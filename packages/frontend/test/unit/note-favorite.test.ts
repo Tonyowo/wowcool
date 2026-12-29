@@ -194,7 +194,7 @@ test('an incomplete initial response never triggers a guessed write', async () =
 	expect(mocks.emit).not.toHaveBeenCalled();
 });
 
-test.each([undefined, null, {}, [null]])('malformed batch %s keeps the last confirmed bookmark', async result => {
+test.each([undefined, null, {}, [null], ['another-note']].map(result => ({ result })))('malformed batch $result keeps the last confirmed bookmark', async ({ result }) => {
 	vi.useFakeTimers();
 	vi.stubGlobal('IntersectionObserver', undefined);
 	mocks.api.mockResolvedValueOnce(result);

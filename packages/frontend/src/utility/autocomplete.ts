@@ -309,6 +309,10 @@ export class Autocomplete {
 	/**
 	 * サジェストを閉じます。
 	 */
+	public dismiss() {
+		this.close(false);
+	}
+
 	private close(focus = true) {
 		if (this.suggestion == null) return;
 

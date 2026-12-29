@@ -122,9 +122,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button v-for="tag in selectedTopics" :key="tag" class="_button" :aria-label="i18n.ts.remove + ' #' + discussionLabel(tag)" @click="removeTopic(tag)"># {{ discussionLabel(tag) }} <i class="ti ti-x" aria-hidden="true"></i></button>
 		</div>
 		<div @focusout="onTopicBlur">
-			<input v-show="withHashtags && (!dialogMode || editingTopics || !canShowChips)" ref="hashtagsInputEl" v-model="hashtags" :aria-label="dialogMode ? i18n.ts._community.topic : i18n.ts.hashtags" :class="$style.hashtags" :placeholder="dialogMode ? i18n.ts._communityLayout.topicEntry : i18n.ts.hashtags" list="hashtags" @keydown.enter="hashtagsInputEl?.blur()">
-			<div v-if="withHashtags && (!dialogMode || editingTopics || !canShowChips) && suggestions.length" :class="$style.trends">
-				<span><i class="ti ti-hash" aria-hidden="true"></i> {{ i18n.ts._communityViewing.suggestTopics }}</span>
+			<div v-show="showTopicField" :class="{ [$style.topicEdit]: dialogMode }">
+				<input ref="hashtagsInputEl" v-model="hashtags" :aria-label="dialogMode ? i18n.ts._community.topic : i18n.ts.hashtags" :class="$style.hashtags" :placeholder="dialogMode ? i18n.ts._communityLayout.topicEntry : i18n.ts.hashtags" :list="topicListId" @keydown.enter="confirmTopics">
+				<button v-if="dialogMode" class="_button" @pointerdown="choosingTopic = true" @pointercancel="choosingTopic = false" @click="confirmTopics">{{ i18n.ts.done }}</button>
+			</div>
+			<div v-if="showTopicField && suggestions.length" role="group" :aria-label="i18n.ts._communityViewing.suggestTopics" :class="$style.trends">
 				<button v-for="tag in suggestions" :key="tag" class="_button" @pointerdown="choosingTopic = true" @mousedown.prevent @pointercancel="choosingTopic = false" @click="addTopic(tag)">#{{ discussionLabel(tag) }}</button>
 			</div>
 		</div>
@@ -193,7 +195,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="[$style.footerLeft, { [$style.conversationTools]: isConversation }]" :inert="toolsLocked">
 			<button class="_button" :class="$style.footerButton" :disabled="attachmentCount >= MAX_NOTE_FILES" :aria-label="i18n.ts._community.media" @click="chooseFileFromPc"><i class="ti ti-photo-plus" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._communityLayout.mediaTool }}</span></button>
 			<button class="_button" :class="$style.footerButton" data-emoji-toggle :disabled="toolsLocked" :aria-expanded="emojiOpen" :aria-label="emojiOpen ? i18n.ts.text : i18n.ts.emoji" @pointerdown="preserveTextSelection" @click="toggleEmoji"><i :class="emojiOpen ? 'ti ti-keyboard' : 'ti ti-mood-happy'" aria-hidden="true"></i><span class="_nowrap">{{ emojiOpen ? i18n.ts.text : i18n.ts.emoji }}</span></button>
-			<button v-if="!isConversation || withHashtags" class="_button" :class="[$style.footerButton, { [$style.footerButtonActive]: withHashtags }]" :aria-label="i18n.ts._community.topic" :aria-pressed="withHashtags" @pointerdown="preserveTextSelection" @click="toggleTopics"><i class="ti ti-hash" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._community.topic }}</span></button>
+			<button v-if="!isConversation || withHashtags" class="_button" :class="[$style.footerButton, { [$style.footerButtonActive]: showTopicField }]" :aria-label="i18n.ts._community.topic" :aria-expanded="showTopicField" @pointerdown="preserveTextSelection($event); choosingTopic = showTopicField" @pointercancel="choosingTopic = false" @click="toggleTopics"><i class="ti ti-hash" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._community.topic }}</span></button>
 			<button v-if="!isConversation" class="_button" :class="$style.footerButton" :aria-label="i18n.ts._communityLayout.workTool" :title="i18n.ts._communityLayout.matchWork" @pointerdown="preserveTextSelection" @click="insertWork"><i :class="postIcons.matchWork" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._communityLayout.workTool }}</span></button>
 			<button class="_button" :class="$style.footerButton" :aria-label="i18n.ts._communityLayout.mentionTool" @pointerdown="preserveTextSelection" @click="insertMention"><i class="ti ti-at" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts._communityLayout.mentionTool }}</span></button>
 			<button v-if="quick" class="_button" :class="[$style.footerButton, { [$style.footerButtonActive]: poll }]" :aria-label="i18n.ts.poll" :aria-pressed="!!poll" @click="togglePoll"><i class="ti ti-chart-bar" aria-hidden="true"></i><span class="_nowrap">{{ i18n.ts.poll }}</span></button>
@@ -228,7 +230,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</span>
 		</div>
 	</footer>
-	<datalist id="hashtags">
+	<datalist v-if="!/[\s#＃,，、；]/u.test(hashtags)" :id="topicListId">
 		<option v-for="hashtag in recentHashtags" :key="hashtag" :value="hashtag"></option>
 	</datalist>
 </div>
@@ -260,8 +262,9 @@ import { formatTimeString } from '@/utility/format-time-string.js';
 import { Autocomplete } from '@/utility/autocomplete.js';
 import * as os from '@/os.js';
 import { essayText, restoreEssay, withEssayFooter } from '@/utility/work-essay.js';
+import { editionTitle } from '@/pages/kuping-media.js';
 import { linkedWorkIds } from '@/utility/extract-url-from-mfm.js';
-import { appendTopics, postTextLength, recentTopics } from '@/utility/community-content.js';
+import { appendTopics, postTextLength, recentTopics, splitTopics } from '@/utility/community-content.js';
 import { parseEpisode } from '@/utility/watchlist.js';
 import { discussionLabel, pastedNoteId } from '@/utility/discussion-post.js';
 import { topicNames, topicBoards } from '@/utility/community-topics.js';
@@ -404,13 +407,25 @@ const disableFederationTooltip = computed(() => isLocalOnlyForcedByReplyVisible.
 
 const serverRevision = ref<number>();
 const serverDraftId = ref<string | null>(props.cloudDraftId ?? null);
+// A cloud draft may have no device copy. Remember a matching cleanup from
+// another tab even after the published draft and its temporary marker disappear.
+const publishedDraftKey = computed(() => serverDraftId.value && serverRevision.value
+	? `publishedDraft:${$i.id}:${serverDraftId.value}:${serverRevision.value}` as const
+	: null);
+watch(publishedDraftKey, (key, _, onCleanup) => {
+	if (!key) return;
+	const onPublished = (event: StorageEvent) => {
+		if (event.key === key && event.newValue === '1' && !posted.value) publishUnknown.value = true;
+	};
+	window.addEventListener('storage', onPublished);
+	onCleanup(() => window.removeEventListener('storage', onPublished));
+});
 const restoringDraft = ref(true);
 const restoreFailed = ref(false);
 const postFormActions = getPluginHandlers('post_form_action');
 
 let textAutocomplete: Autocomplete | null = null;
 let cwAutocomplete: Autocomplete | null = null;
-let hashtagAutocomplete: Autocomplete | null = null;
 
 watch(cwInputEl, (el, oldEl) => {
 	if (oldEl && cwAutocomplete) {
@@ -618,12 +633,15 @@ const hashtags = ref(props.initialHashtags ?? '');
 const trends = ref<string[]>([]);
 const editingTopics = ref(false);
 const choosingTopic = ref(false);
-const selectedTopics = computed(() => topicNames(hashtags.value.split(/\s+/u)));
-const canShowChips = computed(() => selectedTopics.value.length > 0 && selectedTopics.value.length === hashtags.value.trim().split(/\s+/u).length);
+const topicListId = useId();
+const topicTokens = computed(() => splitTopics(hashtags.value));
+const selectedTopics = computed(() => topicNames(topicTokens.value));
+const canShowChips = computed(() => selectedTopics.value.length > 0 && selectedTopics.value.length === topicTokens.value.length);
+const showTopicField = computed(() => withHashtags.value && (!props.dialogMode || editingTopics.value || !canShowChips.value));
 const usedTopics = computed(() => {
 	const used = new Set(selectedTopics.value);
-	if (authoredText.value.includes('#')) {
-		for (const node of mfm.parse(authoredText.value)) {
+	if (draftText.value.includes('#')) {
+		for (const node of mfm.parse(draftText.value)) {
 			if (node.type === 'hashtag') used.add(node.props.hashtag.normalize('NFKC').toLowerCase());
 		}
 	}
@@ -632,9 +650,15 @@ const usedTopics = computed(() => {
 const suggestions = computed(() => trends.value.filter(tag => !usedTopics.value.has(tag) && !parseEpisode(tag)).slice(0, 4));
 
 async function toggleTopics() {
-	if (!props.dialogMode || (withHashtags.value && editingTopics.value && !hashtags.value.trim())) {
+	textAutocomplete?.dismiss();
+	choosingTopic.value = false;
+	if (!props.dialogMode) {
 		editingTopics.value = false;
 		withHashtags.value = !withHashtags.value;
+		return;
+	}
+	if (editingTopics.value) {
+		confirmTopics();
 		return;
 	}
 	withHashtags.value = true;
@@ -645,24 +669,39 @@ async function toggleTopics() {
 
 // WebKit may blur the input with no relatedTarget before dispatching a tap.
 function onTopicBlur(event: FocusEvent) {
-	if (choosingTopic.value && !event.relatedTarget) {
-		choosingTopic.value = false;
+	if (choosingTopic.value) return;
+	if (event.currentTarget instanceof HTMLElement && event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
+	if (props.dialogMode) finishTopics();
+}
+
+function finishTopics() {
+	choosingTopic.value = false;
+	editingTopics.value = false;
+	if (topicTokens.value.every(tag => topicNames([tag]).length)) {
+		const body = draftText.value;
+		hashtags.value = appendTopics(body, hashtags.value).slice(body.length).trim();
+	}
+	withHashtags.value = !!hashtags.value.trim();
+}
+
+function confirmTopics(event?: Event) {
+	if (event?.defaultPrevented) return;
+	if (!props.dialogMode) {
+		hashtagsInputEl.value?.blur();
 		return;
 	}
-	if (event.currentTarget instanceof HTMLElement && event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
-	editingTopics.value = false;
-	if (!props.dialogMode) return;
-	if (!hashtags.value.trim()) {
-		withHashtags.value = false;
-	} else if (hashtags.value.trim().split(/\s+/u).every(tag => topicNames([tag]).length)) {
-		const body = authoredText.value;
-		hashtags.value = appendTopics(body, hashtags.value).slice(body.length).trim();
-		if (!hashtags.value) withHashtags.value = false;
+	finishTopics();
+	if (showTopicField.value) {
+		hashtagsInputEl.value?.focus();
+		return;
 	}
+	const { start, end } = getTextSelectionRange();
+	textEditorEl.value?.focus();
+	textEditorEl.value?.setSelectionRange(start, end);
 }
 
 function removeTopic(tag: string) {
-	hashtags.value = hashtags.value.split(/\s+/u).filter(value => !topicNames([value]).includes(tag)).join(' ');
+	hashtags.value = topicTokens.value.filter(value => !topicNames([value]).includes(tag)).join(' ');
 	if (!hashtags.value.trim()) withHashtags.value = false;
 }
 
@@ -680,6 +719,7 @@ function addTopic(tag: string) {
 	withHashtags.value = true;
 	editingTopics.value = false;
 	if (!usedTopics.value.has(tag)) hashtags.value = appendTopics(hashtags.value, tag);
+	if (props.dialogMode) finishTopics();
 }
 
 watch(authoredText, () => {
@@ -1395,13 +1435,24 @@ function onDrop(ev: DragEvent): void {
 // Persist uncertainty before sending. A reload must not silently enable a second send.
 let publication: { key: string; id: string } | undefined;
 
-function beginPublication() {
+async function beginPublication() {
 	if (props.instant || props.mock) return true;
-	publication = { key: draftKey.value, id: genId() };
-	try {
-		publication.key = writeDraft(publication.id);
+	const key = draftKey.value;
+	const claim = () => {
+		if (key !== draftKey.value || !readyToPublish()) return false;
+		if (publishUnknown.value || draftSession.requiresReview(key) || (publishedDraftKey.value && miLocalStorage.getItem(publishedDraftKey.value))) {
+			publishUnknown.value = true;
+			draftStatus.value = null;
+			return false;
+		}
+		const id = genId();
+		publication = { key: writeDraft(id), id };
 		draftStatus.value = 'saved';
 		return true;
+	};
+	try {
+		// Serialize the check and marker across tabs, not the upload or network request.
+		return navigator.locks ? await navigator.locks.request('wowcool:publish:' + key, claim) : claim();
 	} catch {
 		publication = undefined;
 		draftStatus.value = 'failed';
@@ -1421,6 +1472,7 @@ function finishPublication(success: boolean) {
 		if (current?.data.publicationId !== sent.id) return;
 		if (success) {
 			delete drafts[sent.key];
+			draftSession.restored(sent.key, undefined);
 			draftStatus.value = null;
 		} else {
 			delete current.data.publicationId;
@@ -1568,7 +1620,9 @@ function rejectionMessage(code: string): string {
 
 async function post(ev?: PointerEvent) {
 	if (!canPost.value || !readyToPublish()) return;
-	saveDraft();
+	// Autosave already owns the edited revision. A forced write here could
+	// fork a stale editor before beginPublication can check its source.
+	postError.value = '';
 	if (postAccount.value && (scheduledAt.value != null || serverDraftId.value != null)) {
 		await os.alert({ type: 'warning', text: labels.switchDraftAccount });
 		return;
@@ -1599,7 +1653,7 @@ async function post(ev?: PointerEvent) {
 			}
 
 			if (!readyToPublish()) return;
-			if (!beginPublication()) return;
+			if (!await beginPublication()) return;
 			try {
 				await saveServerDraft({ isActuallyScheduled: true });
 				cloudDraftChanges.value++;
@@ -1707,7 +1761,7 @@ async function post(ev?: PointerEvent) {
 		}
 
 		if (!readyToPublish()) return;
-		if (!beginPublication()) return;
+		if (!await beginPublication()) return;
 		posting.value = true;
 		const handleSuccess = (updatedNote?: Misskey.entities.Note, createdNote?: Misskey.entities.Note) => {
 			if (props.freezeAfterPosted) {
@@ -1842,6 +1896,7 @@ async function confirmPublishChecked() {
 		if (confirmation.canceled || key !== draftKey.value || toolsLocked.value) return;
 		publishUnknown.value = false;
 		saveDraft();
+		if (draftStatus.value === 'failed') publishUnknown.value = true;
 	} finally {
 		checkingPublication.value = false;
 	}
@@ -1878,18 +1933,19 @@ function insertWork() {
 	if (!textEditorEl.value || submitting.value || posted.value || restoringDraft.value || restoreFailed.value) return;
 	const { end } = getTextSelectionRange();
 	const before = text.value;
-	const linkedIds = linkedWorkIds(before, url);
+	const linkedIds = linkedWorkIds(before + (props.workEssay?.footer ?? ''), url);
 	const { dispose } = os.popup(defineAsyncComponent(() => import('@/components/MkPostWorkPicker.vue')), { linkedIds }, {
 		selected: async work => {
 			if (before !== text.value || submitting.value || posted.value || linkedIds.includes(work.id)) return;
 			const link = url + '/works/' + work.id;
 			const tag = topicNames([work.tag])[0];
 			if (tag && !usedTopics.value.has(tag)) addTopic(tag);
-			const title = work.title.replace(/[\[\]\r\n]/g, '') || i18n.ts._kuping.name;
-			const insert = (end && before[end - 1] !== '\n' ? '\n' : '') + '[' + title + '](' + link + ')\n';
+			const title = editionTitle(work).replace(/[\[\]\r\n]/g, '') || i18n.ts._kuping.name;
+			const insert = (end && before[end - 1] !== '\n' ? '\n' : '') + '[' + title + '](' + link + ')' + (before[end] === '\n' ? '' : '\n');
 			text.value = before.slice(0, end) + insert + before.slice(end);
 			await nextTick();
-			textEditorEl.value?.setSelectionRange(end + insert.length, end + insert.length);
+			const caret = end + insert.length + (before[end] === '\n' ? 1 : 0);
+			textEditorEl.value?.setSelectionRange(caret, caret);
 		},
 		closed: () => dispose(),
 	});
@@ -2217,7 +2273,6 @@ onMounted(() => {
 		window.visualViewport?.addEventListener('scroll', revealCaret);
 	}
 	if (textEditorEl.value) textAutocomplete = new Autocomplete(textEditorEl.value.getAutocompleteTarget(), text);
-	if (hashtagsInputEl.value) hashtagAutocomplete = new Autocomplete(hashtagsInputEl.value, hashtags);
 
 	void initializeDraft().then(async () => {
 		await nextTick();
@@ -2313,9 +2368,6 @@ onBeforeUnmount(() => {
 	}
 	if (cwAutocomplete) {
 		cwAutocomplete.detach();
-	}
-	if (hashtagAutocomplete) {
-		hashtagAutocomplete.detach();
 	}
 });
 
@@ -2977,6 +3029,22 @@ defineExpose({
 		&.twoColumns { --compose-columns: 2; }
 	}
 	.pending { display: contents; }
+	.topicEdit {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		padding-inline: var(--compose-pad);
+		.hashtags { flex: 1; min-width: 0; margin: 0; }
+		button {
+			min-height: var(--MI-actionHeight);
+			padding-inline: 14px;
+			border-radius: 22px;
+			background: var(--MI_THEME-accentedBg);
+			color: var(--MI_THEME-accent);
+			font-size: 14px;
+			font-weight: 600;
+		}
+	}
 	.topicChips, .trends {
 		display: flex;
 		gap: 7px;
@@ -3002,7 +3070,7 @@ defineExpose({
 		}
 	}
 	.trends {
-		margin-top: 14px;
+		margin: 9px 0 12px;
 		flex-wrap: wrap;
 		color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 		button { max-width: 100%; white-space: normal; }

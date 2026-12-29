@@ -10,7 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<XCover :work="work" :class="$style.cover"/>
 			<div>
 				<small>{{ kp.name }} · {{ work.categoryName }} {{ work.year || '' }}<template v-if="path.endsWith('?section=discussion')"> · {{ kp.discussion }}</template><template v-else-if="path.endsWith('?section=subtitles') && catalogueCategory(work.category, work.parent) !== 'game'"> · {{ i18n.ts._subtitles.title }}</template></small>
-				<strong>{{ work.title }}</strong>
+				<strong>{{ editionTitle(work) }}</strong>
 				<b v-if="work.count >= minimumRatings">★ {{ work.average.toFixed(1) }}</b>
 				<small>{{ work.count ? i18n.tsx._kuping.voters({ n: work.count }) : kp.noScore }}</small>
 			</div>
@@ -19,7 +19,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</MkA>
 	<div v-if="work" :class="$style.actions">
 		<MkWorkInterest :work="work"/>
-		<MkA v-if="!path.includes('?')" :to="'/works/' + work.id + '?section=discussion'" :aria-label="work.title + ' · ' + kp.discussion" @click.stop>
+		<MkA v-if="!path.includes('?')" :to="'/works/' + work.id + '?section=discussion'" :aria-label="editionTitle(work) + ' · ' + kp.discussion" @click.stop>
 			<i class="ti ti-messages" aria-hidden="true"></i> {{ kp.discussion }}
 		</MkA>
 	</div>
@@ -30,6 +30,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { onMounted, onBeforeUnmount, shallowRef, ref } from 'vue';
 import type { entities } from 'misskey-js';
 import MkWorkInterest from '@/components/MkWorkInterest.vue';
+import { editionTitle } from '@/pages/kuping-media.js';
 import XCover from '@/pages/kuping-cover.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { catalogueCategory } from '@/utility/interest-directory.js';

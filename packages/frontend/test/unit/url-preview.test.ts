@@ -9,7 +9,7 @@ import { render, cleanup, type RenderResult } from '@testing-library/vue';
 import type { SummalyResult } from '@misskey-dev/summaly';
 import { components } from '@/components/index.js';
 import { directives } from '@/directives/index.js';
-import { editorialSources, editorialFooter, extractUrlFromMfm, linkedWorkIds, hasInlinePreview, withoutPreviewLines } from '@/utility/extract-url-from-mfm.js';
+import { editorialSources, editorialFooter, extractUrlFromMfm, linkedWorkIds, hasInlinePreview, withoutPreviewLines, workPreviewPath } from '@/utility/extract-url-from-mfm.js';
 import { fetchPreview } from '@/utility/url-preview.js';
 import MkUrlPreview from '@/components/MkUrlPreview.vue';
 
@@ -398,6 +398,22 @@ describe('MkUrlPreview', () => {
 		assert.strictEqual(buttons.length, 2, 'two buttons');
 	});
 
+	test('hiding a discussion stops its player without refetching or autoplay on return', async () => {
+		const view = await renderPreviewBy({
+			url: 'https://example.org/comment',
+			title: 'Clip',
+			player: { url: 'https://example.org/player', width: 640, height: 360, allow: [] },
+		});
+		view.getAllByRole('button')[0].click();
+		await Promise.resolve();
+		assert.exists(view.container.querySelector('iframe'));
+		await view.rerender({ inactive: true });
+		assert.isNull(view.container.querySelector('iframe'));
+		await view.rerender({ inactive: false });
+		assert.isNull(view.container.querySelector('iframe'));
+		assert.equal(view.container.querySelector('h1')?.textContent, 'Clip');
+	});
+
 	test('Having a player should setup the iframe', async () => {
 		const iframe = await renderAndOpenPreview({
 			url: 'https://example.local',
@@ -553,6 +569,12 @@ test('the work picker recognizes only actual local preview links, including shar
 	const link = origin + '/works/' + id;
 	assert.deepEqual(linkedWorkIds('[作品](' + link + ')\n' + link + '?section=discussion', origin), [id]);
 	assert.deepEqual(linkedWorkIds(link + '?section=subtitles', origin), [id]);
+	const fragment = link + '?section=discussion#reply#second';
+	assert.deepEqual(linkedWorkIds(fragment, origin), [id]);
+	assert.deepEqual(extractUrlFromMfm(mfm.parse(fragment + '\n' + link + '?section=discussion')), [fragment]);
+	assert.equal(workPreviewPath(fragment, origin), '/works/' + id + '?section=discussion');
+	assert.equal(workPreviewPath(link + '?redirect=x#reply', origin), '');
+	assert.equal(workPreviewPath('https://other.org/works/' + id + '#reply', origin), '');
 	assert.deepEqual(linkedWorkIds(link + 'x\nhttps://other.org/works/' + id, origin), []);
 	assert.deepEqual(linkedWorkIds('`' + link + '`', origin), []);
 });

@@ -13,19 +13,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 	tabindex="0"
 	@keydown.enter.self.prevent.stop="toggleContent"
 >
-	<div v-if="appearNote.reply && appearNote.reply.replyId">
-		<div v-if="conversation == null" :class="$style.conversationAction" aria-live="polite">
-			<span v-if="conversationError">{{ i18n.ts._viewFeedback.failed }}</span>
-			<MkButton rounded :primary="!conversationError" :wait="conversationLoading" @click="loadConversation">
+	<template v-if="appearNote.replyId && appearNote.reply && !appearNote.reply.isHidden && !appearNote.reply.deletedAt">
+		<MkNoteSub v-for="ancestor in conversation ?? []" :key="ancestor.id" :class="$style.replyToMore" :note="ancestor"/>
+		<div :class="$style.context">
+			<button v-if="appearNote.reply.replyId && conversation == null" type="button" class="_button _link" :class="$style.conversationAction" :disabled="conversationLoading" :aria-busy="conversationLoading" @click="loadConversation">
+				<i class="ti" :class="conversationError ? 'ti-refresh' : 'ti-messages'" aria-hidden="true"></i>
 				{{ conversationLoading ? i18n.ts.loading : conversationError ? i18n.ts.retry : i18n.ts.loadConversation }}
-			</MkButton>
+			</button>
+			<span v-else><i class="ti ti-arrow-back-up" aria-hidden="true"></i> {{ i18n.ts._communityContent.replyContext }}</span>
+			<MkA class="_link" :to="replyLocation(appearNote.replyId, appearNote.id)">{{ i18n.ts._communityContent.viewParent }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 		</div>
-		<MkNoteSub v-for="note in conversation ?? []" :key="note.id" :class="$style.replyToMore" :note="note"/>
-	</div>
-	<div v-if="appearNote.replyId && appearNote.reply && !appearNote.reply.isHidden && !appearNote.reply.deletedAt" :class="$style.context">
-		<span><i class="ti ti-arrow-back-up" aria-hidden="true"></i> {{ i18n.ts._communityContent.replyContext }}</span>
-		<MkA class="_link" :to="replyLocation(appearNote.replyId, appearNote.id)">{{ i18n.ts._communityContent.viewParent }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
-	</div>
+		<div v-if="conversationError" role="status" :class="$style.conversationError">{{ i18n.ts._viewFeedback.failed }}</div>
+	</template>
 	<MkNoteSub v-if="appearNote.replyId" :note="appearNote?.reply ?? null" :class="$style.replyTo"/>
 	<div v-if="isRenote" :class="$style.renote">
 		<i class="ti ti-repeat" :class="$style.renoteIcon" aria-hidden="true"></i>
@@ -93,7 +92,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 				<div v-show="!hasCw || showContent" data-preview-scope data-reading-body>
 					<span v-if="appearNote.isHidden" style="opacity: 0.5">({{ i18n.ts.private }})</span>
-					<MkA v-if="appearNote.replyId && appearNote.reply && !appearNote.reply.isHidden && !appearNote.reply.deletedAt" :class="$style.noteReplyTarget" :to="`/notes/${appearNote.replyId}`"><i class="ti ti-arrow-back-up"></i></MkA>
 					<Mfm
 						v-if="appearNote.text && parsed?.length"
 						:parsedNodes="parsed"
@@ -148,7 +146,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 			<footer>
 				<div :class="$style.noteFooterInfo">
-					<MkA :to="notePage(appearNote)">
+					<MkTime v-if="standalone && !isRenote" :time="appearNote.createdAt" mode="postDetail"/>
+					<MkA v-else :to="notePage(appearNote)">
 						<MkTime :time="appearNote.createdAt" mode="postDetail"/>
 					</MkA>
 					<span v-if="appearNoteIsEdited" :class="$style.noteFooterEdited">· {{ i18n.ts.edited }}</span>
@@ -220,8 +219,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</article>
 		<p v-if="hasCw && !showContent && appearNote.tags?.some(tag => parseEpisode(tag))" class="_margin">{{ i18n.ts._communityEvent.episodeGuard }}</p>
 		<template v-else>
-			<div ref="interactionBar" :class="$style.tabs">
-				<button class="_button" :aria-pressed="tab === 'replies'" :class="[$style.tab, { [$style.tabActive]: tab === 'replies' }]" @click="tab = 'replies'"><i class="ti ti-message-circle" aria-hidden="true"></i> {{ standalone ? i18n.ts._community.comment : i18n.ts._communityContent.allComments }}<span v-if="commentCount > 0" :class="$style.tabCount">{{ number(commentCount) }}</span></button>
+			<div ref="interactionBar" :class="[$style.tabs, { [$style.single]: commentsOnly }]">
+				<strong v-if="commentsOnly" :class="$style.tab">
+					{{ standalone ? i18n.ts._community.comment : i18n.ts._communityContent.allComments }}<span v-if="commentCount > 0" :class="$style.tabCount">{{ number(commentCount) }}</span>
+				</strong>
+				<button v-else class="_button" :aria-pressed="tab === 'replies'" :class="[$style.tab, { [$style.tabActive]: tab === 'replies' }]" @click="tab = 'replies'">
+					<i class="ti ti-message-circle" aria-hidden="true"></i> {{ standalone ? i18n.ts._community.comment : i18n.ts._communityContent.allComments }}<span v-if="commentCount > 0" :class="$style.tabCount">{{ number(commentCount) }}</span>
+				</button>
 				<button v-if="repostCount > 0 || tab === 'renotes'" class="_button" :aria-pressed="tab === 'renotes'" :class="[$style.tab, { [$style.tabActive]: tab === 'renotes' }]" @click="tab = 'renotes'"><i class="ti ti-repeat"></i> {{ standalone ? i18n.ts._community.reposts : i18n.ts._communityContent.repostList }}<span v-if="repostCount > 0" :class="$style.tabCount">{{ number(repostCount) }}</span></button>
 				<button v-if="$appearNote.reactionCount > 0 || tab === 'reactions'" class="_button" :aria-pressed="tab === 'reactions'" :class="[$style.tab, { [$style.tabActive]: tab === 'reactions' }]" @click="tab = 'reactions'">
 					<template v-if="likeCount || !emojiCount">
@@ -243,7 +247,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</div>
 			<div>
-				<div v-if="tab === 'replies'">
+				<div v-if="openedComments" v-show="tab === 'replies'">
 					<small v-if="commentOrder === 'hot'" :class="$style.hotHint">{{ i18n.ts._communityContent.hotHint }}</small>
 					<section v-if="commentId && !authorOnly" ref="targetEl" :class="$style.located" :aria-label="i18n.ts._communityContent.locatedReply">
 						<div :class="$style.context">
@@ -274,7 +278,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<button class="_button" aria-haspopup="dialog" @click="reply(undefined, $event.currentTarget)"><i class="ti ti-message-circle" aria-hidden="true"></i> {{ i18n.ts._community.writeComment }}</button>
 					</div>
 				</div>
-				<div v-else-if="tab === 'renotes'" :class="$style.tab_renotes">
+				<div v-if="tab === 'renotes'" :class="$style.tab_renotes">
 					<MkPagination :paginator="renotesPaginator" :pullToRefresh="false" :forceDisableInfiniteScroll="true">
 						<template #default="{ items }">
 							<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(270px, 100%), 1fr)); grid-gap: 12px;">
@@ -371,7 +375,6 @@ import MkInstanceTicker from '@/components/MkInstanceTicker.vue';
 import MkUserCardMini from '@/components/MkUserCardMini.vue';
 import MkPagination from '@/components/MkPagination.vue';
 import MkReactionIcon from '@/components/MkReactionIcon.vue';
-import MkButton from '@/components/MkButton.vue';
 
 const props = withDefaults(defineProps<{
 	note: Misskey.entities.Note;
@@ -519,6 +522,14 @@ async function refreshCounts() {
 }
 
 const tab = ref(props.resumeReplyId ? 'replies' : props.initialTab);
+// Keep expanded threads mounted across the three tabs, but don't fetch them
+// when opening a direct link to a list of reactions or reposts.
+provide(DI.commentsActive, computed(() => tab.value === 'replies'));
+const openedComments = ref(false);
+watch(tab, current => {
+	if (current === 'replies') openedComments.value = true;
+}, { immediate: true });
+const commentsOnly = computed(() => tab.value === 'replies' && !repostCount.value && !$appearNote.reactionCount);
 const reactionTabType = ref<string | null>(null);
 const emojiCount = computed(() => appearNote.reactionAcceptance === 'likeOnly' ? 0
 	: Object.values(extraReactions.value).reduce((total, count) => total + count, 0));
@@ -540,6 +551,13 @@ const reactionsPaginator = computed(() => markRaw(new Paginator('notes/reactions
 	canFetchDetection: 'limit',
 	params: { noteId: appearNote.id, type: reactionTabType.value },
 })));
+
+// A filter change or the first reaction mounts a new list. Refresh an existing
+// list only for our own change. Paginator drops any older in-flight response.
+watch([() => $appearNote.myReaction, reactionTabType, () => tab.value === 'reactions' && reactionTypes.value.length > 0],
+	([current, filter, showing], [previous, oldFilter, wasShowing]) => {
+		if (showing && wasShowing && current !== previous && filter === oldFilter) void reactionsPaginator.value.reload();
+	});
 
 const interactionBar = useTemplateRef('interactionBar');
 const loadComments = ref(!props.visitorPage || !!props.commentId || !!props.resumeReplyId || typeof IntersectionObserver === 'undefined');
@@ -643,7 +661,7 @@ const repliesPaginator = computed(() => markRaw(new Paginator('notes/replies', {
 useGlobalEvent('notePosted', note => {
 	if (note.replyId !== appearNote.id && note.renoteId !== appearNote.id) return;
 	void refreshCounts();
-	if (note.replyId === appearNote.id && !authorOnly.value && tab.value === 'replies') {
+	if (note.replyId === appearNote.id && !authorOnly.value && openedComments.value && loadComments.value) {
 		const page = repliesPaginator.value;
 		// A different posting account may see private data the reader cannot.
 		// Only reuse our own receipt, preserving loaded pages and open threads.
@@ -771,16 +789,16 @@ const keymap = {
 }
 
 .conversationAction {
-	display: flex;
+	display: inline-flex;
 	align-items: center;
-	justify-content: center;
-	flex-wrap: wrap;
-	gap: 8px;
-	padding: 16px;
-	> span {
-		font-size: .9em;
-		color: var(--MI_THEME-muted, var(--MI_THEME-fg));
-	}
+	gap: 5px;
+	min-height: 44px;
+}
+
+.conversationError {
+	padding: 0 var(--inset, 16px) 8px;
+	font-size: .9em;
+	color: var(--MI_THEME-muted);
 }
 
 .renote {
@@ -932,11 +950,6 @@ const keymap = {
 	margin: 0;
 	padding: 0;
 	overflow-wrap: break-word;
-}
-
-.noteReplyTarget {
-	color: var(--MI_THEME-accent);
-	margin-right: 0.5em;
 }
 
 .translation {
@@ -1117,6 +1130,13 @@ const keymap = {
 
 .tabActive {
 	border-bottom: solid 2px var(--MI_THEME-accent);
+}
+
+.single .tab {
+	display: inline-flex;
+	align-items: center;
+	box-sizing: border-box;
+	font-weight: 600;
 }
 
 .tab_renotes {
@@ -1329,7 +1349,7 @@ const keymap = {
 		}
 	}
 	@container (max-width: 490px) {
-		.commentFilters {
+		.tabs:not(.single) .commentFilters {
 			flex-basis: 100%;
 			justify-content: space-between;
 			padding: 0;
@@ -1344,6 +1364,7 @@ const keymap = {
 		.footer { margin-top: 2px; }
 		.gallery { margin-top: 9px; }
 		.tab { min-height: 46px; padding-inline: 12px; }
+		.single .commentFilters { padding-inline: 0; }
 		.footerButton { font-size: 1rem; }
 	}
 	@container (max-width: 350px) {

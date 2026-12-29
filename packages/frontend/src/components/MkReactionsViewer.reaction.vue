@@ -7,11 +7,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 <button
 	ref="buttonEl"
 	v-ripple="canToggle"
+	type="button"
 	class="_button"
-	:class="[$style.root, { [$style.reacted]: myReaction == reaction, [$style.canToggle]: canToggle, [$style.small]: prefer.s.reactionsDisplaySize === 'small', [$style.large]: prefer.s.reactionsDisplaySize === 'large' }]"
+	:class="[$style.root, { [$style.reacted]: myReaction === reaction, [$style.canToggle]: canToggle, [$style.small]: prefer.s.reactionsDisplaySize === 'small', [$style.large]: prefer.s.reactionsDisplaySize === 'large' }]"
 	:disabled="likePending"
+	:aria-busy="likePending"
+	:aria-disabled="likePending || (!!$i && !canToggle)"
 	:aria-pressed="myReaction === reaction"
-	@click="toggleReaction()"
+	@click.stop="toggleReaction()"
 	@contextmenu.prevent.stop="menu"
 >
 	<MkReactionIcon style="pointer-events: none;" :class="prefer.s.limitWidthOfReaction ? $style.limitWidth : ''" :reaction="reaction" :emojiUrl="reactionEmojis[emojiName]"/>
@@ -35,7 +38,6 @@ import { useTooltip } from '@/composables/use-tooltip.js';
 import { $i } from '@/i.js';
 import MkReactionEffect from '@/components/MkReactionEffect.vue';
 import { i18n } from '@/i18n.js';
-// import { checkReactionPermissions } from '@/utility/check-reaction-permissions.js';
 import { customEmojisMap } from '@/custom-emojis.js';
 import { prefer } from '@/preferences.js';
 import { DI } from '@/di.js';
@@ -65,13 +67,12 @@ const emojiName = computed(() => getEmojiNameFromReaction(props.reaction));
 
 const isLocalCustomEmoji = computed(() => isLocalCustomEmojiReaction(props.reaction));
 
-const canToggle = computed(() => {
-	const emoji = isLocalCustomEmoji.value ? customEmojisMap.get(emojiName.value) : getUnicodeEmojiOrNull(props.reaction);
+const available = computed(() => isLocalCustomEmoji.value
+	? customEmojisMap.has(emojiName.value)
+	: getUnicodeEmojiOrNull(props.reaction) != null);
 
-	// TODO
-	//return $i != null && emoji != null && checkReactionPermissions($i, props.note, emoji);
-	return $i != null && emoji != null;
-});
+// An emoji removed from the local catalogue may still need to be undone.
+const canToggle = computed(() => $i != null && (props.myReaction === props.reaction || available.value));
 
 const { likePending, submit } = useNoteReaction(props.noteId, () => props.myReaction);
 
@@ -90,7 +91,7 @@ async function toggleReaction() {
 async function menu(ev: PointerEvent) {
 	let menuItems: MenuItem[] = [];
 
-	if (isLocalCustomEmoji.value) {
+	if (isLocalCustomEmoji.value && available.value) {
 		menuItems.push({
 			text: i18n.ts.info,
 			icon: 'ti ti-info-circle',
@@ -136,7 +137,7 @@ async function menu(ev: PointerEvent) {
 		});
 	}
 
-	if (canToggle.value) {
+	if ($i && available.value) {
 		menuItems.push({
 			text: i18n.ts.addToEmojiPalette,
 			icon: 'ti ti-palette',
@@ -150,7 +151,7 @@ async function menu(ev: PointerEvent) {
 }
 
 function anime() {
-	if (window.document.hidden || !prefer.s.animation || buttonEl.value == null) return;
+	if (window.document.hidden || !prefer.s.animation || !buttonEl.value?.getClientRects().length) return;
 
 	const rect = buttonEl.value.getBoundingClientRect();
 	const x = rect.left + 16;
@@ -170,14 +171,14 @@ onMounted(() => {
 
 if (!mock) {
 	useTooltip(buttonEl, async (showing) => {
-		if (buttonEl.value == null) return;
+		if (buttonEl.value == null || navigator.onLine === false) return;
 
 		const reactions = await misskeyApi('notes/reactions', {
 			noteId: props.noteId,
 			type: props.reaction,
 			limit: 10,
-		});
-
+		}).catch(() => null);
+		if (!showing.value || !buttonEl.value?.getClientRects().length || !Array.isArray(reactions) || reactions.length === 0) return;
 		const users = reactions.map(x => x.user);
 
 		const { dispose } = os.popup(XDetails, {

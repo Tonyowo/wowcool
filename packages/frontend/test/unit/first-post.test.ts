@@ -3,14 +3,16 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { url } from '@@/js/config.js';
 import { afterEach, expect, test, vi } from 'vitest';
-import { cleanup, fireEvent, render, waitFor } from '@testing-library/vue';
+import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/vue';
 import { nextTick } from 'vue';
 import type { entities } from 'misskey-js';
 import type { PostFormProps } from '@/types/post-form.js';
 import MkPostForm from '@/components/MkPostForm.vue';
 import { starterDiscussionPost } from '@/utility/discussion-post.js';
 import { readDrafts } from '@/utility/community-drafts.js';
+import { miLocalStorage } from '@/local-storage.js';
 import { i18n } from '@/i18n.js';
 
 const { user, create, emit, alert, confirm, toast, increment } = vi.hoisted(() => ({
@@ -30,14 +32,15 @@ vi.mock('@/accounts.js', () => ({
 vi.mock('@/store.js', () => ({ store: { s: { reactionAcceptance: null } } }));
 vi.mock('@/plugin.js', () => ({ getPluginHandlers: () => [] }));
 vi.mock('@/router.js', () => ({ useRouter: () => ({ push: vi.fn() }) }));
-vi.mock('@/os.js', () => ({ alert, confirm, toast, popupMenu: vi.fn() }));
+const popup = vi.hoisted(() => vi.fn());
+vi.mock('@/os.js', () => ({ alert, confirm, toast, popup, popupMenu: vi.fn() }));
 vi.mock('@/events.js', () => ({ globalEvents: { emit } }));
 vi.mock('@/instance.js', () => ({ instance: { maxNoteTextLength: 3000, federation: 'none' } }));
 vi.mock('@/utility/misskey-api.js', () => ({
 	misskeyApi: (endpoint: string, ...args: unknown[]) => endpoint === 'notes/create' ? create(...args) : Promise.resolve([]),
 }));
 vi.mock('@/utility/achievements.js', () => ({ claimAchievement: vi.fn() }));
-vi.mock('@/utility/autocomplete.js', () => ({ Autocomplete: class { detach() {} } }));
+vi.mock('@/utility/autocomplete.js', () => ({ Autocomplete: class { detach() {} dismiss() {} } }));
 vi.mock('@/components/MkNoteSimple.vue', () => ({ default: { template: '<div/>' } }));
 
 async function typePost(editor: HTMLElement, text: string) {
@@ -58,7 +61,9 @@ async function openForm(props: PostFormProps = initial) {
 	});
 	await nextTick();
 	await nextTick();
-	return { ...view, editor: view.getByTestId('post-form-text'), send: view.getByTestId('post-form-submit') as HTMLButtonElement };
+	if (!(view.container instanceof HTMLElement)) throw new Error('Missing form container');
+	const form = within(view.container);
+	return { ...view, form, editor: form.getByTestId('post-form-text'), send: form.getByTestId('post-form-submit') as HTMLButtonElement };
 }
 
 afterEach(() => {
@@ -154,6 +159,97 @@ test('restoring a reply without its target does not turn it into a standalone po
 	expect(reopened.send.disabled).toBe(true);
 	expect(reopened.editor.textContent).toBe('');
 	expect(readDrafts()['reply:topic:me'].data.text).toBe('只想在原帖里回复');
+});
+
+test.each(['pending', 'uncertain', 'published', 'replaced'])('a second editor cannot send the same %s draft or create a duplicate by clicking publish', async state => {
+	const first = await openForm();
+	await typePost(first.editor, '今晚更新了');
+	const second = await openForm();
+	await waitFor(() => expect(second.editor.textContent).toBe('今晚更新了'));
+	const sent = Promise.withResolvers<unknown>();
+	create.mockReturnValue(sent.promise);
+	await fireEvent.click(first.send);
+	await waitFor(() => expect(create).toHaveBeenCalledOnce());
+	if (state === 'published' || state === 'replaced') {
+		sent.resolve({ createdNote: { id: 'ok', userId: user.id } });
+		await waitFor(() => expect(readDrafts()[initial.localDraftKey]).toBeUndefined());
+		if (state === 'replaced') {
+			const next = await openForm();
+			await typePost(next.editor, '下一集何时播出');
+			expect(readDrafts()[initial.localDraftKey].data.text).toBe('下一集何时播出');
+		}
+	} else if (state === 'uncertain') {
+		sent.reject(new TypeError('offline'));
+		await first.form.findByRole('alert');
+	}
+	const snapshot = readDrafts();
+	await fireEvent.click(second.send);
+	expect(create).toHaveBeenCalledOnce();
+	expect((await second.form.findByRole('alert')).textContent).toContain(i18n.ts._community.publishUnknown);
+	expect(readDrafts()).toEqual(snapshot);
+	expect(second.send.disabled).toBe(true);
+	if (state === 'pending') {
+		sent.resolve({ createdNote: { id: 'ok', userId: user.id } });
+		await waitFor(() => expect(readDrafts()[initial.localDraftKey]).toBeUndefined());
+	}
+	create.mockReset();
+});
+
+test.each(['pending', 'published'])('another tab cannot resend a %s cloud draft without a local copy', async state => {
+	const initialDraft = {
+		id: 'cloud1', userId: user.id, revision: 3, text: '这一段好喜欢', visibility: 'public',
+		fileIds: [], files: [], localOnly: false, scheduledAt: null,
+	} as unknown as entities.NoteDraft;
+	const first = await openForm({ initialDraft });
+	const second = await openForm({ initialDraft });
+	await waitFor(() => expect(second.send.disabled).toBe(false));
+	expect(readDrafts()).toEqual({});
+	const sent = Promise.withResolvers<unknown>();
+	create.mockReturnValueOnce(sent.promise);
+	await fireEvent.click(first.send);
+	await waitFor(() => expect(create).toHaveBeenCalledOnce());
+
+	async function complete() {
+		sent.resolve({ createdNote: { id: 'ok', userId: user.id } });
+		await waitFor(() => expect(readDrafts()).toEqual({}));
+	}
+
+	if (state === 'published') {
+		await complete();
+		// A published revision may have been cleaned up before the other tab regains focus.
+		window.dispatchEvent(new StorageEvent('storage', { key: 'publishedDraft:me:cloud1:2', newValue: '1' }));
+		await nextTick();
+		expect(second.send.disabled).toBe(false);
+		window.dispatchEvent(new StorageEvent('storage', { key: 'publishedDraft:me:cloud1:3', newValue: '1' }));
+		await nextTick();
+		expect(second.send.disabled).toBe(true);
+	}
+	await fireEvent.click(second.send);
+	expect(create).toHaveBeenCalledOnce();
+	expect((await second.form.findByRole('alert')).textContent).toContain(i18n.ts._community.publishUnknown);
+	if (state === 'pending') await complete();
+});
+
+test('a failed write while unlocking an uncertain post keeps the warning and allows a later check', async () => {
+	const view = await openForm();
+	await typePost(view.editor, '今晚更新了');
+	create.mockRejectedValueOnce(new TypeError('offline'));
+	await fireEvent.click(view.send);
+	const unlock = await view.findByRole('button', { name: i18n.ts._communityContent.unlockSend });
+	await waitFor(() => expect(view.send.getAttribute('aria-busy')).toBe('false'));
+	confirm.mockResolvedValueOnce({ canceled: false });
+	vi.spyOn(miLocalStorage, 'setItemAsJson').mockImplementationOnce(() => {
+		throw new Error('quota');
+	});
+	await fireEvent.click(unlock);
+	await waitFor(() => expect(view.container.textContent).toContain(i18n.ts._communityContent.failed));
+	await nextTick();
+	expect(view.send.disabled).toBe(true);
+	expect(readDrafts()[initial.localDraftKey].data.publishUnknown).toBe(true);
+	confirm.mockResolvedValueOnce({ canceled: false });
+	await fireEvent.click(unlock);
+	await waitFor(() => expect(view.send.disabled).toBe(false));
+	expect(create).toHaveBeenCalledOnce();
 });
 
 test('a network interruption requires one explicit check before a manual retry', async () => {
@@ -289,4 +385,40 @@ test('posting as another signed-in account does not change the current account�
 	expect(toast).not.toHaveBeenCalled();
 	expect(localStorage.getItem('weekHint:me:published')).toBeNull();
 	expect(readDrafts()[initial.localDraftKey]).toBeUndefined();
+});
+
+test('topic editing can be closed from the toolbar, with deduplicated removable chips', async () => {
+	const view = await openForm({});
+	await typePost(view.editor, '漫展返图 #摄影');
+	const toggle = view.getByRole('button', { name: i18n.ts._community.topic });
+	await fireEvent.click(toggle);
+	const input = view.container.querySelector<HTMLInputElement>('input[list]')!;
+	await fireEvent.input(input, { target: { value: '＃摄影＃，动画、动漫 动漫' } });
+	await fireEvent.click(toggle);
+	expect(toggle.getAttribute('aria-expanded')).toBe('false');
+	expect(input.value).toBe('#动画 #动漫');
+	await fireEvent.click(view.getByRole('button', { name: i18n.ts.remove + ' #动画' }));
+	await fireEvent.click(toggle);
+	expect(input.value).toBe('#动漫');
+	await fireEvent.input(input, { target: { value: '摄影' } });
+	await fireEvent.click(view.getByRole('button', { name: i18n.ts.done }));
+	expect(input.value).toBe('');
+	expect(toggle.getAttribute('aria-expanded')).toBe('false');
+});
+
+test('work essays already link their subject and another season uses its own title and ID', async () => {
+	const first = '00000000-1234-5678-9000-000000000001';
+	const second = '00000000-1234-5678-9000-000000000002';
+	const footer = '\n\n#酷评长评 #星海旅人\n' + url + '/works/' + first;
+	const view = await openForm({ workEssay: { title: '星海旅人', footer, onPublished: vi.fn() } });
+	await typePost(view.editor, '聊聊两季的配乐');
+	popup.mockReturnValueOnce({ dispose: vi.fn() });
+	await fireEvent.click(view.getByRole('button', { name: i18n.ts._communityLayout.workTool }));
+	const [, options, events] = popup.mock.calls[0];
+	expect(options.linkedIds).toEqual([first]);
+	await events.selected({ id: first, title: '星海旅人', tag: '星海旅人' });
+	await events.selected({ id: second, title: '星海旅人', tag: '星海旅人2', mediaInfo: '季：2' });
+	const body = readDrafts()['note:me'].data.text;
+	expect(body).toContain('[星海旅人 · ' + i18n.tsx._kuping.mediaSeasonNumber({ n: 2 }) + '](' + url + '/works/' + second + ')');
+	expect(body.split(first)).toHaveLength(2);
 });

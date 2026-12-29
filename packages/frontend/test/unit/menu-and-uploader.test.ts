@@ -9,6 +9,7 @@ import { defineComponent, h, nextTick, ref } from 'vue';
 import '../setup.unit.js';
 import * as account from '@/i.js';
 import * as drive from '@/utility/drive.js';
+import * as os from '@/os.js';
 import MkPostFormAttaches from '@/components/MkPostFormAttaches.vue';
 import MkMenu from '@/components/MkMenu.vue';
 import MkUploaderItems from '@/components/MkUploaderItems.vue';
@@ -226,6 +227,43 @@ describe('menu and uploader regressions', () => {
 		assert.isTrue(hasUpload());
 	});
 
+	test('composer tiles own preview and removal, with a menu preview on failed uploads', () => {
+		for (const inline of [true, false]) {
+			const queue = renderUploadQueue(inline);
+			queue.addFiles([new File(['a'], 'one.gif', { type: 'image/gif' })]);
+			const [item] = queue.items.value;
+			const labels = () => queue.getMenu(item).map(entry => entry && 'text' in entry ? entry.text : null);
+			assert.equal(labels().includes(i18n.ts.preview), !inline);
+			assert.equal(labels().includes(i18n.ts.remove), !inline);
+			assert.equal(labels().includes(i18n.ts.upload), !inline);
+			assert.include(labels(), i18n.ts.describeFile);
+			const last = queue.getMenu(item).at(-1);
+			assert.isFalse(!!last && 'type' in last && last.type === 'divider');
+			item.uploadFailed = true;
+			assert.include(labels(), i18n.ts.preview);
+		}
+	});
+
+	test('confirming an unchanged name does not expose the local filename on upload', async () => {
+		const queue = renderUploadQueue();
+		queue.addFiles([new File(['a'], 'private.gif', { type: 'image/gif' })]);
+		const [item] = queue.items.value;
+		const initial = getTransferName(item);
+		assert.notEqual(initial, item.name);
+		const rename = queue.getMenu(item).find(entry => entry && 'text' in entry && entry.text === i18n.ts.rename);
+		if (!rename || !('action' in rename)) throw new Error('Missing rename action');
+		const input = vi.spyOn(os, 'inputText').mockResolvedValueOnce({ canceled: false, result: item.name })
+			.mockResolvedValueOnce({ canceled: false, result: 'custom.gif' });
+		try {
+			await rename.action(new PointerEvent('click'));
+			assert.equal(getTransferName(item), initial);
+			await rename.action(new PointerEvent('click'));
+			assert.equal(getTransferName(item), 'custom.gif');
+		} finally {
+			input.mockRestore();
+		}
+	});
+
 	test('a double submit and a late response after cancellation cannot duplicate an attachment', async () => {
 		const queue = renderUploadQueue();
 		queue.addFiles([new File(['a'], 'one.gif', { type: 'image/gif' }), new File(['b'], 'two.webm', { type: 'video/webm' })]);
@@ -362,6 +400,27 @@ describe('menu and uploader regressions', () => {
 		assert.isNull(view.queryByRole('button', { name: i18n.ts.menu }));
 		await fireEvent.click(view.getByRole('button', { name: i18n.ts.remove + ' ' + item.name }));
 		assert.lengthOf(view.emitted('remove'), 1);
+	});
+
+	test('saved attachments keep accessible preview and remove buttons when menu shortcuts are hidden', async () => {
+		const file = { id: 'remote', type: 'image/png', name: 'art.png', comment: '夕暮れ' } as DriveFile;
+		const view = render(MkPostFormAttaches, {
+			props: { composer: true, modelValue: [file] },
+			global: { stubs: { MkDriveFileThumbnail: true } },
+		});
+		const menu = vi.spyOn(os, 'popupMenu').mockResolvedValue(undefined);
+		try {
+			const preview = view.getByRole('button', { name: i18n.ts.preview + ' · ' + file.name });
+			assert.equal(preview.getAttribute('aria-description'), file.comment);
+			await fireEvent.click(view.getByRole('button', { name: i18n.ts.menu }));
+			const items = menu.mock.calls[0][0].map(entry => entry && 'text' in entry ? entry.text : null);
+			assert.notInclude(items, i18n.ts.preview);
+			assert.include(items, i18n.ts.attachCancel);
+			await fireEvent.click(view.getByRole('button', { name: i18n.ts.remove + ' ' + file.name }));
+			assert.deepEqual(view.emitted('detach'), [[file.id]]);
+		} finally {
+			menu.mockRestore();
+		}
 	});
 
 	test('locked attachments cannot be changed via a context menu', async () => {
@@ -540,6 +599,31 @@ describe('menu and uploader regressions', () => {
 			assert.deepEqual(view.emitted('update:items'), [[[other, item]]]);
 		} finally {
 			vi.useRealTimers();
+			if (original) Object.defineProperty(document, 'elementsFromPoint', original);
+			else Reflect.deleteProperty(document, 'elementsFromPoint');
+		}
+	});
+
+	test('a partially filled last row accepts a drop into an empty column but not outside the grid', async () => {
+		const { item, view } = renderQueuedImage();
+		const items = Array.from({ length: 10 }, (_, i) => ({ ...item, id: String(i) }));
+		await view.rerender({ items, composer: true });
+		const tiles = Array.from(view.container.querySelectorAll<HTMLElement>('[data-grid-sort-id]'));
+		tiles.forEach((tile, i) => {
+			vi.spyOn(tile, 'getBoundingClientRect').mockReturnValue(new DOMRect((i % 3) * 100, Math.floor(i / 3) * 100, 90, 90));
+		});
+		const original = Object.getOwnPropertyDescriptor(document, 'elementsFromPoint');
+		Object.defineProperty(document, 'elementsFromPoint', { configurable: true, value: () => [] });
+		try {
+			for (const x of [345, 245]) {
+				const drop = { buttons: 1, clientX: x, clientY: 345 };
+				await fireEvent.mouseDown(tiles[0], { button: 0, clientX: 45, clientY: 45 });
+				await fireEvent.mouseMove(tiles[0], drop);
+				assert.equal(tiles[0].textContent?.trim(), x === 345 ? '1' : '10');
+				await fireEvent.mouseUp(tiles[0], drop);
+			}
+			assert.deepEqual(view.emitted('update:items'), [[[...items.slice(1), items[0]]]]);
+		} finally {
 			if (original) Object.defineProperty(document, 'elementsFromPoint', original);
 			else Reflect.deleteProperty(document, 'elementsFromPoint');
 		}

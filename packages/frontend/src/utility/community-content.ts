@@ -42,6 +42,11 @@ export function orderComments<T extends Comment>(items: readonly T[], hot: boole
 	return items.toSorted((a, b) => score(b) - score(a));
 }
 
+// Only the dedicated topic field accepts list separators. Keep punctuation in post text intact.
+export function splitTopics(input: string) {
+	return input.split(/[\s,，、；]+/u).filter(Boolean);
+}
+
 export function appendTopics(text: string, input: string) {
 	if (!input.trim()) return text;
 	// Only deduplicate the appended tags. Never rewrite body text, URLs or code samples.
@@ -51,7 +56,7 @@ export function appendTopics(text: string, input: string) {
 			if (node.type === 'hashtag') used.add(node.props.hashtag.normalize('NFKC').toLowerCase());
 		}
 	}
-	const tags = input.trim().split(/\s+/u).map(tag => tag.replace(/^[#＃]/u, '').replace(/[#＃]$/u, '')).filter(tag => {
+	const tags = splitTopics(input).map(tag => tag.replace(/^[#＃]/u, '').replace(/[#＃]$/u, '')).filter(tag => {
 		const key = topicName(tag);
 		if (!key) return !!tag;
 		if (used.has(key)) return false;

@@ -87,7 +87,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, defineAsyncComponent, onActivated, onDeactivated, onBeforeUnmount, ref } from 'vue';
+import { computed, defineAsyncComponent, onActivated, onDeactivated, onBeforeUnmount, ref, watch } from 'vue';
 import { url as local } from '@@/js/config.js';
 import { versatileLang } from '@@/js/intl-const.js';
 import { maybeMakeRelative } from '@@/js/url.js';
@@ -107,6 +107,7 @@ const props = withDefaults(defineProps<{
 	leadImage?: boolean;
 	compact?: boolean;
 	showActions?: boolean;
+	inactive?: boolean;
 }>(), {
 	detail: false,
 	compact: true,
@@ -137,6 +138,15 @@ let tweetExpandedByUser = false;
 const embedId = `embed${Math.random().toString().replace(/\D/, '')}`;
 const tweetHeight = ref(150);
 let isDeactivated = false;
+
+// The comment list stays mounted when the reader opens a different tab.
+// Stop the iframe without discarding the preview or restarting it on return.
+watch(() => props.inactive, inactive => {
+	if (inactive) {
+		playerEnabled.value = false;
+		tweetExpanded.value = false;
+	}
+});
 
 onActivated(() => {
 	isDeactivated = false;
@@ -285,7 +295,7 @@ fetchPreview(`/url?url=${encodeURIComponent(requestUrl.href)}&lang=${versatileLa
 
 		if (!info.sensitive) {
 			autoExpandTweet();
-			if (!isDeactivated) {
+			if (!isDeactivated && !props.inactive) {
 				playerEnabled.value = (props.showActions && prefer.s.expandUrlPreviewAutomatically);
 			}
 		}
@@ -297,7 +307,7 @@ function setTweetExpanded(expanded: boolean) {
 }
 
 function autoExpandTweet() {
-	if (props.detail && !tweetExpandedByUser) tweetExpanded.value = true;
+	if (props.detail && !props.inactive && !tweetExpandedByUser) tweetExpanded.value = true;
 }
 
 function adjustTweetHeight(message: MessageEvent) {

@@ -22,7 +22,12 @@ vi.mock('@/instance.js', () => ({ instance: { federation: 'none' } }));
 vi.mock('@/events.js', () => ({ useGlobalEvent: vi.fn() }));
 vi.mock('@/preferences.js', () => ({ prefer: { s: { useReactionPickerForContextMenu: true } } }));
 vi.mock('@/plugin.js', () => ({ getPluginHandlers: () => [] }));
-vi.mock('@/utility/get-note-menu.js', () => ({ getNoteMenu: () => [], getRenoteMenu: () => ({ menu: [] }) }));
+vi.mock('@/utility/get-note-menu.js', () => ({
+	getNoteMenu: () => [],
+	getRenoteMenu: () => ({ menu: [] }),
+	getDeleteNoteMenu: () => ({ text: i18n.ts.unrenote }),
+	getCopyNoteLinkMenu: () => ({ text: i18n.ts.copyLinkRenote }),
+}));
 vi.mock('@/composables/use-note-capture.js', () => ({
 	useNoteCapture: (props: UseNoteProps) => ({ $note: props.note, subscribe: mocks.subscribe }),
 }));
@@ -71,6 +76,45 @@ test('a second keyboard shortcut cannot stack menus while a repost menu opens or
 	card.showMenu();
 	card.showMenu();
 	expect(mocks.popupMenu).toHaveBeenCalledTimes(2);
+});
+
+test('repost shortcuts and compact menus follow live access changes', async () => {
+	const card = mount({ compact: true });
+	mocks.popupMenu.mockResolvedValue(undefined);
+	expect(card.canRenote.value).toBe(true);
+	card.appearNote.visibility = 'followers';
+	expect(card.canRenote.value).toBe(false);
+	await card.renote();
+	expect(mocks.popupMenu).not.toHaveBeenCalled();
+	card.showMenu();
+	expect(mocks.popupMenu.mock.calls[0][0]).not.toContainEqual(expect.objectContaining({ text: i18n.ts._community.reposts }));
+	card.appearNote.visibility = 'public';
+	expect(card.canRenote.value).toBe(true);
+	card.isDeleted.value = true;
+	expect(card.canRenote.value).toBe(false);
+});
+
+test('only my own unrestricted follower thread can be reposted', () => {
+	const card = mount();
+	card.appearNote.visibility = 'followers';
+	card.appearNote.userId = 'me';
+	expect(card.canRenote.value).toBe(true);
+	card.appearNote.audienceOwnerId = 'thread-author';
+	expect(card.canRenote.value).toBe(false);
+	card.appearNote.visibility = 'specified';
+	expect(card.canRenote.value).toBe(false);
+});
+
+test('the repost detail menu does not link back to itself or duplicate the header share action', async () => {
+	const source = note();
+	source.user.host = null;
+	const wrapper = { ...note('wrapper'), text: null, renoteId: source.id, renote: source, userId: 'me' };
+	mocks.popupMenu.mockResolvedValue(undefined);
+	await mount({ standalone: true, note: wrapper }).showRenoteMenu();
+	expect(mocks.popupMenu.mock.calls[0][0]).toEqual([{ text: i18n.ts.unrenote }]);
+	await mount({ note: wrapper }).showRenoteMenu();
+	expect(mocks.popupMenu.mock.calls[1][0]).toContainEqual(expect.objectContaining({ to: '/notes/wrapper' }));
+	expect(mocks.popupMenu.mock.calls[1][0]).toContainEqual({ text: i18n.ts.copyLinkRenote });
 });
 
 test('comments keep a repost submenu and a like shortcut when the footer already changes the emoji', async () => {
