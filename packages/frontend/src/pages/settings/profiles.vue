@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div class="_gaps">
 		<div>
 			<button type="button" class="_button" :class="ui.row" :disabled="saving" @click="profileMenu">
-				<i class="ti ti-settings-2" aria-hidden="true"></i><span>{{ i18n.ts._communityLayout.profiles }}</span><i class="ti ti-chevron-down" aria-hidden="true"></i>
+				<i class="ti ti-settings-2" aria-hidden="true"></i><span>{{ i18n.ts._communityPreferences.backupFiles }}</span><i class="ti ti-chevron-down" aria-hidden="true"></i>
 			</button>
 			<label :class="ui.toggle">
 				{{ i18n.ts._preferencesBackup.autoBackup }}

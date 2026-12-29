@@ -112,7 +112,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { onActivated, reactive, ref } from 'vue';
+import { computed, onActivated, reactive, ref, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import ui from './account.module.scss';
 import { useRevealSearch } from './reveal-search.js';
@@ -128,6 +128,8 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import { formatDriveUsage, formatUploadLimit } from '@/utility/drive-limits.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
+import { settingsSession } from './session.js';
+import { updateCurrentAccount } from '@/accounts.js';
 import { ensureSignin } from '@/i.js';
 import { prefer } from '@/preferences.js';
 import MkPreferenceContainer from '@/components/MkPreferenceContainer.vue';
@@ -149,31 +151,23 @@ const saving = ref(false);
 
 const defaultWatermarkPresetId = prefer.model('defaultWatermarkPresetId');
 
-const watermarkPresetsSyncEnabled = ref(prefer.isSyncEnabled('watermarkPresets'));
+const watermarkPresetsSyncEnabled = computed(() => prefer.isSyncEnabled('watermarkPresets'));
 
 function changeWatermarkPresetsSyncEnabled(value: boolean) {
 	if (value) {
-		prefer.enableSync('watermarkPresets').then((res) => {
-			if (res == null) return;
-			if (res.enabled) watermarkPresetsSyncEnabled.value = true;
-		});
+		void prefer.enableSync('watermarkPresets');
 	} else {
 		prefer.disableSync('watermarkPresets');
-		watermarkPresetsSyncEnabled.value = false;
 	}
 }
 
-const imageFramePresetsSyncEnabled = ref(prefer.isSyncEnabled('imageFramePresets'));
+const imageFramePresetsSyncEnabled = computed(() => prefer.isSyncEnabled('imageFramePresets'));
 
 function changeImageFramePresetsSyncEnabled(value: boolean) {
 	if (value) {
-		prefer.enableSync('imageFramePresets').then((res) => {
-			if (res == null) return;
-			if (res.enabled) imageFramePresetsSyncEnabled.value = true;
-		});
+		void prefer.enableSync('imageFramePresets');
 	} else {
 		prefer.disableSync('imageFramePresets');
-		imageFramePresetsSyncEnabled.value = false;
 	}
 }
 
@@ -291,13 +285,25 @@ async function addImageFramePreset() {
 	});
 }
 
+const checkSession = settingsSession($i);
+watch(() => [$i.alwaysMarkNsfw, $i.autoSensitive, saving.value], () => {
+	if (saving.value) return;
+	flags.alwaysMarkNsfw = $i.alwaysMarkNsfw;
+	flags.autoSensitive = $i.autoSensitive;
+});
+
 async function saveProfile(key: keyof typeof flags, event: Event) {
 	if (saving.value || (key === 'alwaysMarkNsfw' && $i.policies.alwaysMarkNsfw)) return;
-	flags[key] = (event.target as HTMLInputElement).checked;
+	const input = event.target as HTMLInputElement;
+	if (!checkSession()) {
+		input.checked = flags[key];
+		return;
+	}
+	flags[key] = input.checked;
 	saving.value = true;
 	try {
 		const updated = await os.apiWithDialog('i/update', { [key]: flags[key] });
-		$i[key] = updated[key];
+		if (checkSession()) updateCurrentAccount({ [key]: updated[key] });
 	} catch {
 		// apiWithDialog displays the failure.
 	} finally {

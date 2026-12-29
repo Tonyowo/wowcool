@@ -8,55 +8,43 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div class="_spacer" style="--MI_SPACER-w: 700px; --MI_SPACER-min: 16px; --MI_SPACER-max: 32px;">
 		<SearchMarker path="/admin/performance" :label="i18n.ts.performance" :keywords="['performance']" icon="ti ti-bolt">
 			<div class="_gaps">
-				<SearchMarker>
-					<div class="_panel" style="padding: 16px;">
-						<MkSwitch v-model="enableServerMachineStats" @change="onChange_enableServerMachineStats">
+				<div class="_panel _gaps_m" style="padding: 16px;">
+					<small>{{ i18n.ts._communityPanel.statsHint }}</small>
+					<SearchMarker>
+						<MkSwitch :modelValue="enableServerMachineStats" :disabled="busy" @update:modelValue="change('enableServerMachineStats', $event)">
 							<template #label><SearchLabel>{{ i18n.ts.enableServerMachineStats }}</SearchLabel></template>
-							<template #caption>{{ i18n.ts.turnOffToImprovePerformance }}</template>
 						</MkSwitch>
-					</div>
-				</SearchMarker>
+					</SearchMarker>
 
-				<SearchMarker>
-					<div class="_panel" style="padding: 16px;">
-						<MkSwitch v-model="enableIdenticonGeneration" @change="onChange_enableIdenticonGeneration">
-							<template #label><SearchLabel>{{ i18n.ts.enableIdenticonGeneration }}</SearchLabel></template>
-							<template #caption>{{ i18n.ts.turnOffToImprovePerformance }}</template>
+					<SearchMarker>
+						<MkSwitch :modelValue="enableIdenticonGeneration" :disabled="busy" @update:modelValue="change('enableIdenticonGeneration', $event)">
+							<template #label><SearchLabel>{{ i18n.ts._communityPanel.generatedAvatar }}</SearchLabel></template>
 						</MkSwitch>
-					</div>
-				</SearchMarker>
+					</SearchMarker>
 
-				<SearchMarker>
-					<div class="_panel" style="padding: 16px;">
-						<MkSwitch v-model="enableChartsForRemoteUser" @change="onChange_enableChartsForRemoteUser">
+					<SearchMarker>
+						<MkSwitch :modelValue="enableChartsForRemoteUser" :disabled="busy" @update:modelValue="change('enableChartsForRemoteUser', $event)">
 							<template #label><SearchLabel>{{ i18n.ts.enableChartsForRemoteUser }}</SearchLabel></template>
-							<template #caption>{{ i18n.ts.turnOffToImprovePerformance }}</template>
 						</MkSwitch>
-					</div>
-				</SearchMarker>
+					</SearchMarker>
 
-				<SearchMarker>
-					<div class="_panel" style="padding: 16px;">
-						<MkSwitch v-model="enableStatsForFederatedInstances" @change="onChange_enableStatsForFederatedInstances">
+					<SearchMarker>
+						<MkSwitch :modelValue="enableStatsForFederatedInstances" :disabled="busy" @update:modelValue="change('enableStatsForFederatedInstances', $event)">
 							<template #label><SearchLabel>{{ i18n.ts.enableStatsForFederatedInstances }}</SearchLabel></template>
-							<template #caption>{{ i18n.ts.turnOffToImprovePerformance }}</template>
 						</MkSwitch>
-					</div>
-				</SearchMarker>
+					</SearchMarker>
 
-				<SearchMarker>
-					<div class="_panel" style="padding: 16px;">
-						<MkSwitch v-model="enableChartsForFederatedInstances" @change="onChange_enableChartsForFederatedInstances">
+					<SearchMarker>
+						<MkSwitch :modelValue="enableChartsForFederatedInstances" :disabled="busy" @update:modelValue="change('enableChartsForFederatedInstances', $event)">
 							<template #label><SearchLabel>{{ i18n.ts.enableChartsForFederatedInstances }}</SearchLabel></template>
-							<template #caption>{{ i18n.ts.turnOffToImprovePerformance }}</template>
 						</MkSwitch>
-					</div>
-				</SearchMarker>
+					</SearchMarker>
+				</div>
 
 				<SearchMarker>
 					<MkFolder :defaultOpen="true">
-						<template #icon><SearchIcon><i class="ti ti-bolt"></i></SearchIcon></template>
-						<template #label><SearchLabel>Misskey® Fan-out Timeline Technology™ (FTT)</SearchLabel></template>
+						<template #icon><SearchIcon><i class="ti ti-database"></i></SearchIcon></template>
+						<template #label><SearchLabel>{{ i18n.ts._communityPanel.timelineCache }}</SearchLabel></template>
 						<template v-if="fttForm.savedState.enableFanoutTimeline" #suffix>{{ i18n.ts.enabled }}</template>
 						<template v-else #suffix>{{ i18n.ts.disabled }}</template>
 						<template v-if="fttForm.modified.value" #footer>
@@ -84,25 +72,25 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 								<SearchMarker>
 									<MkInput v-model="fttForm.state.perLocalUserUserTimelineCacheMax" type="number">
-										<template #label><SearchLabel>perLocalUserUserTimelineCacheMax</SearchLabel><span v-if="fttForm.modifiedStates.perLocalUserUserTimelineCacheMax" class="_modified">{{ i18n.ts.modified }}</span></template>
+										<template #label><SearchLabel>{{ i18n.ts._communityPanel.localPosts }}</SearchLabel><span v-if="fttForm.modifiedStates.perLocalUserUserTimelineCacheMax" class="_modified">{{ i18n.ts.modified }}</span></template>
 									</MkInput>
 								</SearchMarker>
 
 								<SearchMarker>
 									<MkInput v-model="fttForm.state.perRemoteUserUserTimelineCacheMax" type="number">
-										<template #label><SearchLabel>perRemoteUserUserTimelineCacheMax</SearchLabel><span v-if="fttForm.modifiedStates.perRemoteUserUserTimelineCacheMax" class="_modified">{{ i18n.ts.modified }}</span></template>
+										<template #label><SearchLabel>{{ i18n.ts._communityPanel.remotePosts }}</SearchLabel><span v-if="fttForm.modifiedStates.perRemoteUserUserTimelineCacheMax" class="_modified">{{ i18n.ts.modified }}</span></template>
 									</MkInput>
 								</SearchMarker>
 
 								<SearchMarker>
 									<MkInput v-model="fttForm.state.perUserHomeTimelineCacheMax" type="number">
-										<template #label><SearchLabel>perUserHomeTimelineCacheMax</SearchLabel><span v-if="fttForm.modifiedStates.perUserHomeTimelineCacheMax" class="_modified">{{ i18n.ts.modified }}</span></template>
+										<template #label><SearchLabel>{{ i18n.ts._communityPanel.homePosts }}</SearchLabel><span v-if="fttForm.modifiedStates.perUserHomeTimelineCacheMax" class="_modified">{{ i18n.ts.modified }}</span></template>
 									</MkInput>
 								</SearchMarker>
 
 								<SearchMarker>
 									<MkInput v-model="fttForm.state.perUserListTimelineCacheMax" type="number">
-										<template #label><SearchLabel>perUserListTimelineCacheMax</SearchLabel><span v-if="fttForm.modifiedStates.perUserListTimelineCacheMax" class="_modified">{{ i18n.ts.modified }}</span></template>
+										<template #label><SearchLabel>{{ i18n.ts._communityPanel.listPosts }}</SearchLabel><span v-if="fttForm.modifiedStates.perUserListTimelineCacheMax" class="_modified">{{ i18n.ts.modified }}</span></template>
 									</MkInput>
 								</SearchMarker>
 							</template>
@@ -112,8 +100,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 				<SearchMarker>
 					<MkFolder :defaultOpen="true">
-						<template #icon><SearchIcon><i class="ti ti-bolt"></i></SearchIcon></template>
-						<template #label><SearchLabel>Misskey® Reactions Boost Technology™ (RBT)</SearchLabel></template>
+						<template #icon><SearchIcon><i class="ti ti-mood-heart"></i></SearchIcon></template>
+						<template #label><SearchLabel>{{ i18n.ts._communityPanel.batchReactions }}</SearchLabel></template>
 						<template v-if="rbtForm.savedState.enableReactionsBuffering" #suffix>{{ i18n.ts.enabled }}</template>
 						<template v-else #suffix>{{ i18n.ts.disabled }}</template>
 						<template v-if="rbtForm.modified.value" #footer>
@@ -195,44 +183,29 @@ const enableChartsForRemoteUser = ref(meta.enableChartsForRemoteUser);
 const enableStatsForFederatedInstances = ref(meta.enableStatsForFederatedInstances);
 const enableChartsForFederatedInstances = ref(meta.enableChartsForFederatedInstances);
 
-function onChange_enableServerMachineStats(value: boolean) {
-	os.apiWithDialog('admin/update-meta', {
-		enableServerMachineStats: value,
-	}).then(() => {
-		fetchInstance(true);
-	});
-}
+const switches = {
+	enableServerMachineStats,
+	enableIdenticonGeneration,
+	enableChartsForRemoteUser,
+	enableStatsForFederatedInstances,
+	enableChartsForFederatedInstances,
+};
+const busy = ref(false);
 
-function onChange_enableIdenticonGeneration(value: boolean) {
-	os.apiWithDialog('admin/update-meta', {
-		enableIdenticonGeneration: value,
-	}).then(() => {
-		fetchInstance(true);
-	});
-}
-
-function onChange_enableChartsForRemoteUser(value: boolean) {
-	os.apiWithDialog('admin/update-meta', {
-		enableChartsForRemoteUser: value,
-	}).then(() => {
-		fetchInstance(true);
-	});
-}
-
-function onChange_enableStatsForFederatedInstances(value: boolean) {
-	os.apiWithDialog('admin/update-meta', {
-		enableStatsForFederatedInstances: value,
-	}).then(() => {
-		fetchInstance(true);
-	});
-}
-
-function onChange_enableChartsForFederatedInstances(value: boolean) {
-	os.apiWithDialog('admin/update-meta', {
-		enableChartsForFederatedInstances: value,
-	}).then(() => {
-		fetchInstance(true);
-	});
+async function change(key: keyof typeof switches, value: boolean) {
+	if (busy.value) return;
+	busy.value = true;
+	const setting = switches[key];
+	const previous = setting.value;
+	setting.value = value;
+	try {
+		await os.apiWithDialog('admin/update-meta', { [key]: value });
+		void fetchInstance(true);
+	} catch {
+		setting.value = previous;
+	} finally {
+		busy.value = false;
+	}
 }
 
 const fttForm = useForm({
@@ -242,24 +215,15 @@ const fttForm = useForm({
 	perRemoteUserUserTimelineCacheMax: meta.perRemoteUserUserTimelineCacheMax,
 	perUserHomeTimelineCacheMax: meta.perUserHomeTimelineCacheMax,
 	perUserListTimelineCacheMax: meta.perUserListTimelineCacheMax,
-}, async (state) => {
-	await os.apiWithDialog('admin/update-meta', {
-		enableFanoutTimeline: state.enableFanoutTimeline,
-		enableFanoutTimelineDbFallback: state.enableFanoutTimelineDbFallback,
-		perLocalUserUserTimelineCacheMax: state.perLocalUserUserTimelineCacheMax,
-		perRemoteUserUserTimelineCacheMax: state.perRemoteUserUserTimelineCacheMax,
-		perUserHomeTimelineCacheMax: state.perUserHomeTimelineCacheMax,
-		perUserListTimelineCacheMax: state.perUserListTimelineCacheMax,
-	});
+}, async (_state, changes) => {
+	await os.apiWithDialog('admin/update-meta', changes);
 	fetchInstance(true);
 });
 
 const rbtForm = useForm({
 	enableReactionsBuffering: meta.enableReactionsBuffering,
-}, async (state) => {
-	await os.apiWithDialog('admin/update-meta', {
-		enableReactionsBuffering: state.enableReactionsBuffering,
-	});
+}, async (_state, changes) => {
+	await os.apiWithDialog('admin/update-meta', changes);
 	fetchInstance(true);
 });
 
@@ -267,12 +231,8 @@ const remoteNotesCleaningForm = useForm({
 	enableRemoteNotesCleaning: meta.enableRemoteNotesCleaning,
 	remoteNotesCleaningExpiryDaysForEachNotes: meta.remoteNotesCleaningExpiryDaysForEachNotes,
 	remoteNotesCleaningMaxProcessingDurationInMinutes: meta.remoteNotesCleaningMaxProcessingDurationInMinutes,
-}, async (state) => {
-	await os.apiWithDialog('admin/update-meta', {
-		enableRemoteNotesCleaning: state.enableRemoteNotesCleaning,
-		remoteNotesCleaningExpiryDaysForEachNotes: state.remoteNotesCleaningExpiryDaysForEachNotes,
-		remoteNotesCleaningMaxProcessingDurationInMinutes: state.remoteNotesCleaningMaxProcessingDurationInMinutes,
-	});
+}, async (_state, changes) => {
+	await os.apiWithDialog('admin/update-meta', changes);
 	fetchInstance(true);
 });
 

@@ -10,17 +10,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div class="_gaps_m">
 				<SearchMarker v-slot="slotProps">
 					<MkFolder :defaultOpen="slotProps.isParentOfTarget">
-						<template #label><SearchLabel>Google Analytics</SearchLabel><span class="_beta">{{ i18n.ts.beta }}</span></template>
+						<template #label><SearchLabel>Google Analytics</SearchLabel></template>
 
 						<div class="_gaps_m">
 							<SearchMarker>
-								<MkInput v-model="googleAnalyticsMeasurementId">
+								<MkInput v-model="analytics.state.googleAnalyticsMeasurementId">
 									<template #prefix><i class="ti ti-key"></i></template>
-									<template #label><SearchLabel>Measurement ID</SearchLabel></template>
+									<template #label><SearchLabel>{{ i18n.ts._communityPanel.measurementId }}</SearchLabel></template>
 								</MkInput>
 							</SearchMarker>
 
-							<MkButton primary @click="save_googleAnalytics">{{ i18n.ts.save }}</MkButton>
+							<MkFormFooter :form="analytics"/>
 						</div>
 					</MkFolder>
 				</SearchMarker>
@@ -31,19 +31,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 						<div class="_gaps_m">
 							<SearchMarker>
-								<MkInput v-model="deeplAuthKey">
+								<MkInput v-model="deepl.state.deeplAuthKey" type="password" autocomplete="new-password">
 									<template #prefix><i class="ti ti-key"></i></template>
-									<template #label><SearchLabel>Auth Key</SearchLabel></template>
+									<template #label><SearchLabel>{{ i18n.ts._communityPanel.authKey }}</SearchLabel></template>
 								</MkInput>
 							</SearchMarker>
 
 							<SearchMarker>
-								<MkSwitch v-model="deeplIsPro">
-									<template #label><SearchLabel>Pro account</SearchLabel></template>
+								<MkSwitch v-model="deepl.state.deeplIsPro">
+									<template #label><SearchLabel>{{ i18n.ts._communityPanel.proPlan }}</SearchLabel></template>
 								</MkSwitch>
 							</SearchMarker>
 
-							<MkButton primary @click="save_deepl">{{ i18n.ts.save }}</MkButton>
+							<MkFormFooter :form="deepl"/>
 						</div>
 					</MkFolder>
 				</SearchMarker>
@@ -54,9 +54,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref, computed } from 'vue';
+import { computed } from 'vue';
+import type * as Misskey from 'misskey-js';
 import MkInput from '@/components/MkInput.vue';
-import MkButton from '@/components/MkButton.vue';
+import MkFormFooter from '@/components/MkFormFooter.vue';
+import { useForm } from '@/composables/use-form.js';
 import MkSwitch from '@/components/MkSwitch.vue';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -67,25 +69,15 @@ import MkFolder from '@/components/MkFolder.vue';
 
 const meta = await misskeyApi('admin/meta');
 
-const deeplAuthKey = ref(meta.deeplAuthKey ?? '');
-const deeplIsPro = ref(meta.deeplIsPro);
-const googleAnalyticsMeasurementId = ref(meta.googleAnalyticsMeasurementId ?? '');
+const deepl = useForm({
+	deeplAuthKey: meta.deeplAuthKey ?? '',
+	deeplIsPro: meta.deeplIsPro,
+}, save);
+const analytics = useForm({ googleAnalyticsMeasurementId: meta.googleAnalyticsMeasurementId ?? '' }, save);
 
-function save_deepl() {
-	os.apiWithDialog('admin/update-meta', {
-		deeplAuthKey: deeplAuthKey.value,
-		deeplIsPro: deeplIsPro.value,
-	}).then(() => {
-		fetchInstance(true);
-	});
-}
-
-function save_googleAnalytics() {
-	os.apiWithDialog('admin/update-meta', {
-		googleAnalyticsMeasurementId: googleAnalyticsMeasurementId.value,
-	}).then(() => {
-		fetchInstance(true);
-	});
+async function save(_state: unknown, changes: Misskey.entities.AdminUpdateMetaRequest) {
+	await os.apiWithDialog('admin/update-meta', changes);
+	void fetchInstance(true);
 }
 
 const headerActions = computed(() => []);

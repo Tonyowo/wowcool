@@ -151,6 +151,33 @@ const muteWords = { type: 'array', items: { oneOf: [
 /** 上限は30日程度にしておく */
 const FOLLOW_APPROVAL_MAX_SECONDS = 30 * 24 * 60 * 60;
 
+const notificationSettings = {
+	type: 'object',
+	nullable: false,
+	properties: {
+		note: notificationRecieveConfig,
+		follow: notificationRecieveConfig,
+		mention: notificationRecieveConfig,
+		reply: notificationRecieveConfig,
+		renote: notificationRecieveConfig,
+		quote: notificationRecieveConfig,
+		reaction: notificationRecieveConfig,
+		pollEnded: notificationRecieveConfig,
+		scheduledNotePosted: notificationRecieveConfig,
+		scheduledNotePostFailed: notificationRecieveConfig,
+		receiveFollowRequest: notificationRecieveConfig,
+		followRequestAccepted: notificationRecieveConfig,
+		roleAssigned: notificationRecieveConfig,
+		chatRoomInvitationReceived: notificationRecieveConfig,
+		achievementEarned: notificationRecieveConfig,
+		app: notificationRecieveConfig,
+		test: notificationRecieveConfig,
+		workLike: notificationRecieveConfig,
+		workReply: notificationRecieveConfig,
+		abuseReportResolved: notificationRecieveConfig,
+	},
+} as const;
+
 export const paramDef = {
 	type: 'object',
 	properties: {
@@ -214,30 +241,14 @@ export const paramDef = {
 		mutedInstances: { type: 'array', items: {
 			type: 'string',
 		} },
-		notificationRecieveConfig: {
-			type: 'object',
-			nullable: false,
+		notificationRecieveConfig: notificationSettings,
+		notificationConfigPatch: {
+			...notificationSettings,
+			additionalProperties: false,
 			properties: {
-				note: notificationRecieveConfig,
-				follow: notificationRecieveConfig,
-				mention: notificationRecieveConfig,
-				reply: notificationRecieveConfig,
-				renote: notificationRecieveConfig,
-				quote: notificationRecieveConfig,
-				reaction: notificationRecieveConfig,
-				pollEnded: notificationRecieveConfig,
-				scheduledNotePosted: notificationRecieveConfig,
-				scheduledNotePostFailed: notificationRecieveConfig,
-				receiveFollowRequest: notificationRecieveConfig,
-				followRequestAccepted: notificationRecieveConfig,
-				roleAssigned: notificationRecieveConfig,
-				chatRoomInvitationReceived: notificationRecieveConfig,
-				achievementEarned: notificationRecieveConfig,
-				app: notificationRecieveConfig,
-				test: notificationRecieveConfig,
-				workLike: notificationRecieveConfig,
-				workReply: notificationRecieveConfig,
-				abuseReportResolved: notificationRecieveConfig,
+				...notificationSettings.properties,
+				login: notificationRecieveConfig,
+				createToken: notificationRecieveConfig,
 			},
 		},
 		emailNotificationTypes: { type: 'array', items: {
@@ -546,10 +557,18 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				this.globalEventService.publishInternalEvent('localUserUpdated', { id: user.id });
 			}
 
-			await this.userProfilesRepository.update(user.id, {
-				...profileUpdates,
-				verifiedLinks: [],
-			});
+			// The legacy field replaces the whole map (including an explicit {} reset).
+			// Merge partial edits inside PostgreSQL so concurrent writes to other types survive.
+			const patch = ps.notificationRecieveConfig === undefined ? ps.notificationConfigPatch : undefined;
+			const updateProfile = this.userProfilesRepository.createQueryBuilder().update()
+				.where('"userId" = :userId', { userId: user.id })
+				.set({
+					...profileUpdates,
+					verifiedLinks: [],
+					...(patch ? { notificationRecieveConfig: () => '"notificationRecieveConfig" || CAST(:notificationPatch AS jsonb)' } : {}),
+				});
+			if (patch) updateProfile.setParameter('notificationPatch', JSON.stringify(patch));
+			await updateProfile.execute();
 
 			const iObj = await this.userEntityService.pack(user.id, user, {
 				schema: 'MeDetailed',

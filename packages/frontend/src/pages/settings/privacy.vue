@@ -373,6 +373,7 @@ function saveFollowApproval(setting: FollowApprovalSetting) {
 	approvalQueue = approvalQueue.then(async () => {
 		if (approvalVersions.get(key) !== version || !checkSession()) return;
 		await os.apiWithDialog('i/update', { [key]: value });
+		if (!checkSession()) return;
 		updateCurrentAccount({ [key]: value });
 	}).catch(() => {
 		if (approvalVersions.get(key) !== version || followApprovalSaveTimers.has(key)) return;
@@ -565,6 +566,7 @@ async function saveMain() {
 		}
 		if (!checkSession()) return;
 		await os.apiWithDialog('i/update', changes);
+		if (!checkSession()) return;
 		Object.assign(savedMain, changes);
 		updateCurrentAccount(changes);
 		invalidateRelationships();
@@ -613,6 +615,7 @@ async function save() {
 			}
 			pendingAdvanced = changes;
 			await misskeyApi('i/update', changes);
+			if (!checkSession()) return;
 			Object.assign(savedAdvanced, changes);
 			updateCurrentAccount(changes);
 		}

@@ -53,6 +53,47 @@ describe('community upgrade', () => {
 
 	afterAll(async () => { await redis.quit(); await db.destroy(); });
 
+	test('admin edits preserve concurrent visitor settings and cannot break verification from a stale tab', async () => {
+		const read = async () => (await api('admin/meta', {}, rootUser)).body;
+		const update = (patch: Misskey.entities.AdminUpdateMetaRequest) => api('admin/update-meta', patch, rootUser);
+		const { clientOptions, enableEmail, email, smtpHost, smtpPort, emailRequiredForSignup } = await read();
+		try {
+			expect((await api('admin/update-meta', { enableEmail: false }, alice)).status).toBe(403);
+			const results = await Promise.all([
+				update({ clientOptions: { entrancePageStyle: 'simple' } }),
+				update({ clientOptions: { showTimelineForVisitor: false } }),
+			]);
+			expect(results.map(r => r.status)).toEqual([204, 204]);
+			expect((await read()).clientOptions).toMatchObject({ ...clientOptions, entrancePageStyle: 'simple', showTimelineForVisitor: false });
+
+			expect((await update({ enableEmail: false, emailRequiredForSignup: false })).status).toBe(204);
+			expect((await update({ emailRequiredForSignup: true })).status).toBe(400);
+			expect((await update({ enableEmail: true, email: 'test@example.test', smtpHost: '127.0.0.1', smtpPort: 1, emailRequiredForSignup: true })).status).toBe(204);
+			for (const patch of [{ enableEmail: false }, { smtpHost: null }, { email: '' }, { smtpPort: 65536 }]) {
+				expect((await update(patch)).status).toBe(400);
+			}
+			expect(await read()).toMatchObject({ enableEmail: true, emailRequiredForSignup: true, smtpHost: '127.0.0.1', smtpPort: 1 });
+			expect((await update({ enableEmail: false, emailRequiredForSignup: false })).status).toBe(204);
+		} finally {
+			expect((await update({ clientOptions, enableEmail, email, smtpHost, smtpPort, emailRequiredForSignup })).status).toBe(204);
+		}
+	});
+
+	test('independent notification edits merge atomically and legacy full replacement can still reset them', async () => {
+		const owner = await signup();
+		const previous = { workReply: { type: 'list' as const, userListId: alice.id }, chatRoomInvitationReceived: { type: 'never' as const } };
+		expect((await api('i/update', { notificationRecieveConfig: previous }, owner)).status).toBe(200);
+		const [desktop, mobile] = await Promise.all([
+			api('i/update', { notificationConfigPatch: { reply: { type: 'following' } } }, owner),
+			api('i/update', { notificationConfigPatch: { mention: { type: 'never' } } }, owner),
+		]);
+		expect([desktop.status, mobile.status]).toEqual([200, 200]);
+		const merged = { ...previous, reply: { type: 'following' }, mention: { type: 'never' } };
+		expect((await api('i', {}, owner)).body.notificationRecieveConfig).toEqual(merged);
+		const reset = await api('i/update', { notificationRecieveConfig: {} }, owner);
+		expect(reset.body.notificationRecieveConfig).toEqual({});
+	});
+
 	test('settings backup writes reject conflicts, missing versions and stale requests after recreation', async () => {
 		const owner = await signup();
 		const entry = { scope: ['client', 'preferences', 'backups'], key: 'desktop' };

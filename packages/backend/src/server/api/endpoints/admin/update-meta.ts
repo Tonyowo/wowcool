@@ -4,10 +4,9 @@
  */
 
 import { releaseDay } from '@/misc/work-source.js';
-import { Injectable, Inject } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { parse } from 'mfm-js';
 import { normalizeTag } from '@/misc/normalize-tag.js';
-import { DI } from '@/di-symbols.js';
 import type { MiMeta } from '@/models/Meta.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 import { ApiError } from '@/server/api/error.js';
@@ -22,6 +21,11 @@ export const meta = {
 	requireAdmin: true,
 	kind: 'write:admin:meta',
 	errors: {
+		mailRequired: {
+			message: 'Registration requires working email delivery.',
+			code: 'SIGNUP_MAIL_REQUIRED',
+			id: '7042709d-f227-46c5-9266-a2049037a5e1',
+		},
 		interestConflict: {
 			message: 'Interest categories have changed.',
 			code: 'INTEREST_CONFLICT',
@@ -297,9 +301,6 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
-		@Inject(DI.meta)
-		private serverSettings: MiMeta,
-
 		private metaService: MetaService,
 		private moderationLogService: ModerationLogService,
 	) {
@@ -446,13 +447,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			if (ps.defaultDarkTheme !== undefined) {
 				set.defaultDarkTheme = ps.defaultDarkTheme;
-			}
-
-			if (ps.clientOptions !== undefined) {
-				set.clientOptions = {
-					...this.serverSettings.clientOptions,
-					...ps.clientOptions,
-				};
 			}
 
 			if (ps.cacheRemoteFiles !== undefined) {
@@ -893,7 +887,23 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			const before = await this.metaService.fetch(true);
 
-			await this.metaService.update(set, ps.interestCategories === undefined ? undefined : current => {
+			const mailChanged = ps.enableEmail !== undefined || ps.emailRequiredForSignup !== undefined ||
+				ps.email !== undefined || ps.smtpHost !== undefined || ps.smtpPort !== undefined;
+			const needsLock = ps.interestCategories !== undefined || ps.clientOptions !== undefined || mailChanged;
+			await this.metaService.update(set, !needsLock ? undefined : current => {
+				// Merge partial edits against the locked row, not a cached snapshot from a different request.
+				if (ps.clientOptions !== undefined) set.clientOptions = { ...current.clientOptions, ...ps.clientOptions };
+				if (mailChanged && (ps.emailRequiredForSignup ?? current.emailRequiredForSignup)) {
+					const next = { ...current, ...set };
+					const enabling = !current.emailRequiredForSignup;
+					if ((!next.enableEmail && (enabling || current.enableEmail)) ||
+						((enabling || ps.email !== undefined) && !/^[^\s@]+@[^\s@]+$/.test(next.email?.trim() ?? '')) ||
+						((enabling || ps.smtpHost !== undefined) && !next.smtpHost?.trim()) ||
+						((enabling || ps.smtpPort !== undefined) && next.smtpPort != null && (next.smtpPort < 1 || next.smtpPort > 65535))) {
+						throw new ApiError(meta.errors.mailRequired);
+					}
+				}
+				if (ps.interestCategories === undefined) return;
 				if (this.metaService.interestRevision(current) !== ps.interestRevision) throw new ApiError(meta.errors.interestConflict);
 				const previous = new Map((current.interestCategories ?? []).flatMap(c => c.works ?? []).map(w => [normalizeTag(w.tag), w]));
 				for (const work of set.interestCategories?.flatMap(c => c.works ?? []) ?? []) {

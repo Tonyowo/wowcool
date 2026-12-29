@@ -21,7 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<i class="ti ti-trash" aria-hidden="true"></i><span><SearchLabel>{{ i18n.ts.clearCache }}</SearchLabel></span>
 		</button>
 	</SearchMarker>
-	<SearchMarker v-slot="maintenance" :label="i18n.ts._communityPreferences.developerTools">
+	<SearchMarker v-if="devMode || $i?.isAdmin" v-slot="maintenance" :keywords="['developer-tools']" :label="i18n.ts._communityPreferences.developerTools">
 		<details :class="ui.details" :open="maintenance.isParentOfTarget">
 			<summary>{{ i18n.ts._communityPreferences.developerTools }}</summary>
 			<div class="_gaps_m">
@@ -79,6 +79,7 @@ import MkButton from '@/components/MkButton.vue';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
+import { $i } from '@/i.js';
 import { prefer } from '@/preferences.js';
 import { hideAllTips as _hideAllTips, resetAllTips as _resetAllTips } from '@/tips.js';
 import { suggestReload } from '@/utility/reload-suggest.js';

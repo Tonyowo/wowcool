@@ -731,7 +731,10 @@ const labels = i18n.ts._communityPreferences;
 const $i = ensureSignin();
 
 const lang = ref(currentLang);
-const dataSaver = ref(prefer.s.dataSaver);
+const dataSaver = ref({ ...prefer.s.dataSaver });
+watch(prefer.r.dataSaver, value => {
+	dataSaver.value = { ...value };
+});
 const realtimeMode = store.model('realtimeMode');
 
 const overridedDeviceKind = prefer.model('overridedDeviceKind');
@@ -927,7 +930,7 @@ function disableAllDataSaver() {
 }
 
 watch(dataSaver, (to) => {
-	prefer.commit('dataSaver', to);
+	prefer.commit('dataSaver', { ...to });
 }, {
 	deep: true,
 });

@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<SearchMarker path="/settings/accounts" :label="i18n.ts._communityPreferences.accountHub" :keywords="['accounts', i18n.ts._communityAccount.accounts, i18n.ts.accounts, i18n.ts._communityAccount.add, i18n.ts._communityLayout.newAccount]" icon="ti ti-user-share">
+<SearchMarker path="/settings/accounts" :label="i18n.ts._communityPreferences.accountHub" :keywords="['accounts', i18n.ts._communityAccount.accounts, i18n.ts.accounts, i18n.ts._communityAccount.add]" icon="ti ti-user-share">
 	<AccountPanel :title="prefs.accountHub" :class="ui.organized">
 		<div :class="[ui.row, $style.account, $style.currentRow]">
 			<MkAvatar :user="$i" :link="false" :preview="false" :class="$style.avatar"/>
@@ -14,6 +14,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</span>
 			<small :class="$style.current">{{ labels.current }}</small>
 		</div>
+		<p :class="ui.hint">{{ prefs.accountDevice }}</p>
 		<h2 v-if="otherAccounts.length" :class="ui.sectionTitle">{{ labels.accounts }}</h2>
 		<button v-for="x in otherAccounts" :key="x.host + '/' + x.id" type="button" class="_button" :class="[ui.row, $style.account]" aria-haspopup="menu" @click="showMenu(x, $event)">
 			<MkAvatar v-if="x.user" :user="x.user" :link="false" :preview="false" :class="$style.avatar"/>
@@ -27,10 +28,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<button type="button" class="_button" :class="ui.row" @click="addExistingAccount">
 			<i class="ti ti-login-2" aria-hidden="true"></i>{{ labels.add }}
 		</button>
-		<button type="button" class="_button" :class="ui.row" @click="createAccount">
-			<i class="ti ti-user-plus" aria-hidden="true"></i>{{ i18n.ts._communityLayout.newAccount }}
-		</button>
-		<p v-if="instance.disableRegistration" :class="ui.hint">{{ i18n.ts.invitationRequiredToRegister }}</p>
 		<SearchMarker :keywords="['logout', 'signout']" icon="ti ti-power">
 			<button type="button" class="_button" :class="ui.row" @click="logout">
 				<i class="ti ti-power" aria-hidden="true"></i><span><SearchLabel>{{ i18n.ts._communityPreferences.exitAccount }}</SearchLabel></span>
@@ -122,10 +119,10 @@ import { computed } from 'vue';
 import AccountPanel from './account-panel.vue';
 import ui from './account.module.scss';
 import { ensureSignin } from '@/i.js';
-import { host } from '@@/js/config.js';
 import { instance } from '@/instance.js';
+import { host } from '@@/js/config.js';
 import * as os from '@/os.js';
-import { switchAccount, removeAccount, login, getAccountWithSigninDialog, getAccountWithSignupDialog, accountList } from '@/accounts.js';
+import { switchAccount, removeAccount, getAccountWithSigninDialog, accountList } from '@/accounts.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 
@@ -182,7 +179,9 @@ function showMenu(account: Account, ev: MouseEvent) {
 	os.popupMenu([{
 		text: labels.accounts,
 		icon: 'ti ti-switch-horizontal',
-		action: () => switchAccount(account.host, account.id),
+		action: () => {
+			if (checkSession()) void switchAccount(account.host, account.id);
+		},
 	}, {
 		text: labels.removeDevice,
 		icon: 'ti ti-user-minus',
@@ -207,17 +206,10 @@ function showMenu(account: Account, ev: MouseEvent) {
 }
 
 function addExistingAccount() {
+	if (!checkSession()) return;
 	getAccountWithSigninDialog().then((res) => {
 		if (res != null) {
 			os.success();
-		}
-	});
-}
-
-function createAccount() {
-	getAccountWithSignupDialog().then((res) => {
-		if (res != null) {
-			login(res.token);
 		}
 	});
 }

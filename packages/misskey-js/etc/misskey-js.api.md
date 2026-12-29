@@ -758,6 +758,10 @@ export type Channels = {
             renote: (payload: Note) => void;
             follow: (payload: UserDetailedNotMe) => void;
             followed: (payload: UserDetailed | UserLite) => void;
+            relationshipsChanged: () => void;
+            followRequestResolved: (payload: {
+                userId: string;
+            }) => void;
             unfollow: (payload: UserDetailed) => void;
             meUpdated: (payload: UserDetailed) => void;
             pageEvent: (payload: PageEvent) => void;
@@ -774,6 +778,7 @@ export type Channels = {
             notificationFlushed: () => void;
             unreadAntenna: (payload: Antenna) => void;
             newChatMessage: (payload: ChatMessage) => void;
+            chatHistoryChanged: () => void;
             chatRead: (payload: {
                 hasUnread: boolean;
             }) => void;
@@ -4443,8 +4448,8 @@ type WorksVolumeResponse = operations['works___volume']['responses']['200']['con
 // Warnings were encountered during analysis:
 //
 // src/streaming.ts:68:3 - (ae-forgotten-export) The symbol "ReconnectingWebSocket" needs to be exported by the entry point index.d.ts
-// src/streaming.types.ts:241:4 - (ae-forgotten-export) The symbol "ReversiUpdateKey" needs to be exported by the entry point index.d.ts
-// src/streaming.types.ts:256:4 - (ae-forgotten-export) The symbol "ReversiUpdateSettings" needs to be exported by the entry point index.d.ts
+// src/streaming.types.ts:244:4 - (ae-forgotten-export) The symbol "ReversiUpdateKey" needs to be exported by the entry point index.d.ts
+// src/streaming.types.ts:259:4 - (ae-forgotten-export) The symbol "ReversiUpdateSettings" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

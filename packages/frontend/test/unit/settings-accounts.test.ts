@@ -44,17 +44,17 @@ afterEach(() => {
 	vi.resetAllMocks();
 });
 
-test('the current account is informational and both sign-in flows open directly', async () => {
+test('the current account is informational and adding a saved login does not repeat guest registration', async () => {
 	actions.getAccountWithSigninDialog.mockResolvedValue(null);
 	actions.getAccountWithSignupDialog.mockResolvedValue(null);
 	const page = render(Accounts, { global });
 	expect(page.getAllByText('@alice')).toHaveLength(1);
 	expect(page.getByText('@alice').closest('button')).toBeNull();
-	expect(page.getByText(i18n.ts.invitationRequiredToRegister)).toBeTruthy();
+	expect(page.queryByText(i18n.ts.invitationRequiredToRegister)).toBeNull();
 	await fireEvent.click(page.getByText(i18n.ts._communityAccount.add));
 	expect(actions.getAccountWithSigninDialog).toHaveBeenCalledOnce();
-	await fireEvent.click(page.getByText(i18n.ts._communityLayout.newAccount));
-	expect(actions.getAccountWithSignupDialog).toHaveBeenCalledOnce();
+	expect(page.queryByText(i18n.ts._communityLayout.newAccount)).toBeNull();
+	expect(actions.getAccountWithSignupDialog).not.toHaveBeenCalled();
 	expect(actions.popupMenu).not.toHaveBeenCalled();
 });
 

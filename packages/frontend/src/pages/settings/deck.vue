@@ -100,7 +100,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, ref, watch } from 'vue';
+import { computed, watch } from 'vue';
 import MkSwitch from '@/components/MkSwitch.vue';
 import MkRadios from '@/components/MkRadios.vue';
 import MkRange from '@/components/MkRange.vue';
@@ -134,17 +134,13 @@ function setWallpaper(ev: PointerEvent) {
 	});
 }
 
-const profilesSyncEnabled = ref(prefer.isSyncEnabled('deck.profiles'));
+const profilesSyncEnabled = computed(() => prefer.isSyncEnabled('deck.profiles'));
 
 function changeProfilesSyncEnabled(value: boolean) {
 	if (value) {
-		prefer.enableSync('deck.profiles').then((res) => {
-			if (res == null) return;
-			if (res.enabled) profilesSyncEnabled.value = true;
-		});
+		void prefer.enableSync('deck.profiles');
 	} else {
 		prefer.disableSync('deck.profiles');
-		profilesSyncEnabled.value = false;
 	}
 }
 

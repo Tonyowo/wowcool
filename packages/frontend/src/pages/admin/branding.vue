@@ -13,13 +13,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<img v-else src="/client-assets/wowcool-cover.jpg" alt=""/>
 					<div>
 						<small>{{ i18n.ts._communityEditor.preview }}</small>
-						<strong>{{ instance.name }}</strong>
+						<strong>{{ instance.name || instanceName }}</strong>
 						<span>{{ i18n.ts._communityLayout.tagline }}</span>
 					</div>
 				</section>
+				<SearchMarker :keywords="['background', 'image']">
+					<MkInput v-model="form.state.backgroundImageUrl" type="url">
+						<template #prefix><i class="ti ti-link"></i></template>
+						<template #label><SearchLabel>{{ i18n.ts.backgroundImageUrl }}</SearchLabel></template>
+					</MkInput>
+				</SearchMarker>
+
 				<SearchMarker :keywords="['entrance', 'welcome', 'landing', 'front', 'home', 'page', 'style']">
 					<MkRadios
-						v-model="entrancePageStyle"
+						v-model="form.state.entrancePageStyle"
 						:options="[
 							{ value: 'classic', label: i18n.ts._communityPreferences.classic },
 							{ value: 'simple', label: i18n.ts._communityEditor.simple },
@@ -30,44 +37,33 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</SearchMarker>
 
 				<SearchMarker :keywords="['timeline']">
-					<MkSwitch v-model="showTimelineForVisitor">
-						<template #label><SearchLabel>{{ i18n.ts._serverSettings.showTimelineForVisitor }}</SearchLabel></template>
-					</MkSwitch>
-				</SearchMarker>
-
-				<SearchMarker :keywords="['activity', 'activities']">
-					<MkSwitch v-model="showActivitiesForVisitor">
-						<template #label><SearchLabel>{{ i18n.ts._serverSettings.showActivitiesForVisitor }}</SearchLabel></template>
+					<MkSwitch v-model="form.state.showTimelineForVisitor">
+						<template #label><SearchLabel>{{ i18n.ts._communityPanel.visitorPosts }}</SearchLabel></template>
 					</MkSwitch>
 				</SearchMarker>
 
 				<SearchMarker :keywords="['icon', 'image']">
-					<MkInput v-model="iconUrl" type="url">
+					<MkInput v-model="form.state.iconUrl" type="url">
 						<template #prefix><i class="ti ti-link"></i></template>
 						<template #label><SearchLabel>{{ i18n.ts._serverSettings.iconUrl }}</SearchLabel></template>
 					</MkInput>
 				</SearchMarker>
 
 				<SearchMarker :keywords="['icon', 'image']">
-					<MkInput v-model="app192IconUrl" type="url">
+					<MkInput v-model="form.state.app192IconUrl" type="url">
 						<template #prefix><i class="ti ti-link"></i></template>
 						<template #label><SearchLabel>{{ i18n.ts._serverSettings.iconUrl }} (App/192px)</SearchLabel></template>
 						<template #caption>
-							<div>{{ i18n.tsx._serverSettings.appIconDescription({ host: instance.name ?? host }) }}</div>
-							<div>({{ i18n.ts._serverSettings.appIconUsageExample }})</div>
-							<div>{{ i18n.ts._serverSettings.appIconStyleRecommendation }}</div>
 							<div><strong>{{ i18n.tsx._serverSettings.appIconResolutionMustBe({ resolution: '192x192px' }) }}</strong></div>
 						</template>
 					</MkInput>
 				</SearchMarker>
 
 				<SearchMarker :keywords="['icon', 'image']">
-					<MkInput v-model="app512IconUrl" type="url">
+					<MkInput v-model="form.state.app512IconUrl" type="url">
 						<template #prefix><i class="ti ti-link"></i></template>
 						<template #label><SearchLabel>{{ i18n.ts._serverSettings.iconUrl }} (App/512px)</SearchLabel></template>
 						<template #caption>
-							<div>{{ i18n.tsx._serverSettings.appIconDescription({ host: instance.name ?? host }) }}</div>
-							<div>({{ i18n.ts._serverSettings.appIconUsageExample }})</div>
 							<div>{{ i18n.ts._serverSettings.appIconStyleRecommendation }}</div>
 							<div><strong>{{ i18n.tsx._serverSettings.appIconResolutionMustBe({ resolution: '512x512px' }) }}</strong></div>
 						</template>
@@ -75,86 +71,72 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</SearchMarker>
 
 				<SearchMarker :keywords="['banner', 'image']">
-					<MkInput v-model="bannerUrl" type="url">
+					<MkInput v-model="form.state.bannerUrl" type="url">
 						<template #prefix><i class="ti ti-link"></i></template>
 						<template #label><SearchLabel>{{ i18n.ts.bannerUrl }}</SearchLabel></template>
 					</MkInput>
 				</SearchMarker>
 
-				<SearchMarker :keywords="['background', 'image']">
-					<MkInput v-model="backgroundImageUrl" type="url">
-						<template #prefix><i class="ti ti-link"></i></template>
-						<template #label><SearchLabel>{{ i18n.ts.backgroundImageUrl }}</SearchLabel></template>
-					</MkInput>
-				</SearchMarker>
-
 				<SearchMarker :keywords="['image']">
-					<MkInput v-model="notFoundImageUrl" type="url">
+					<MkInput v-model="form.state.notFoundImageUrl" type="url">
 						<template #prefix><i class="ti ti-link"></i></template>
 						<template #label><SearchLabel>{{ i18n.ts._communityPanel.notFoundImage }}</SearchLabel></template>
 					</MkInput>
 				</SearchMarker>
 
 				<SearchMarker :keywords="['image']">
-					<MkInput v-model="infoImageUrl" type="url">
+					<MkInput v-model="form.state.infoImageUrl" type="url">
 						<template #prefix><i class="ti ti-link"></i></template>
 						<template #label><SearchLabel>{{ i18n.ts._communityPanel.emptyImage }}</SearchLabel></template>
 					</MkInput>
 				</SearchMarker>
 
 				<SearchMarker :keywords="['image']">
-					<MkInput v-model="serverErrorImageUrl" type="url">
+					<MkInput v-model="form.state.serverErrorImageUrl" type="url">
 						<template #prefix><i class="ti ti-link"></i></template>
 						<template #label><SearchLabel>{{ i18n.ts._communityPanel.errorImage }}</SearchLabel></template>
 					</MkInput>
 				</SearchMarker>
 
 				<SearchMarker :keywords="['theme', 'color']">
-					<MkColorInput v-model="themeColor">
+					<MkColorInput v-model="form.state.themeColor">
 						<template #label><SearchLabel>{{ i18n.ts.themeColor }}</SearchLabel></template>
 					</MkColorInput>
 				</SearchMarker>
 
 				<SearchMarker :keywords="['theme', 'default', 'light']">
-					<MkTextarea v-model="defaultLightTheme">
+					<MkTextarea v-model="form.state.defaultLightTheme">
 						<template #label><SearchLabel>{{ i18n.ts.instanceDefaultLightTheme }}</SearchLabel></template>
 						<template #caption>{{ i18n.ts.instanceDefaultThemeDescription }}</template>
 					</MkTextarea>
 				</SearchMarker>
 
 				<SearchMarker :keywords="['theme', 'default', 'dark']">
-					<MkTextarea v-model="defaultDarkTheme">
+					<MkTextarea v-model="form.state.defaultDarkTheme">
 						<template #label><SearchLabel>{{ i18n.ts.instanceDefaultDarkTheme }}</SearchLabel></template>
 						<template #caption>{{ i18n.ts.instanceDefaultThemeDescription }}</template>
 					</MkTextarea>
 				</SearchMarker>
 
 				<SearchMarker>
-					<MkInput v-model="repositoryUrl" type="url">
-						<template #prefix><i class="ti ti-link"></i></template>
-						<template #label><SearchLabel>{{ i18n.ts.repositoryUrl }}</SearchLabel></template>
-					</MkInput>
-				</SearchMarker>
-
-				<SearchMarker>
-					<MkInput v-model="feedbackUrl" type="url">
+					<MkInput v-model="form.state.feedbackUrl" type="url">
 						<template #prefix><i class="ti ti-link"></i></template>
 						<template #label><SearchLabel>{{ i18n.ts.feedbackUrl }}</SearchLabel></template>
 					</MkInput>
 				</SearchMarker>
 
 				<SearchMarker>
-					<MkTextarea v-model="manifestJsonOverride">
+					<MkTextarea v-model="form.state.manifestJsonOverride">
 						<template #label><SearchLabel>{{ i18n.ts._serverSettings.manifestJsonOverride }}</SearchLabel></template>
 					</MkTextarea>
 				</SearchMarker>
 			</div>
 		</SearchMarker>
 	</div>
-	<template #footer>
+	<template v-if="form.modified.value" #footer>
 		<div :class="$style.footer">
 			<div class="_spacer" style="--MI_SPACER-w: 700px; --MI_SPACER-min: 16px; --MI_SPACER-max: 16px;">
-				<MkButton primary rounded full @click="save"><i class="ti ti-check"></i> {{ i18n.ts.save }}</MkButton>
+				<MkFormFooter :form="form"/>
 			</div>
 		</div>
 	</template>
@@ -164,8 +146,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { ref, computed } from 'vue';
 import JSON5 from 'json5';
-import * as Misskey from 'misskey-js';
-import { host } from '@@/js/config.js';
+import type * as Misskey from 'misskey-js';
+import { instanceName } from '@@/js/config.js';
 import MkInput from '@/components/MkInput.vue';
 import MkTextarea from '@/components/MkTextarea.vue';
 import * as os from '@/os.js';
@@ -173,80 +155,67 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import { instance, fetchInstance } from '@/instance.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
-import MkButton from '@/components/MkButton.vue';
+import MkFormFooter from '@/components/MkFormFooter.vue';
+import { useForm } from '@/composables/use-form.js';
 import MkColorInput from '@/components/MkColorInput.vue';
 import MkRadios from '@/components/MkRadios.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
 
 const meta = await misskeyApi('admin/meta');
 
-// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-const entrancePageStyle = ref<Misskey.entities.MetaClientOptions['entrancePageStyle']>(meta.clientOptions.entrancePageStyle ?? 'classic');
-// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-const showTimelineForVisitor = ref<Misskey.entities.MetaClientOptions['showTimelineForVisitor']>(meta.clientOptions.showTimelineForVisitor ?? true);
-// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-const showActivitiesForVisitor = ref<Misskey.entities.MetaClientOptions['showActivitiesForVisitor']>(meta.clientOptions.showActivitiesForVisitor ?? true);
+let manifestJsonOverride = meta.manifestJsonOverride || '{}';
+try {
+	manifestJsonOverride = JSON.stringify(JSON5.parse(manifestJsonOverride), null, '\t');
+} catch {
+	// Leave an invalid legacy manifest editable without blocking unrelated changes.
+}
 
-const iconUrl = ref(meta.iconUrl);
-const app192IconUrl = ref(meta.app192IconUrl);
-const app512IconUrl = ref(meta.app512IconUrl);
-const bannerUrl = ref(meta.bannerUrl);
-const backgroundImageUrl = ref(meta.backgroundImageUrl);
+const form = useForm({
+	entrancePageStyle: meta.clientOptions.entrancePageStyle ?? 'classic',
+	showTimelineForVisitor: meta.clientOptions.showTimelineForVisitor ?? true,
+	iconUrl: meta.iconUrl,
+	app192IconUrl: meta.app192IconUrl,
+	app512IconUrl: meta.app512IconUrl,
+	bannerUrl: meta.bannerUrl,
+	backgroundImageUrl: meta.backgroundImageUrl,
+	themeColor: meta.themeColor,
+	defaultLightTheme: meta.defaultLightTheme,
+	defaultDarkTheme: meta.defaultDarkTheme,
+	serverErrorImageUrl: meta.serverErrorImageUrl,
+	infoImageUrl: meta.infoImageUrl,
+	notFoundImageUrl: meta.notFoundImageUrl,
+	feedbackUrl: meta.feedbackUrl,
+	manifestJsonOverride,
+}, async (_state, changes) => {
+	const { entrancePageStyle, showTimelineForVisitor, ...fields } = changes;
+	const patch: Misskey.entities.AdminUpdateMetaRequest = { ...fields };
+	if (entrancePageStyle !== undefined || showTimelineForVisitor !== undefined) {
+		patch.clientOptions = { entrancePageStyle, showTimelineForVisitor };
+	}
+	if (fields.backgroundImageUrl !== undefined) patch.backgroundImageUrl = fields.backgroundImageUrl?.trim() || null;
+	for (const key of ['themeColor', 'defaultLightTheme', 'defaultDarkTheme', 'infoImageUrl', 'notFoundImageUrl', 'serverErrorImageUrl', 'feedbackUrl'] as const) {
+		if (fields[key] === '') patch[key] = null;
+	}
+	if (fields.manifestJsonOverride !== undefined) {
+		try {
+			const parsed: unknown = JSON5.parse(fields.manifestJsonOverride.trim() || '{}');
+			if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error();
+			patch.manifestJsonOverride = JSON.stringify(parsed);
+		} catch (error) {
+			await os.alert({ type: 'error', title: i18n.ts._serverSettings.manifestJsonOverride, text: i18n.ts.invalidValue });
+			throw error;
+		}
+	}
+	await os.apiWithDialog('admin/update-meta', patch);
+	void fetchInstance(true);
+});
+
 const failedPreview = ref<string | null>(null);
 const previewUrl = computed(() => {
-	const source = backgroundImageUrl.value?.trim();
+	const source = form.state.backgroundImageUrl?.trim();
 	if (!source || source === failedPreview.value || !URL.canParse(source)) return null;
 	return ['http:', 'https:'].includes(new URL(source).protocol) ? source : null;
 });
-const themeColor = ref(meta.themeColor);
-const defaultLightTheme = ref(meta.defaultLightTheme);
-const defaultDarkTheme = ref(meta.defaultDarkTheme);
-const serverErrorImageUrl = ref(meta.serverErrorImageUrl);
-const infoImageUrl = ref(meta.infoImageUrl);
-const notFoundImageUrl = ref(meta.notFoundImageUrl);
-const repositoryUrl = ref(meta.repositoryUrl);
-const feedbackUrl = ref(meta.feedbackUrl);
-const manifestJsonOverride = ref(meta.manifestJsonOverride || '{}');
-try {
-	manifestJsonOverride.value = JSON.stringify(JSON5.parse(manifestJsonOverride.value), null, '\t');
-} catch {
-	// Keep an invalid saved value editable without blocking the rest of the page.
-}
-
-function save() {
-	let manifest: string;
-	try {
-		const parsed: unknown = JSON5.parse(manifestJsonOverride.value.trim() || '{}');
-		if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error();
-		manifest = JSON.stringify(parsed);
-	} catch {
-		os.alert({ type: 'error', title: i18n.ts._serverSettings.manifestJsonOverride, text: i18n.ts.invalidValue });
-		return;
-	}
-	os.apiWithDialog('admin/update-meta', {
-		clientOptions: {
-			entrancePageStyle: entrancePageStyle.value,
-			showTimelineForVisitor: showTimelineForVisitor.value,
-			showActivitiesForVisitor: showActivitiesForVisitor.value,
-		},
-		iconUrl: iconUrl.value,
-		app192IconUrl: app192IconUrl.value,
-		app512IconUrl: app512IconUrl.value,
-		bannerUrl: bannerUrl.value,
-		backgroundImageUrl: backgroundImageUrl.value?.trim() || null,
-		themeColor: themeColor.value === '' ? null : themeColor.value,
-		defaultLightTheme: defaultLightTheme.value === '' ? null : defaultLightTheme.value,
-		defaultDarkTheme: defaultDarkTheme.value === '' ? null : defaultDarkTheme.value,
-		infoImageUrl: infoImageUrl.value === '' ? null : infoImageUrl.value,
-		notFoundImageUrl: notFoundImageUrl.value === '' ? null : notFoundImageUrl.value,
-		serverErrorImageUrl: serverErrorImageUrl.value === '' ? null : serverErrorImageUrl.value,
-		repositoryUrl: repositoryUrl.value === '' ? null : repositoryUrl.value,
-		feedbackUrl: feedbackUrl.value === '' ? null : feedbackUrl.value,
-		manifestJsonOverride: manifest,
-	}).then(() => {
-		fetchInstance(true);
-	});
-}
 
 const headerTabs = computed(() => []);
 

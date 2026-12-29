@@ -4,10 +4,11 @@
  */
 
 import { expect, test, vi } from 'vitest';
+import { computed } from 'vue';
 import { PreferencesManager } from '@/preferences/manager.js';
 import type { StorageProvider } from '@/preferences/manager.js';
 
-vi.mock('@/os.js', () => ({ toast: vi.fn() }));
+vi.mock('@/os.js', () => ({ toast: vi.fn(), waiting: () => vi.fn(), alert: vi.fn(), select: vi.fn() }));
 vi.mock('@/preferences/def.js', () => ({ PREF_DEF: { animation: { default: true }, animatedMfm: { default: true } } }));
 
 function provider() {
@@ -85,4 +86,54 @@ test('resume is throttled, rechecks successful edits and leaves failed writes un
 	} finally {
 		vi.useRealTimers();
 	}
+});
+
+test('failure to enable sync keeps local preferences and can be retried', async () => {
+	const io = provider();
+	io.cloudGetBulk.mockResolvedValue({});
+	const prefs = new PreferencesManager(io, { id: 'alice' });
+	await prefs.cloudReady;
+	prefs.disableSync('animation');
+	io.cloudGet.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(null);
+	expect(await prefs.enableSync('animation', false)).toEqual({ enabled: false });
+	io.cloudSet.mockRejectedValueOnce(new Error('offline'));
+	expect(await prefs.enableSync('animation', false)).toEqual({ enabled: false });
+	expect(prefs.s.animation).toBe(true);
+	expect(prefs.isSyncEnabled('animation')).toBe(false);
+	expect(await prefs.enableSync('animation', false)).toEqual({ enabled: true });
+	expect(prefs.s.animation).toBe(false);
+	expect(prefs.isSyncEnabled('animation')).toBe(true);
+});
+
+test('starting sync does not overwrite edits or write back an unchanged cloud copy', async () => {
+	const io = provider();
+	io.cloudGetBulk.mockResolvedValue({});
+	const prefs = new PreferencesManager(io, { id: 'alice' });
+	await prefs.cloudReady;
+	prefs.disableSync('animation');
+	io.cloudGet.mockResolvedValueOnce(null).mockResolvedValue({ value: false });
+	const pending = prefs.enableSync('animation');
+	prefs.commit('animation', false);
+	expect(await pending).toEqual({ enabled: false });
+	expect(prefs.s.animation).toBe(false);
+	expect(await prefs.enableSync('animation')).toEqual({ enabled: true });
+	expect(io.cloudSet).not.toHaveBeenCalled();
+});
+
+test('open settings reflect changes to sync flags from another tab without writing back', async () => {
+	const io = provider();
+	io.cloudGetBulk.mockResolvedValue({});
+	const profile: NonNullable<ReturnType<StorageProvider['load']>> = io.load();
+	const prefs = new PreferencesManager({ ...io, load: () => structuredClone(profile) }, { id: 'alice' });
+	await prefs.cloudReady;
+	const enabled = computed(() => prefs.isSyncEnabled('animation'));
+	expect(enabled.value).toBe(true);
+	io.save.mockClear();
+	for (const sync of [false, true]) {
+		profile.preferences.animation = [[{}, true, sync ? { sync: true } : {}]];
+		prefs.reloadProfile();
+		expect(enabled.value).toBe(sync);
+	}
+	expect(io.cloudSet).not.toHaveBeenCalled();
+	expect(io.save).not.toHaveBeenCalled();
 });

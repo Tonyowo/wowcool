@@ -31,7 +31,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<XRetention v-if="showRetention"/>
 		</MkFolder>
 
-		<MkFolder v-if="iAmAdmin" :class="$style.full" :canPage="false" @opened="showFederation = true" @closed="showFederation = false">
+		<MkFolder v-if="iAmAdmin && instance.federation !== 'none'" :class="$style.full" :canPage="false" @opened="showFederation = true" @closed="showFederation = false">
 			<template #icon><i class="ti ti-whirl" aria-hidden="true"></i></template>
 			<template #label>{{ i18n.ts._communityPanel.federationStats }}</template>
 			<div v-if="showFederation" :class="$style.root">
@@ -78,6 +78,7 @@ import XStats from './overview.stats.vue';
 import XRetention from './overview.retention.vue';
 import XHeatmap from './overview.heatmap.vue';
 import { misskeyApiGet } from '@/utility/misskey-api.js';
+import { instance } from '@/instance.js';
 import { iAmAdmin } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';

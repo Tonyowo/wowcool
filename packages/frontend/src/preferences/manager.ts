@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { customRef, ref, watch, onScopeDispose } from 'vue';
+import { computed, customRef, ref, watch, onScopeDispose } from 'vue';
 import { EventEmitter } from 'eventemitter3';
 import { host, version } from '@@/js/config.js';
 import { migrateSelectedTheme } from './theme-migration.js';
@@ -104,6 +104,7 @@ type PreferencesDefinitionRecord<Default, T = Default extends (...args: any) => 
 export type PreferencesDefinition = Record<string, PreferencesDefinitionRecord<any>>;
 
 type PreferencesManagerEvents = {
+	'optionsChanged': () => void;
 	'committed': <K extends keyof PREF>(ctx: {
 		key: K;
 		value: ValueOf<K>;
@@ -199,6 +200,8 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 	private readonly cloudWrites = new Map<keyof PREF, Promise<void>>();
 	private readonly failedWrites = new Set<keyof PREF>();
 	private readonly revisions = new Map<keyof PREF, number>();
+	private readonly enabling = new Set<keyof PREF>();
+	private readonly optionsVersion = ref(0);
 	private nextCloudCheck = 0;
 	private cloudRead = 0;
 	private currentAccount: { id: string } | null;
@@ -458,6 +461,7 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 	}
 
 	public isAccountOverrided<K extends keyof PREF>(key: K): boolean {
+		void this.optionsVersion.value;
 		const currentAccount = this.currentAccount; // TSを黙らせるため
 		if (currentAccount == null) return false;
 		return this.profile.preferences[key].some(([scope, v]) => parseScope(scope).server === host && parseScope(scope).account === currentAccount.id);
@@ -475,7 +479,7 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 			account: currentAccount.id,
 		}), this.s[key], {}]);
 
-		this.save();
+		this.saveOptions();
 	}
 
 	public clearAccountOverride<K extends keyof PREF>(key: K) {
@@ -492,16 +496,34 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 
 		this.rewriteRawState(key, this.getMatchedRecordOf(key)[1]);
 
+		this.saveOptions();
+	}
+
+	private saveOptions() {
+		this.optionsVersion.value++;
 		this.save();
+		this.emit('optionsChanged');
 	}
 
 	public isSyncEnabled<K extends keyof PREF>(key: K): boolean {
+		void this.optionsVersion.value;
 		return this.getMatchedRecordOf(key)[2].sync ?? false;
 	}
 
-	public async enableSync<K extends keyof PREF>(key: K): Promise<{ enabled: boolean; } | null> {
-		if (this.isSyncEnabled(key)) return Promise.resolve(null);
+	public async enableSync<K extends keyof PREF>(key: K, initial?: ValueOf<K>): Promise<{ enabled: boolean; } | null> {
+		if (this.isSyncEnabled(key) || this.enabling.has(key)) return null;
+		this.enabling.add(key);
+		try {
+			return await this.startSync(key, initial);
+		} catch {
+			void os.alert({ type: 'error', title: i18n.ts.somethingHappened, text: i18n.ts.tryAgain });
+			return { enabled: false };
+		} finally {
+			this.enabling.delete(key);
+		}
+	}
 
+	private async startSync<K extends keyof PREF>(key: K, initial?: ValueOf<K>) {
 		// undefined ... cancel
 		async function resolveConflict(local: ValueOf<K>, remote: ValueOf<K>): Promise<ValueOf<K> | undefined> {
 			const merge = (PREF_DEF as PreferencesDefinition)[key].mergeStrategy;
@@ -544,50 +566,42 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 
 		const record = this.getMatchedRecordOf(key);
 
-		let newValue = record[1];
-
+		const revision = this.revisions.get(key);
+		const unchanged = () => this.getMatchedRecordOf(key) === record && this.revisions.get(key) === revision;
+		const local = initial === undefined ? record[1] : initial;
+		let newValue = local;
 		const existing = await this.io.cloudGet({ key, scope: record[0] });
-		if (existing != null && !deepEqual(record[1], existing.value)) {
-			const resolvedValue = await resolveConflict(record[1], existing.value);
-			if (resolvedValue === undefined) return { enabled: false }; // canceled
+		if (!unchanged()) return { enabled: false };
+		if (existing != null && !deepEqual(local, existing.value)) {
+			const resolvedValue = await resolveConflict(local, existing.value);
+			if (resolvedValue === undefined || !unchanged()) return { enabled: false };
 			newValue = resolvedValue;
 		}
 
-		this.commit(key, newValue);
-
-		const done = os.waiting();
-
-		try {
-			await this.io.cloudSet({ key, scope: record[0], value: newValue });
-		} catch (err) {
-			done();
-
-			os.alert({
-				type: 'error',
-				title: i18n.ts.somethingHappened,
-			});
-
-			console.error(err);
-
-			return { enabled: false };
+		// Choosing the server copy must never write a stale snapshot back to it.
+		if (existing == null || !deepEqual(existing.value, newValue)) {
+			const done = os.waiting();
+			try {
+				await this.io.cloudSet({ key, scope: record[0], value: newValue });
+			} finally {
+				done();
+			}
+			if (!unchanged()) return { enabled: false };
 		}
-
-		done({ success: true });
-
+		this.commit(key, newValue);
 		record[2].sync = true;
-		this.save();
-
+		this.saveOptions();
 		return { enabled: true };
 	}
 
 	public disableSync<K extends keyof PREF>(key: K) {
-		if (!this.isSyncEnabled(key)) return;
+		if (!this.isSyncEnabled(key) && !this.enabling.has(key)) return;
 
 		const record = this.getMatchedRecordOf(key);
 		delete record[2].sync;
 		this.failedWrites.delete(key);
 		this.revisions.set(key, (this.revisions.get(key) ?? 0) + 1);
-		this.save();
+		this.saveOptions();
 	}
 
 	public renameProfile(name: string) {
@@ -606,6 +620,7 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 			...newProfile,
 			preferences: normalizePreferences(newProfile.preferences, this.currentAccount),
 		};
+		this.optionsVersion.value++;
 		const states = this.genStates();
 		for (const _key in states) {
 			const key = _key as keyof PREF;
@@ -614,52 +629,47 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 	}
 
 	public getPerPrefMenu<K extends keyof PREF>(key: K): MenuItem[] {
-		const overrideByAccount = ref(this.isAccountOverrided(key));
-		watch(overrideByAccount, () => {
-			if (overrideByAccount.value) {
-				this.setAccountOverride(key);
-			} else {
-				this.clearAccountOverride(key);
-			}
-		});
-
-		const sync = ref(this.isSyncEnabled(key));
-		watch(sync, () => {
-			if (sync.value) {
-				this.enableSync(key).then((res) => {
-					if (res == null) return;
-					if (!res.enabled) sync.value = false;
-				});
-			} else {
-				this.disableSync(key);
-			}
-		});
-
-		return [{
-			icon: 'ti ti-copy',
-			text: i18n.ts.copyPreferenceId,
-			action: () => {
-				copyToClipboard(key);
-			},
-		}, {
+		const items: MenuItem[] = [];
+		if (this.s.devMode) {
+			items.push({
+				icon: 'ti ti-copy',
+				text: i18n.ts.copyPreferenceId,
+				action: () => {
+					copyToClipboard(key);
+				},
+			});
+		}
+		items.push({
 			icon: 'ti ti-refresh',
 			text: i18n.ts.resetToDefaultValue,
 			danger: true,
 			action: () => {
 				this.commit(key, getInitialPrefValue(key));
 			},
-		}, {
-			type: 'divider',
-		}, {
-			type: 'switch',
-			icon: 'ti ti-user-cog',
-			text: i18n.ts.overrideByAccount,
-			ref: overrideByAccount,
-		}, {
+		}, { type: 'divider' });
+		if (!isAccountDependentKey(key)) {
+			items.push({
+				type: 'switch',
+				icon: 'ti ti-user-cog',
+				text: i18n.ts.overrideByAccount,
+				ref: computed({
+					get: () => this.isAccountOverrided(key),
+					set: value => value ? this.setAccountOverride(key) : this.clearAccountOverride(key),
+				}),
+			});
+		}
+		items.push({
 			type: 'switch',
 			icon: 'ti ti-cloud-cog',
 			text: i18n.ts.syncBetweenDevices,
-			ref: sync,
-		}];
+			ref: computed({
+				get: () => this.isSyncEnabled(key),
+				set: value => {
+					if (value) void this.enableSync(key);
+					else this.disableSync(key);
+				},
+			}),
+		});
+		return items;
 	}
 }

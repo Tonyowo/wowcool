@@ -20,7 +20,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div class="body">
 				<nav v-show="!inSection" class="nav" :aria-label="i18n.ts.settings">
 					<div class="_gaps_s">
-						<MkInfo v-if="emailNotConfigured" warn class="info">{{ i18n.ts.emailNotConfiguredWarning }} <MkA to="/settings/email" class="_link configure">{{ i18n.ts.configure }}</MkA></MkInfo>
+						<MkInfo v-if="emailNotConfigured && !inSection && narrow" warn class="info">{{ i18n.ts.emailNotConfiguredWarning }} <MkA to="/settings/email" class="_link configure">{{ i18n.ts.configure }}</MkA></MkInfo>
 						<MkSuperMenu :def="menuDef" :settingsList="narrow ? 'mobile' : 'desktop'" :searchIndex="searchIndex"></MkSuperMenu>
 					</div>
 				</nav>
@@ -87,6 +87,7 @@ const allSettings = await import('search-index:settings').then(({ searchIndexes 
 });
 
 const searchIndex = computed(() => visibleSettings(allSettings, prefer.r.devMode.value, prefer.r.communityDesktopNavigation.value, instance.enableEmail, $i?.policies, {
+	developerTools: !!$i?.isAdmin,
 	hardWords: !!$i?.hardMutedWords?.length,
 	temporary: !!hideList()?.rules.value.length,
 }));
@@ -273,7 +274,7 @@ watch([router.currentRef, narrow], ([to, isNarrow]) => {
 	}
 });
 
-const emailNotConfigured = computed(() => $i && instance.enableEmail && ($i.email == null || !$i.emailVerified));
+const emailNotConfigured = computed(() => $i && instance.enableEmail && instance.emailRequiredForSignup && !$i.emailVerified);
 
 provideMetadataReceiver((metadataGetter) => {
 	const info = metadataGetter();

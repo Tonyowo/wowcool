@@ -159,17 +159,13 @@ const emojiPickerWidthDef = [
 
 const emojiPickerStyle = prefer.model('emojiPickerStyle');
 
-const palettesSyncEnabled = ref(prefer.isSyncEnabled('emojiPalettes'));
+const palettesSyncEnabled = computed(() => prefer.isSyncEnabled('emojiPalettes'));
 
 function changePalettesSyncEnabled(value: boolean) {
 	if (value) {
-		prefer.enableSync('emojiPalettes').then((res) => {
-			if (res == null) return;
-			if (res.enabled) palettesSyncEnabled.value = true;
-		});
+		void prefer.enableSync('emojiPalettes');
 	} else {
 		prefer.disableSync('emojiPalettes');
-		palettesSyncEnabled.value = false;
 	}
 }
 

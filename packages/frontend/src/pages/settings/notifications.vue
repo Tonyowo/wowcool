@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <SearchMarker :class="ui.organized" path="/settings/notifications" :label="i18n.ts._communityPreferences.noticeSounds" :keywords="['notifications']" icon="ti ti-bell">
+	<p :class="ui.hint">{{ labels.noticeScope }}</p>
 	<form @submit.prevent="savePreferences">
 		<component :is="index === 0 ? 'div' : 'details'" v-for="(group, index) in groups" :key="group.title" :class="index === 0 ? undefined : ui.details">
 			<h2 v-if="index === 0" :class="ui.sectionTitle"><i :class="group.icon" aria-hidden="true"></i>{{ group.title }}</h2>
@@ -331,13 +332,13 @@ watch(() => $i.notificationRecieveConfig, config => {
 async function savePreferences() {
 	if (!checkSession()) return;
 	if (saving.value || !edited.value.length) return;
-	const next: Partial<Record<AlertType, NotificationConfig>> = { ...$i.notificationRecieveConfig };
+	const next: Partial<Record<AlertType, NotificationConfig>> = {};
 	for (const type of edited.value) next[type] = draft.value[type];
 	saving.value = true;
 	try {
-		const updated = await os.apiWithDialog('i/update', { notificationRecieveConfig: next });
+		const updated = await os.apiWithDialog('i/update', { notificationConfigPatch: next });
+		if (!checkSession()) return;
 		updateCurrentAccount({ notificationRecieveConfig: updated.notificationRecieveConfig });
-		saved.value = { ...draft.value };
 	} catch {
 		// apiWithDialog reports the error. Keep unsaved changes available for retry.
 	} finally {

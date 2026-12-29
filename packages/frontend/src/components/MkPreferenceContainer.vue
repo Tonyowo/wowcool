@@ -19,7 +19,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref } from 'vue';
+import { computed } from 'vue';
 import type { PREF_DEF } from '@/preferences/def.js';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
@@ -31,24 +31,14 @@ const props = withDefaults(defineProps<{
 }>(), {
 });
 
-const isAccountOverrided = ref(prefer.isAccountOverrided(props.k));
-const isSyncEnabled = ref(prefer.isSyncEnabled(props.k));
+const isAccountOverrided = computed(() => prefer.isAccountOverrided(props.k));
+const isSyncEnabled = computed(() => prefer.isSyncEnabled(props.k));
 
 function showMenu(ev: PointerEvent, contextmenu?: boolean) {
-	const i = window.setInterval(() => {
-		isAccountOverrided.value = prefer.isAccountOverrided(props.k);
-		isSyncEnabled.value = prefer.isSyncEnabled(props.k);
-	}, 100);
 	if (contextmenu) {
-		os.contextMenu(prefer.getPerPrefMenu(props.k), ev).then(() => {
-			window.clearInterval(i);
-		});
+		void os.contextMenu(prefer.getPerPrefMenu(props.k), ev);
 	} else {
-		os.popupMenu(prefer.getPerPrefMenu(props.k), ev.currentTarget ?? ev.target, {
-			onClosing: () => {
-				window.clearInterval(i);
-			},
-		});
+		os.popupMenu(prefer.getPerPrefMenu(props.k), ev.currentTarget ?? ev.target);
 	}
 }
 </script>

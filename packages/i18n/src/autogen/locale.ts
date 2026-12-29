@@ -17701,6 +17701,74 @@ export interface Locale extends ILocale {
          */
         "adminSearch": string;
         /**
+         * ゲストに新着投稿を表示
+         */
+        "visitorPosts": string;
+        /**
+         * 登録確認、パスワードの再設定、アカウントの安全に関するメールを送信します。通常の交流はサイト内で通知します。
+         */
+        "mailPurpose": string;
+        /**
+         * 管理者が対応できる期間だけ登録を開放してください。管理操作が途絶えると自動的に閉じます。
+         */
+        "registrationNotice": string;
+        /**
+         * ユーザーごとに初期アイコンを生成
+         */
+        "generatedAvatar": string;
+        /**
+         * タイムラインのキャッシュ
+         */
+        "timelineCache": string;
+        /**
+         * リアクションの一括集計
+         */
+        "batchReactions": string;
+        /**
+         * ローカルユーザーごとの投稿キャッシュ上限
+         */
+        "localPosts": string;
+        /**
+         * リモートユーザーごとの投稿キャッシュ上限
+         */
+        "remotePosts": string;
+        /**
+         * ホームごとの投稿キャッシュ上限
+         */
+        "homePosts": string;
+        /**
+         * リストごとの投稿キャッシュ上限
+         */
+        "listPosts": string;
+        /**
+         * 使用しない統計をオフにするとサーバーの負荷を軽減できます。
+         */
+        "statsHint": string;
+        /**
+         * 他のサーバーの投稿も表示する場合は、投稿元にご注意ください。
+         */
+        "visitorNotice": string;
+        /**
+         * 登録時にメール認証を必須にする
+         */
+        "verifySignup": string;
+        /**
+         * 訪問者に表示する投稿
+         */
+        "visitorVisibility": string;
+        /**
+         * 測定 ID
+         */
+        "measurementId": string;
+        /**
+         * 認証キー
+         */
+        "authKey": string;
+        /**
+         * Pro プラン
+         */
+        "proPlan": string;
+        /**
          * アクティビティマップ
          */
         "activityMap": string;
@@ -18447,6 +18515,26 @@ export interface Locale extends ILocale {
          */
         "support": string;
         /**
+         * 保存した通知ルールは他の端末にも適用されます。
+         */
+        "noticeScope": string;
+        /**
+         * テーマカラーを同期
+         */
+        "syncColor": string;
+        /**
+         * 端末ごとに有効にしてください。ライト・ダークモードは端末別に設定できます。
+         */
+        "syncColorHint": string;
+        /**
+         * 設定名の変更・インポート・エクスポート
+         */
+        "backupFiles": string;
+        /**
+         * アカウントの切り替えとログアウトはこのブラウザだけに適用されます。
+         */
+        "accountDevice": string;
+        /**
          * アカウント管理
          */
         "accountHub": string;
@@ -18523,7 +18611,7 @@ export interface Locale extends ILocale {
          */
         "dataTools": string;
         /**
-         * インポート・エクスポート
+         * アカウントデータのインポート・エクスポート
          */
         "dataArchive": string;
         /**

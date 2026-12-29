@@ -225,32 +225,20 @@ const sensitiveMediaDetectionForm = useForm({
 	sensitiveMediaDetectionApiKey: meta.sensitiveMediaDetectionApiKey,
 	sensitiveMediaDetectionTimeout: meta.sensitiveMediaDetectionTimeout,
 	sensitiveMediaDetectionMaxImagesPerRequest: meta.sensitiveMediaDetectionMaxImagesPerRequest,
-}, async (state) => {
+}, async (_state, changes) => {
+	const { sensitiveMediaDetectionSensitivity: level, ...fields } = changes;
+	const levels = ['veryLow', 'low', 'medium', 'high', 'veryHigh'] as const;
 	await os.apiWithDialog('admin/update-meta', {
-		sensitiveMediaDetection: state.sensitiveMediaDetection,
-		sensitiveMediaDetectionSensitivity:
-			state.sensitiveMediaDetectionSensitivity === 0 ? 'veryLow' :
-			state.sensitiveMediaDetectionSensitivity === 1 ? 'low' :
-			state.sensitiveMediaDetectionSensitivity === 2 ? 'medium' :
-			state.sensitiveMediaDetectionSensitivity === 3 ? 'high' :
-			state.sensitiveMediaDetectionSensitivity === 4 ? 'veryHigh' :
-			null as never,
-		setSensitiveFlagAutomatically: state.setSensitiveFlagAutomatically,
-		enableSensitiveMediaDetectionForVideos: state.enableSensitiveMediaDetectionForVideos,
-		sensitiveMediaDetectionApiUrl: state.sensitiveMediaDetectionApiUrl,
-		sensitiveMediaDetectionApiKey: state.sensitiveMediaDetectionApiKey,
-		sensitiveMediaDetectionTimeout: state.sensitiveMediaDetectionTimeout,
-		sensitiveMediaDetectionMaxImagesPerRequest: state.sensitiveMediaDetectionMaxImagesPerRequest,
+		...fields,
+		sensitiveMediaDetectionSensitivity: level === undefined ? undefined : levels[level],
 	});
 	fetchInstance(true);
 });
 
 const ipLoggingForm = useForm({
 	enableIpLogging: meta.enableIpLogging,
-}, async (state) => {
-	await os.apiWithDialog('admin/update-meta', {
-		enableIpLogging: state.enableIpLogging,
-	});
+}, async (_state, changes) => {
+	await os.apiWithDialog('admin/update-meta', changes);
 	fetchInstance(true);
 });
 
@@ -261,15 +249,8 @@ const emailValidationForm = useForm({
 	enableTruemailApi: meta.enableTruemailApi,
 	truemailInstance: meta.truemailInstance,
 	truemailAuthKey: meta.truemailAuthKey,
-}, async (state) => {
-	await os.apiWithDialog('admin/update-meta', {
-		enableActiveEmailValidation: state.enableActiveEmailValidation,
-		enableVerifymailApi: state.enableVerifymailApi,
-		verifymailAuthKey: state.verifymailAuthKey,
-		enableTruemailApi: state.enableTruemailApi,
-		truemailInstance: state.truemailInstance,
-		truemailAuthKey: state.truemailAuthKey,
-	});
+}, async (_state, changes) => {
+	await os.apiWithDialog('admin/update-meta', changes);
 	fetchInstance(true);
 });
 

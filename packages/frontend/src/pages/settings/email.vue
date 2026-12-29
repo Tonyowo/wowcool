@@ -19,16 +19,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<button type="submit" :disabled="!changed" :class="ui.save" class="_buttonPrimary">{{ labels.save }}</button>
 			</fieldset>
 		</form>
-		<SearchMarker v-if="instance.enableEmail" :label="i18n.ts.emailNotification" :keywords="['notification', 'email', 'login']">
-			<section :class="$style.policy">
-				<h3><i class="ti ti-mail-cog" aria-hidden="true"></i>{{ labels.securityMail }}</h3>
-				<p v-if="instance.enableEmail">{{ $i.email && $i.emailVerified ? labels.securityMailHint : labels.verifyForAlerts }}</p>
-				<p>{{ labels.socialMailHint }}</p>
-			</section>
-			<MkA to="/settings/notifications" :class="ui.row">
-				<i class="ti ti-bell" aria-hidden="true"></i><span>{{ i18n.ts._communityPreferences.noticeSounds }}</span><i class="ti ti-chevron-right" aria-hidden="true"></i>
-			</MkA>
-		</SearchMarker>
+		<p v-if="instance.enableEmail" :class="ui.hint">{{ $i.email && $i.emailVerified ? labels.securityMailHint : labels.verifyForAlerts }}</p>
 	</AccountPanel>
 </SearchMarker>
 </template>
@@ -40,6 +31,7 @@ import ui from './account.module.scss';
 import MkInfo from '@/components/MkInfo.vue';
 import * as os from '@/os.js';
 import { settingsSession } from './session.js';
+import { updateCurrentAccount } from '@/accounts.js';
 import { ensureSignin } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
@@ -67,9 +59,11 @@ async function save() {
 			token: auth.result.token,
 			email: address.value.trim() || null,
 		});
-		$i.email = updated.email;
-		$i.emailVerified = updated.emailVerified;
+		if (!checkSession()) return;
+		updateCurrentAccount({ email: updated.email, emailVerified: updated.emailVerified });
 		address.value = updated.email ?? '';
+	} catch {
+		// The dialog reports the error. Keep the address for retry.
 	} finally {
 		busy.value = false;
 	}
@@ -86,17 +80,5 @@ definePage(() => ({ title: i18n.ts.email, icon: 'ti ti-mail' }));
 	padding: 0;
 	&:disabled { opacity: .65; }
 	button:disabled { opacity: .55; cursor: default; }
-}
-
-.policy {
-	margin-top: 24px;
-	padding: 16px;
-	border-radius: 16px;
-	background: var(--MI_THEME-accentedBg);
-	line-height: 1.65;
-
-	h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 1rem; }
-	i { color: var(--MI_THEME-accent); }
-	p { margin: 6px 0 0; font-size: .94rem; }
 }
 </style>

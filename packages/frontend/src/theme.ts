@@ -12,7 +12,7 @@ import wowCoolDark from '@@/themes/d-wowcool.json5';
 import lightTheme from '@@/themes/_light.json5';
 import darkTheme from '@@/themes/_dark.json5';
 import { version } from '@@/js/config.js';
-import { getBuiltinThemes, resolveThemePair, wowCoolThemes, themeProps, compile } from '@@/js/theme.js';
+import { getBuiltinThemes, resolveThemePair, themePairs, wowCoolThemes, themeProps, compile } from '@@/js/theme.js';
 import type { Theme, CompiledTheme } from '@@/js/theme.js';
 import { deepClone } from '@/utility/clone.js';
 import { miLocalStorage } from '@/local-storage.js';
@@ -23,7 +23,8 @@ import { prefer } from '@/preferences.js';
 
 // Only preference changes should resolve a mixed legacy selection again.
 const initialDarkMode = ref(false);
-export const activeThemePair = computed(() => resolveThemePair(prefer.r.lightTheme.value, prefer.r.darkTheme.value, initialDarkMode.value));
+export const activeThemePair = computed(() => themePairs.find(pair => pair.light.id === prefer.r.themePairId.value)
+	?? resolveThemePair(prefer.r.lightTheme.value, prefer.r.darkTheme.value, initialDarkMode.value));
 
 export function initializeThemeMode(dark: boolean) {
 	initialDarkMode.value = dark;

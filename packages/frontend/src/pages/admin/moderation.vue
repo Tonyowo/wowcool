@@ -11,16 +11,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<SearchMarker :keywords="['open', 'registration']">
 					<MkSwitch :key="registrationKey" :disabled="saving" :modelValue="enableRegistration" @update:modelValue="onChange_enableRegistration">
 						<template #label><SearchLabel>{{ i18n.ts._serverSettings.openRegistration }}</SearchLabel></template>
-						<template #caption>
-							<div><SearchText>{{ i18n.ts._serverSettings.thisSettingWillAutomaticallyOffWhenModeratorsInactive }}</SearchText></div>
-							<div><i class="ti ti-alert-triangle" style="color: var(--MI_THEME-warn);"></i> <SearchText>{{ i18n.ts._serverSettings.openRegistrationWarning }}</SearchText></div>
-						</template>
+						<template #caption><SearchText>{{ i18n.ts._communityPanel.registrationNotice }}</SearchText></template>
 					</MkSwitch>
 				</SearchMarker>
 
 				<SearchMarker :keywords="['email', 'required', 'signup']">
 					<MkSwitch :key="'mail-' + mailKey" :disabled="saving || (!emailRequiredForSignup && !mailReady)" :modelValue="emailRequiredForSignup" @update:modelValue="onChange_emailRequiredForSignup">
-						<template #label><SearchLabel>{{ i18n.ts.emailRequiredForSignup }}</SearchLabel> ({{ i18n.ts.recommended }})</template>
+						<template #label><SearchLabel>{{ i18n.ts._communityPanel.verifySignup }}</SearchLabel> ({{ i18n.ts.recommended }})</template>
 					</MkSwitch>
 				</SearchMarker>
 
@@ -31,13 +28,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 				<SearchMarker :keywords="['ugc', 'content', 'visibility', 'visitor', 'guest']">
 					<MkSelect :disabled="saving" :modelValue="ugcVisibilityForVisitor" :items="ugcVisibilityForVisitorDef" @update:modelValue="onChange_ugcVisibilityForVisitor">
-						<template #label><SearchLabel>{{ i18n.ts._serverSettings.userGeneratedContentsVisibilityForVisitor }}</SearchLabel></template>
+						<template #label><SearchLabel>{{ i18n.ts._communityPanel.visitorVisibility }}</SearchLabel></template>
 						<template #caption>
 							<details>
 								<summary class="_link">{{ i18n.ts.details }}</summary>
 								<SearchText>{{ i18n.ts._serverSettings.userGeneratedContentsVisibilityForVisitor_description }}</SearchText>
 							</details>
-							<div><i class="ti ti-alert-triangle" style="color: var(--MI_THEME-warn);"></i> <SearchText>{{ i18n.ts._serverSettings.userGeneratedContentsVisibilityForVisitor_description2 }}</SearchText></div>
+							<div><i class="ti ti-alert-triangle" style="color: var(--MI_THEME-warn);"></i> <SearchText>{{ i18n.ts._communityPanel.visitorNotice }}</SearchText></div>
 						</template>
 					</MkSelect>
 				</SearchMarker>
@@ -53,7 +50,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<MkTextarea v-model="preservedUsernames" :ariaLabel="i18n.ts.preservedUsernames">
 								<template #caption>{{ i18n.ts.preservedUsernamesDescription }}</template>
 							</MkTextarea>
-							<MkButton primary @click="save_preservedUsernames">{{ i18n.ts.save }}</MkButton>
+							<MkButton primary :disabled="saving" @click="saveList('preservedUsernames')">{{ i18n.ts.save }}</MkButton>
 						</div>
 					</MkFolder>
 				</SearchMarker>
@@ -67,7 +64,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<MkTextarea v-model="sensitiveWords" :ariaLabel="i18n.ts.sensitiveWords">
 								<template #caption>{{ i18n.ts.sensitiveWordsDescription }}<br>{{ i18n.ts.sensitiveWordsDescription2 }}</template>
 							</MkTextarea>
-							<MkButton primary @click="save_sensitiveWords">{{ i18n.ts.save }}</MkButton>
+							<MkButton primary :disabled="saving" @click="saveList('sensitiveWords')">{{ i18n.ts.save }}</MkButton>
 						</div>
 					</MkFolder>
 				</SearchMarker>
@@ -81,7 +78,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<MkTextarea v-model="prohibitedWords" :ariaLabel="i18n.ts.prohibitedWords">
 								<template #caption>{{ i18n.ts.prohibitedWordsDescription }}<br>{{ i18n.ts.prohibitedWordsDescription2 }}</template>
 							</MkTextarea>
-							<MkButton primary @click="save_prohibitedWords">{{ i18n.ts.save }}</MkButton>
+							<MkButton primary :disabled="saving" @click="saveList('prohibitedWords')">{{ i18n.ts.save }}</MkButton>
 						</div>
 					</MkFolder>
 				</SearchMarker>
@@ -95,7 +92,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<MkTextarea v-model="prohibitedWordsForNameOfUser" :ariaLabel="i18n.ts.prohibitedWordsForNameOfUser">
 								<template #caption>{{ i18n.ts.prohibitedWordsForNameOfUserDescription }}<br>{{ i18n.ts.prohibitedWordsDescription2 }}</template>
 							</MkTextarea>
-							<MkButton primary @click="save_prohibitedWordsForNameOfUser">{{ i18n.ts.save }}</MkButton>
+							<MkButton primary :disabled="saving" @click="saveList('prohibitedWordsForNameOfUser')">{{ i18n.ts.save }}</MkButton>
 						</div>
 					</MkFolder>
 				</SearchMarker>
@@ -109,35 +106,35 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<MkTextarea v-model="hiddenTags" :ariaLabel="i18n.ts.hiddenTags">
 								<template #caption>{{ i18n.ts.hiddenTagsDescription }}</template>
 							</MkTextarea>
-							<MkButton primary @click="save_hiddenTags">{{ i18n.ts.save }}</MkButton>
+							<MkButton primary :disabled="saving" @click="saveList('hiddenTags')">{{ i18n.ts.save }}</MkButton>
 						</div>
 					</MkFolder>
 				</SearchMarker>
 
 				<SearchMarker :keywords="['silenced', 'servers', 'hosts']">
 					<MkFolder>
-						<template #icon><SearchIcon><i class="ti ti-eye-off"></i></SearchIcon></template>
+						<template #icon><SearchIcon><i class="ti ti-volume-off"></i></SearchIcon></template>
 						<template #label><SearchLabel>{{ i18n.ts.silencedInstances }}</SearchLabel></template>
 
 						<div class="_gaps">
 							<MkTextarea v-model="silencedHosts" :ariaLabel="i18n.ts.silencedInstances">
 								<template #caption>{{ i18n.ts.silencedInstancesDescription }}</template>
 							</MkTextarea>
-							<MkButton primary @click="save_silencedHosts">{{ i18n.ts.save }}</MkButton>
+							<MkButton primary :disabled="saving" @click="saveList('silencedHosts')">{{ i18n.ts.save }}</MkButton>
 						</div>
 					</MkFolder>
 				</SearchMarker>
 
 				<SearchMarker :keywords="['media', 'silenced', 'servers', 'hosts']">
 					<MkFolder>
-						<template #icon><SearchIcon><i class="ti ti-eye-off"></i></SearchIcon></template>
+						<template #icon><SearchIcon><i class="ti ti-photo-off"></i></SearchIcon></template>
 						<template #label><SearchLabel>{{ i18n.ts.mediaSilencedInstances }}</SearchLabel></template>
 
 						<div class="_gaps">
 							<MkTextarea v-model="mediaSilencedHosts" :ariaLabel="i18n.ts.mediaSilencedInstances">
 								<template #caption>{{ i18n.ts.mediaSilencedInstancesDescription }}</template>
 							</MkTextarea>
-							<MkButton primary @click="save_mediaSilencedHosts">{{ i18n.ts.save }}</MkButton>
+							<MkButton primary :disabled="saving" @click="saveList('mediaSilencedHosts')">{{ i18n.ts.save }}</MkButton>
 						</div>
 					</MkFolder>
 				</SearchMarker>
@@ -151,7 +148,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<MkTextarea v-model="blockedHosts" :ariaLabel="i18n.ts.blockedInstances">
 								<template #caption>{{ i18n.ts.blockedInstancesDescription }}</template>
 							</MkTextarea>
-							<MkButton primary @click="save_blockedHosts">{{ i18n.ts.save }}</MkButton>
+							<MkButton primary :disabled="saving" @click="saveList('blockedHosts')">{{ i18n.ts.save }}</MkButton>
 						</div>
 					</MkFolder>
 				</SearchMarker>
@@ -184,7 +181,8 @@ const meta = await misskeyApi('admin/meta');
 const saving = ref(false);
 const registrationKey = ref(0);
 const mailKey = ref(0);
-const mailReady = meta.enableEmail && !!meta.email?.trim() && !!meta.smtpHost?.trim();
+const mailReady = meta.enableEmail && /^[^\s@]+@[^\s@]+$/.test(meta.email?.trim() ?? '') && !!meta.smtpHost?.trim() &&
+	(meta.smtpPort == null || (meta.smtpPort >= 1 && meta.smtpPort <= 65535));
 const enableRegistration = ref(!meta.disableRegistration);
 const emailRequiredForSignup = ref(meta.emailRequiredForSignup);
 const {
@@ -207,13 +205,15 @@ const blockedHosts = ref(meta.blockedHosts.join('\n'));
 const silencedHosts = ref(meta.silencedHosts?.join('\n') ?? '');
 const mediaSilencedHosts = ref(meta.mediaSilencedHosts.join('\n'));
 
-async function updateAccess(settings: Misskey.entities.AdminUpdateMetaRequest, apply: () => void, warn = false) {
+async function updateAccess(settings: Misskey.entities.AdminUpdateMetaRequest, apply?: () => void, warn = false) {
 	if (saving.value) return;
 	saving.value = true;
 	try {
 		if (warn && (await os.confirm({ type: 'warning', text: i18n.ts.acknowledgeNotesAndEnable })).canceled) return;
-		await os.apiWithDialog('admin/update-meta', settings);
-		apply();
+		await os.apiWithDialog('admin/update-meta', settings, undefined, {
+			'7042709d-f227-46c5-9266-a2049037a5e1': { text: i18n.ts._communityPanel.mailLock },
+		});
+		apply?.();
 		void fetchInstance(true);
 	} catch {
 		// apiWithDialog already displays the failure.
@@ -237,68 +237,19 @@ function onChange_ugcVisibilityForVisitor(value: typeof ugcVisibilityForVisitor.
 	return updateAccess({ ugcVisibilityForVisitor: value }, () => ugcVisibilityForVisitor.value = value);
 }
 
-function save_preservedUsernames() {
-	os.apiWithDialog('admin/update-meta', {
-		preservedUsernames: preservedUsernames.value.split('\n'),
-	}).then(() => {
-		fetchInstance(true);
-	});
-}
+const ruleLists = {
+	preservedUsernames,
+	sensitiveWords,
+	prohibitedWords,
+	prohibitedWordsForNameOfUser,
+	hiddenTags,
+	blockedHosts,
+	silencedHosts,
+	mediaSilencedHosts,
+};
 
-function save_sensitiveWords() {
-	os.apiWithDialog('admin/update-meta', {
-		sensitiveWords: sensitiveWords.value.split('\n'),
-	}).then(() => {
-		fetchInstance(true);
-	});
-}
-
-function save_prohibitedWords() {
-	os.apiWithDialog('admin/update-meta', {
-		prohibitedWords: prohibitedWords.value.split('\n'),
-	}).then(() => {
-		fetchInstance(true);
-	});
-}
-
-function save_prohibitedWordsForNameOfUser() {
-	os.apiWithDialog('admin/update-meta', {
-		prohibitedWordsForNameOfUser: prohibitedWordsForNameOfUser.value.split('\n'),
-	}).then(() => {
-		fetchInstance(true);
-	});
-}
-
-function save_hiddenTags() {
-	os.apiWithDialog('admin/update-meta', {
-		hiddenTags: hiddenTags.value.split('\n'),
-	}).then(() => {
-		fetchInstance(true);
-	});
-}
-
-function save_blockedHosts() {
-	os.apiWithDialog('admin/update-meta', {
-		blockedHosts: blockedHosts.value.split('\n') || [],
-	}).then(() => {
-		fetchInstance(true);
-	});
-}
-
-function save_silencedHosts() {
-	os.apiWithDialog('admin/update-meta', {
-		silencedHosts: silencedHosts.value.split('\n') || [],
-	}).then(() => {
-		fetchInstance(true);
-	});
-}
-
-function save_mediaSilencedHosts() {
-	os.apiWithDialog('admin/update-meta', {
-		mediaSilencedHosts: mediaSilencedHosts.value.split('\n') || [],
-	}).then(() => {
-		fetchInstance(true);
-	});
+function saveList(key: keyof typeof ruleLists) {
+	return updateAccess({ [key]: ruleLists[key].value.split('\n') });
 }
 
 const headerTabs = computed(() => []);

@@ -74,6 +74,10 @@ describe('Endpoints', () => {
 		beforeAll(async () => {
 			await api('admin/update-meta', {
 				emailRequiredForSignup: true,
+				enableEmail: true,
+				email: 'test@example.test',
+				smtpHost: '127.0.0.1',
+				smtpPort: 1,
 				enableActiveEmailValidation: false,
 			}, alice);
 		});
@@ -81,6 +85,10 @@ describe('Endpoints', () => {
 		afterAll(async () => {
 			await api('admin/update-meta', {
 				emailRequiredForSignup: false,
+				enableEmail: false,
+				email: null,
+				smtpHost: null,
+				smtpPort: null,
 				enableActiveEmailValidation: true,
 			}, alice);
 		});

@@ -158,6 +158,10 @@ export const PREF_DEF = definePreferences({
 			return mergedItems;
 		},
 	},
+	themePairId: {
+		default: null as string | null,
+		accountDependent: true,
+	},
 	lightTheme: {
 		default: null as Theme | null,
 	},

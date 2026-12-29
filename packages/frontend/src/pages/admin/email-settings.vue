@@ -11,11 +11,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<SearchMarker>
 					<MkSwitch v-model="enableEmail">
 						<template #label><SearchLabel>{{ i18n.ts.enableEmail }}</SearchLabel> ({{ i18n.ts.recommended }})</template>
-						<template #caption><SearchText>{{ i18n.ts.emailConfigInfo }}</SearchText></template>
+						<template #caption><SearchText>{{ i18n.ts._communityPanel.mailPurpose }}</SearchText></template>
 					</MkSwitch>
 				</SearchMarker>
 
-				<MkA class="_link" to="/admin/moderation">{{ i18n.ts.emailRequiredForSignup }} · {{ meta.emailRequiredForSignup ? i18n.ts.enabled : i18n.ts.disabled }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+				<MkA class="_link" to="/admin/moderation">{{ i18n.ts._communityPanel.verifySignup }} · {{ requiresEmail ? i18n.ts.enabled : i18n.ts.disabled }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 				<FormInfo v-if="mailConflict" warn>{{ i18n.ts._communityPanel.mailLock }}</FormInfo>
 				<FormInfo v-else-if="enableEmail && !valid" warn>{{ i18n.ts._communityPanel.mailCheck }}</FormInfo>
 				<template v-if="enableEmail">
@@ -71,12 +71,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 		</SearchMarker>
 	</div>
-	<template #footer>
+	<template v-if="enableEmail || hasUnsavedChanges" #footer>
 		<div :class="$style.footer">
 			<div class="_spacer" style="--MI_SPACER-w: 700px; --MI_SPACER-min: 16px; --MI_SPACER-max: 16px;">
 				<div :class="$style.actions">
 					<MkButton primary rounded full :disabled="busy || !valid || !hasUnsavedChanges" @click="save"><i class="ti ti-check"></i> {{ i18n.ts.save }}</MkButton>
-					<MkButton full rounded :disabled="!canTestEmail" @click="testEmail"><i class="ti ti-send"></i> {{ i18n.ts.testEmail }}</MkButton>
+					<MkButton v-if="enableEmail" full rounded :disabled="!canTestEmail" @click="testEmail"><i class="ti ti-send"></i> {{ i18n.ts.testEmail }}</MkButton>
 				</div>
 			</div>
 		</div>
@@ -129,12 +129,16 @@ function normalizeSettingValue(value: unknown) {
 // 配信テストは保存済みの設定で行われるため、未保存の変更がある間や、SMTP サーバーが保存されていない間はテストできないようにする
 // メール配信が無効だと送信されずに正常終了し、テストが成功したように見えるため、配信が無効な間もテストできないようにする
 const savedSettings = ref(getSettings());
-const hasUnsavedChanges = computed(() => {
+const changedSettings = computed(() => {
 	const current = getSettings();
-	return (Object.keys(current) as (keyof typeof current)[]).some(key => normalizeSettingValue(current[key]) !== normalizeSettingValue(savedSettings.value[key]));
+	return Object.fromEntries((Object.keys(current) as (keyof typeof current)[])
+		.filter(key => normalizeSettingValue(current[key]) !== normalizeSettingValue(savedSettings.value[key]))
+		.map(key => [key, normalizeSettingValue(current[key])]));
 });
+const hasUnsavedChanges = computed(() => Object.keys(changedSettings.value).length > 0);
 const busy = ref(false);
-const mailConflict = computed(() => meta.emailRequiredForSignup && !enableEmail.value);
+const requiresEmail = ref(meta.emailRequiredForSignup);
+const mailConflict = computed(() => requiresEmail.value && !enableEmail.value);
 const valid = computed(() => !mailConflict.value && (!enableEmail.value || (
 	/^[^\s@]+@[^\s@]+$/.test(email.value?.trim() ?? '') && !!smtpHost.value?.trim() &&
 	(smtpPort.value == null || Number.isNaN(smtpPort.value) || (Number.isInteger(smtpPort.value) && smtpPort.value >= 1 && smtpPort.value <= 65535))
@@ -169,12 +173,19 @@ async function save() {
 	if (busy.value || !valid.value || !hasUnsavedChanges.value) return;
 	busy.value = true;
 	try {
-		const settings = getSettings();
-		await os.apiWithDialog('admin/update-meta', settings);
-		savedSettings.value = settings;
+		const snapshot = getSettings();
+		const settings = changedSettings.value;
+		await os.apiWithDialog('admin/update-meta', settings, undefined, {
+			'7042709d-f227-46c5-9266-a2049037a5e1': { text: i18n.ts._communityPanel.mailLock },
+		});
+		savedSettings.value = snapshot;
 		void fetchInstance(true);
-	} catch {
-		// apiWithDialog already displays the failure.
+	} catch (error) {
+		// Another tab enabled verification. Reflect the guard without clearing edited SMTP fields.
+		if (error instanceof Object && 'code' in error && error.code === 'SIGNUP_MAIL_REQUIRED') {
+			requiresEmail.value = true;
+			enableEmail.value = savedSettings.value.enableEmail;
+		}
 	} finally {
 		busy.value = false;
 	}

@@ -12,33 +12,19 @@ export async function lookupUser() {
 	const { canceled, result } = await os.inputText({
 		title: i18n.ts.usernameOrUserId,
 	});
-	if (canceled || result == null) return;
-
-	const show = (user: Misskey.entities.UserDetailed) => {
+	if (canceled || !result?.trim()) return;
+	const query = result.trim();
+	try {
+		// A username can also look like an ID. Never open two accounts for a single action.
+		const user = await misskeyApi('users/show', Misskey.acct.parse(query)).catch(error => {
+			if (query.includes('@') || !['NO_SUCH_USER', 'INVALID_PARAM'].includes(error?.code)) throw error;
+			return misskeyApi('users/show', { userId: query });
+		});
 		os.pageWindow(`/admin/user/${user.id}`);
-	};
-
-	const usernamePromise = misskeyApi('users/show', Misskey.acct.parse(result));
-	const idPromise = misskeyApi('users/show', { userId: result });
-	let _notFound = false;
-	const notFound = () => {
-		if (_notFound) {
-			os.alert({
-				type: 'error',
-				text: i18n.ts.noSuchUser,
-			});
-		} else {
-			_notFound = true;
-		}
-	};
-	usernamePromise.then(show).catch(err => {
-		if (err.code === 'NO_SUCH_USER') {
-			notFound();
-		}
-	});
-	idPromise.then(show).catch(_ => {
-		notFound();
-	});
+	} catch (error) {
+		const missing = error instanceof Object && 'code' in error && (error.code === 'NO_SUCH_USER' || error.code === 'INVALID_PARAM');
+		await os.alert({ type: 'error', text: missing ? i18n.ts.noSuchUser : i18n.ts.somethingHappened });
+	}
 }
 
 export async function lookupUserByEmail() {
@@ -46,9 +32,9 @@ export async function lookupUserByEmail() {
 		title: i18n.ts.emailAddress,
 		type: 'email',
 	});
-	if (canceled || result == null) return;
+	if (canceled || !result?.trim()) return;
 
-	os.apiWithDialog('admin/accounts/find-by-email', { email: result }, undefined, {
+	await os.apiWithDialog('admin/accounts/find-by-email', { email: result.trim() }, undefined, {
 		'cb865949-8af5-4062-a88c-ef55e8786d1d': {
 			text: i18n.ts.noSuchUser,
 		},
@@ -62,16 +48,11 @@ export async function lookupFile() {
 		title: i18n.ts.fileIdOrUrl,
 		minLength: 1,
 	});
-	if (canceled) return;
-
-	misskeyApi('admin/drive/show-file', q.startsWith('http://') || q.startsWith('https://') ? { url: q.trim() } : { fileId: q.trim() }).then(file => {
+	if (canceled || !q.trim()) return;
+	const query = q.trim();
+	await os.apiWithDialog('admin/drive/show-file', /^https?:\/\//i.test(query) ? { url: query } : { fileId: query }, undefined, {
+		'caf3ca38-c6e5-472e-a30c-b05377dcc240': { text: i18n.ts.notFound },
+	}).then(file => {
 		os.pageWindow(`/admin/file/${file.id}`);
-	}).catch(err => {
-		if (err.code === 'NO_SUCH_FILE') {
-			os.alert({
-				type: 'error',
-				text: i18n.ts.notFound,
-			});
-		}
-	});
+	}, () => undefined);
 }

@@ -8,6 +8,7 @@ import { cleanup, fireEvent, render, waitFor } from '@testing-library/vue';
 import { defineComponent, h, nextTick, reactive, ref, Suspense } from 'vue';
 import { updateCurrentAccount } from '@/accounts.js';
 import { useForm } from '@/composables/use-form.js';
+import Email from '@/pages/settings/email.vue';
 import Notifications from '@/pages/settings/notifications.vue';
 import { i18n } from '@/i18n.js';
 import Privacy from '@/pages/settings/privacy.vue';
@@ -41,11 +42,11 @@ beforeEach(() => {
 
 vi.mock('@/accounts.js', () => ({ updateCurrentAccount: vi.fn(patch => Object.assign(account, patch)) }));
 vi.mock('@/i.js', () => ({ $i: null, iAmModerator: false, iAmAdmin: false, ensureSignin: () => account }));
-vi.mock('@/os.js', () => ({ apiWithDialog: save, confirm }));
+vi.mock('@/os.js', () => ({ apiWithDialog: save, confirm, authenticateDialog: async () => ({ canceled: false, result: {} }) }));
 vi.mock('@/store.js', () => ({ store: { model: () => ref(null), s: {} } }));
 vi.mock('@/utility/achievements.js', () => ({ claimAchievement: vi.fn() }));
 vi.mock('@/utility/drive.js', () => ({ chooseDriveFile: vi.fn() }));
-vi.mock('@/instance.js', () => ({ instance: { federation: 'none' } }));
+vi.mock('@/instance.js', () => ({ instance: { federation: 'none', enableEmail: true } }));
 const historyItems = ref<string[]>([]);
 vi.mock('@/utility/paginator.js', () => ({ Paginator: class {
 	items = historyItems;
@@ -177,6 +178,24 @@ test('canceling account unlock and a stale session both prevent saving', async (
 	expect(view.getByRole('button', { name })).toBeTruthy();
 });
 
+test('notification edits survive a failed save and a late response cannot update a different session', async () => {
+	const view = render(defineComponent({
+		setup: () => () => h('main', [h(Suspense, null, { default: () => h(Notifications) })]),
+	}), { global });
+	const reply = await view.findByRole('combobox', { name: i18n.ts._communityPreferences.reply });
+	await fireEvent.change(reply, { target: { selectedIndex: 1 } });
+	const action = () => view.getByRole('button', { name: i18n.ts._communityAccount.save });
+	save.mockRejectedValueOnce(new Error('offline'));
+	await fireEvent.click(action());
+	await waitFor(() => expect(action().hasAttribute('disabled')).toBe(false));
+	session.mockReturnValueOnce(true).mockReturnValueOnce(false);
+	save.mockResolvedValueOnce({ notificationRecieveConfig: { reply: { type: 'following' } } });
+	await fireEvent.click(action());
+	await waitFor(() => expect(session).toHaveBeenCalledTimes(3));
+	expect(updateCurrentAccount).not.toHaveBeenCalled();
+	expect(action()).toBeTruthy();
+});
+
 test('notification changes preserve unavailable lists and hidden chat settings', async () => {
 	const view = render(defineComponent({
 		setup: () => () => h('main', [h(Suspense, null, { default: () => h(Notifications) })]),
@@ -197,7 +216,7 @@ test('notification changes preserve unavailable lists and hidden chat settings',
 	};
 	save.mockResolvedValueOnce({ notificationRecieveConfig: next });
 	await fireEvent.click(view.getByRole('button', { name }));
-	expect(save).toHaveBeenCalledExactlyOnceWith('i/update', { notificationRecieveConfig: next });
+	expect(save).toHaveBeenCalledExactlyOnceWith('i/update', { notificationConfigPatch: { reply: next.reply } });
 	await waitFor(() => expect(view.queryByRole('button', { name })).toBeNull());
 	expect(updateCurrentAccount).toHaveBeenCalledExactlyOnceWith({ notificationRecieveConfig: next });
 });
@@ -288,4 +307,23 @@ test('profile ignores a save response after changing accounts', async () => {
 	await fireEvent.click(view.getByRole('button', { name: i18n.ts.save }));
 	await waitFor(() => expect(session).toHaveBeenCalledTimes(2));
 	expect(updateCurrentAccount).not.toHaveBeenCalled();
+});
+
+test('account email keeps verification separate from social notifications and preserves failed edits', async () => {
+	const view = render(Email, { global });
+	expect(view.queryByText(i18n.ts._communityPreferences.noticeSounds)).toBeNull();
+	expect(view.queryByText(i18n.ts._communityAccount.socialMailHint)).toBeNull();
+	const field = view.getByRole('textbox') as HTMLInputElement;
+	const email = 'alice@example.test';
+	await fireEvent.input(field, { target: { value: email } });
+	const action = view.getByRole('button', { name: i18n.ts._communityAccount.save });
+	save.mockRejectedValueOnce(new Error('offline'));
+	await fireEvent.click(action);
+	await waitFor(() => expect(save).toHaveBeenCalledOnce());
+	expect(field.value).toBe(email);
+	expect(updateCurrentAccount).not.toHaveBeenCalled();
+	save.mockResolvedValueOnce({ email, emailVerified: false });
+	await fireEvent.click(action);
+	await waitFor(() => expect(updateCurrentAccount).toHaveBeenCalledWith({ email, emailVerified: false }));
+	expect(view.getByText(i18n.ts.verificationEmailSent)).toBeTruthy();
 });

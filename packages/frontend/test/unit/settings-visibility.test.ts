@@ -6,16 +6,17 @@
 import { expect, test } from 'vitest';
 import { visibleSettings } from '@/utility/settings-visibility.js';
 
-test('technical sections and their children follow developer mode without hiding the switch', () => {
+test('developer tools are searchable only where visible, including the existing opt-in', () => {
 	const common = { label: '', texts: [], keywords: [] };
 	const entries = [
 		{ ...common, id: 'advanced', path: '/settings/other' },
 		{ ...common, id: 'flags', parentId: 'advanced', keywords: ['technical-only'] },
 		{ ...common, id: 'experiment', parentId: 'flags' },
-		{ ...common, id: 'developer', parentId: 'advanced' },
+		{ ...common, id: 'developer', parentId: 'advanced', keywords: ['developer-tools'] },
 		{ ...common, id: 'close', parentId: 'advanced' },
 	];
-	expect(visibleSettings(entries, false, true).map(item => item.id)).toEqual(['advanced', 'developer', 'close']);
+	expect(visibleSettings(entries, false, true).map(item => item.id)).toEqual(['advanced', 'close']);
+	expect(visibleSettings(entries, false, true, true, undefined, { hardWords: true, temporary: true, developerTools: true }).map(item => item.id)).toEqual(['advanced', 'developer', 'close']);
 	expect(visibleSettings(entries, true, true)).toEqual(entries);
 });
 

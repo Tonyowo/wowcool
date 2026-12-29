@@ -121,7 +121,7 @@ const preferencesChannel = new BroadcastChannel<{
 	timestamp: number;
 }>('preferences');
 
-prefer.on('committed', () => {
+function broadcastPreferences() {
 	latestPreferencesUpdate = {
 		tabId: TAB_ID,
 		timestamp: Date.now(),
@@ -131,7 +131,10 @@ prefer.on('committed', () => {
 		tabId: TAB_ID,
 		timestamp: latestPreferencesUpdate.timestamp,
 	});
-});
+}
+
+prefer.on('committed', broadcastPreferences);
+prefer.on('optionsChanged', broadcastPreferences);
 
 preferencesChannel.addEventListener('message', (ev) => {
 	const msg = ev.data;

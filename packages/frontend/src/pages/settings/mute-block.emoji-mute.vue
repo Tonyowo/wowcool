@@ -39,7 +39,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref } from 'vue';
+import { computed } from 'vue';
 import type { MenuItem } from '@/types/menu';
 import MkButton from '@/components/MkButton.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
@@ -92,17 +92,13 @@ function unmute(emoji: string) {
 	});
 }
 
-const syncEnabled = ref(prefer.isSyncEnabled('mutingEmojis'));
+const syncEnabled = computed(() => prefer.isSyncEnabled('mutingEmojis'));
 
 function changeSyncEnabled(value: boolean) {
 	if (value) {
-		prefer.enableSync('mutingEmojis').then((res) => {
-			if (res == null) return;
-			if (res.enabled) syncEnabled.value = true;
-		});
+		void prefer.enableSync('mutingEmojis');
 	} else {
 		prefer.disableSync('mutingEmojis');
-		syncEnabled.value = false;
 	}
 }
 
