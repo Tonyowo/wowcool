@@ -52,11 +52,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:onlyFiles="onlyFiles"
 			:sound="true"
 		>
-			<template v-if="communityHome && src === 'local' && !onlyFiles" #afterFirst="{ notes }">
+			<template v-if="communityHome && src === 'local' && !onlyFiles" #plazaDiscussion="{ notes, suggest }">
 				<XPlazaDiscussion
-					v-if="$i && (continuation || editorialRun(notes))"
+					v-if="$i && (continuation || suggest)"
 					:notes="notes"
-					:suggest="editorialRun(notes)"
+					:suggest="suggest"
 					:continuation="continuation"
 					:topics="choices.personalize ? subscriptions.topics.value : []"
 				/>
@@ -84,7 +84,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import XPlazaDiscussion from './plaza-discussion.vue';
-import { editorialRun } from '@/utility/discussion-picks.js';
 import { defineAsyncComponent, computed, watch, inject, provide, useTemplateRef, ref, onMounted, onActivated, onDeactivated } from 'vue';
 import { getScrollPosition } from '@@/js/scroll.js';
 import { useStream } from '@/stream.js';

@@ -114,12 +114,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div v-if="related.length" :class="$style.related">
 				<MkA v-for="item in related" :key="item" class="_nowrap" :to="topicPath(item)">#{{ item }}</MkA>
 			</div>
-			<MkA v-for="topicRoom in groups" :key="topicRoom.id" :class="$style.room" :to="'/chat/room/' + topicRoom.id">
-				<i class="ti ti-users-group" aria-hidden="true"></i>
-				<strong class="_nowrap">{{ topicRoom.name }}</strong>
-				<small>{{ i18n.tsx.nUsers({ n: topicRoom.memberCount }) }} · {{ roomStatus(topicRoom) }}</small>
-				<i class="ti ti-chevron-right" aria-hidden="true"></i>
-			</MkA>
+			<XInterestRooms :rooms="groups"/>
 			<div v-if="$i" :class="$style.hint">
 				<button v-if="!role && iAmAdmin && overview" class="_textButton" :aria-expanded="managing" @click="managing = !managing"><i class="ti ti-settings-cog" aria-hidden="true"></i> {{ labels.govManage }}</button>
 				<small v-if="!role && (match || work || episode)"><i class="ti ti-eye-off" aria-hidden="true"></i> {{ i18n.ts._communitySeason.spoiler }}</small>
@@ -127,7 +122,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<i :class="followed ? 'ti ti-check' : 'ti ti-plus'" aria-hidden="true"></i>
 					{{ followed ? i18n.ts._community.followingTopic : i18n.ts._community.subscriptions }}
 				</button>
-				<MkButton primary rounded @click="post"><i class="_publishIcon" aria-hidden="true"></i> {{ labels.topicPost }}</MkButton>
+				<MkButton primary rounded :disabled="writing" @click="post"><i class="_publishIcon" aria-hidden="true"></i> {{ labels.topicPost }}</MkButton>
 			</div>
 		</section>
 		<XManage v-if="managing && iAmAdmin && overview" :key="overview.canonical" :data="overview" @close="managing = false" @saved="changed"/>
@@ -163,7 +158,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div v-else-if="people.length">
 				<MkCreatorRow v-for="item in people" :key="item.user.id + (item.note?.id ?? '')" :data-scroll-anchor="item.user.id" :item="item"/>
 			</div>
-			<button v-else type="button" class="_textButton" @click="post">{{ hub.empty }}</button>
+			<div v-else>{{ hub.empty }}</div>
 		</section>
 		<XResults v-else-if="filter === 'popular' && tagName" :key="feedKey" :session="feedKey" :topicTags="tags" topicFeed :query="'#' + tagName" tab="notes" filter="popular" :tabs="[{ key: 'notes', title: i18n.ts.notes }]"/>
 		<MkNotesTimeline v-else :key="feedKey" :homeCard="communityHome" :dateSeparators="false" :paginator="paginator" :withControl="false">
@@ -202,7 +197,8 @@ import { url } from '@@/js/config.js';
 import { shareUrl } from '@/utility/share-url.js';
 import { mainRouter, useRouter } from '@/router.js';
 import { useTopicCovers } from '@/composables/use-topic-covers.js';
-import { roomStatus, useInterestRooms } from '@/composables/use-interest-rooms.js';
+import XInterestRooms from './interest-room-links.vue';
+import { useInterestRooms } from '@/composables/use-interest-rooms.js';
 import MkWorkInterest from '@/components/MkWorkInterest.vue';
 import MkNote from '@/components/MkNote.vue';
 import MkNotesTimeline from '@/components/MkNotesTimeline.vue';
@@ -305,8 +301,8 @@ const work = computed(() => overview.value?.work);
 const description = computed(() => overview.value?.description || work.value?.description || (!match.value?.character && !episode.value && (match.value?.work.description || cover.value?.description)));
 const topicRail = inject('topicRail', ref(false));
 const related = computed(() => {
-	if (props.role || !tagName.value || episode.value || match.value?.character) return [];
-	const category = match.value?.category ?? instance.interestCategories?.find(row => topicNames([row.name, ...row.topics]).includes(tagName.value!));
+	if (props.role || !tagName.value || episode.value || match.value || work.value) return [];
+	const category = instance.interestCategories?.find(row => topicNames([row.name, ...row.topics]).includes(tagName.value!));
 	if (!category) return [];
 	const posters = topicRail.value && router === mainRouter ? discussionWorks(instance.interestCategories ?? [], [tagName.value]) : [];
 	return topicNames([category.name, ...category.topics, ...(category.works ?? []).map(item => item.tag)])
@@ -322,23 +318,23 @@ const filters = [
 	{ key: 'media', label: labels.topicPictures },
 	{ key: 'creations', label: i18n.ts._portfolio.creations },
 	{ key: 'polls', label: i18n.ts.poll },
-	{ key: 'fans', label: hub.fans },
 ] as const;
+const fans = { key: 'fans', label: hub.fans } as const;
 const featured = { key: 'featured', label: labels.govFeatured } as const;
-const visibleFilters = computed(() => props.role ? [filters[1], filters[0], filters[3]] : [filters[0], filters[1], ...(overview.value?.featured.length ? [featured] : [])]);
-const extraFilters = computed(() => props.role ? [] : filters.slice(2).filter(item => (!['fans', 'mine'].includes(item.key) || $i) && (item.key !== 'creations' || (tagName.value && !episode.value))));
+const visibleFilters = computed(() => props.role ? [filters[1], filters[0], filters[3]] : [filters[0], filters[1], ...(overview.value?.featured.length ? [featured] : []), ...($i && tagName.value ? [fans] : [])]);
+const extraFilters = computed(() => props.role ? [] : filters.slice(2).filter(item => (item.key !== 'mine' || $i) && (item.key !== 'creations' || (tagName.value && !episode.value))));
 const extraFilter = computed(() => extraFilters.value.find(item => item.key === filter.value));
 
 function showFilters(ev: PointerEvent) {
 	os.popupMenu(extraFilters.value.map(item => ({
 		text: item.label,
-		icon: item.key === 'mine' ? 'ti ti-user' : item.key === 'media' ? 'ti ti-photo' : item.key === 'fans' ? 'ti ti-users' : item.key === 'polls' ? 'ti ti-chart-bar' : 'ti ti-palette',
+		icon: item.key === 'mine' ? 'ti ti-user' : item.key === 'media' ? 'ti ti-photo' : item.key === 'polls' ? 'ti ti-chart-bar' : 'ti ti-palette',
 		action: () => chooseFilter(item.key),
 	})), ev.currentTarget ?? ev.target);
 }
 
 const gallery = computed(() => new Paginator('gallery/posts', { limit: 12, params: topicGallery(tagName.value ?? props.tag) }));
-type Filter = typeof filters[number]['key'] | 'featured';
+type Filter = typeof filters[number]['key'] | 'featured' | 'fans';
 const scopeFor = (key: Filter) => JSON.stringify([key, tags.value]);
 const saved = readingScope();
 const initial = [...visibleFilters.value, ...extraFilters.value].find(item => scopeFor(item.key) === saved);
@@ -379,10 +375,17 @@ useReadingPosition(useTemplateRef('rootEl'), () => filter.value === 'popular' ? 
 	return undefined;
 });
 
+const writing = ref(false);
+
 async function post() {
-	if (!$i || !tagName.value) return;
+	if (!$i || !tagName.value || writing.value) return;
 	const parent = props.origin ? props.origin.tag : episode.value ? part.value?.work : match.value?.character ? match.value.tags[0] : undefined;
-	await os.post(discussionPost(tagName.value, $i.id, parent, episode.value));
+	writing.value = true;
+	try {
+		await os.post(discussionPost(tagName.value, $i.id, parent, episode.value));
+	} finally {
+		writing.value = false;
+	}
 }
 
 useGlobalEvent('notePosted', async note => {
@@ -626,25 +629,6 @@ definePage(() => ({
 	gap: 4px 12px;
 	margin-top: 6px;
 }
-.room {
-	display: grid;
-	grid-template-columns: auto minmax(0, 1fr) auto auto;
-	align-items: center;
-	gap: 2px 10px;
-	margin-top: 12px;
-	min-height: 44px;
-	font-size: .94em;
-	i:first-child { color: var(--MI_THEME-accent); font-size: 1.25em; }
-	small, i:last-child { color: var(--MI_THEME-muted, var(--MI_THEME-fg)); }
-	&:hover strong { color: var(--MI_THEME-accent); }
-	& + .hint { margin-top: 6px; }
-	@media (max-width: 600px) {
-		grid-template-columns: auto minmax(0, 1fr) auto;
-		i { grid-row: 1 / 3; }
-		i:last-child { grid-column: 3; }
-		small { grid-column: 2; }
-	}
-}
 .workLink {
 	margin-top: 0;
 	gap: 4px;
@@ -702,6 +686,6 @@ definePage(() => ({
 	.heading:not(.character) { align-items: flex-start; gap: 10px; }
 	.heading:not(.character) h2 { font-size: 1.16rem; }
 	.stats, .workLink { font-size: .84rem; }
-	.filters button { min-width: 42px; padding-inline: 9px; font-size: .96rem; }
+	.filters button { min-width: 42px; padding-inline: 7px; font-size: .96rem; }
 }
 </style>

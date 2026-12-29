@@ -7,7 +7,8 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { defineComponent, h } from 'vue';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/vue';
 import NewsTopic from '@/components/MkNoteDetailed.topic.vue';
-import { suggestedTopics, topicBoards, topicName, topicNames, topicPath, topicQuery } from '@/utility/community-topics.js';
+import TopicLink from '@/pages/topic-link.vue';
+import { roomTopic, suggestedTopics, topicBoards, topicName, topicNames, topicPath, topicQuery } from '@/utility/community-topics.js';
 import { useTopicSubscriptions } from '@/composables/use-topic-subscriptions.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 
@@ -139,5 +140,46 @@ describe('news topic subscription', () => {
 		await pending.promise;
 		expect(api.mock.calls[1][3]?.aborted).toBe(true);
 		expect(api).toHaveBeenCalledTimes(2);
+	});
+});
+
+test('recognizes explicit title groups without inferring a series from a partial or episode name', () => {
+	expect(roomTopic('哇酷《迷宫饭》交流群')).toBe('迷宫饭');
+	expect(roomTopic('《迷宫饭第二季》同好群')).toBe('迷宫饭第二季');
+	for (const name of ['迷宫饭', '其他《迷宫饭》交流群', '《迷宫饭》交流群2', '《迷宫饭_ep12》讨论群', '《迷宫饭》《动漫》交流群']) {
+		expect(roomTopic(name)).toBeNull();
+	}
+});
+
+describe('work discussion subscriptions', () => {
+	function show() {
+		return render(TopicLink, {
+			props: { tag: '摄影', discussion: true },
+			global: { stubs: { MkA: { props: ['to'], template: '<a :href="to"><slot/></a>' } } },
+		});
+	}
+
+	test('uses the merged name for the link, the existing subscription and its removal', async () => {
+		const api = vi.mocked(misskeyApi);
+		api.mockResolvedValueOnce({ canonical: '相片' }).mockResolvedValueOnce({ 'tag:相片': '相片' });
+		const view = show();
+		const button = await view.findByRole('button', { pressed: true });
+		expect(view.getByRole('link').getAttribute('href')).toBe(topicPath('相片'));
+		await fireEvent.click(button);
+		expect(api).toHaveBeenLastCalledWith('i/registry/remove', expect.objectContaining({ key: 'tag:相片' }), undefined, expect.any(AbortSignal));
+	});
+
+	test('a delayed lookup after switching works cannot restore an alias or allow stale writes', async () => {
+		const api = vi.mocked(misskeyApi);
+		const slow = Promise.withResolvers<{ canonical: string }>();
+		api.mockReturnValueOnce(slow.promise).mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('offline'));
+		const view = show();
+		expect(view.queryByRole('button')).toBeNull();
+		await view.rerender({ tag: '画展' });
+		slow.resolve({ canonical: '相片' });
+		await slow.promise;
+		expect(view.getByRole('link').getAttribute('href')).toBe(topicPath('画展'));
+		expect(view.queryByRole('button')).toBeNull();
+		expect(api).toHaveBeenCalledTimes(3);
 	});
 });

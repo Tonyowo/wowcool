@@ -25,7 +25,7 @@ import { computed, inject, provide, onActivated, onDeactivated, onUnmounted, ref
 import type { entities } from 'misskey-js';
 import MkNote from '@/components/MkNote.vue';
 import { discussionPreferences } from '@/utility/discussion-selection.js';
-import { discoveryMinimum, fillRecommendations, recommendationFeed, unreadRecommendations } from '@/utility/discussion-picks.js';
+import { discoveryMinimum, fillRecommendations, includeViewedCopies, matchesTopic, recommendationFeed, unreadRecommendations } from '@/utility/discussion-picks.js';
 import { useGlobalEvent } from '@/events.js';
 import { readProgress } from '@/utility/watchlist.js';
 import { watchlist } from '@/composables/use-watchlist.js';
@@ -82,6 +82,12 @@ provide(pickMenu, note => {
 		],
 	}];
 });
+// A deletion can race the chart or its optional topic supplement.
+const removed = new Set<string>();
+useGlobalEvent('noteDeleted', id => {
+	if (loading.value) removed.add(id);
+	if (posts.value.some(post => post.id === id)) posts.value = posts.value.filter(post => post.id !== id);
+});
 let updated = 0;
 let subscriptionsChanged = false;
 let lastPreferences = '';
@@ -109,13 +115,14 @@ async function loadSubscriptions(hidden: string[], signal: AbortSignal) {
 	const registry = async (name: string) => misskeyApi<Record<string, unknown>>('i/registry/get-all', {
 		scope: ['client', 'community', name],
 	}, undefined, signal);
+	const excluded = new Set(hidden);
 	const [subscriptions, tracking] = await Promise.allSettled([
 		registry('topics'), watchlist.value ?? registry('watchlist').then(readProgress),
 	]);
 	return topicNames([
 		...(subscriptions.status === 'fulfilled' ? Object.values(subscriptions.value) : []),
 		...(tracking.status === 'fulfilled' ? tracking.value.keys() : []),
-	]).filter(t => !hidden.includes(t)).slice(0, 100);
+	]).filter(t => !matchesTopic(t, excluded)).slice(0, 100);
 }
 
 async function fetchTags(topics: string[], limit: number, signal: AbortSignal) {
@@ -130,6 +137,7 @@ async function load(order: string[] = [], manual = false) {
 	request?.abort();
 	const controller = new AbortController();
 	request = controller;
+	removed.clear();
 	const { signal } = controller;
 	const timeout = window.setTimeout(() => controller.abort(), 15000);
 	loading.value = true;
@@ -175,31 +183,33 @@ async function load(order: string[] = [], manual = false) {
 		]);
 		if (request !== controller) return;
 		const { topics, matches } = subscriptions.status === 'fulfilled' && subscriptions.value ? subscriptions.value : { topics: [], matches: [] };
-		const viewed = personalize ? viewedPosts($i?.id) : new Set<string>();
-		if (personalize) for (const id of recentDiscovery()) viewed.add(id);
+		const history = personalize ? viewedPosts($i?.id) : new Set<string>();
+		if (personalize) for (const id of recentDiscovery()) history.add(id);
 		feedback.refresh();
 		const skipped = new Set(feedback.items.value.map(item => item.post));
 		const reduced = new Set(feedback.items.value.flatMap(item => item.tag ? [item.tag] : []));
-		const eligible = (post: entities.Note) => !skipped.has(post.id) && post.userId !== $i?.id && !post.deletedAt && allowed(post) && !authorFilter.excludes(post.userId);
+		const eligible = (post: entities.Note) => !removed.has(post.id) && !skipped.has(post.id) && post.userId !== $i?.id && !post.deletedAt && allowed(post) && !authorFilter.excludes(post.userId);
 		const rank = new Map(order.map((id, index) => [id, index]));
 
 		const popular = chart.status === 'fulfilled' ? chart.value.filter(eligible) : [];
 		const discussions = discussion.status === 'fulfilled' ? discussion.value.filter(eligible) : [];
 		const primaryIds = new Set([...popular, ...discussions].map(post => post.id));
 
-		function candidates(rows: entities.Note[]) {
+		function candidates(rows: entities.Note[], seen: Set<string>) {
 			const filtered = rows.filter(eligible);
 			// Opening a post marks it read. Keep previously displayed, still
 			// eligible supplements for this return only, never in stored history.
-			for (const post of filtered) if (rank.has(post.id) && !primaryIds.has(post.id)) viewed.delete(post.id);
+			for (const post of filtered) if (rank.has(post.id) && !primaryIds.has(post.id)) seen.delete(post.id);
 			return filtered;
 		}
 
+		const subscribed = candidates(matches, history);
+		const viewed = includeViewedCopies([...popular, ...discussions, ...subscribed], history);
 		let next = recommendationFeed(
 			popular,
 			discussions,
 			{ interests: topics, hidden, viewed, reduced, returnRank: rank },
-			candidates(matches),
+			subscribed,
 		);
 		const fresh = unreadRecommendations(next, { hidden, reduced, viewed });
 		if ($i && fresh.length < discoveryMinimum) {
@@ -210,11 +220,12 @@ async function load(order: string[] = [], manual = false) {
 			}
 			const rows = await optional(signal, async deadline => {
 				const board = await misskeyApi('hashtags/discover', {}, undefined, deadline);
-				const tags = topicNames(board.map(row => row.tag)).filter(tag => !hidden.includes(tag) && !reduced.has(tag));
+				const excluded = new Set([...hidden, ...reduced]);
+				const tags = topicNames(board.map(row => row.tag)).filter(tag => !matchesTopic(tag, excluded));
 				return fetchTags(tags.slice(0, 16), 30, deadline);
 			});
 			if (request !== controller) return;
-			if (rows?.length) next = fillRecommendations(next, candidates(rows), { hidden, reduced, viewed });
+			if (rows?.length) next = fillRecommendations(next, candidates(rows, viewed), { hidden, reduced, viewed });
 		}
 		if (!next.length && (discussion.status === 'rejected' || chart.status === 'rejected')) {
 			failed();
@@ -223,7 +234,7 @@ async function load(order: string[] = [], manual = false) {
 		if (order.length) {
 			next.sort((a, b) => (rank.get(a.id) ?? order.length) - (rank.get(b.id) ?? order.length));
 		}
-		posts.value = next;
+		posts.value = next.filter(eligible);
 		interests.value = topics;
 		updated = Date.now();
 		if (active && manual) emit('refreshed');

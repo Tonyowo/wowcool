@@ -8,7 +8,12 @@ export function isChatDetail(path: string) {
 }
 
 export function fromConversationList(from: string, to: string) {
-	if (/^\/explore\/?(?:\?[^#]*)?#groups$/.test(from)) return /^\/chat\/room\/[^/]+\/?$/.test(to.split(/[?#]/, 1)[0]);
+	// Back from a group opened while browsing must return to the same history
+	// entry (including its results/filter), without changing direct-chat behavior.
+	const source = from.split(/[?#]/, 1)[0];
+	if (/^\/(?:search|tags\/[^/]+|works\/[^/]+)\/?$/u.test(source) || /^\/explore\/?(?:\?[^#]*)?#(?:groups|topics|subscriptions)$/u.test(from)) {
+		return /^\/chat\/room\/[^/]+\/?$/u.test(to.split(/[?#]/, 1)[0]);
+	}
 	return /^\/(?:my\/messages|chat)\/?(?:[?#]|$)/.test(from) && isChatDetail(to.split(/[?#]/, 1)[0]);
 }
 

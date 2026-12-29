@@ -237,7 +237,7 @@ test('an empty topic query result gives different guidance from an empty directo
 const games = ['first', 'second', 'third'].map(id => ({ id, title: id, category: 'game', mediaInfo: '' }));
 
 test('overlapping catalogue pages keep unique IDs and advance the raw offset across failures and same-title seasons', async () => {
-	const pages = Array.from({ length: 41 }, (_, i) => ({ ...games[0], id: String(i), title: i < 2 ? '同名不同季' : '作品' + i }));
+	const pages = Array.from({ length: 41 }, (_, i) => ({ ...games[0], id: String(i), mediaInfo: '季：' + (i + 1), title: i < 2 ? '同名不同季' : '作品' + i }));
 	const offsets: number[] = [];
 	api.mockImplementation(async (path: string, params: { offset: number }) => {
 		if (path !== 'works/search') return { items: [] };
@@ -254,6 +254,11 @@ test('overlapping catalogue pages keep unique IDs and advance the raw offset acr
 	expect(offsets).toEqual([0, 20, 20, 40]);
 	expect(view.getAllByText('同名不同季')).toHaveLength(2);
 	expect(view.container.querySelectorAll('[data-scroll-anchor]')).toHaveLength(41);
+	for (const id of ['0', '1']) {
+		const links = view.container.querySelectorAll('a[href="/works/' + id + '?section=discussion"]');
+		expect(links).toHaveLength(1);
+		expect(links[0].getAttribute('aria-label')).toContain(i18n.tsx._kuping.mediaSeasonNumber({ n: Number(id) + 1 }));
+	}
 	expect(view.queryByText(i18n.ts.more)).toBeNull();
 });
 

@@ -90,6 +90,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 								>
 									<i :class="roomJoinCta.icon"></i> {{ roomJoinCta.text }}
 								</MkButton>
+								<MkA v-if="discussion" :to="topicPath(discussion)" class="_link" :class="$style.discussion">
+									<i class="ti ti-hash" aria-hidden="true"></i><span class="_nowrap">{{ discussion }}</span>
+									{{ i18n.ts._kuping.discussion }} <i class="ti ti-chevron-right" aria-hidden="true"></i>
+								</MkA>
 							</div>
 						</div>
 					</div>
@@ -157,6 +161,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 				<p>{{ i18n.ts._messageCenter.groupOwner }} · <MkUserName :user="room.owner"/><span v-if="room.myRole === 'admin'"> · {{ i18n.ts.you }} · {{ i18n.ts._groupChat.admin }}</span></p>
 				<p v-if="room.description">{{ room.description }}</p>
+				<MkA v-if="discussion" :to="topicPath(discussion)" class="_link" :class="$style.discussion">
+					<i class="ti ti-hash" aria-hidden="true"></i><span class="_nowrap">{{ discussion }}</span>
+					{{ i18n.ts._kuping.discussion }} <i class="ti ti-chevron-right" aria-hidden="true"></i>
+				</MkA>
 				<template v-if="room.isJoined && room.announcement">
 					<b>{{ i18n.ts._messageCenter.bulletin }}</b>
 					<p>{{ room.announcement }}</p>
@@ -257,6 +265,8 @@ import { useRelationshipRefresh } from '../user/relationship-cache.js';
 import { useGlobalEvent } from '@/events.js';
 import { makeDateSeparatedTimelineComputedRef } from '@/utility/timeline-date-separate.js';
 import { canWriteInDirectChat } from './direct-chat-availability.js';
+import { hiddenTopics } from '@/composables/use-search-suggestions.js';
+import { roomTopic, topicPath } from '@/utility/community-topics.js';
 import { getRoomJoinCta } from './room-join-cta.js';
 
 const $i = ensureSignin();
@@ -1370,6 +1380,32 @@ async function toggleMute() {
 }
 
 const tab = ref('chat');
+const discussion = ref<string | null>(null);
+// Group descriptions are free text. Confirm the explicit title against the
+// viewer's public topics before offering a way out of the approval queue.
+watch(() => {
+	const group = room.value;
+	if (!group || group.discoverability !== 'public' || group.isPaused || group.id !== props.roomId) return null;
+	if (group.isJoined && tab.value !== 'details') return null;
+	return roomTopic(group.name);
+}, async (tag, _, cleanup) => {
+	discussion.value = null;
+	if (!tag) return;
+	const controller = new AbortController();
+	const timer = window.setTimeout(() => controller.abort(), 8000);
+	cleanup(() => {
+		window.clearTimeout(timer);
+		controller.abort();
+	});
+	try {
+		const rows = await misskeyApi('hashtags/discover', { query: tag, limit: 1 }, undefined, controller.signal);
+		if (!controller.signal.aborted && rows[0]?.tag === tag && !hiddenTopics().includes(tag)) discussion.value = tag;
+	} catch {
+		// Optional public topic. Joining and chatting don't depend on this lookup.
+	} finally {
+		window.clearTimeout(timer);
+	}
+}, { immediate: true, flush: 'sync' });
 const scrollHost = useTemplateRef('scrollHost');
 const offsets = new Map<string, number>();
 let restoring = false;
@@ -1770,9 +1806,20 @@ definePage(computed(() => {
 		color-mix(in srgb, var(--MI_THEME-panel) 82%, var(--MI_THEME-bg) 18%);
 }
 
+.discussion {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	min-width: 0;
+	max-width: 100%;
+	min-height: 44px;
+	white-space: nowrap;
+}
 .roomActions {
 	display: flex;
-	justify-content: center;
+	flex-direction: column;
+	align-items: center;
+	gap: 8px;
 }
 
 .pinnedBox {

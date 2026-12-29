@@ -40,7 +40,8 @@ import type { entities } from 'misskey-js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { discussionPreferences, selectDiscussions } from '@/utility/discussion-selection.js';
 import { discussionLocation } from '@/composables/use-discussion-updates.js';
-import { vExposure } from '@/composables/use-discovery-exposure.js';
+import { viewedPosts } from '@/utility/community-history.js';
+import { recentDiscovery, vExposure } from '@/composables/use-discovery-exposure.js';
 import { getNoteSummary } from '@/utility/get-note-summary.js';
 import { useGlobalEvent } from '@/events.js';
 import { i18n } from '@/i18n.js';
@@ -58,6 +59,9 @@ const prefix = useId() + '-discussion-';
 const key = 'wowcool:plaza-discussion:' + $i?.id;
 const closed = ref(dismissed());
 const candidates = shallowRef<entities.Note[]>([]);
+// Freeze impressions for this selection: seeing the first row must not
+// shuffle the summary while a reader paginates or returns from a detail.
+let recent = new Set<string>();
 const removed = new Set<string>();
 const prefs = shallowRef(discussionPreferences());
 let request: AbortController | undefined;
@@ -87,10 +91,10 @@ const returning = computed(() => !closed.value && props.continuation &&
 	!props.notes.some(note => note.id === props.continuation?.note.id) ? props.continuation : null);
 const picks = computed(() => {
 	const shown = returning.value ? [...props.notes, returning.value.note] : props.notes;
-	return selectDiscussions(candidates.value, shown, prefs.value).slice(0, returning.value ? 1 : 2);
+	return selectDiscussions(candidates.value, shown, prefs.value, props.topics, recent).slice(0, returning.value ? 1 : 2);
 });
 const matches = computed(() => {
-	const tags = new Set(props.topics);
+	const tags = new Set(prefs.value.personalize ? props.topics : []);
 	return new Map(picks.value.map(pick => [pick, pick.tags?.find(tag => tags.has(tag))]));
 });
 
@@ -106,9 +110,11 @@ async function load() {
 	if (!$i || closed.value || !props.suggest) return;
 	const controller = request = new AbortController();
 	const timer = window.setTimeout(() => controller.abort(), 15000);
+	recent = viewedPosts(prefs.value.personalize ? $i.id : undefined);
+	if (prefs.value.personalize) for (const id of recentDiscovery()) recent.add(id);
 	removed.clear();
 	try {
-		const rows = await misskeyApi('notes/featured', { discussions: true, personalize: prefs.value.personalize, limit: 8 }, undefined, controller.signal);
+		const rows = await misskeyApi('notes/featured', { discussions: true, personalize: prefs.value.personalize, limit: 16 }, undefined, controller.signal);
 		if (!controller.signal.aborted) candidates.value = rows.filter(note => !removed.has(note.id));
 	} catch { /* Keep the timeline usable offline. */ } finally {
 		window.clearTimeout(timer);

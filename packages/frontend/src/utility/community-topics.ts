@@ -4,6 +4,7 @@
  */
 
 import { parse } from 'mfm-js';
+import { parseEpisode } from './watchlist.js';
 
 export const topicLimit = 100;
 
@@ -22,6 +23,13 @@ export function topicNames(values: unknown[]): string[] {
 		if (tag) result.add(tag);
 	}
 	return [...result];
+}
+
+// Only a public group explicitly named for one work can suggest a return to its topic.
+export function roomTopic(name: string): string | null {
+	const title = /^(?:哇酷\s*)?《([^《》]+)》\s*(?:交流|同好|讨论|討論)群$/u.exec(name.trim())?.[1];
+	const tag = title && topicName(title);
+	return tag && [...tag].length >= 2 && !parseEpisode(tag) ? tag : null;
 }
 
 export function topicPath(tag: string) {

@@ -4,7 +4,7 @@
  */
 
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { observeVisibleCard } from '@/composables/use-discovery-exposure.js';
+import { observeVisibleCard, recentDiscovery, vExposure } from '@/composables/use-discovery-exposure.js';
 import { visibleModals } from '@/utility/feedback.js';
 import { recordExposure, recordVisit, startPulse } from '@/utility/community-pulse.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -200,4 +200,16 @@ test.each(['day', 'opt-out'])('never forward offline counters across a change of
 	window.dispatchEvent(new window.Event('online'));
 	await vi.advanceTimersByTimeAsync(6000);
 	expect(misskeyApi).not.toHaveBeenCalled();
+});
+
+test('a plaza summary joins the recent set only after continuous visibility, without persisting IDs', () => {
+	const note = { id: 'brief', userId: 'writer', user: { host: null }, visibility: 'public' };
+	const mount = vExposure.mounted as unknown as (el: HTMLElement, binding: { value: typeof note }) => void;
+	mount(card, { value: note });
+	intersect(.5);
+	vi.advanceTimersByTime(799);
+	expect(recentDiscovery().has('brief')).toBe(false);
+	vi.advanceTimersByTime(1);
+	expect(recentDiscovery().has('brief')).toBe(true);
+	expect(localStorage.getItem('feedSeen:reader')).toBeNull();
 });

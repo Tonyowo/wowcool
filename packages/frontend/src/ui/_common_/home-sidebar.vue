@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div :class="[$style.sidebar, { [$style.embedded]: embedded }]">
 	<XQuickSearch v-if="!embedded && !searching" :class="$style.search" :tags="trends.map(row => row.tag)"/>
-	<section v-if="!embedded && discovering && (loading || failed || topics.length)" class="_panel" :class="$style.panel">
+	<section v-if="!embedded && discovering && (loading || failed || visibleTopics.length)" class="_panel" :class="$style.panel">
 		<header>
 			<i class="ti ti-hash" aria-hidden="true"></i>
 			<strong>{{ i18n.ts._community.myTopics }}</strong>
@@ -14,7 +14,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</header>
 		<MkLoading v-if="loading"/>
 		<MkError v-else-if="failed" @retry="refresh"/>
-		<MkA v-for="tag in topics.slice(0, 5)" :key="tag" :to="topicPath(tag)" :class="$style.topic">
+		<MkA v-for="tag in visibleTopics.slice(0, 5)" :key="tag" :to="topicPath(tag)" :class="$style.topic">
 			<span class="_nowrap">#{{ tag }}</span><i class="ti ti-chevron-right" aria-hidden="true"></i>
 		</MkA>
 	</section>
@@ -45,7 +45,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<button v-else-if="error" type="button" class="_textButton" @click="recommend">{{ i18n.ts.retry }}</button>
 		<template v-else>
 			<small v-if="embedded && !authors.length">{{ i18n.ts._communityGrowth.noPeople }}</small>
-				<small v-else-if="embedded && interests.length && authors.length && !authors.some(item => item.tag)">{{ i18n.ts._communityGrowth.noMatches }}</small>
+			<small v-else-if="embedded && interests.length && authors.length && !authors.some(item => item.tag)">{{ i18n.ts._communityGrowth.noMatches }}</small>
 			<MkCreatorRow v-for="(item, index) in authors" v-show="index >= offset && index < offset + 3" :key="item.user.id + (item.note?.id ?? '')" :item="item" :compact="!embedded"/>
 			<div v-if="embedded" :class="$style.creatorLinks">
 				<button type="button" class="_button" @click="emit('expand')"><i class="ti ti-adjustments-star" aria-hidden="true"></i> {{ i18n.ts._communityGrowth.editInterests }}</button>
@@ -87,6 +87,7 @@ import MkCreatorRow from '@/components/MkCreatorRow.vue';
 import { useCreatorSuggestions } from '@/composables/use-creator-suggestions.js';
 import { useTopicSubscriptions } from '@/composables/use-topic-subscriptions.js';
 import { useGlobalEvent } from '@/events.js';
+import { matchesTopic } from '@/utility/discussion-picks.js';
 import { discussionPreferences } from '@/utility/discussion-selection.js';
 import { topicPath, topicBoards } from '@/utility/community-topics.js';
 import type { TopicActivity } from '@/utility/community-topics.js';
@@ -103,7 +104,8 @@ useGlobalEvent('communityTopicPreferencesChanged', () => {
 	prefs.value = discussionPreferences();
 });
 const activity = shallowRef<TopicActivity[]>([]);
-const trends = computed(() => topicBoards(activity.value, prefs.value.hidden).hot.slice(0, 5));
+const hidden = computed(() => new Set(prefs.value.hidden));
+const trends = computed(() => topicBoards(activity.value, prefs.value.hidden).hot.filter(item => !matchesTopic(item.tag, hidden.value)).slice(0, 5));
 const offset = ref(0);
 
 function nextBatch() {
@@ -135,12 +137,23 @@ const discovering = computed(() => {
 	return searching.value || (route.route.path === '/explore' && route.props.get('initialTab') === 'topics');
 });
 const { topics, loading, failed, refresh } = useTopicSubscriptions();
+const visibleTopics = computed(() => topics.value.filter(tag => !matchesTopic(tag, hidden.value)));
 const interests = computed<string[]>(previous => {
-	const next = prefs.value.personalize ? topics.value.filter(tag => !prefs.value.hidden.includes(tag)) : [];
+	const next = prefs.value.personalize ? visibleTopics.value : [];
 	if (next.length === topics.value.length) return topics.value;
 	return previous?.length === next.length && previous.every((tag, index) => tag === next[index]) ? previous : next;
 });
-const { people: authors, busy: pending, error, recommend } = useCreatorSuggestions(() => loading.value ? null : interests.value);
+const { people, busy: pending, error, recommend } = useCreatorSuggestions(() => loading.value ? null : interests.value);
+const authors = computed(() => {
+	// Prefer a member's actual post over a repeated news desk in the initial
+	// trio, without promoting unrelated accounts past matching suggestions.
+	const eligible = people.value.filter(item => !item.note?.tags?.some(tag => matchesTopic(tag, hidden.value)) &&
+		(!item.tag || !matchesTopic(item.tag, hidden.value)));
+	const matches = eligible.filter(item => item.tag && item.note && item.user.verification?.kind !== 'official');
+	if (matches.length < 3) return eligible;
+	const first = matches.slice(0, 3);
+	return [...first, ...eligible.filter(item => !first.includes(item))];
+});
 watch(authors, list => { if (offset.value >= list.length) offset.value = 0; });
 </script>
 

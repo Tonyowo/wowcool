@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { randomId } from '@/utility/random-id.js';
 import { normalizeQuery } from '@/utility/community-history.js';
 import { topicName } from '@/utility/community-topics.js';
 import type { HistoryEntry } from '@/utility/community-history.js';
@@ -72,4 +73,28 @@ export function matchingHistory(items: HistoryEntry[], input: string) {
 	return items.filter(item => match(item) !== key && match(item).includes(key))
 		.sort((a, b) => Number(match(b).startsWith(key)) - Number(match(a).startsWith(key)))
 		.slice(0, key ? 3 : 5).map(item => item.value);
+}
+
+// Mobile navigation may evict the discovery view. Keep one query in memory,
+// keyed by an opaque history marker, never by a URL or a persisted search term.
+let discoverySearch: { account: string; entry: string; query: string; path: string } | undefined;
+
+export function rememberDiscoverySearch(account: string, query: string) {
+	if (!query) {
+		if (discoverySearch?.account === account) discoverySearch = undefined;
+		return;
+	}
+	const entry = randomId();
+	try {
+		window.history.replaceState({ ...window.history.state, discoverySearchEntry: entry }, '');
+		discoverySearch = { account, entry, query, path: window.location.href };
+	} catch {
+		// Navigation must still work when WebKit limits history writes.
+	}
+}
+
+export function returningDiscoverySearch(account: string) {
+	if (discoverySearch?.account === account && discoverySearch.path === window.location.href &&
+		discoverySearch.entry === window.history.state?.discoverySearchEntry) return discoverySearch.query;
+	return undefined;
 }

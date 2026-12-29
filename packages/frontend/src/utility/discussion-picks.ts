@@ -3,9 +3,13 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { extract, parse } from 'mfm-js';
 import { editionTitle } from './work-path.js';
 
-type Post = { id: string; userId: string; tags?: string[]; text?: string | null; user?: { host?: string | null; username?: string; isBot?: boolean; verification?: { kind: string } | null } };
+type Post = {
+	id: string; userId: string; tags?: string[]; text?: string | null; fileIds?: string[]; repliesCount?: number;
+	user?: { host?: string | null; username?: string; isBot?: boolean; verification?: { kind: string } | null };
+};
 type TimedPost = Post & {
 	createdAt: string; repliesCount: number;
 	replyId?: string | null; renoteId?: string | null; hasReplyVisibleContent?: boolean;
@@ -14,12 +18,12 @@ const day = 86400000;
 
 // Keep explicit subscriptions useful even when a formerly active topic goes quiet.
 export function rankInterests<T extends TimedPost>(posts: T[], subscriptions: readonly string[], participated: readonly string[], now = Date.now()) {
-	const preferred = new Set(subscriptions);
-	const recent = new Set(participated);
+	const preferred = new Set(subscriptions.map(normalizeTag));
+	const recent = new Set(participated.map(normalizeTag));
 
 	function score(post: T) {
 		const tags = post.tags ?? [];
-		const affinity = tags.some(tag => preferred.has(tag)) ? 3 : tags.some(tag => recent.has(tag)) ? 1 : 0;
+		const affinity = tags.some(tag => matchesTopic(tag, preferred)) ? 3 : tags.some(tag => matchesTopic(tag, recent)) ? 1 : 0;
 		const age = Math.max(0, (now - Date.parse(post.createdAt)) / day);
 		// Only boost original contributions to an existing interest, never gated replies.
 		const peer = affinity > 0 && post.user && !post.user.isBot && post.user.verification?.kind !== 'official' &&
@@ -33,16 +37,29 @@ export function rankInterests<T extends TimedPost>(posts: T[], subscriptions: re
 
 type Options = { displayed?: readonly Post[]; hidden?: readonly string[]; viewed?: Set<string>; reduced?: Set<string>; limit: number };
 
-function matches(tag: string, values?: Set<string>) {
-	const name = tag.normalize('NFKC').toLowerCase();
+function normalizeTag(tag: string) {
+	return tag.normalize('NFKC').toLowerCase();
+}
+
+export function matchesTopic(tag: string, values?: Set<string>) {
+	const name = normalizeTag(tag);
 	return values?.has(name) || values?.has(name.replace(/_ep[1-9][0-9]{0,3}$/u, ''));
 }
 
 function keys(post: Post, allSources = false) {
 	const text = (post.text ?? '').normalize('NFKC').trim().replace(/\s+/gu, ' ');
 	const result = ['id:' + post.id];
-	if (text.length >= 32) result.push('text:' + text);
-	const links = text.match(/https?:\/\/[^\s<>]+/giu) ?? [];
+	// Matching captions alone do not make two different drawings the same post.
+	if (text.length >= 32) result.push('text:' + JSON.stringify([text, post.fileIds ?? []]));
+	if (!/https?:\/\//iu.test(text)) return result;
+	// Keep independent member perspectives, even if both authors cite the same source.
+	// Bare links and short shares are still treated as one story.
+	if (post.user?.verification?.kind !== 'official' &&
+		(post.fileIds?.length || text.replace(/https?:\/\/\S+|[#＃]\S+|\s/giu, '').length >= 24)) return result;
+	const links = text.includes('](')
+		? extract(parse(post.text ?? ''), node => node.type === 'link' || node.type === 'url')
+			.flatMap(node => node.type === 'link' || node.type === 'url' ? [node.props.url] : [])
+		: text.match(/https?:\/\/[^\s<>]+/giu) ?? [];
 	// Official posts often include both the source and a catalogue link.
 	const sources: string[] = [];
 	if (!allSources && links.length !== 1 && !newsDesk(post)) return result;
@@ -54,10 +71,24 @@ function keys(post: Post, allSources = false) {
 			for (const key of [...url.searchParams.keys()]) {
 				if (/^(utm_.+|fbclid|gclid)$/i.test(key)) url.searchParams.delete(key);
 			}
+			url.searchParams.sort();
 			if (url.pathname !== '/' || url.search) sources.push('url:' + url.href);
 		} catch { /* Ignore malformed links. */ }
 	}
 	if (allSources || sources.length === 1) result.push(...sources);
+	return result;
+}
+
+// Within the current candidate pool only. Do not persist text or URLs, or
+// treat different stories about the same title as already read.
+export function includeViewedCopies(posts: readonly Post[], viewed: Set<string>) {
+	if (!viewed.size) return viewed;
+	const seen = new Set(posts.filter(post => viewed.has(post.id)).flatMap(post => keys(post)));
+	if (!seen.size) return viewed;
+	const result = new Set(viewed);
+	for (const post of posts) {
+		if (!result.has(post.id) && keys(post).some(key => seen.has(key))) result.add(post.id);
+	}
 	return result;
 }
 
@@ -68,12 +99,12 @@ function newsDesk(post: Post) {
 
 // Keep the API's order within each group. Only promote alternatives when available.
 export function discussionPicks<T extends Post>(pool: readonly T[], { displayed = [], hidden = [], viewed, reduced, limit }: Options): T[] {
-	const excluded = new Set(hidden);
+	const excluded = new Set(hidden.map(normalizeTag));
 	const seen = new Set(displayed.flatMap(post => keys(post)));
 	const pending = pool.map(post => ({
-		post, news: newsDesk(post), keys: keys(post), tags: post.tags?.map(tag => tag.normalize('NFKC').toLowerCase()) ?? [],
-		priority: (viewed?.has(post.id) ? 16 : 0) + (post.tags?.some(tag => matches(tag, reduced)) ? 8 : 0),
-	})).filter(row => !row.tags.some(tag => matches(tag, excluded)))
+		post, news: newsDesk(post), keys: keys(post), tags: post.tags?.map(normalizeTag) ?? [],
+		priority: (viewed?.has(post.id) ? 16 : 0) + (post.tags?.some(tag => matchesTopic(tag, reduced)) ? 8 : 0),
+	})).filter(row => !row.tags.some(tag => matchesTopic(tag, excluded)))
 		.sort((a, b) => a.priority - b.priority)
 		.filter(row => {
 			if (row.keys.some(key => seen.has(key))) return false;
@@ -89,7 +120,7 @@ export function discussionPicks<T extends Post>(pool: readonly T[], { displayed 
 		const cost = (row: typeof pending[number]) => row.priority * 2 +
 			(streak && (row.news || row.post.user?.isBot) ? 6 : 0) +
 			(row.post.userId === last?.userId ? 4 : 0) +
-			(row.priority === 0 && row.post.user?.verification?.kind === 'official' && row.post.userId === previous?.userId ? 2 : 0) +
+			(row.priority === 0 && previous && row.post.userId === previous.userId ? 2 : 0) +
 			(row.tags.some(tag => last?.tags?.includes(tag)) ? 1 : 0);
 		const best = pending.reduce((a, b) => cost(a) <= cost(b) ? a : b);
 		result.push(best.post);
@@ -102,7 +133,8 @@ export function discussionPicks<T extends Post>(pool: readonly T[], { displayed 
 export function catchUp<T extends TimedPost>(notes: T[], lastVisit: number, viewed: Set<string>, hidden: string[], now = Date.now()) {
 	if (!Number.isSafeInteger(lastVisit) || now - lastVisit < day / 2) return [];
 	const since = Math.max(lastVisit, now - 7 * day);
-	const unread = notes.filter(post => !viewed.has(post.id) && Date.parse(post.createdAt) > since && Date.parse(post.createdAt) <= now);
+	const seen = includeViewedCopies(notes, viewed);
+	const unread = notes.filter(post => !seen.has(post.id) && Date.parse(post.createdAt) > since && Date.parse(post.createdAt) <= now);
 	if (unread.length < 5) return [];
 	const displayed = notes.slice(0, 2);
 	const discussions = rankInterests(unread.filter(post => post.repliesCount > 0), [], [], now);
@@ -114,24 +146,37 @@ export function isEditorial(user: Desk) {
 	return !user.host && user.verification?.kind === 'official' && ['movie', 'anime', 'game'].includes(user.username.toLowerCase());
 }
 
-// The plaza stays chronological. Offer a compact discussion panel only on an editorial streak.
-export function editorialRun(notes: readonly { user: Desk; renoteId?: string | null; replyId?: string | null }[]) {
+type TimelinePost = { user: Desk; renoteId?: string | null; replyId?: string | null };
+
+export function editorialRun(notes: readonly TimelinePost[]) {
 	return notes.length >= 4 && notes.slice(0, 4).every(n => isEditorial(n.user) && !n.renoteId && !n.replyId);
+}
+
+// One compact break near the top, even when a member has just posted.
+// Never count a reply, a repost or a remote namesake as a desk article.
+export function plazaBreak(notes: readonly TimelinePost[]) {
+	if (editorialRun(notes)) return 0;
+	if (notes.length >= 5 && !isEditorial(notes[0].user) && editorialRun(notes.slice(1, 5))) return 1;
+	return -1;
 }
 
 // Merge by position, not raw reaction counts. The two sources have different scoring scales.
 export function recommendationFeed<T extends Post>(popular: T[], discussions: T[], preferences: { interests: string[]; hidden: string[]; viewed: Set<string>; reduced?: Set<string>; returnRank?: ReadonlyMap<string, number> }, subscribed: T[] = []) {
-	const interests = new Set(preferences.interests);
-	const hidden = new Set(preferences.hidden);
+	const interests = new Set(preferences.interests.map(normalizeTag));
+	const hidden = new Set(preferences.hidden.map(normalizeTag));
 	const ranked = [popular, discussions].flatMap((list, source) => list.map((post, index) => {
-		const affinity = post.tags?.some(tag => matches(tag, interests));
-		return { post, rank: index * (source ? 3 : 1) + source - (affinity ? 5 : 0) };
+		const affinity = post.tags?.some(tag => matchesTopic(tag, interests));
+		// Give a matching unanswered discussion a small head start to
+		// enter the first screen. Keep non-matches in the regular rotation.
+		const unanswered = source === 1 && post.repliesCount === 0 && post.user && !post.user.isBot && post.user.verification?.kind !== 'official';
+		const boost = affinity ? (unanswered ? 7 : 5) : 0;
+		return { post, rank: index * (source ? 3 : 1) + source - boost };
 	})).sort((a, b) => a.rank - b.rank);
 	// Supplement sparse charts without crowding out community discussions.
-	const primary = ranked.map(row => row.post).filter(post => !post.tags?.some(tag => matches(tag, hidden)));
+	const primary = ranked.map(row => row.post).filter(post => !post.tags?.some(tag => matchesTopic(tag, hidden)));
 	const seen = new Set(subscribed.length ? [...primary, ...subscribed.filter(post => preferences.viewed.has(post.id))].flatMap(storyKeys) : []);
 	const extra = discussionPicks(subscribed.filter(post => !preferences.viewed.has(post.id) &&
-		!post.tags?.some(tag => matches(tag, preferences.reduced))), {
+		!post.tags?.some(tag => matchesTopic(tag, preferences.reduced))), {
 		hidden: preferences.hidden, limit: subscribed.length,
 	}).filter(post => {
 		const identities = storyKeys(post);
@@ -143,6 +188,9 @@ export function recommendationFeed<T extends Post>(popular: T[], discussions: T[
 	// A newly read anchor could fall outside the first 60 on the way back.
 	const rank = preferences.returnRank;
 	if (!rank?.size) return discussionPicks(primary, { ...preferences, limit: 60 });
+	// Restore the same representative of each duplicate group, not a
+	// different author whose copy overtook the old anchor since the visit.
+	primary.sort((a, b) => (rank.get(a.id) ?? rank.size) - (rank.get(b.id) ?? rank.size));
 	return discussionPicks(primary, { ...preferences, limit: primary.length })
 		.sort((a, b) => (rank.get(a.id) ?? rank.size) - (rank.get(b.id) ?? rank.size))
 		.slice(0, 60);
@@ -168,7 +216,7 @@ export const discoveryMinimum = 5;
 type Feedback = { hidden: string[]; reduced: Set<string>; viewed: Set<string> };
 
 export function unreadRecommendations<T extends Post>(posts: T[], { viewed, reduced }: Feedback) {
-	return posts.filter(post => !viewed.has(post.id) && !post.tags?.some(tag => matches(tag, reduced)));
+	return posts.filter(post => !viewed.has(post.id) && !post.tags?.some(tag => matchesTopic(tag, reduced)));
 }
 
 export function fillRecommendations<T extends Post>(primary: T[], rows: T[], preferences: Feedback) {

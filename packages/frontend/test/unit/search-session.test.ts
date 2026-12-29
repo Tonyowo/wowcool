@@ -5,7 +5,7 @@
 
 import { afterEach, expect, test, vi } from 'vitest';
 import { localHistory } from '@/utility/community-history.js';
-import { matchingHistory, quickSearchTopics, readSearch, saveSearch, searchTerms } from '@/utility/search-session.js';
+import { matchingHistory, quickSearchTopics, readSearch, rememberDiscoverySearch, returningDiscoverySearch, saveSearch, searchTerms } from '@/utility/search-session.js';
 
 const tabs = [{ key: 'notes' }];
 afterEach(() => {
@@ -81,4 +81,21 @@ test('ranks prefixes above substring matches and omits the active term', () => {
 	const entries = ['my game', 'Game', 'Game 2'].map(value => ({ value, time: 1 }));
 	expect(matchingHistory(entries, ' ＧＡＭＥ ')).toEqual(['Game 2', 'my game']);
 	expect(matchingHistory(entries, '')).toEqual(entries.map(item => item.value));
+});
+
+test('keeps the topic search in memory only for a return to this account and history entry', () => {
+	const initial = window.location.href;
+	window.history.replaceState({ fromApp: true }, '', '/explore#topics');
+	rememberDiscoverySearch('reader', '迷宫饭');
+	const saved = window.history.state;
+	expect(saved.fromApp).toBe(true);
+	expect(JSON.stringify(saved)).not.toContain('迷宫饭');
+	expect(returningDiscoverySearch('other')).toBeUndefined();
+	window.history.replaceState({}, '');
+	expect(returningDiscoverySearch('reader')).toBeUndefined();
+	window.history.replaceState(saved, '');
+	expect(returningDiscoverySearch('reader')).toBe('迷宫饭');
+	rememberDiscoverySearch('reader', '');
+	expect(returningDiscoverySearch('reader')).toBeUndefined();
+	window.history.replaceState(null, '', initial);
 });

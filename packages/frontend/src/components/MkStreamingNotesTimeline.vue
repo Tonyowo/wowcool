@@ -66,7 +66,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 				</div>
 				<MkTimelineItem v-else :class="$style.note" :note="note" :visitorPreview="visitorPreview" :homeCard="homeCard" :withHardMute="true" :groupReplies="groupReplies" :discussion="discussions.get(note.id)" :discussionLink="discussionLinks?.get(note.id)" :data-scroll-anchor="note.id"/>
-				<slot v-if="i === 0" name="afterFirst" :notes="visibleNotes"/>
+				<slot v-if="i === breakIndex" name="plazaDiscussion" :notes="visibleNotes" :suggest="suggestAt >= 0"/>
 			</template>
 		</component>
 		<button v-if="!visitorPreview" v-show="paginator.canFetchOlder.value" key="_more_" v-appear="prefer.s.enableInfiniteScroll && !paginator.fetchOlderFailed.value ? loadOnAppear : null" type="button" :disabled="paginator.fetchingOlder.value" :aria-busy="paginator.fetchingOlder.value" :aria-label="paginator.fetchOlderFailed.value ? i18n.ts._viewFeedback.retryPage : i18n.ts.loadMore" class="_button" :class="$style.more" @click="paginator.fetchOlder">
@@ -91,6 +91,7 @@ import { toast } from '@/utility/feedback.js';
 import { useLiveFeed } from '@/composables/use-live-feed.js';
 import { getScrollContainer } from '@@/js/scroll.js';
 import { getNoteSummary } from '@/utility/get-note-summary.js';
+import { plazaBreak } from '@/utility/discussion-picks.js';
 import { provideDiscovery } from '@/composables/use-discovery-exposure.js';
 import { useEventVisibility } from '@/composables/use-event-visibility.js';
 import { canRemember, viewedPosts } from '@/utility/community-history.js';
@@ -235,6 +236,8 @@ function inScope(note: Misskey.entities.Note) {
 
 const queued = computed(() => paginator.countQueued?.(inScope) ?? paginator.queuedAheadItemsCount.value);
 const visibleNotes = computed(() => paginator.items.value.filter(inScope));
+const suggestAt = computed(() => props.src === 'local' && props.homeCard && !props.visitorPreview ? plazaBreak(visibleNotes.value) : -1);
+const breakIndex = computed(() => Math.max(0, suggestAt.value));
 // Bound automatic lookahead when the first page contains only excluded authors.
 let lookahead = 0;
 watch([visibleNotes, paginator.fetching, paginator.fetchingOlder, paginator.canFetchOlder], ([rows, loading, older, more]) => {

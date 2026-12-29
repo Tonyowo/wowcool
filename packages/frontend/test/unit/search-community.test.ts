@@ -4,7 +4,7 @@
  */
 
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { cleanup, fireEvent, render } from '@testing-library/vue';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/vue';
 import Community from '@/pages/search.community.vue';
 import { i18n } from '@/i18n.js';
 import { stageSearch } from '@/utility/search-session.js';
@@ -21,7 +21,10 @@ vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: api }));
 vi.mock('@/os.js', () => ({}));
 vi.mock('@/composables/use-reading-position.js', () => ({ useReadingPosition: vi.fn() }));
 vi.mock('@/composables/use-topic-covers.js', () => ({ useTopicCovers: vi.fn() }));
-vi.mock('@/composables/use-topic-subscriptions.js', () => ({ useTopicSubscriptions: () => ({ topics: [] }) }));
+vi.mock('@/composables/use-topic-subscriptions.js', async () => {
+	const { ref } = await import('vue');
+	return { useTopicSubscriptions: () => ({ topics: ref([]) }) };
+});
 vi.mock('@/composables/use-interest-rooms.js', async () => {
 	const { ref } = await import('vue');
 	return { useInterestRooms: () => ref([]) };
@@ -116,4 +119,21 @@ test('typing without suggestions keeps discovery usable and does not reload the 
 	await fireEvent.click(view.getByText(i18n.ts.notes));
 	expect(view.getByText(i18n.ts._communitySearch.trending)).toBeTruthy();
 	expect(api.mock.calls.filter(([path, params]) => path === 'hashtags/discover' && !params.query)).toHaveLength(1);
+});
+
+test.each([1, 2])('combines an exact topic with a unique work only (%i works)', async count => {
+	const works = Array.from({ length: count }, (_, i) => ({ id: 's' + i, title: '迷宫饭', tag: i ? '迷宫饭第二季' : '迷宫饭', category: 'anime', count: 0 }));
+	api.mockImplementation(async (path, params) => {
+		if (path === 'works/search') return works;
+		if (path === 'hashtags/discover' && params.query) return [{ tag: '迷宫饭' }];
+		return [];
+	});
+	stageSearch(router.current, '迷宫饭');
+	const view = mount();
+	await waitFor(() => expect(view.container.querySelectorAll('a[href^="/works/"]')).toHaveLength(count));
+	const link = view.container.querySelector('a[href="/works/s0"]');
+	const topic = view.container.querySelector('a[href="/tags/' + encodeURIComponent('迷宫饭') + '"]');
+	expect(topic).not.toBeNull();
+	expect(link).not.toBeNull();
+	expect(link?.closest('section') === topic?.closest('section')).toBe(count === 1);
 });

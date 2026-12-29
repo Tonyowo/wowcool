@@ -43,3 +43,11 @@ test('room links return to the interest group directory only when opened there',
 	expect(fromConversationList('/explore#groups', '/chat/user/abc')).toBe(false);
 	expect(fromConversationList('/explore#users', '/chat/room/abc')).toBe(false);
 });
+
+test('returns to the originating discovery view only from group rooms', () => {
+	for (const from of ['/explore#topics', '/explore#groups', '/explore#subscriptions', '/tags/迷宫饭', '/works/s2?section=discussion', '/search']) {
+		expect(fromConversationList(from, '/chat/room/r1')).toBe(true);
+		expect(fromConversationList(from, '/chat/user/u1')).toBe(false);
+	}
+	expect(fromConversationList('/works/s2/edit', '/chat/room/r1')).toBe(false);
+});

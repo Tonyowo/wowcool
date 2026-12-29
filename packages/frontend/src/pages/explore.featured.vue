@@ -62,7 +62,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkInput v-model="input" type="search" :maxLength="100" :placeholder="i18n.ts._community.searchRooms" :ariaLabel="i18n.ts._community.searchRooms" @enter="search">
 				<template #prefix><i class="ti ti-search" aria-hidden="true"></i></template>
 			</MkInput>
-			<MkButton rounded @click="search">{{ i18n.ts.search }}</MkButton>
+			<MkButton v-if="query && query === input.trim()" rounded @click="input = ''">{{ i18n.ts.reset }}</MkButton>
+			<MkButton v-else rounded :disabled="!input.trim()" @click="search">{{ i18n.ts.search }}</MkButton>
 		</div>
 		<MkPagination :key="query" :paginator="rooms">
 			<template #empty><MkResult type="empty" :text="i18n.ts._community.roomsEmpty"/></template>
@@ -70,7 +71,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div :class="$style.cards">
 					<div v-for="room in items" :key="room.id" :data-scroll-anchor="room.id" :class="$style.group">
 						<XRoom :room="room"/>
-						<MkA v-for="tag in relatedTopics(room.name)" :key="tag" :to="topicPath(tag)" class="_link _nowrap">#{{ tag }}</MkA>
+						<MkA v-for="tag in relatedTopics(room.name)" :key="tag" :to="topicPath(tag)" class="_link _nowrap">#{{ tag }} · {{ i18n.ts._kuping.discussion }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 					</div>
 				</div>
 			</template>
@@ -93,9 +94,9 @@ import MkPagination from '@/components/MkPagination.vue';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { topicBoards, topicNames, topicPath, topicQuery } from '@/utility/community-topics.js';
-import { roomMatchesTopic } from '@/composables/use-interest-rooms.js';
+import { applyRoomUpdate, roomMatchesTopic, useRoomUpdates } from '@/composables/use-interest-rooms.js';
 import { hiddenTopics } from '@/composables/use-search-suggestions.js';
-import { quickSearchTopics } from '@/utility/search-session.js';
+import { quickSearchTopics, rememberDiscoverySearch, returningDiscoverySearch } from '@/utility/search-session.js';
 import { misskeyApi, misskeyApiGet } from '@/utility/misskey-api.js';
 import { useRouter } from '@/router.js';
 import type { Interest } from '@/utility/community-growth.js';
@@ -171,10 +172,15 @@ const polls = markRaw(new Paginator('notes/polls/recommendation', {
 	params: { excludeChannels: true },
 }));
 const publicTopics = ref<string[]>([]);
-watch(canBrowseGroups, (allowed, _, cleanup) => {
-	if (!allowed || !$i || section.value !== 'groups') return;
+watch(() => canBrowseGroups.value && section.value === 'groups', (allowed, _, cleanup) => {
+	publicTopics.value = [];
+	if (!allowed || !$i) return;
 	const controller = new AbortController();
-	cleanup(() => controller.abort());
+	const timeout = window.setTimeout(() => controller.abort(), 8000);
+	cleanup(() => {
+		window.clearTimeout(timeout);
+		controller.abort();
+	});
 	const { signal } = controller;
 	void quickSearchTopics($i.id, async () => {
 		const rows = await misskeyApi('hashtags/discover', {}, undefined, signal);
@@ -182,19 +188,30 @@ watch(canBrowseGroups, (allowed, _, cleanup) => {
 	}, signal).then(names => {
 		const hidden = hiddenTopics();
 		if (!signal.aborted) publicTopics.value = names.filter(tag => !hidden.includes(tag));
-	}).catch(() => { /* Topic hints are optional. */ });
+	}).catch(() => { /* Topic hints are optional. */ }).finally(() => window.clearTimeout(timeout));
 }, { immediate: true });
 
 function relatedTopics(name: string) {
 	return publicTopics.value.filter(tag => roomMatchesTopic(name, tag)).slice(0, 1);
 }
 
-const input = ref('');
-const query = ref('');
+const restored = section.value === 'groups' && canBrowseGroups.value && $i ? returningDiscoverySearch($i.id) : undefined;
+const input = ref(restored ?? '');
+const query = ref(input.value);
 const rooms = computed(() => new Paginator('chat/rooms/discover', {
 	limit: 12,
 	params: { query: query.value || undefined },
 }));
+
+// The desktop directory stays mounted while the room is open.
+useRoomUpdates((id, patch) => {
+	if (section.value !== 'groups' || !canBrowseGroups.value) return;
+	if (!patch || (patch.discoverability && patch.discoverability !== 'public')) {
+		rooms.value.removeItem(id);
+	} else {
+		rooms.value.updateItem(id, room => applyRoomUpdate(room, patch));
+	}
+});
 
 useReadingPosition(useTemplateRef('rootEl'), () => interest.value?.id ?? (query.value && section.value === 'groups' ? undefined : section.value), () => {
 	const list = section.value === 'groups' ? rooms.value
@@ -206,6 +223,7 @@ useReadingPosition(useTemplateRef('rootEl'), () => interest.value?.id ?? (query.
 
 function search() {
 	query.value = input.value.trim();
+	if ($i && section.value === 'groups') rememberDiscoverySearch($i.id, query.value);
 }
 
 watch(input, value => {

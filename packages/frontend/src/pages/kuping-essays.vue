@@ -14,9 +14,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<small v-if="!work">{{ kp.essayLead }}</small>
 	<div v-if="open" :class="$style.actions">
 		<button v-if="discussion && work" class="_button" :class="feed.pill" :disabled="writing" @click="write()"><i class="_publishIcon" aria-hidden="true"></i> {{ i18n.ts._community.topicPost }}</button>
-		<button v-for="mode in (notes.length || busy || failed || more ? modes : [])" :key="mode" class="_button" :class="$style.sort" :aria-pressed="sort === mode" @click="changeSort(mode)">{{ mode === 'latest' ? kp.recentReviews : kp.popularReviews }}</button>
+		<button v-for="mode in (notes.length || busy || failed || more ? modes : [])" :key="mode" class="_button" :class="$style.sort" :aria-pressed="sort === mode" @click="sort !== mode && changeSort(mode)">{{ mode === 'latest' ? kp.recentReviews : kp.popularReviews }}</button>
 	</div>
-	<MkA v-if="discussion && work?.tag" :to="topicPath(work.tag)" class="_link" :class="$style.topic">#{{ work.tag }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+	<XTopicLink v-if="discussionTag" :tag="discussionTag" discussion/>
+	<XInterestRooms v-if="discussionTag" :rooms="groups"/>
 	<div v-if="open && !busy && !failed && !more && !notes.length" :class="$style.empty">{{ discussion ? kp.discussionHint : kp.essayEmpty }}</div>
 </section>
 <template v-if="open">
@@ -40,7 +41,10 @@ import { $i } from '@/i.js';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { discussionPost } from '@/utility/discussion-post.js';
-import { topicPath } from '@/utility/community-topics.js';
+import XInterestRooms from './interest-room-links.vue';
+import XTopicLink from './topic-link.vue';
+import { useInterestRooms } from '@/composables/use-interest-rooms.js';
+import { topicName } from '@/utility/community-topics.js';
 import { pleaseLogin } from '@/utility/please-login.js';
 import { useGlobalEvent } from '@/events.js';
 import { appendUnique, essayFooter, essayQuery, discussionQuery, isEssay, isReviewShare } from '@/utility/work-essay.js';
@@ -48,6 +52,8 @@ import feed from './community-feed.module.scss';
 
 const emit = defineEmits<{ ready: [] }>();
 const props = defineProps<{ work?: entities.WorksShowResponse; discussion?: boolean; order?: 'latest' | 'hot' | 'following' }>();
+const discussionTag = computed(() => props.discussion && props.work ? topicName(props.work.tag) : null);
+const groups = useInterestRooms(() => $i?.policies?.chatAvailability === 'available' ? discussionTag.value : null);
 const kp = i18n.ts._kuping;
 const modes = ['latest', 'popular'] as const;
 const sort = ref<typeof modes[number]>(props.work ? 'latest' : 'popular');
@@ -219,7 +225,6 @@ async function write(initialText = '', spoiler = false): Promise<string | undefi
 	font-size: 14px;
 	&[aria-pressed=true] { color: var(--MI_THEME-accent); background: var(--MI_THEME-accentedBg); }
 }
-.topic { display: inline-flex; align-items: center; min-height: 36px; font-size: 14px; overflow-wrap: anywhere; }
 .empty {
 	text-align: center;
 	padding: 20px 0;

@@ -4,7 +4,7 @@
  */
 
 import { expect, test } from 'vitest';
-import { fillRecommendations, recommendationFeed, editorialRun, catchUp, discussionPicks, rankInterests } from '@/utility/discussion-picks.js';
+import { fillRecommendations, recommendationFeed, editorialRun, plazaBreak, includeViewedCopies, catchUp, discussionPicks, rankInterests } from '@/utility/discussion-picks.js';
 
 const pool = ['film', 'film', 'anime', 'game'].map((tag, i) => ({ id: String(i), userId: String(i), tags: [tag] }));
 
@@ -168,4 +168,54 @@ test('deduplicates a news source even with a catalogue link but keeps distinct e
 		text: 'https://news.example/story?ep=' + ep + ' https://wowcool.moe/works/12345678-1234-1234-1234-123456789abc',
 	}));
 	expect(discussionPicks(rows, { limit: 3 })).toEqual([rows[0], rows[2]]);
+});
+
+test('offers only one early break after the first desk post without changing plaza order', () => {
+	const desk = { user: { username: 'game', host: null, verification: { kind: 'official' } } };
+	const member = { user: { username: 'game', host: 'remote.test' } };
+	const rows = [member, desk, desk, desk, desk];
+	expect(plazaBreak(rows)).toBe(1);
+	expect(plazaBreak(rows.slice(1))).toBe(0);
+	expect(plazaBreak([member, ...rows])).toBe(-1);
+	expect(plazaBreak([...rows.slice(0, 4), { ...desk, replyId: 'root' }])).toBe(-1);
+	expect(rows[0]).toBe(member);
+});
+
+test('recognizes the same linked article with reordered parameters, preserving editions and different files', () => {
+	const a = { ...pool[0], text: '[消息](https://example.org/story?season=2&ep=3&utm_source=feed)' };
+	const b = { ...pool[1], text: 'https://example.org/story?ep=3&season=2' };
+	const c = { ...pool[2], text: 'https://example.org/story?ep=4&season=2' };
+	const viewed = new Set([a.id]);
+	expect(includeViewedCopies([a, b, c], viewed)).toEqual(new Set([a.id, b.id]));
+	expect(viewed.size).toBe(1);
+	expect(discussionPicks([a, b, c], { limit: 3 })).toEqual([a, c]);
+	const images = pool.slice(0, 2).map(post => ({ ...post, text: '同一场漫展的系列插画，每晚画完一张发到这里，欢迎大家分享自己的作品。', fileIds: [post.id] }));
+	expect(discussionPicks(images, { limit: 2 })).toEqual(images);
+});
+
+test('rotates eligible authors and prioritizes unanswered matches only within the same feedback tier', () => {
+	const options = { interests: ['ＦＩＬＭ'], hidden: [], viewed: new Set<string>() };
+	const member = { ...pool[1], repliesCount: 0, user: { host: null } };
+	const news = { ...member, ...pool[0], user: { host: null, verification: { kind: 'official' } } };
+	expect(recommendationFeed([news], [member], options)).toEqual([member, news]);
+	expect(recommendationFeed([news], [member], { ...options, interests: [] })).toEqual([news, member]);
+	expect(recommendationFeed([news], [member], { ...options, viewed: new Set([member.id]) })).toEqual([news, member]);
+	const repeat = { ...pool[2], userId: pool[0].userId };
+	expect(discussionPicks([pool[0], pool[3], repeat, pool[1]], { limit: 4 })).toEqual([pool[0], pool[3], pool[1], repeat]);
+});
+
+test('a duplicate from a different author cannot resurface as an unread catch-up highlight', () => {
+	const text = '最近在练《天空之城》，听过很多版本，还是最喜欢最初的钢琴独奏。 #音乐';
+	const rows = returning.map((row, i) => ({ ...row, text: i === 0 || i === 3 ? text : null }));
+	expect(catchUp(rows, now - day, new Set(['0']), [], now).map(post => post.id)).toEqual(['2', '4']);
+});
+
+test('the same article can prompt different member reviews and a duplicate never replaces the return anchor', () => {
+	const source = ' https://example.org/story';
+	const first = { ...pool[0], text: '看完这段介绍又去翻了一遍原作，发现动画在最后一个镜头里藏了个彩蛋。' + source };
+	const other = { ...pool[1], text: '最喜欢原声里的木管乐器，画面里下起雨的时候，旋律也跟着慢了下来。' + source };
+	const copy = { ...first, id: 'copy', userId: 'other' };
+	const options = { interests: [], hidden: [], viewed: new Set<string>() };
+	expect(recommendationFeed([copy, other, first], [], options)).toEqual([copy, other]);
+	expect(recommendationFeed([copy, other, first], [], { ...options, returnRank: new Map([[first.id, 0]]) })).toEqual([first, other]);
 });

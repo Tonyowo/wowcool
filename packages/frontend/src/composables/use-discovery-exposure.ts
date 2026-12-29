@@ -17,6 +17,14 @@ export function recentDiscovery() {
 	ensureDay();
 	return new Set(recent);
 }
+
+function rememberCard(id: string) {
+	ensureDay();
+	recent.delete(id);
+	recent.add(id);
+	if (recent.size > 150) recent.delete(recent.values().next().value!);
+}
+
 const surface: InjectionKey<(id: string) => Surface | null> = Symbol('discovery');
 
 // In-memory only. No IDs are sent or saved across reloads/account changes.
@@ -110,7 +118,7 @@ function trackSummary(el: HTMLElement, note: entities.Note) {
 	observed.get(el)?.();
 	if (typeof IntersectionObserver === 'undefined') return;
 	observed.set(el, observeVisibleCard(el, () => {
-		ensureDay();
+		rememberCard(note.id);
 		countCard(note);
 	}));
 }
@@ -141,10 +149,7 @@ export function observeDiscovery(element: Readonly<Ref<Element | null>>, note: e
 			const location = surfaceFor(note.id);
 			if (!location || hidden.value) return;
 			counted = true;
-			ensureDay();
-			recent.delete(note.id);
-			recent.add(note.id);
-			if (recent.size > 150) recent.delete(recent.values().next().value!);
+			rememberCard(note.id);
 			// Cross-tab deduplication only. Keep home/recommendation counters comparable.
 			if (location === 'topics') return;
 			if (location === 'explore') {

@@ -7,6 +7,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/vue';
 import { h, KeepAlive, nextTick, ref } from 'vue';
 import { i18n } from '@/i18n.js';
+import { globalEvents } from '@/events.js';
 import ExploreHot from '@/pages/explore.hot.vue';
 import ExplorePicks from '@/pages/explore.picks.vue';
 import { recommendationFeedback } from '@/utility/recommendation-feedback.js';
@@ -336,6 +337,50 @@ test('topic search replaces the panel and restores focus without closing on IME 
 	expect(document.activeElement).toBe(search());
 });
 
+function showTopicFeed() {
+	return render(ExplorePicks, {
+		props: {
+			subscribed: ['art'], disabled: false, trends: ['film'], preferred: ['art'], searching: false, searchFailed: false,
+			activity: [{ tag: 'film', authors: 3, posts: 8, latest: 1, created: null, participated: false }],
+		},
+		global: { stubs: { MkLoading: true, MkError: true, MkResult: true, MkA: true } },
+	});
+}
+
+test.each([
+	{ personal: true, returning: false, expected: ['fresh', 'copy'] },
+	{ personal: true, returning: true, expected: ['seen', 'fresh'] },
+	{ personal: false, returning: false, expected: ['copy', 'fresh'] },
+])('topic copies respect exposure and the original anchor (personal: $personal, returning: $returning)', async ({ personal, returning, expected }) => {
+	const stored = 'topicPicks:reader';
+	localStorage.setItem(stored, JSON.stringify({ personal }));
+	try {
+		const base = { tags: ['film'], createdAt: new Date().toISOString(), repliesCount: 0 };
+		const text = '最近在练《天空之城》，听过很多版本，还是最喜欢最初的钢琴独奏。 #音乐';
+		if (returning) returnOrder.mockReturnValueOnce(['seen', 'fresh']);
+		api.mockResolvedValue([{ ...base, text, id: 'copy', userId: 'two' }, { ...base, text, id: 'seen', userId: 'one' },
+			{ ...base, id: 'fresh', userId: 'three' }]);
+		const view = showTopicFeed();
+		await view.findByText('fresh');
+		expect(Array.from(view.container.querySelectorAll<HTMLElement>('[data-scroll-anchor]'), item => item.dataset.scrollAnchor)).toEqual(expected);
+	} finally {
+		localStorage.removeItem(stored);
+	}
+});
+
+test('a topic deletion while waiting for the second source cannot reappear from either response', async () => {
+	const pending = Promise.withResolvers<unknown[]>();
+	const gone = { id: 'gone', userId: 'one', createdAt: new Date().toISOString(), repliesCount: 0 };
+	api.mockResolvedValueOnce([gone]).mockReturnValueOnce(pending.promise);
+	const view = showTopicFeed();
+	await nextTick();
+	expect(api).toHaveBeenCalledTimes(2);
+	globalEvents.emit('noteDeleted', 'gone');
+	pending.resolve([gone, { ...gone, id: 'keep', userId: 'two' }]);
+	await view.findByText('keep');
+	expect(view.queryByText('gone')).toBeNull();
+});
+
 test('topic returns keep expanded rows in order, respecting removals and resetting after a preference change', async () => {
 	const stored = 'topicPicks:reader';
 	localStorage.setItem(stored, JSON.stringify({ personal: true, hidden: ['skip'] }));
@@ -409,4 +454,28 @@ test.each([false, true])('a topic return keeps expanded rows through late subscr
 	expect(view.getByText(saved[14])).toBe(anchor);
 	preferred.value = ['new-choice'];
 	await waitFor(() => expect(anchors()).toHaveLength(12));
+});
+
+test('a viewed story cannot regain first place under a second ID, including a subscribed copy', async () => {
+	const text = '最近在练《天空之城》，听过很多版本，还是最喜欢最初的钢琴独奏。 #音乐';
+	const copy = { id: 'copy', userId: 'other', text, tags: ['music'] };
+	api.mockResolvedValueOnce([{ ...copy, id: 'seen' }]).mockResolvedValueOnce([copy, { id: 'fresh', userId: 'peer' }])
+		.mockResolvedValueOnce({ music: 'music' }).mockResolvedValueOnce({}).mockResolvedValueOnce([copy]);
+	const view = show();
+	await view.findByText('fresh');
+	await waitFor(() => expect(view.container.textContent).toBe('freshcopy'));
+});
+
+test('deletion during a slow optional request removes a card and prevents it from returning', async () => {
+	const pending = Promise.withResolvers<unknown[]>();
+	api.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: 'gone' }, { id: 'keep' }])
+		.mockResolvedValueOnce({}).mockResolvedValueOnce({}).mockReturnValueOnce(pending.promise);
+	const view = show();
+	await view.findByText('gone');
+	globalEvents.emit('noteDeleted', 'gone');
+	await nextTick();
+	expect(view.queryByText('gone')).toBeNull();
+	pending.resolve([]);
+	await waitFor(() => expect(view.emitted().busy?.at(-1)).toEqual([false]));
+	expect(view.container.textContent).toBe('keep');
 });

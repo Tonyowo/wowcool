@@ -71,13 +71,14 @@ import MkButton from '@/components/MkButton.vue';
 import MkNote from '@/components/MkNote.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
 import { globalEvents, useGlobalEvent } from '@/events.js';
+import { rememberDiscoverySearch, returningDiscoverySearch } from '@/utility/search-session.js';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { toast } from '@/os.js';
 import { suggestedTopics, topicBoards, topicNames, topicPath, topicQuery } from '@/utility/community-topics.js';
 import { useEventVisibility } from '@/composables/use-event-visibility.js';
-import { discussionPicks, rankInterests } from '@/utility/discussion-picks.js';
+import { discussionPicks, includeViewedCopies, rankInterests } from '@/utility/discussion-picks.js';
 import { provideDiscovery, recentDiscovery } from '@/composables/use-discovery-exposure.js';
 import { recommendationReturnOrder } from '@/composables/use-reading-position.js';
 import { authorFilter } from '@/utility/author-filter.js';
@@ -93,12 +94,13 @@ const communityHome = inject('communityHome', ref(false));
 const labels = i18n.ts._communityGrowth;
 const topics = i18n.ts._community;
 const settings = ref(false);
-const browse = ref(false);
+const browse = ref(!!($i && returningDiscoverySearch($i.id)));
 const searchToggle = useTemplateRef('searchToggle');
 
 async function closeSearch(event?: KeyboardEvent) {
 	if (event?.isComposing || event?.keyCode === 229) return;
 	event?.preventDefault();
+	if ($i) rememberDiscoverySearch($i.id, '');
 	browse.value = false;
 	await nextTick();
 	searchToggle.value?.focus({ preventScroll: true });
@@ -147,8 +149,10 @@ const recent = computed(() => $i ? boards.value.active.slice(0, 20).map(row => r
 const manageable = computed(() => [...new Set([...hidden.value, ...interests.value, ...props.trends, ...posts.value.flatMap(n => n.tags ?? [])])]);
 const candidates = shallowRef<entities.Note[]>([]);
 const posts = computed(() => candidates.value.filter(post => allowed(post) && !authorFilter.excludes(post.userId)));
+const removed = new Set<string>();
 useGlobalEvent('noteDeleted', id => {
-	candidates.value = candidates.value.filter(post => post.id !== id);
+	if (request) removed.add(id);
+	if (candidates.value.some(post => post.id === id)) candidates.value = candidates.value.filter(post => post.id !== id);
 });
 const suggestions = computed(() => {
 	const related = posts.value.filter(n => n.tags?.some(t => interests.value.includes(t))).flatMap(n => n.tags ?? []);
@@ -170,6 +174,8 @@ watch(() => JSON.stringify([personal.value, hidden.value]), () => { returnOrder 
 
 async function load() {
 	request?.abort();
+	request = undefined;
+	removed.clear();
 	if (props.searchFailed && !interests.value.length) {
 		pending.value = true;
 		emit('retry');
@@ -194,26 +200,31 @@ async function load() {
 		const feedback = recommendationFeedback($i?.id ?? 'guest').items.value;
 		const skipped = new Set(feedback.map(rule => rule.post));
 		const reduced = new Set(feedback.flatMap(rule => rule.tag ? [rule.tag] : []));
-		const viewed = viewedPosts(personal.value ? $i?.id : undefined);
+		const viewed = personal.value && $i ? viewedPosts($i.id) : new Set<string>();
 		if (personal.value && $i) for (const id of recentDiscovery()) viewed.add(id);
-		const mixed = topicMix(matches, trending, hidden.value).filter(post => !post.deletedAt && !skipped.has(post.id) && allowed(post) && !authorFilter.excludes(post.userId));
+		const mixed = topicMix(matches, trending, hidden.value).filter(post => !removed.has(post.id) && !post.deletedAt && !skipped.has(post.id) && allowed(post) && !authorFilter.excludes(post.userId));
 		const rankedPosts = personal.value && $i
 			? rankInterests(mixed.filter(post => post.userId !== $i?.id), props.preferred, interests.value)
 			: mixed;
+		// Keep the returning reader's exact post when two authors shared the same story.
+		const order = new Map(restore.map((id, index) => [id, index]));
+		const byAnchor = (a: entities.Note, b: entities.Note) => (order.get(a.id) ?? order.size) - (order.get(b.id) ?? order.size);
+		if (order.size) rankedPosts.sort(byAnchor);
 		const next = discussionPicks(rankedPosts, {
-			limit: mixed.length, hidden: hidden.value, viewed, reduced,
+			limit: mixed.length, hidden: hidden.value, viewed: includeViewedCopies(rankedPosts, viewed), reduced,
 		});
-		if (restore.length) {
-			const order = new Map(restore.map((id, index) => [id, index]));
-			next.sort((a, b) => (order.get(a.id) ?? order.size) - (order.get(b.id) ?? order.size));
-		}
+		if (order.size) next.sort(byAnchor);
 		candidates.value = next;
 		count.value = restore.length ? Math.max(count.value, restore.length) : 12;
 	} catch {
 		if (controller === request) failed.value = true;
 	} finally {
 		window.clearTimeout(timer);
-		if (controller === request) pending.value = false;
+		if (controller === request) {
+			request = undefined;
+			removed.clear();
+			pending.value = false;
+		}
 	}
 }
 

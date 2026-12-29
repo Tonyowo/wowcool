@@ -180,3 +180,22 @@ test('the setup step keeps selected rows in place across background changes but 
 	expect(view.queryByText('one')).toBeNull();
 	expect(view.getByText('two')).toBe(second);
 });
+
+test('plaza picks prefer subscriptions, keep the current summary stable and respect opt-out', async () => {
+	const rows = [note('plain'), note('more'), { ...note('music'), tags: ['music'] }];
+	api.mockResolvedValue(rows);
+	const view = plaza();
+	await view.findAllByText('plain');
+	await view.rerender({ topics: ['music'] });
+	expect(view.getAllByRole('link')[0].getAttribute('href')).toBe('/notes/music');
+	recent.add('music');
+	localStorage.setItem('feedSeen:me', JSON.stringify({ ids: ['music'] }));
+	await view.rerender({ notes: [note('loaded')] });
+	expect(view.getAllByRole('link')[0].getAttribute('href')).toBe('/notes/music');
+	view.unmount();
+	localStorage.setItem('topicPicks:me', JSON.stringify({ personal: false }));
+	const anonymous = plaza();
+	await anonymous.findAllByText('plain');
+	await anonymous.rerender({ topics: ['music'] });
+	expect(anonymous.queryByText('music')).toBeNull();
+});

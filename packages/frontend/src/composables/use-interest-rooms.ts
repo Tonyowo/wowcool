@@ -5,6 +5,7 @@
 
 import { computed, inject, onActivated, onDeactivated, ref, shallowRef, watch, watchEffect } from 'vue';
 import type { entities } from 'misskey-js';
+import { parseEpisode } from '@/utility/watchlist.js';
 import { DI } from '@/di.js';
 import { $i } from '@/i.js';
 import { useGlobalEvent } from '@/events.js';
@@ -32,7 +33,7 @@ export function roomStatus(room: entities.ChatRoom) {
 // Search also matches substrings of descriptions. Only link an explicit title or a full group name.
 export function roomMatchesTopic(name: string, tag: string) {
 	const title = tag.trim().normalize('NFKC').toLowerCase();
-	if ([...title].length < 2) return false;
+	if ([...title].length < 2 || parseEpisode(title)) return false;
 	const group = name.trim().normalize('NFKC').toLowerCase();
 	const subject = group.replace(/^哇酷\s*/u, '').replace(/\s*(?:交流|同好|讨论|討論)群$/u, '').trim();
 	// Allow broad hobbies in club names, but never infer a work or season by substring.
@@ -41,16 +42,37 @@ export function roomMatchesTopic(name: string, tag: string) {
 	return group === title || subject === title || subject === '《' + title + '》' || subject === title + '影视';
 }
 
-export function useInterestRooms(source: () => boolean | string | null | undefined) {
+export function applyRoomUpdate(room: entities.ChatRoom, patch: Partial<entities.ChatRoom>) {
+	const updated = { ...room, ...patch };
+	// Join/leave signals may arrive twice, with or without the server's count.
+	if (patch.memberCount == null && patch.isJoined != null && patch.isJoined !== !!room.isJoined) {
+		updated.memberCount = Math.max(1, room.memberCount + (patch.isJoined ? 1 : -1));
+	}
+	return updated;
+}
+
+export function useRoomUpdates(updateRoom: (id: string, patch: Partial<entities.ChatRoom> | null) => void) {
+	useGlobalEvent('chatRoomUpdated', ({ roomId, patch }) => updateRoom(roomId, patch));
+	useGlobalEvent('chatJoinRequestResolved', ({ roomId, accepted }) => updateRoom(roomId, { isJoined: accepted, joinRequestExists: false }));
+	useGlobalEvent('chatHomeInvalidated', ({ roomId, reason }) => {
+		if (roomId && reason === 'room-left') updateRoom(roomId, { isJoined: false });
+		if (roomId && reason === 'room-deleted') updateRoom(roomId, null);
+	});
+}
+
+export function useInterestRooms(source: () => boolean | string | null | undefined, loading = ref(false)) {
 	const candidates = shallowRef<entities.ChatRoom[]>([]);
 	// Events may arrive before the directory. Replay them in order over the snapshot.
 	let pending: Map<string, (Partial<entities.ChatRoom> | null)[]> | undefined;
 
 	watch(source, async (enabled, _, onCleanup) => {
 		candidates.value = [];
+		loading.value = false;
 		if (!enabled || !$i) return;
 		const viewer = $i.id;
 		const tag = typeof enabled === 'string' ? enabled : null;
+		if (tag != null && (tag.length > 100 || [...tag].length < 2 || parseEpisode(tag))) return;
+		loading.value = true;
 		const controller = new AbortController();
 		pending = new Map();
 		const changes = pending;
@@ -68,6 +90,7 @@ export function useInterestRooms(source: () => boolean | string | null | undefin
 		]);
 		window.clearTimeout(timer);
 		if (pending !== changes) return;
+		loading.value = false;
 		pending = undefined;
 		if ($i?.id !== viewer) return;
 		const merged = new Map(directory.map(room => [room.id, room]));
@@ -81,20 +104,11 @@ export function useInterestRooms(source: () => boolean | string | null | undefin
 					merged.delete(id);
 					break;
 				}
-				merged.set(id, applyUpdate(room, patch));
+				merged.set(id, applyRoomUpdate(room, patch));
 			}
 		}
 		candidates.value = [...merged.values()].filter(room => room.discoverability === 'public');
 	}, { immediate: true });
-
-	function applyUpdate(room: entities.ChatRoom, patch: Partial<entities.ChatRoom>) {
-		const updated = { ...room, ...patch };
-		// Join/leave signals may arrive twice, with or without the server's count.
-		if (patch.memberCount == null && patch.isJoined != null && patch.isJoined !== !!room.isJoined) {
-			updated.memberCount = Math.max(1, room.memberCount + (patch.isJoined ? 1 : -1));
-		}
-		return updated;
-	}
 
 	function updateRoom(roomId: string, patch: Partial<entities.ChatRoom> | null) {
 		if (pending) {
@@ -105,16 +119,11 @@ export function useInterestRooms(source: () => boolean | string | null | undefin
 		}
 		if (!candidates.value.some(room => room.id === roomId)) return;
 		candidates.value = patch
-			? candidates.value.map(room => room.id === roomId ? applyUpdate(room, patch) : room)
+			? candidates.value.map(room => room.id === roomId ? applyRoomUpdate(room, patch) : room)
 			: candidates.value.filter(room => room.id !== roomId);
 	}
 
-	useGlobalEvent('chatRoomUpdated', ({ roomId, patch }) => updateRoom(roomId, patch));
-	useGlobalEvent('chatJoinRequestResolved', ({ roomId, accepted }) => updateRoom(roomId, { isJoined: accepted, joinRequestExists: false }));
-	useGlobalEvent('chatHomeInvalidated', ({ roomId, reason }) => {
-		if (roomId && reason === 'room-left') updateRoom(roomId, { isJoined: false });
-		if (roomId && reason === 'room-deleted') updateRoom(roomId, null);
-	});
+	useRoomUpdates(updateRoom);
 	useGlobalEvent('authorExcluded', id => {
 		candidates.value = candidates.value.filter(room => room.ownerId !== id);
 	});

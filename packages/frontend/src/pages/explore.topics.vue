@@ -47,9 +47,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</XPicks>
 	<template v-else>
 		<div :class="$style.searchBar">
-			<MkInput v-model="input" type="search" :autofocus="!!sharedSubscriptions" :placeholder="i18n.ts._community.topicsSearch" :ariaLabel="i18n.ts._community.topicsSearch" large @enter="openTopic">
+			<MkInput v-model="input" type="search" :autofocus="!!sharedSubscriptions && !restored" :placeholder="i18n.ts._community.topicsSearch" :ariaLabel="i18n.ts._community.topicsSearch" large @enter="openTopic">
 				<template #prefix><i class="ti ti-search" aria-hidden="true"></i></template>
-				<template v-if="term" #suffix>
+				<template v-if="term && !results.includes(term)" #suffix>
 					<button type="button" class="_button" :class="$style.open" :aria-label="i18n.ts._community.topicTitle + ' #' + term" @click="openTopic"><i class="ti ti-arrow-right" aria-hidden="true"></i></button>
 				</template>
 			</MkInput>
@@ -60,7 +60,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkInfo v-if="input.trim() && !term" warn>{{ i18n.ts._community.invalidTopic }}</MkInfo>
 			<template v-else>
 				<div v-for="tag in results" :key="tag" :class="$style.row">
-					<MkA :to="topicPath(tag)" :class="$style.name">
+					<MkA :to="topicPath(tag)" :class="$style.name" @click.capture="rememberResult">
 						<XDiscoveryCover :src="covers?.get(tag)?.image" :class="styles.cover" icon="ti ti-hash" lazy/>
 						<b class="_nowrap">{{ tag }}</b>
 					</MkA>
@@ -78,11 +78,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 						{{ topics.includes(tag) ? i18n.ts._community.followingTopic : i18n.ts._community.subscriptions }}
 					</button>
 				</div>
-				<MkLoading v-if="searching"/>
+				<MkLoading v-if="searching || (roomsLoading && !results.length)"/>
 				<MkError v-else-if="searchFailed" @retry="search"/>
-				<MkResult v-else-if="!results.length" type="empty" emptyIcon="ti-hash" :text="term ? i18n.ts._communitySearch.empty : i18n.ts._community.topicsEmpty">
+				<MkResult v-else-if="!results.length && !groups.length" type="empty" emptyIcon="ti-hash" :text="term ? i18n.ts._communitySearch.empty : i18n.ts._community.topicsEmpty">
 					<MkA v-if="$i && term" class="_link" :to="topicPath(term)">{{ i18n.ts._community.topicPost }} #{{ term }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 				</MkResult>
+				<div v-if="groups.length" @click.capture="rememberResult">
+					<XInterestRooms :rooms="groups"/>
+				</div>
 			</template>
 		</section>
 	</template>
@@ -90,6 +93,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import XInterestRooms from './interest-room-links.vue';
+import { useInterestRooms } from '@/composables/use-interest-rooms.js';
 import XDiscoveryCover from './discovery-cover.vue';
 import { discussionLabel } from '@/utility/discussion-post.js';
 import XPicks from './explore.picks.vue';
@@ -103,6 +108,7 @@ import MkInput from '@/components/MkInput.vue';
 import MkNotesTimeline from '@/components/MkNotesTimeline.vue';
 import { useTopicCovers } from '@/composables/use-topic-covers.js';
 import { useTopicSubscriptions } from '@/composables/use-topic-subscriptions.js';
+import { rememberDiscoverySearch, returningDiscoverySearch } from '@/utility/search-session.js';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { useRouter } from '@/router.js';
@@ -140,11 +146,19 @@ async function remove(tag: string) {
 	if (!topics.value.length) managing.value = false;
 }
 
-const input = ref(props.initialQuery ?? '');
+const restored = props.sharedSubscriptions && $i ? returningDiscoverySearch($i.id) : undefined;
+const input = ref(props.initialQuery ?? restored ?? '');
+watch(input, () => {
+	if (props.sharedSubscriptions && $i) rememberDiscoverySearch($i.id, '');
+});
 watch(() => props.initialQuery, value => { input.value = value ?? ''; });
 const term = computed(() => topicName(input.value));
 const searching = ref(false);
 const searchFailed = ref(false);
+// Wait for the debounced query. The discovery board and the subscription feed never issue room searches.
+const resolvedTerm = ref<string | null>(null);
+const roomsLoading = ref(false);
+const groups = useInterestRooms(() => !props.discover && !props.subscriptions && $i?.policies?.chatAvailability === 'available' ? resolvedTerm.value : null, roomsLoading);
 const results = ref<string[]>([]);
 const activity = ref<TopicActivity[]>([]);
 const workIndex = computed(() => {
@@ -200,7 +214,13 @@ watch(() => JSON.stringify(updateTags.value), () => { discussionLinks.value = ne
 let request: AbortController | undefined;
 let timer: number | undefined;
 
+function rememberResult(event?: MouseEvent) {
+	if (event && !(event.target instanceof Element && event.target.closest('a[href]'))) return;
+	if (props.sharedSubscriptions && $i && term.value) rememberDiscoverySearch($i.id, input.value);
+}
+
 function openTopic() {
+	rememberResult();
 	if (term.value) router.push('/tags/:tag', { params: { tag: term.value } });
 }
 
@@ -217,6 +237,7 @@ async function search() {
 				: await misskeyApi('hashtags/discover', tag ? { query: tag } : {}, undefined, current.signal);
 			if (request !== current) return;
 			activity.value = rows;
+			resolvedTerm.value = tag;
 			const visible = tag || props.discover ? rows : [...rows].sort((a, b) => b.latest - a.latest).slice(0, 15);
 			results.value = topicNames(visible.map(row => row.tag));
 			return;
@@ -245,6 +266,7 @@ watch([input, () => props.subscriptions], () => {
 	request?.abort();
 	request = undefined;
 	searchFailed.value = false;
+	resolvedTerm.value = null;
 	results.value = [];
 	searching.value = false;
 	if (props.subscriptions || (input.value.trim() && !term.value)) return;

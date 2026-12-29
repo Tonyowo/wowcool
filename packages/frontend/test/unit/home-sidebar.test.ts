@@ -63,6 +63,7 @@ describe('topic room links', () => {
 		expect(roomMatchesTopic('夏日摄影社', '摄影')).toBe(true);
 		expect(roomMatchesTopic('夏日摄影社', '夏日')).toBe(false);
 		expect(roomMatchesTopic('哇酷《鬼灭之刃第二季》交流群', '鬼灭之刃')).toBe(false);
+		expect(roomMatchesTopic('哇酷《迷宫饭_ep12》交流群', '迷宫饭_ep12')).toBe(false);
 		expect(roomMatchesTopic('讨论群', '')).toBe(false);
 	});
 
@@ -426,4 +427,31 @@ describe('community home sidebar', () => {
 			expect(view.container.querySelector('a[href="' + href + '"]')).toBeTruthy();
 		}
 	});
+});
+
+test('sidebar leads with matching members, retains the desk in rotation and respects hidden secondary tags', async () => {
+	const key = 'topicPicks:viewer';
+	localStorage.setItem(key, JSON.stringify({ personal: true, hidden: ['film'] }));
+	const rows = ['one', 'two', 'desk', 'unrelated', 'hidden', 'three'].map(id => {
+		const user = { username: id, id, host: null, verification: id === 'desk' ? { kind: 'official' } : null };
+		const tag = id === 'unrelated' ? null : 'art';
+		return { user, tag, note: tag ? { user, id, userId: id, text: id, tags: id === 'hidden' ? ['art', 'film_ep2'] : ['art'] } : null };
+	});
+	getUsers.mockImplementation(async endpoint => endpoint === 'i/registry/get-all' ? { art: 'art', film: 'film', ep: 'film_ep2' } :
+		endpoint === 'users/discovery' ? rows : []);
+	try {
+		const view = render(HomeSidebar, options);
+		await view.findByRole('button', { name: 'three' });
+		expect(view.queryByRole('button', { name: 'desk' })).toBeNull();
+		await fireEvent.click(view.getByRole('button', { name: i18n.ts._communityGrowth.next }));
+		expect(view.getByRole('button', { name: 'desk' })).toBeTruthy();
+		expect(view.queryByRole('button', { name: 'hidden' })).toBeNull();
+		route.value = { route: { path: '/search' }, props: new Map() };
+		await nextTick();
+		expect(view.queryByText('#film')).toBeNull();
+		expect(view.queryByText('#film_ep2')).toBeNull();
+		expect(getUsers.mock.calls.find(([name]) => name === 'users/discovery')?.[1].interests).toEqual(['art']);
+	} finally {
+		localStorage.removeItem(key);
+	}
 });

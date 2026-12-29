@@ -36,7 +36,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkA class="_nowrap" :to="'/works/' + item.id">{{ item.title }}</MkA>
 				<MkWorkInterest :work="item"/>
 				<MkA v-if="item.hasSubtitles && catalogueCategory(item.category, item.parent) !== 'game'" :to="'/works/' + item.id + '?section=subtitles'" :aria-label="item.title + ' · ' + i18n.ts._subtitles.title"><i class="ti ti-badge-cc" aria-hidden="true"></i> {{ i18n.ts._subtitles.title }}</MkA>
-				<MkA :to="'/works/' + item.id + '?section=discussion'" :aria-label="item.title + ' · ' + kp.discussion"><i class="ti ti-messages" aria-hidden="true"></i> {{ kp.discussion }}</MkA>
+				<MkA :to="'/works/' + item.id + '?section=discussion'" :aria-label="editionTitle(item) + ' · ' + kp.discussion"><i class="ti ti-messages" aria-hidden="true"></i> {{ kp.discussion }}</MkA>
 			</div>
 		</section>
 		<section v-if="spotlight.length" class="_panel" :class="$style.section">
@@ -177,7 +177,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<small v-if="work.episodes && isSeries(work.category, work.parent)" class="_link">{{ fmt.available({ n: work.episodes }) }}</small>
 						</span>
 					</MkA>
-					<MkWorkInterest :work="work"/>
+					<div v-if="searchTerm" :class="$style.matchActions">
+						<MkWorkInterest :work="work"/>
+						<MkA :to="'/works/' + work.id + '?section=discussion'" class="_link" :aria-label="editionTitle(work) + ' · ' + kp.discussion">{{ kp.discussion }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+					</div>
+					<MkWorkInterest v-else :work="work"/>
 				</div>
 			</div>
 			<MkLoading v-if="loading"/>
@@ -198,7 +202,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { mediaLine, seasonLabel } from './kuping-media.js';
+import { editionTitle, mediaLine, seasonLabel } from './kuping-media.js';
 import XEssays from './kuping-essays.vue';
 import XWorkAlerts from '@/pages/kuping-alerts.vue';
 import { catalogueCategory, catalogueName, catalogueCategories } from '@/utility/interest-directory.js';
@@ -771,12 +775,19 @@ definePage(() => ({ title: kp.name, icon: 'ti ti-star' }));
 	p { margin: 6px 0 12px; line-height: 1.7; }
 }
 .grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 20px 14px; }
+.matchActions {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	max-width: 7em;
+	> a { display: flex; align-items: center; min-height: 44px; font-size: .92rem; }
+}
 .matches {
 	.pick {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) auto;
 		align-items: center;
-		> button { margin-top: 0; max-width: 7em; }
+		column-gap: 8px;
 		& + .pick { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--MI_THEME-divider); }
 	}
 	.tile {

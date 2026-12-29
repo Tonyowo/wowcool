@@ -11,7 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<small v-if="filter === 'popular'">{{ labels.filterHint }}</small>
 	</div>
-	<MkLoading v-if="pending && !sections.length"/>
+	<MkLoading v-if="(pending || roomsLoading) && !sections.length"/>
 	<MkError v-else-if="!sections.length && failures.length" @retry="retryFailures"/>
 	<MkResult v-else-if="!sections.length" type="empty" :emptyIcon="topicFeed ? 'ti-messages' : 'ti-search'" :text="topicFeed ? i18n.ts.noNotes : labels.empty">
 		<MkA v-if="mixed && !topicFeed" class="_link" to="/explore#topics">{{ i18n.ts._community.findTopics }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
@@ -24,10 +24,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 	<section v-for="section in sections" :key="section.key" class="_gaps_s" :class="section.key === 'topics' || section.key === 'users' || section.key === 'works' ? ['_panel', $style.panel] : $style.list">
 		<div v-if="mixed" :class="$style.row">
-			<strong><i class="ti" :class="section.icon" aria-hidden="true"></i>{{ section.key === 'notes' ? i18n.ts._communityLayout.relatedPosts : section.key === 'topics' && !tags.items.length ? i18n.ts._community.publicRooms : section.title }}</strong>
+			<strong><i class="ti" :class="section.key === 'topics' && !tags.items.length ? 'ti-users-group' : section.icon" aria-hidden="true"></i>{{ section.key === 'notes' ? i18n.ts._communityLayout.relatedPosts : section.key === 'topics' && !tags.items.length ? i18n.ts._community.publicRooms : section.title }}</strong>
 			<button v-if="section.more" class="_textButton" @click="emit('select', section.key)">{{ labels.seeAll }} <i class="ti ti-chevron-right" aria-hidden="true"></i></button>
 		</div>
-		<template v-if="section.key === 'topics'">
+		<template v-if="section.key === 'topics' && tags.items.length">
 			<MkInfo v-if="failed" warn>{{ i18n.ts._community.topicSyncError }} <button class="_textButton" @click="refresh">{{ i18n.ts.retry }}</button></MkInfo>
 			<div v-for="tag in topicNames(tags.items)" :key="tag" :data-scroll-anchor="`topic-${tag}`" :class="$style.item">
 				<MkA :class="$style.topic" :to="topicPath(tag)">
@@ -42,10 +42,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 					{{ topics.includes(tag) ? i18n.ts._community.followingTopic : i18n.ts._community.subscriptions }}
 				</button>
 			</div>
-			<MkA v-for="room in rooms" :key="room.id" :class="$style.room" :to="'/chat/room/' + room.id">
-				<i class="ti ti-users-group" aria-hidden="true"></i><strong class="_nowrap">{{ room.name }}</strong>
-				<small>{{ i18n.ts._community.publicRooms }} · {{ roomStatus(room) }}</small>
-			</MkA>
 		</template>
 		<template v-else-if="section.key === 'users'">
 			<div v-for="user in users.items" :key="user.id" :data-scroll-anchor="user.id" :class="$style.item">
@@ -71,9 +67,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<small v-if="work.count >= minimumRatings"><b>★</b> {{ work.average.toFixed(1) }}</small>
 					</span>
 				</MkA>
-				<MkA v-if="work.tag && (!mixed || !tags.items.includes(work.tag))" :to="topicPath(work.tag)" :class="$style.discuss">{{ i18n.ts._kuping.discussion }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+				<MkA v-if="work.tag && !combined && (!mixed || !tags.items.includes(work.tag))" :to="topicPath(work.tag)" :class="$style.discuss">{{ i18n.ts._kuping.discussion }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 			</div>
 		</template>
+		<XTopicLink v-if="combined && section.key === 'works'" :tag="combined" :subscriptions="subscriptions"/>
+		<XInterestRooms v-if="section.key === (combined ? 'works' : 'topics')" :rooms="rooms"/>
 		<MkError v-if="!mixed && section.error" @retry="section.load"/>
 		<MkButton v-else-if="!mixed && section.more" rounded center :disabled="section.busy" @click="section.load">{{ section.key !== 'notes' ? i18n.ts.loadMore : labels.morePosts }}</MkButton>
 	</section>
@@ -81,6 +79,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import XTopicLink from './topic-link.vue';
+import XInterestRooms from './interest-room-links.vue';
 import XDiscoveryCover from './discovery-cover.vue';
 import feed from './community-feed.module.scss';
 import type { TopicCover } from '@/composables/use-topic-covers.js';
@@ -97,7 +97,7 @@ import { seasonLabel } from './kuping-media.js';
 import { catalogueName } from '@/utility/interest-directory.js';
 import MkFollowButton from '@/components/MkFollowButton.vue';
 import { useTopicSubscriptions } from '@/composables/use-topic-subscriptions.js';
-import { useInterestRooms, roomStatus } from '@/composables/use-interest-rooms.js';
+import { useInterestRooms } from '@/composables/use-interest-rooms.js';
 import { searchTerms } from '@/utility/search-session.js';
 import { topicNames, topicQuery, topicPath } from '@/utility/community-topics.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -114,8 +114,10 @@ const labels = i18n.ts._communitySearch;
 const mixed = props.tab === 'all';
 const limit = mixed ? 3 : 15;
 const { tag, text: query, workQuery, handle: explicitUser, hashtag: explicitTopic, quoted } = searchTerms(props.query);
-const { topics, failed, saving, loading, refresh, toggle } = useTopicSubscriptions(() => !!tag && (mixed || props.tab === 'topics'));
-const rooms = useInterestRooms(() => mixed && !props.topicFeed && $i?.policies?.chatAvailability === 'available' && tag && tag.length <= 100 && [...tag].length >= 2 ? tag : null);
+const subscriptions = useTopicSubscriptions(() => !!tag && (mixed || props.tab === 'topics'));
+const { topics, failed, saving, loading, refresh, toggle } = subscriptions;
+const roomsLoading = ref(false);
+const rooms = useInterestRooms(() => (mixed || props.tab === 'topics') && !props.topicFeed && $i?.policies?.chatAvailability === 'available' ? tag : null, roomsLoading);
 const scopes = explicitUser ? ['users', 'notes']
 	: explicitTopic ? ['topics', 'notes']
 		: quoted ? ['works', 'topics', 'notes']
@@ -202,7 +204,10 @@ const notes = section<entities.Note>('notes', (signal, _, last) => {
 });
 const works = section('works', (signal, offset) => misskeyApi('works/search', { query: workQuery, limit, offset }, undefined, signal));
 const results = explicitUser ? [users, notes, tags, works] : explicitTopic ? [tags, works, notes, users] : [works, tags, users, notes];
-const sections = computed(() => results.filter(s => s.items.length || (s.key === 'topics' && rooms.value.length)));
+// Only combine a one-to-one result. A common title or a substring is not an edition identifier.
+const combined = computed(() => mixed && tag && works.items.length === 1 && !works.more && works.items[0].tag === tag &&
+	tags.items.length === 1 && !tags.more && tags.items[0] === tag ? tag : null);
+const sections = computed(() => results.filter(s => s.key === 'topics' ? !combined.value && (s.items.length || rooms.value.length) : s.items.length));
 const failures = computed(() => results.filter(s => s.error));
 
 function retryFailures() {
@@ -242,15 +247,6 @@ useReadingPosition(useTemplateRef('rootEl'), () => props.session, () => {
 .list .row { margin: -6px 16px -10px; }
 .row strong i { margin-inline-end: 7px; color: var(--MI_THEME-accent); }
 
-.room {
-	display: flex;
-	gap: 8px;
-	align-items: center;
-	min-height: 44px;
-	i { color: var(--MI_THEME-accent); }
-	small { margin-inline-start: auto; flex: none; color: var(--MI_THEME-muted); }
-}
-.item + .room { border-top: 1px solid var(--MI_THEME-divider); }
 .poster { flex: none; width: 60px; }
 .work {
 	min-width: 0;
