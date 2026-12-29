@@ -50,7 +50,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div v-if="tab === 'saved' || records.length || query" :class="$style.tools">
 			<span v-if="tab === 'saved'" :title="i18n.ts._community.privateSaves">
 				<i class="ti ti-lock" aria-hidden="true"></i>
-				<span :class="{ [$style.privacy]: !art && records.length > 1 }">{{ i18n.ts._community.privateSaves }}</span>
+				<span>{{ i18n.ts._community.privateSaves }}</span>
 			</span>
 			<div v-if="!art && (records.length || query)" :class="$style.filter">
 				<i class="ti ti-search" aria-hidden="true"></i>
@@ -163,7 +163,8 @@ import { removeActivityNote } from '@/utility/community-content.js';
 import { onAppResume } from '@/utility/app-resume.js';
 import { Paginator } from '@/utility/paginator.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { canRemember } from '@/utility/community-history.js';
+import { useRelationshipRefresh } from './user/relationship-cache.js';
+import { canRemember, dependsOnRelationship } from '@/utility/community-history.js';
 import { useCommunityHistory } from '@/composables/use-community-history.js';
 import { changeFavorite } from '@/composables/use-note-favorite.js';
 import { useNoteReaction } from '@/composables/use-note-reaction.js';
@@ -370,11 +371,36 @@ async function refreshActivity() {
 	}
 }
 
-const stopResume = onAppResume(refreshActivity);
+function refreshAccess() {
+	if (props.art || tab.value === 'history') return;
+	// A request in flight may still have the old audience. Invalidate its
+	// generation before it can append previously accessible rows.
+	const list = paginator.value;
+	if (list.fetching.value || list.fetchingOlder.value || list.fetchingNewer.value) {
+		void list.reload();
+		return;
+	}
+	for (const row of records.value) {
+		if (row.note && dependsOnRelationship(row.note)) list.removeItem(row.id);
+	}
+	if (list.items.value.length > 100) void list.reload();
+	else void refreshActivity();
+}
+
+function refreshOnReturn() {
+	if (!active.value) return;
+	const list = paginator.value;
+	const pending = list.fetching.value || list.fetchingOlder.value || list.fetchingNewer.value;
+	if (!props.art && tab.value !== 'history' && (pending || records.value.some(row => row.note && dependsOnRelationship(row.note)))) refreshAccess();
+	else void refreshActivity();
+}
+
+useRelationshipRefresh(refreshAccess, true, true);
+const stopResume = onAppResume(refreshOnReturn);
 onActivated(() => {
 	const returning = !active.value;
 	active.value = true;
-	if (returning) void refreshActivity();
+	if (returning) refreshOnReturn();
 });
 onDeactivated(() => {
 	active.value = false;
@@ -445,20 +471,11 @@ definePage(() => ({ title: current.value.title, icon: 'ti ' + current.value.icon
 .tools button { min-height: 40px; }
 .manage { color: var(--MI_THEME-accent); }
 
-@media (max-width: 520px) {
-	.privacy {
-		position: absolute;
-		clip-path: inset(50%);
-		width: 1px;
-		height: 1px;
-		overflow: hidden;
-	}
-}
 .filter {
 	display: flex;
 	align-items: center;
 	gap: 9px;
-	flex: 1 1 145px;
+	flex: 1 1 128px;
 	min-width: 0;
 	padding-inline: 14px;
 	min-height: 42px;

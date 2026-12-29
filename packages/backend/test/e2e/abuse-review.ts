@@ -410,6 +410,62 @@ describe('community moderation', () => {
 		await db.query('UPDATE discipline SET "expiresAt" = NOW() WHERE id = $1', [result.body[0].id]);
 		expect((await api('notes/create', { text: 'expired' }, user)).status).toBe(200);
 	});
+	test('retries merge only identical recent open reports from the same reporter', async () => {
+		const comment = 'same evidence and explanation';
+		const send = (text: string, user = reporter) => api('users/report-abuse', { userId: target.id, comment: text }, user);
+		const repo = db.getRepository(MiAbuseUserReport);
+		const match = { reporterId: reporter.id, targetUserId: target.id, comment };
+		const responses = await Promise.all([send(comment), send(' ' + comment + ' ')]);
+		expect(responses.map(r => r.status)).toEqual([204, 204]);
+		expect(await repo.countBy(match)).toBe(1);
+		expect((await send(comment, reviewer)).status).toBe(204);
+		expect((await send(comment + ' new evidence')).status).toBe(204);
+		expect(await repo.countBy({ comment })).toBe(2);
+		expect(await repo.countBy({ ...match, comment: comment + ' new evidence' })).toBe(1);
+		await repo.update(match, { resolved: true });
+		expect((await send(comment)).status).toBe(204);
+		const pending = { ...match, resolved: false };
+		expect(await repo.countBy(pending)).toBe(1);
+		const old = new IdService(loadConfig()).gen(Date.now() - 10 * 60 * 1000);
+		await repo.update(pending, { id: old });
+		expect((await send(comment)).status).toBe(204);
+		expect(await repo.countBy(pending)).toBe(2);
+	});
+
+	test('the reporter cannot read or decide a linked appeal even with staff permissions', async () => {
+		const user = await signup();
+		const comment = 'staff filing a personal complaint';
+		const userId = user.id;
+		expect((await api('users/report-abuse', { userId, comment }, reviewer)).status).toBe(204);
+		const reportId = (await db.getRepository(MiAbuseUserReport).findOneByOrFail({ comment })).id;
+		const issue = { action: 'warn', userId, reason: 'notice', reportId, resolutionReason: 'action taken', requestId: randomUUID() } as const;
+		const recordId = (await api('admin/discipline', issue, root)).body[0].id;
+		expect((await api('i/discipline', { action: 'appeal', recordId, reason: 'private appeal' }, user)).status).toBe(200);
+		expect((await api('admin/discipline', { action: 'list', userId }, reviewer)).body).toEqual([]);
+		expect((await api('admin/discipline', { action: 'pending' }, reviewer)).body.some(r => r.id === recordId)).toBe(false);
+		const review = { userId, recordId, reason: 'checked' };
+		for (const action of ['uphold', 'accept'] as const) {
+			expect((await api('admin/discipline', { ...review, action }, reviewer)).status).toBe(409);
+		}
+		const independent = await signup();
+		await api('admin/roles/assign', { roleId: reviewerRoleId, userId: independent.id }, root);
+		expect((await api('admin/discipline', { action: 'pending' }, independent)).body.some(r => r.id === recordId && r.canReview)).toBe(true);
+		expect((await api('admin/discipline', { ...review, action: 'accept' }, independent)).status).toBe(200);
+		expect((await api('i/discipline', { action: 'list' }, user)).body[0].decision).toBe('accept');
+	});
+
+	test('administrator who filed a report must also recuse from revocation', async () => {
+		const userId = (await signup()).id;
+		const comment = 'filed by administrator';
+		expect((await api('users/report-abuse', { userId, comment }, root)).status).toBe(204);
+		const reportId = (await db.getRepository(MiAbuseUserReport).findOneByOrFail({ comment })).id;
+		const issue = { action: 'warn', userId, reason: 'notice', reportId, resolutionReason: 'checked', requestId: randomUUID() } as const;
+		const recordId = (await api('admin/discipline', issue, reviewer)).body[0].id;
+		const revoke = { action: 'revoke', userId, recordId, reason: 'withdrawn' } as const;
+		expect((await api('admin/discipline', revoke, root)).status).toBe(409);
+		expect((await api('admin/discipline', revoke, reviewer)).status).toBe(200);
+	});
+
 	test('links a single sanction to the reported account and keeps internal reasons private', async () => {
 		const reportId = await createReport('linked decision');
 		const issue = {

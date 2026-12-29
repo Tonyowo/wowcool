@@ -12,9 +12,16 @@ export type HistoryEntry = { value: string; time: number; id?: string };
 type HistoryState = { enabled: boolean; items: HistoryEntry[] };
 const limits = { views: 100, searches: 20 };
 
+// An otherwise public card may embed a restricted reply or quote.
+export function dependsOnRelationship(note: entities.Note): boolean {
+	return !!note.isHidden || !!note.privateAudience || note.visibility === 'followers' ||
+		!!note.reply && dependsOnRelationship(note.reply) || !!note.renote && dependsOnRelationship(note.renote);
+}
+
 export function canRemember(note: entities.Note): boolean {
-	return note.visibility === 'public' && !note.isHidden && !note.deletedAt && !note.hasReplyVisibleContent
+	return note.visibility === 'public' && !note.isHidden && !note.privateAudience && !note.deletedAt && !note.hasReplyVisibleContent
 		&& note.cw == null && !note.files?.some(file => file.isSensitive) && !note.channel?.isSensitive
+		&& (!note.reply || canRemember(note.reply))
 		&& (!note.renoteId || (!!note.renote && canRemember(note.renote)));
 }
 

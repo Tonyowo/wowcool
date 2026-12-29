@@ -73,6 +73,7 @@ export class NoteStreamingHidingService {
 		for (let i = 0; i < renoteChain.length; i++) {
 			if (shouldHide[i]) {
 				this.noteEntityService.hideNote(currentCloned);
+				break; // The remaining quote chain was detached by hideNote.
 			}
 			if (shouldHideReply[i] && currentCloned.reply) {
 				this.noteEntityService.hideNote(currentCloned.reply);

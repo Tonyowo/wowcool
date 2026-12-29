@@ -230,6 +230,11 @@ test('sign-in history hides empty actions but still allows closing a filter with
 	historyItems.value = ['entry'];
 	await nextTick();
 	expect(showIp()).toBeTruthy();
+	await fireEvent.click(showIp()!);
+	expect(showIp()).toBeNull();
+	window.dispatchEvent(new Event('pagehide'));
+	await nextTick();
+	expect(showIp()).toBeTruthy();
 	await fireEvent.click(filter()!);
 	historyItems.value = [];
 	await nextTick();

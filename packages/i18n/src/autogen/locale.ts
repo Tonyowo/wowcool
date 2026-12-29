@@ -17523,7 +17523,7 @@ export interface Locale extends ILocale {
          */
         "week": string;
         /**
-         * 別の担当者が審査します。異議を認めると該当する制限が直ちに解除されます。
+         * 通報者と元の担当者は審査できません。異議が認められると制限は直ちに解除されます。
          */
         "reviewHint": string;
     };
@@ -18567,9 +18567,13 @@ export interface Locale extends ILocale {
          */
         "mediaPrivacy": string;
         /**
-         * 新規アカウントだけに承認が必要な場合も適用されます。
+         * フォローを承認制にしても公開投稿は非公開になりません。フォロワーだけに見せるには、投稿時に公開範囲を変更してください。
          */
         "approvalHint": string;
+        /**
+         * 自分からメッセージを送った相手は返信できます。ブロックするとお互いにメッセージを送れなくなります。
+         */
+        "chatScopeHint": string;
         /**
          * 同じ投稿へのリアクションとリポストを種類別にまとめる
          */
@@ -20699,9 +20703,21 @@ export interface Locale extends ILocale {
          */
         "userHint": string;
         /**
-         * このメッセージへのリンクのみ添付します。他の会話は自動送信しません。
+         * 送信するのはメッセージのリンクと説明のみです。通報してもモデレーターに会話の閲覧権限は付与されません。
          */
         "chatHint": string;
+        /**
+         * 状況を簡潔に説明してください。パスワード、認証コード、連絡先は書かないでください。
+         */
+        "chatDetails": string;
+        /**
+         * メッセージID
+         */
+        "chatReference": string;
+        /**
+         * 通報者からの説明です。通報によって会話の閲覧権限は付与されません。
+         */
+        "chatEvidence": string;
         /**
          * リンクは添付済みです。問題の箇所をお知らせください。
          */

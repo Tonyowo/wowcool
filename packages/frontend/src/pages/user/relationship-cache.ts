@@ -15,7 +15,7 @@ export function invalidateRelationships() {
 
 // RouterView retains a separate instance for each relationship tab. Keep the
 // scroll position and loaded pages unless a relationship actually changed.
-export function useRelationshipRefresh(refresh: () => void, live = false) {
+export function useRelationshipRefresh(refresh: () => void, live = false, contentOnly = false) {
 	let active = true;
 	let dirty = false;
 	let timer: number | undefined;
@@ -42,8 +42,10 @@ export function useRelationshipRefresh(refresh: () => void, live = false) {
 	connection.on('unfollow', mark);
 	connection.on('followed', mark);
 	connection.on('relationshipsChanged', mark);
-	connection.on('followRequestResolved', mark);
-	connection.on('receiveFollowRequest', mark);
+	if (!contentOnly) {
+		connection.on('followRequestResolved', mark);
+		connection.on('receiveFollowRequest', mark);
+	}
 
 	// Resubscribe before reading changes missed while disconnected.
 	let interrupted = stream.state === 'reconnecting';
@@ -60,7 +62,7 @@ export function useRelationshipRefresh(refresh: () => void, live = false) {
 
 	stream.on('_disconnected_', disconnect);
 	stream.on('connected', subscribed);
-	if (live) onUnmounted(onAppResume(mark));
+	if (live && !contentOnly) onUnmounted(onAppResume(mark));
 	onUnmounted(() => {
 		window.clearTimeout(timer);
 		stream.off('_disconnected_', disconnect);

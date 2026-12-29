@@ -20,7 +20,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<input v-model="autoAcceptFollowed" type="checkbox" role="switch" :disabled="busy"/>
 				</label>
 			</SearchMarker>
-			<p v-if="!isLocked" :class="ui.hint">{{ labels.approvalHint }}</p>
+			<p :class="ui.hint">{{ labels.approvalHint }}</p>
 			<h2 :class="ui.sectionTitle"><i class="ti ti-message-user" aria-hidden="true"></i>{{ labels.contactPrivacy }}</h2>
 			<SearchMarker :keywords="['chat', 'messaging', i18n.ts._chat.chatAllowedUsers]">
 				<MkInfo v-if="$i.policies.chatAvailability === 'unavailable'">{{ i18n.ts._chat.chatNotAvailableForThisAccountOrServer }}</MkInfo>
@@ -31,6 +31,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</select>
 				</label>
 			</SearchMarker>
+			<p v-if="$i.policies.chatAvailability !== 'unavailable' && chatScope !== 'everyone'" :class="ui.hint">{{ labels.chatScopeHint }}</p>
 			<SearchMarker :keywords="['online', 'status']">
 				<label :class="ui.toggle" :title="i18n.ts.hideOnlineStatusDescription">
 					<SearchLabel>{{ i18n.ts.hideOnlineStatus }}</SearchLabel>

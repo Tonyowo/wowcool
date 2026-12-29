@@ -5,10 +5,23 @@
 
 import { afterEach, expect, test } from 'vitest';
 import type { entities } from 'misskey-js';
-import { canRemember, localHistory, normalizeQuery } from '@/utility/community-history.js';
+import { canRemember, dependsOnRelationship, localHistory, normalizeQuery } from '@/utility/community-history.js';
 import { topicName } from '@/utility/community-topics.js';
 
 afterEach(() => window.localStorage.clear());
+
+test('history checks the entire embedded conversation, including a restricted quote or reply', () => {
+	const post = { visibility: 'public' } as entities.Note;
+	expect(canRemember(post)).toBe(true);
+	expect(dependsOnRelationship(post)).toBe(false);
+	for (const restriction of [{ privateAudience: 'friends' }, { visibility: 'followers' }, { isHidden: true }]) {
+		const reply = { ...post, ...restriction } as entities.Note;
+		const quote = { ...post, renoteId: 'x', renote: { ...post, reply } };
+		expect(canRemember(quote)).toBe(false);
+		expect(dependsOnRelationship(quote)).toBe(true);
+	}
+	expect(canRemember({ ...post, reply: { ...post, cw: 'spoiler' } })).toBe(false);
+});
 
 test('normalizes paired Chinese hashtags and full-width mentions', () => {
 	expect(topicName(normalizeQuery('　＃周末Ａ＃ '))).toBe('周末a');

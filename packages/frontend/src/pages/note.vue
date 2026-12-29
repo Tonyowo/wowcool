@@ -19,7 +19,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</MkInfo>
 			<div class="_gaps_s">
 				<MkRemoteCaution v-if="original && original.user.host != null && !original.deletedAt && !original.isHidden" post :limited="original.canFederate" :href="original.url ?? original.uri"/>
-				<MkNoteDetailed ref="post" :key="note.id" v-model:note="note" standalone :visitorPage="!$i" :initialTab="initialTab" :commentId="targetId" :resumeReplyId="discussionReply ?? (resume?.commentId !== targetId ? resume?.commentId : undefined)"/>
+				<MkNoteDetailed ref="post" :key="note.id + detailRevision" v-model:note="note" standalone :visitorPage="!$i" :initialTab="initialTab" :commentId="targetId" :resumeReplyId="discussionReply ?? (resume?.commentId !== targetId ? resume?.commentId : undefined)"/>
 			</div>
 			<div v-if="clips && clips.length > 0" class="_margin">
 				<div style="font-weight: bold; padding: 12px;">{{ i18n.ts.clip }}</div>
@@ -76,7 +76,9 @@ import { dateString } from '@/filters/date.js';
 import MkClipPreview from '@/components/MkClipPreview.vue';
 import { prefer } from '@/preferences.js';
 import { pleaseLogin } from '@/utility/please-login.js';
-import { canRemember, localHistory } from '@/utility/community-history.js';
+import { useRelationshipRefresh } from './user/relationship-cache.js';
+import { onAppResume } from '@/utility/app-resume.js';
+import { canRemember, dependsOnRelationship, localHistory } from '@/utility/community-history.js';
 import { getAppearNote } from '@/utility/get-appear-note.js';
 import { serverContext, assertServerContext } from '@/server-context.js';
 import { $i } from '@/i.js';
@@ -93,6 +95,7 @@ const props = defineProps<{
 
 const note = ref<null | Misskey.entities.Note>(CTX_NOTE);
 const original = computed(() => note.value && (getAppearNote(note.value) ?? note.value));
+const detailRevision = ref(0);
 const detail = useTemplateRef('detail');
 const resume = ref($i && !props.discussionId ? takeNoteReturn($i.id, props.noteId) : null);
 const targetId = computed(() => {
@@ -227,13 +230,30 @@ onBeforeUnmount(() => {
 	pendingNote = undefined;
 });
 
-function fetchNote() {
+function restrictedDiscussion() {
+	return !!detail.value?.querySelector('[data-restricted-thread]');
+}
+
+if ($i) {
+	// A membership change can race the initial request. Abort it too, so an
+	// older response cannot put restricted text back after removal.
+	useRelationshipRefresh(() => {
+		if (pendingNote || !note.value || dependsOnRelationship(note.value) || detail.value?.querySelector('[data-comment-thread]') || note.value.repliesCount > 0) fetchNote();
+	}, true, true);
+	onBeforeUnmount(onAppResume(() => {
+		if (mountedPage.value && (pendingNote || !note.value || dependsOnRelationship(note.value) || restrictedDiscussion())) fetchNote(true);
+	}));
+}
+
+function fetchNote(background = false) {
 	pendingNote?.abort();
 	pendingNote = undefined;
 	error.value = null;
 	canGoBack.value = router === mainRouter && window.history.state?.fromApp === true;
-	note.value = null;
-	clips.value = undefined;
+	if (!background) {
+		note.value = null;
+		clips.value = undefined;
+	}
 
 	if (CTX_NOTE && CTX_NOTE.id === props.noteId) {
 		note.value = CTX_NOTE;
@@ -246,6 +266,12 @@ function fetchNote() {
 	const timeout = window.setTimeout(() => controller.abort(), 20000);
 	misskeyApi('notes/show', { noteId }, undefined, controller.signal).then(async res => {
 		if (pendingNote !== controller || noteId !== props.noteId) return;
+		if ($i && res.isHidden) {
+			note.value = null;
+			clips.value = undefined;
+			error.value = { code: 'NO_SUCH_NOTE' };
+			return;
+		}
 		// Notification links identify the direct parent. Resolve longer conversations
 		// only when opened, and only through the viewer's visible ancestor chain.
 		const selected = targetId.value;
@@ -269,18 +295,27 @@ function fetchNote() {
 				// Storage may be blocked. Reading the post must still work.
 			}
 		}
+		// Keep the mounted discussion and scroll position on an unchanged resume.
+		if (background && note.value && !restrictedDiscussion() && !note.value.isHidden &&
+			!res.reply && !res.renote && !note.value.reply && !note.value.renote &&
+			res.updatedAt === note.value.updatedAt && res.visibility === note.value.visibility) return;
+		clips.value = undefined;
+		if (background) detailRevision.value++;
 		note.value = res;
+		const current = note.value;
 		const appearNote = getAppearNote(res) ?? res;
 		// 古いノートは被クリップ数をカウントしていないので、2023-10-01以前のものは強制的にnotes/clipsを叩く
 		if ((appearNote.clippedCount ?? 0) > 0 || new Date(appearNote.createdAt).getTime() < new Date('2023-10-01').getTime()) {
 			misskeyApi('notes/clips', {
 				noteId: appearNote.id,
 			}).then((_clips) => {
-				if (noteId === props.noteId) clips.value = _clips;
-			});
+				if (noteId === props.noteId && note.value === current && !current.isHidden && !controller.signal.aborted) clips.value = _clips;
+			}).catch(() => undefined);
 		}
 	}).catch(err => {
 		if (pendingNote !== controller || noteId !== props.noteId) return;
+		note.value = null;
+		clips.value = undefined;
 		if (['fbcc002d-37d9-4944-a6b0-d9e29f2d33ab', '145f88d2-b03d-4087-8143-a78928883c4b'].includes(err?.id)) {
 			pleaseLogin({
 				path: '/',
@@ -298,7 +333,7 @@ function fetchNote() {
 	});
 }
 
-watch(() => props.noteId, fetchNote, {
+watch(() => props.noteId, () => fetchNote(), {
 	immediate: true,
 });
 

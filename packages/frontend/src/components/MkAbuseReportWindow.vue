@@ -37,7 +37,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<div v-for="link in links" :key="link">{{ link }}</div>
 					</div>
 				</details>
-				<small v-if="evidence.kind !== 'note'">{{ hint }}</small>
+				<small v-if="evidence.kind === 'chat'" :class="$style.chatHint">{{ labels.chatHint }}</small>
 				<strong>{{ labels.reason }}</strong>
 				<div role="group" :aria-label="labels.reason" :class="$style.reasons">
 					<button
@@ -45,9 +45,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 						:aria-pressed="reason === item" @click="reason = item === reason ? undefined : item"
 					>{{ item === 'spam' ? i18n.ts._communityProtection.spam : labels[item] }}</button>
 				</div>
-				<MkTextarea v-model="details" :placeholder="hint" :ariaLabel="labels.details" :disabled="sending" :required="required" @keydown="onDetailsKeydown">
+				<MkTextarea v-model="details" :placeholder="hint" :ariaLabel="required ? labels.required : labels.details" :disabled="sending" :required="required" @keydown="onDetailsKeydown">
 					<template #label>{{ required ? labels.required : labels.details }}</template>
-					<template #caption>{{ comment.length }} / {{ reportLimit }} <span v-if="tooLong" role="alert">{{ labels.tooLong }}</span></template>
+					<template #caption>{{ length }} / {{ reportLimit }} <span v-if="tooLong" role="alert">{{ labels.tooLong }}</span></template>
 				</MkTextarea>
 				<div v-if="failed" role="alert">
 					{{ labels.reportFailed }}
@@ -106,7 +106,7 @@ onUnmounted(() => media.removeEventListener('change', resize));
 const confirming = ref(false);
 
 function onDetailsKeydown(event: KeyboardEvent) {
-	if (event.key !== 'Escape' || event.repeat || event.defaultPrevented) return;
+	if (event.isComposing || event.keyCode === 229 || event.key !== 'Escape' || event.repeat || event.defaultPrevented) return;
 	event.stopPropagation();
 	void close();
 }
@@ -128,7 +128,7 @@ async function close() {
 const labels = i18n.ts._communitySafety;
 const evidence: ReportEvidence = props.evidence ?? { kind: 'user' };
 const title = props.commentTarget && evidence.kind === 'note' ? i18n.ts._postTools.reportComment : labels[`${evidence.kind}Report`];
-const hint = props.commentTarget && evidence.kind === 'note' ? labels.details : labels[`${evidence.kind}Hint`];
+const hint = evidence.kind === 'chat' ? labels.chatDetails : props.commentTarget && evidence.kind === 'note' ? labels.details : labels[`${evidence.kind}Hint`];
 const account = Misskey.acct.toString(props.user);
 const links = evidenceLinks(evidence, url, userPage(props.user));
 const details = ref('');
@@ -138,9 +138,10 @@ const alsoHide = ref(false);
 const sent = ref(false);
 const failed = ref(false);
 
-const required = computed(() => !reason.value || reason.value === 'other' || evidence.kind === 'user');
+const required = computed(() => !reason.value || reason.value === 'other' || evidence.kind === 'user' || evidence.kind === 'chat');
 const comment = computed(() => composeReport(title, reason.value === 'spam' ? i18n.ts._communityProtection.spam : reason.value && labels[reason.value], account, links, details.value));
-const tooLong = computed(() => comment.value.length > reportLimit);
+const length = computed(() => Array.from(comment.value).length);
+const tooLong = computed(() => length.value > reportLimit);
 const valid = computed(() => !tooLong.value && (!required.value || !!details.value.trim()));
 
 function hideTarget(): HideTarget | null {
@@ -244,6 +245,13 @@ async function send() {
 	}
 }
 
+.chatHint {
+	padding: 10px 12px;
+	line-height: 1.6;
+	border-radius: 12px;
+	background: var(--MI_THEME-accentedBg);
+}
+
 .hideOption {
 	display: flex;
 	align-items: center;
@@ -279,7 +287,7 @@ async function send() {
 		background: var(--MI_THEME-bg);
 		color: var(--MI_THEME-accent);
 	}
-	> div { padding-bottom: 12px; font-size: .93rem; }
+	> div { overflow-wrap: anywhere; padding-bottom: 12px; font-size: .93rem; }
 }
 
 .copy {

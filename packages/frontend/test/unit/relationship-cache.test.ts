@@ -77,6 +77,27 @@ test('active lists coalesce stream and menu updates, deferring hidden changes', 
 	}
 });
 
+test('content access refreshes on membership changes but skips pending requests', () => {
+	vi.useFakeTimers();
+	channel.on.mockClear();
+	const refresh = vi.fn();
+	const view = render(defineComponent({
+		setup() {
+			useRelationshipRefresh(refresh, true, true);
+			return () => h('div');
+		},
+	}));
+	try {
+		expect(channel.on.mock.calls.map(([event]) => event)).not.toContain('receiveFollowRequest');
+		channel.on.mock.calls.find(([event]) => event === 'relationshipsChanged')![1]();
+		vi.advanceTimersByTime(300);
+		expect(refresh).toHaveBeenCalledTimes(1);
+	} finally {
+		view.unmount();
+		vi.useRealTimers();
+	}
+});
+
 test('new incoming requests refresh the open inbox in one batch', () => {
 	vi.useFakeTimers();
 	channel.on.mockClear();

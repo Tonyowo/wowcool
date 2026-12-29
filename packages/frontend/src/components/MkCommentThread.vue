@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div ref="thread" :class="$style.thread" :data-comment-thread="note.id">
+<div ref="thread" :class="$style.thread" :data-comment-thread="note.id" :data-restricted-thread="restricted || undefined">
 	<button v-if="tracking" ref="back" type="button" class="_button" :class="[$style.loadReplies, $style.back]" @click="leaveConversation">
 		<i class="ti ti-arrow-left" aria-hidden="true"></i>{{ i18n.ts._messageCenter.returnToReply }}
 	</button>
@@ -66,6 +66,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, useTemplate
 import type { entities } from 'misskey-js';
 import { orderComments, otherComments } from '@/utility/community-content.js';
 import { getScrollContainer } from '@@/js/scroll.js';
+import { dependsOnRelationship } from '@/utility/community-history.js';
 import { conversationPath } from '@/utility/comment-branches.js';
 import MkNote from '@/components/MkNote.vue';
 import MkButton from '@/components/MkButton.vue';
@@ -228,6 +229,7 @@ async function leaveConversation() {
 	restore();
 }
 
+const restricted = computed(() => dependsOnRelationship(props.note) || replies.value.some(dependsOnRelationship) || pathItems.value.some(dependsOnRelationship));
 const branches = computed(() => tracking.value ? conversationPath(pathItems.value, tracking.value) : orderedReplies.value);
 
 // The server count is for direct replies only. Once loaded, use the visible thread.

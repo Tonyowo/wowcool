@@ -215,13 +215,28 @@ export class NoteEntityService implements OnModuleInit {
 
 	@bindThis
 	public hideNote(packedNote: Packed<'Note'>): void {
-		if (packedNote.privateAudience || packedNote.visibility === 'followers') {
-			packedNote.audienceOwnerId = undefined;
-			packedNote.reply = undefined;
-			packedNote.renote = undefined;
-			packedNote.tags = undefined;
-			packedNote.emojis = {};
-		}
+		// A hidden placeholder must not expose the conversation or derived text.
+		packedNote.audienceOwnerId = undefined;
+		packedNote.reply = undefined;
+		packedNote.replyId = undefined;
+		packedNote.renote = undefined;
+		packedNote.renoteId = undefined;
+		packedNote.tags = undefined;
+		packedNote.mentions = undefined;
+		packedNote.emojis = {};
+		packedNote.hasPoll = undefined;
+		packedNote.reactionAndUserPairCache = undefined;
+		packedNote.reactionEmojis = {};
+		packedNote.reactions = {};
+		packedNote.myReaction = undefined;
+		packedNote.reactionCount = 0;
+		packedNote.repliesCount = 0;
+		packedNote.renoteCount = 0;
+		packedNote.clippedCount = undefined;
+		packedNote.channel = undefined;
+		packedNote.channelId = undefined;
+		packedNote.url = undefined;
+		packedNote.uri = undefined;
 		packedNote.visibleUserIds = undefined;
 		packedNote.fileIds = [];
 		packedNote.files = [];

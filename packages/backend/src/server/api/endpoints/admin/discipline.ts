@@ -120,6 +120,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 						where: { id: ps.recordId, userId }, lock: { mode: 'pessimistic_write' },
 					});
 					if (!record || record.revokedAt) throw conflict();
+					if (record.reportId && await manager.existsBy(MiAbuseUserReport, { id: record.reportId, reporterId: me.id })) throw conflict();
 					if (ps.action === 'revoke') {
 						if (record.actorId !== me.id && !await roles.isAdministrator(me)) throw conflict();
 						record.withdrawal = reason;

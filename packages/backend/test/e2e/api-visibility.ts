@@ -107,6 +107,30 @@ describe('API visibility', () => {
 			//#endregion
 		});
 
+		test('hidden addressed posts omit derived text and the parent conversation', async () => {
+			const note = await post(alice, {
+				text: '@target #summer',
+				visibility: 'specified',
+				visibleUserIds: [target.id],
+				replyId: tgt.id,
+			});
+			await api('notes/reactions/create', { noteId: note.id, reaction: '👍' }, target);
+			const allowed = await show(note.id, target);
+			assert.strictEqual(allowed.body.reactionCount, 1);
+			assert.strictEqual(allowed.body.text, '@target #summer');
+			assert.ok(allowed.body.tags?.includes('summer'));
+			assert.ok(allowed.body.mentions?.includes(target.id));
+			assert.strictEqual(allowed.body.reply?.id, tgt.id);
+			const { body } = await show(note.id, other);
+			assert.strictEqual(body.isHidden, true);
+			assert.strictEqual(body.text, null);
+			assert.deepStrictEqual(body.reactions, {});
+			assert.strictEqual(body.reactionCount, 0);
+			for (const key of ['replyId', 'reply', 'renote', 'mentions', 'tags', 'visibleUserIds', 'clippedCount', 'myReaction']) {
+				assert.strictEqual(Object.hasOwn(body, key), false, key);
+			}
+		});
+
 		//#region show post
 		// public
 		test('[show] public-postを自分が見れる', async () => {

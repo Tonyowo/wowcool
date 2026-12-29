@@ -4,7 +4,7 @@
  */
 
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { type EntityManager, In, IsNull, Not } from 'typeorm';
+import { type EntityManager, In, IsNull, MoreThan, Not } from 'typeorm';
 import { MiDiscipline } from '@/models/Discipline.js';
 import { MiAbuseUserReport } from '@/models/AbuseUserReport.js';
 import { DI } from '@/di-symbols.js';
@@ -72,15 +72,38 @@ export class AbuseReportService {
 
 		const reports = Array.of<MiAbuseUserReport>();
 		for (const entity of entities) {
-			const report = await this.abuseUserReportsRepository.insertOne(entity);
-			reports.push(report);
-		}
+			if (entity.reporterHost != null || !entity.reporterId) {
+				reports.push(await this.abuseUserReportsRepository.insertOne(entity));
+				continue;
+			}
 
-		return Promise.all([
+			// A retry after a lost response can race the original insert on another worker.
+			const report = await this.abuseUserReportsRepository.manager.transaction(async manager => {
+				await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`report:${entity.reporterId}:${entity.targetUserId}`]);
+				const pending = await manager.existsBy(MiAbuseUserReport, {
+					reporterId: entity.reporterId, targetUserId: entity.targetUserId, resolved: false,
+					comment: entity.comment, id: MoreThan(this.idService.gen(Date.now() - 5 * 60 * 1000)),
+				});
+				if (pending) return null;
+				await manager.insert(MiAbuseUserReport, entity);
+				return manager.findOneByOrFail(MiAbuseUserReport, { id: entity.id });
+			});
+			if (report) reports.push(report);
+		}
+		if (!reports.length) return;
+
+		// Reports are durable at this point. A failed delivery must not prompt resubmission.
+		const results = await Promise.allSettled([
 			this.abuseReportNotificationService.notifyAdminStream(reports),
 			this.abuseReportNotificationService.notifySystemWebhook(reports, 'abuseReport'),
 			this.abuseReportNotificationService.notifyMail(reports),
 		]);
+		for (const [index, result] of results.entries()) {
+			if (result.status === 'rejected') {
+				const channel = ['stream', 'webhook', 'mail'][index];
+				Logger.warn(`Report ${channel} delivery failed for ${reports.map(report => report.id).join(', ')}`, AbuseReportService.name);
+			}
+		}
 	}
 
 	/**

@@ -4,6 +4,7 @@
  */
 
 import type { EntityManager } from 'typeorm';
+import { MiAbuseUserReport } from '@/models/AbuseUserReport.js';
 import { MiDiscipline } from '@/models/Discipline.js';
 
 export const disciplineResponse = {
@@ -39,6 +40,11 @@ export async function history(manager: EntityManager, userId: string | null, act
 	} else {
 		query.where('d.appealedAt IS NOT NULL AND d.reviewedAt IS NULL AND d.revokedAt IS NULL')
 			.andWhere('d.userId <> :actorId AND d.actorId <> :actorId', { actorId });
+	}
+	// The reporter must recuse even if they joined the moderation team later.
+	if (actorId) {
+		query.leftJoin(MiAbuseUserReport, 'report', 'report.id = d.reportId')
+			.andWhere('report.reporterId IS DISTINCT FROM :viewer', { viewer: actorId });
 	}
 	if (untilId) query.andWhere('d.id < :untilId', { untilId });
 	const rows = await query.orderBy('d.id', 'DESC').take(20).getMany();

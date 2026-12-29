@@ -81,7 +81,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, markRaw, onDeactivated, ref, watch } from 'vue';
+import { computed, markRaw, onBeforeUnmount, onDeactivated, ref, watch } from 'vue';
 import { useLibraryFilters } from '../library/filters.js';
 import X2fa from './2fa.vue';
 import AccountPanel from './account-panel.vue';
@@ -127,6 +127,21 @@ function clearPasswords() {
 	confirmation.value = '';
 }
 
+function maskAddress() {
+	showIp.value = false;
+}
+
+function onVisibilityChange() {
+	if (window.document.hidden) maskAddress();
+}
+
+window.addEventListener('pagehide', maskAddress);
+window.document.addEventListener('visibilitychange', onVisibilityChange);
+onBeforeUnmount(() => {
+	window.removeEventListener('pagehide', maskAddress);
+	window.document.removeEventListener('visibilitychange', onVisibilityChange);
+});
+watch(hasHistory, maskAddress);
 watch(() => props.section, clearPasswords);
 onDeactivated(clearPasswords);
 

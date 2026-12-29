@@ -31,6 +31,18 @@ export function composeReport(title: string, reason: string | undefined, account
 	return [header, ...links, ...(details.trim() ? ['-----', details.trim()] : [])].join('\n');
 }
 
+// A message reference identifies the report. It must not trigger a chat lookup.
+export function reportedChat(comment: string, base: string) {
+	const [header, link] = comment.split('\n', 2);
+	const prefix = base + '/chat/messages/';
+	if (!/^【[^】]+】 @/.test(header) || !link?.startsWith(prefix)) return null;
+	const id = link.slice(prefix.length);
+	if (!/^[a-zA-Z0-9_-]{1,32}$/.test(id)) return null;
+	const separator = '\n-----\n';
+	const start = comment.indexOf(separator);
+	return { id, details: start === -1 ? '' : comment.slice(start + separator.length).trim() };
+}
+
 export function reportSummary(comment: string) {
 	const first = comment.split('\n', 1)[0].trim();
 	const separator = '\n-----\n';
@@ -43,9 +55,9 @@ export function reportSummary(comment: string) {
 	return chars.length > 90 ? chars.slice(0, 90).join('') + '…' : summary;
 }
 
-export function reportTitle(comment: string) {
+export function reportTitle(comment: string, fallback?: string) {
 	const header = /^【([^】\n]+)】 @/.exec(comment)?.[1];
-	return header?.split(' · ').at(-1) || reportSummary(comment);
+	return header?.split(' · ').at(-1) || (fallback ?? reportSummary(comment));
 }
 
 // Only the structured local link is evidence. Never fetch a URL pasted in the free-text explanation.

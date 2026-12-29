@@ -8,7 +8,7 @@ import { cleanup, fireEvent, render } from '@testing-library/vue';
 import { nextTick } from 'vue';
 import { userDetailed } from '../../.storybook/fakes.js';
 import type { ReportEvidence } from '@/utility/report-form.js';
-import { composeReport, evidenceLinks, reportedNoteId, reportSummary, reportTitle } from '@/utility/report-form.js';
+import { composeReport, evidenceLinks, reportedChat, reportedNoteId, reportSummary, reportTitle } from '@/utility/report-form.js';
 import MkAbuseReportWindow from '@/components/MkAbuseReportWindow.vue';
 import { i18n } from '@/i18n.js';
 
@@ -71,6 +71,11 @@ test('chat reports submit once, attach the message link and only hide on explici
 	await fireEvent.click(view.getByText(labels.other));
 	expect(button.disabled).toBe(true);
 	await fireEvent.click(view.getByText(labels.spoiler));
+	expect(button.disabled).toBe(true);
+	await fireEvent.update(view.getByRole('textbox'), '   ');
+	expect(button.disabled).toBe(true);
+	await fireEvent.update(view.getByRole('textbox'), '多次发送剧透');
+	expect(button.disabled).toBe(false);
 	let finish!: () => void;
 	mocks.api.mockReturnValue(new Promise<void>(resolve => { finish = resolve; }));
 	button.click();
@@ -108,6 +113,7 @@ test('report rows use the category without exposing evidence or the private expl
 	expect(reportTitle(composeReport('举报帖子', '侵权搬运', '画师', ['/notes/1'], '说明'))).toBe('侵权搬运');
 	expect(reportTitle(composeReport('举报用户', undefined, '作者', [], '说明'))).toBe('举报用户');
 	expect(reportTitle('旧记录')).toBe('旧记录');
+	expect(reportTitle('旧记录\n-----\n私密说明', '查看举报内容')).toBe('查看举报内容');
 });
 
 test('advertising can be selected without losing the note evidence', async () => {
@@ -134,6 +140,21 @@ test('optional hiding waits for a successful report and targets the reported pos
 	await fireEvent.click(view.getByText(labels.submit));
 	await view.findByText(labels.sent);
 	expect(mocks.hide).toHaveBeenCalledExactlyOnceWith({ kind: 'post', value: 'reported' });
+});
+
+test('a private message reference uses only the structured local link and keeps the description as text', () => {
+	const base = 'https://example.org';
+	const message = composeReport('举报消息', '骚扰', 'bob', [base + '/chat/messages/abc'], '第一行\n第二行');
+	expect(reportedChat(message, base)).toEqual({ id: 'abc', details: '第一行\n第二行' });
+	expect(reportedChat(message, 'https://other.example')).toBeNull();
+	expect(reportedChat(message.replace('/abc', '/abc?x'), base)).toBeNull();
+	expect(reportedChat('举报\n-----\n' + message, base)).toBeNull();
+});
+
+test('counts emoji as Unicode code points including the generated header', async () => {
+	const view = form({ kind: 'user' });
+	await fireEvent.update(view.getByRole('textbox'), '🌸'.repeat(1500));
+	expect((view.getByText(labels.submit) as HTMLButtonElement).disabled).toBe(false);
 });
 
 test('preview uses only a local structured post link', () => {

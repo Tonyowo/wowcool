@@ -160,7 +160,7 @@ async function save(title: string, detail: string, execute: () => Promise<unknow
 	if (busy.value || !detail) return;
 	busy.value = true;
 	try {
-		if ((await os.confirm({ type: 'warning', title, text: detail })).canceled) return;
+		if ((await os.confirm({ type: 'warning', title, text: detail, plainText: true })).canceled) return;
 		await execute();
 		os.success();
 	} catch {

@@ -12,7 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<i v-else class="ti ti-exclamation-circle" style="color: var(--MI_THEME-warn)"></i>
 	</template>
 	<template #label><MkAcct :user="report.targetUser"/> · {{ status }}</template>
-	<template #caption>{{ reportSummary(report.comment) }}</template>
+	<template #caption>{{ reportTitle(report.comment, i18n.ts._communityGrowth.reportText) }}</template>
 	<template #suffix><span class="_nowrap"><MkTime :time="report.createdAt"/></span></template>
 	<template #footer>
 		<div class="_buttons">
@@ -24,7 +24,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkButton :disabled="forwarded || saving" rounded @click="forward"><i class="ti ti-corner-up-right"></i> {{ i18n.ts._abuseUserReport.forward }}</MkButton>
 				<button v-tooltip:dialog="i18n.ts._abuseUserReport.forwardDescription" type="button" class="_button _help" :aria-label="i18n.ts._abuseUserReport.forwardDescription"><i class="ti ti-help-circle" aria-hidden="true"></i></button>
 			</template>
-			<button class="_button" :aria-label="i18n.ts.more" style="margin-left: auto; width: 34px;" @click="showMenu"><i class="ti ti-dots"></i></button>
+			<button class="_button" :class="$style.copyId" :aria-label="labels.copyId" :title="labels.copyId" @click="copyToClipboard(report.id)"><i class="ti ti-hash" aria-hidden="true"></i></button>
 		</div>
 	</template>
 
@@ -43,7 +43,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<template #icon><i class="ti ti-message-2"></i></template>
 			<template #label>{{ i18n.ts.details }}</template>
 			<div class="_gaps_s">
-				<Mfm :text="report.comment" :linkNavigationBehavior="'window'"/>
+				<section v-if="chat" :class="$style.history">
+					<strong>{{ i18n.ts._communitySafety.chatReference }} · {{ chat.id }}</strong>
+					<p v-if="chat.details" dir="auto">{{ chat.details }}</p>
+					<p v-else>{{ t.unavailable }}</p>
+					<p v-if="chat.details"><small>{{ i18n.ts._communitySafety.chatEvidence }}</small></p>
+				</section>
+				<Mfm v-else :text="report.comment" :linkNavigationBehavior="'window'"/>
 				<section v-if="noteId" :class="$style.history">
 					<MkA v-if="note" :to="'/notes/' + noteId" class="_link">{{ t.evidence }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 					<MkLoading v-if="loading"/>
@@ -158,7 +164,7 @@ import { instance } from '@/instance.js';
 import { url } from '@@/js/config.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import MkDiscipline from '@/components/MkDiscipline.vue';
-import { reportedNoteId, reportSummary } from '@/utility/report-form.js';
+import { reportedChat, reportedNoteId, reportTitle } from '@/utility/report-form.js';
 import MkButton from '@/components/MkButton.vue';
 import { $i, iAmAdmin } from '@/i.js';
 import { canReviewReport, durationLabel, outcomeLabel } from '@/utility/abuse-report.js';
@@ -210,6 +216,7 @@ async function saveNote() {
 }
 
 const t = i18n.ts._discipline;
+const chat = computed(() => reportedChat(props.report.comment, url));
 const noteId = reportedNoteId(props.report.comment, url);
 const note = ref<Misskey.entities.Note | null>(null);
 const loading = ref(false);
@@ -335,25 +342,15 @@ async function forward() {
 		saving.value = false;
 	}
 }
-
-function showMenu(ev: PointerEvent) {
-	os.popupMenu([{
-		icon: 'ti ti-hash',
-		text: labels.copyId,
-		action: () => {
-			copyToClipboard(props.report.id);
-		},
-	}, {
-		icon: 'ti ti-json',
-		text: labels.copyJson,
-		action: () => {
-			copyToClipboard(JSON.stringify({ ...props.report, moderationNote: savedNote.value, forwarded: forwarded.value }, null, '\t'));
-		},
-	}], ev.currentTarget ?? ev.target);
-}
 </script>
 
 <style lang="scss" module>
+.copyId {
+	margin-left: auto;
+	width: 44px;
+	min-height: 44px;
+}
+
 .identifier {
 	white-space: nowrap;
 }
