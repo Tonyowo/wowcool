@@ -12,6 +12,8 @@ import { directives } from '@/directives/index.js';
 import { editorialSources, editorialFooter, extractUrlFromMfm, linkedWorkIds, hasInlinePreview, withoutPreviewLines, workPreviewPath } from '@/utility/extract-url-from-mfm.js';
 import { fetchPreview } from '@/utility/url-preview.js';
 import MkUrlPreview from '@/components/MkUrlPreview.vue';
+import QrReadRawViewer from '@/pages/qr.read.raw-viewer.vue';
+import { instance } from '@/instance.js';
 
 describe('standalone note links', () => {
 	const link = 'https://example.org/a';
@@ -167,12 +169,127 @@ describe('MkUrlPreview', () => {
 		cleanup();
 	});
 
+	test('a QR scan sends no preview request while previews are disabled', async () => {
+		const url = 'https://example.org/qr';
+		const original = instance.enableUrlPreview;
+		const fetch = vi.spyOn(window, 'fetch').mockResolvedValue(Response.json({ url, title: 'Scan' }));
+		try {
+			instance.enableUrlPreview = false;
+			const view = render(QrReadRawViewer, {
+				props: { data: url },
+				global: { directives, components, stubs: { MkFolder: { template: '<div><slot/></div>' }, Mfm: true } },
+			});
+			assert.isNull(view.container.querySelector('[data-preview-url]'));
+			assert.lengthOf(fetch.mock.calls, 0);
+			instance.enableUrlPreview = true;
+			await vi.waitFor(() => assert.exists(view.container.querySelector('[data-preview-url]')));
+			assert.lengthOf(fetch.mock.calls, 1);
+		} finally {
+			instance.enableUrlPreview = original;
+			fetch.mockRestore();
+		}
+	});
+
+	test('shares a pending preview across cards without sharing their lifetime or retaining results', async () => {
+		const a = new AbortController();
+		const b = new AbortController();
+		const endpoint = '/url?url=shared';
+		const fetch = vi.spyOn(window, 'fetch').mockImplementation(async () => Response.json({ title: 'Shared' }));
+		try {
+			const first = fetchPreview(endpoint, a.signal, false);
+			const second = fetchPreview(endpoint, b.signal, true);
+			a.abort();
+			assert.isNull(await first);
+			assert.equal((await second)?.info?.title, 'Shared');
+			assert.lengthOf(fetch.mock.calls, 1);
+			assert.isFalse(fetch.mock.calls[0][1]!.signal!.aborted);
+			await fetchPreview(endpoint, b.signal, false);
+			assert.lengthOf(fetch.mock.calls, 2);
+		} finally {
+			fetch.mockRestore();
+		}
+	});
+
+	test('the last cancellation stops the request and a late failure cannot poison its replacement', async () => {
+		const endpoint = '/url?url=remount';
+		const first = new AbortController();
+		const next = new AbortController();
+		const fetch = vi.spyOn(window, 'fetch')
+			.mockResolvedValueOnce(new Response(null, { status: 422 }))
+			.mockImplementation(async () => Response.json({ title: 'Fresh' }));
+		try {
+			const old = fetchPreview(endpoint, first.signal, false);
+			first.abort();
+			assert.isTrue(fetch.mock.calls[0][1]!.signal!.aborted);
+			const replacement = fetchPreview(endpoint, next.signal, false);
+			assert.isNull(await old);
+			assert.equal((await replacement)?.info?.title, 'Fresh');
+			assert.isNull(await fetchPreview(endpoint, first.signal, false));
+			assert.lengthOf(fetch.mock.calls, 2);
+		} finally {
+			fetch.mockRestore();
+		}
+	});
+
+	test('reconnect retries a visible network failure once without auto-playing embeds', async () => {
+		const url = 'https://x.com/i/web/status/1685072521782325249';
+		const fetch = vi.spyOn(window, 'fetch')
+			.mockRejectedValueOnce(new TypeError('offline'))
+			.mockResolvedValueOnce(Response.json({ url, title: 'Recovered' }));
+		try {
+			const view = render(MkUrlPreview, { props: { url, detail: true, inactive: true }, global: { directives, components } });
+			await vi.waitFor(() => assert.exists(view.container.querySelector('[aria-busy="false"]')));
+			window.dispatchEvent(new Event('online'));
+			assert.lengthOf(fetch.mock.calls, 1);
+			await view.rerender({ inactive: false });
+			await vi.waitFor(() => assert.include(view.container.textContent, 'Recovered'));
+			window.dispatchEvent(new Event('online'));
+			assert.isNull(view.container.querySelector('iframe'));
+			assert.lengthOf(fetch.mock.calls, 2);
+		} finally {
+			fetch.mockRestore();
+		}
+	});
+
+	test('a forbidden reconnect closes a manually expanded X iframe and cannot retry', async () => {
+		const url = 'https://x.com/i/web/status/1685072521782325249';
+		const fetch = vi.spyOn(window, 'fetch')
+			.mockRejectedValueOnce(new TypeError('offline'))
+			.mockResolvedValueOnce(new Response(null, { status: 403 }));
+		try {
+			const view = render(MkUrlPreview, { props: { url }, global: { directives, components } });
+			await vi.waitFor(() => assert.exists(view.container.querySelector('[aria-busy="false"]')));
+			view.getByRole('button').click();
+			await vi.waitFor(() => assert.exists(view.container.querySelector('iframe')));
+			window.dispatchEvent(new Event('online'));
+			await vi.waitFor(() => assert.isNull(view.container.querySelector('[data-preview-url]')));
+			window.dispatchEvent(new Event('online'));
+			assert.lengthOf(fetch.mock.calls, 2);
+		} finally {
+			fetch.mockRestore();
+		}
+	});
+
+	test('offline cards release the reconnect handler on unmount', async () => {
+		const url = 'https://example.org/gone';
+		const fetch = vi.spyOn(window, 'fetch').mockRejectedValue(new TypeError('offline'));
+		try {
+			const view = render(MkUrlPreview, { props: { url }, global: { directives, components } });
+			await vi.waitFor(() => assert.exists(view.container.querySelector('[aria-busy="false"]')));
+			view.unmount();
+			window.dispatchEvent(new Event('online'));
+			assert.lengthOf(fetch.mock.calls, 1);
+		} finally {
+			fetch.mockRestore();
+		}
+	});
+
 	test('preview backoff expires, respects query strings and never caches transient errors', async () => {
 		vi.useFakeTimers();
 		const request = vi.spyOn(window, 'fetch')
 			.mockResolvedValueOnce(new Response(null, { status: 422 }))
 			.mockResolvedValueOnce(new Response(null, { status: 503 }))
-			.mockResolvedValue(new Response(null, { status: 200 }));
+			.mockImplementation(async () => Response.json({ title: 'OK' }));
 		const signal = new AbortController().signal;
 		const load = (id: number) => fetchPreview('/url?url=test' + id, signal, false);
 		try {

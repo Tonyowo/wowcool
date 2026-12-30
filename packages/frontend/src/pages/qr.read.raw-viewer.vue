@@ -39,7 +39,8 @@ import { ref, computed } from 'vue';
 import * as mfm from 'mfm-js';
 import MkFolder from '@/components/MkFolder.vue';
 import MkTabs from '@/components/MkTabs.vue';
-import { extractUrlFromMfm } from '@/utility/extract-url-from-mfm';
+import { extractUrlFromMfm } from '@/utility/extract-url-from-mfm.js';
+import { isEnabledUrlPreview } from '@/utility/url-preview.js';
 import MkCode from '@/components/MkCode.vue';
 import MkUrlPreview from '@/components/MkUrlPreview.vue';
 import { i18n } from '@/i18n.js';
@@ -48,7 +49,7 @@ const props = defineProps<{
 	data: string;
 }>();
 
-const parsed = computed(() => mfm.parse(props.data));
-const urls = computed(() => extractUrlFromMfm(parsed.value));
 const tab = ref<'mfm' | 'raw'>('mfm');
+const parsed = computed(() => mfm.parse(props.data));
+const urls = computed(() => isEnabledUrlPreview.value && tab.value === 'mfm' ? extractUrlFromMfm(parsed.value) : []);
 </script>

@@ -12,6 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	>
 		<iframe
 			v-if="player.url.startsWith('http://') || player.url.startsWith('https://')"
+			:title="title"
 			sandbox="allow-popups allow-popups-to-escape-sandbox allow-scripts allow-storage-access-by-user-activation allow-same-origin"
 			referrerpolicy="strict-origin-when-cross-origin"
 			scrolling="no"
@@ -29,9 +30,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 </template>
 <template v-else-if="tweetId && tweetExpanded">
-	<div ref="twitter" :data-preview-url="url" :class="$style.tweet">
+	<div :data-preview-url="url" :class="$style.tweet">
 		<iframe
 			ref="tweet"
+			:title="title"
 			allow="fullscreen;web-share"
 			sandbox="allow-popups allow-popups-to-escape-sandbox allow-scripts allow-same-origin"
 			referrerpolicy="strict-origin-when-cross-origin"
@@ -87,7 +89,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, defineAsyncComponent, onActivated, onDeactivated, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, onActivated, onDeactivated, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
 import { url as local } from '@@/js/config.js';
 import { versatileLang } from '@@/js/intl-const.js';
 import { maybeMakeRelative } from '@@/js/url.js';
@@ -116,7 +118,7 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{ available: [value: boolean] }>();
 let disposed = false;
-const requestController = new AbortController();
+let requestController: AbortController | undefined;
 const MOBILE_THRESHOLD = 500;
 const isMobile = ref(deviceKind === 'smartphone' || window.innerWidth <= MOBILE_THRESHOLD);
 
@@ -145,16 +147,20 @@ watch(() => props.inactive, inactive => {
 	if (inactive) {
 		playerEnabled.value = false;
 		tweetExpanded.value = false;
+	} else {
+		recoverPreview();
 	}
 });
 
 onActivated(() => {
 	isDeactivated = false;
+	recoverPreview();
 });
 
 onDeactivated(() => {
 	isDeactivated = true;
 	playerEnabled.value = false;
+	tweetExpanded.value = false;
 });
 
 const originalUrl = new URL(props.url, window.location.href);
@@ -199,8 +205,12 @@ const largeFailed = ref(false);
 const largeCover = computed(() => {
 	if (!props.leadImage || largeFailed.value || !articleTitle.value || player.value.url || tweetId.value || !thumbnail.value) return null;
 	// Only upgrade an existing proxy thumbnail. Never request the publisher's URL directly.
-	if (!URL.canParse(thumbnail.value, local)) return null;
-	const proxy = new URL(thumbnail.value, local);
+	let proxy: URL;
+	try {
+		proxy = new URL(thumbnail.value, local);
+	} catch {
+		return null;
+	}
 	if (!proxy.pathname.endsWith('/preview.webp') || !proxy.searchParams.has('url') || proxy.searchParams.get('preview') !== '1') return null;
 	proxy.pathname = proxy.pathname.replace(/preview\.webp$/u, 'static.webp');
 	proxy.searchParams.delete('preview');
@@ -258,48 +268,65 @@ function checkIcon(event: Event) {
 	if (image.naturalWidth <= 1 || image.naturalHeight <= 1) rejectIcon();
 }
 
-// Keep the old immutable browser cache of retired fallback cards out of this layout.
-const previewTimeout = window.setTimeout(() => requestController.abort(), 10000);
-fetchPreview(`/url?url=${encodeURIComponent(requestUrl.href)}&lang=${versatileLang}&preview=3`, requestController.signal, props.detail)
-	.then(res => {
-		if (!res) return null;
-		if (!res.ok) {
-			if (res.status === 403) disabled.value = true;
-			if (_DEV_) {
-				console.warn(`[HTTP${res.status}] Failed to fetch url preview`);
-			}
-			return null;
-		}
+let retryOnReconnect = false;
+let reconnected = false;
 
-		return res.json();
-	})
-	.catch(err => {
-		if (disposed) return null;
-		if (_DEV_) {
-			console.warn('Failed to fetch url preview', err);
-		}
-		return null;
-	})
-	.then((info: SummalyResult | null) => {
-		window.clearTimeout(previewTimeout);
-		if (disposed) return;
-		if (!info || info.url == null || /^(?:验证码|安全验证|人机验证|just a moment\.{3}|access denied)(?:$|[_ |—-])/iu.test(info.title?.trim() ?? '')) {
-			fetching.value = false;
+function onReconnect() {
+	reconnected = true;
+	recoverPreview();
+}
+
+function recoverPreview() {
+	if (!retryOnReconnect || !reconnected || disposed || isDeactivated || props.inactive || navigator.onLine === false) return;
+	retryOnReconnect = false;
+	window.removeEventListener('online', onReconnect);
+	if (prefer.s.dataSaver.disableUrlPreview) return;
+	fetching.value = true;
+	faviconFailed.value = false;
+	iconFit.value = null;
+	void loadPreview(true);
+}
+
+async function loadPreview(retry: boolean) {
+	const controller = new AbortController();
+	requestController = controller;
+	const timeout = window.setTimeout(() => controller.abort(), 10000);
+	try {
+		const result = await fetchPreview(`/url?url=${encodeURIComponent(requestUrl.href)}&lang=${versatileLang}&preview=3`, controller.signal, props.detail);
+		if (disposed || !result) return;
+		if (result.status === 403) {
+			playerEnabled.value = false;
+			tweetExpanded.value = false;
+			disabled.value = true;
 			return;
 		}
-
-		fetching.value = false;
+		const info = result.info;
+		if (!info || info.url == null || /^(?:验证码|安全验证|人机验证|just a moment\.{3}|access denied)(?:$|[_ |—-])/iu.test(info.title?.trim() ?? '')) return;
 
 		summalyResult.value = info;
 		if (canReplaceSource.value) emit('available', true);
 
-		if (!info.sensitive) {
+		// Reconnecting must not unexpectedly start third-party players.
+		if (!retry && !info.sensitive) {
 			autoExpandTweet();
 			if (!isDeactivated && !props.inactive) {
 				playerEnabled.value = (props.showActions && prefer.s.expandUrlPreviewAutomatically);
 			}
 		}
-	});
+	} catch (err) {
+		if (disposed || controller.signal.aborted) return;
+		if (!retry && err instanceof TypeError) {
+			retryOnReconnect = true;
+			window.addEventListener('online', onReconnect);
+		}
+		if (_DEV_) console.warn('Failed to fetch url preview', err);
+	} finally {
+		window.clearTimeout(timeout);
+		if (!disposed) fetching.value = false;
+	}
+}
+
+void loadPreview(false);
 
 function setTweetExpanded(expanded: boolean) {
 	tweetExpandedByUser = true;
@@ -307,7 +334,7 @@ function setTweetExpanded(expanded: boolean) {
 }
 
 function autoExpandTweet() {
-	if (props.detail && !props.inactive && !tweetExpandedByUser) tweetExpanded.value = true;
+	if (tweetId.value && props.detail && !isDeactivated && !props.inactive && !tweetExpandedByUser) tweetExpanded.value = true;
 }
 
 function adjustTweetHeight(message: MessageEvent) {
@@ -315,8 +342,8 @@ function adjustTweetHeight(message: MessageEvent) {
 	const embed = message.data?.['twttr.embed'];
 	if (embed?.method !== 'twttr.private.resize') return;
 	if (embed?.id !== embedId) return;
-	const height = embed?.params[0]?.height;
-	if (height) tweetHeight.value = height;
+	const height = embed.params?.[0]?.height;
+	if (Number.isFinite(height) && height > 0) tweetHeight.value = height;
 }
 
 function openPlayer(): void {
@@ -331,14 +358,20 @@ function openPlayer(): void {
 	});
 }
 
-window.addEventListener('message', adjustTweetHeight);
+const tweet = useTemplateRef<HTMLIFrameElement>('tweet');
+if (tweetId.value) {
+	watch(tweet, (frame, _, onCleanup) => {
+		if (!frame) return;
+		window.addEventListener('message', adjustTweetHeight);
+		onCleanup(() => window.removeEventListener('message', adjustTweetHeight));
+	});
+}
 
 onBeforeUnmount(() => {
 	disposed = true;
-	window.clearTimeout(previewTimeout);
-	requestController.abort();
+	window.removeEventListener('online', onReconnect);
+	requestController?.abort();
 	emit('available', false);
-	window.removeEventListener('message', adjustTweetHeight);
 });
 </script>
 
