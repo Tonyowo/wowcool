@@ -9,7 +9,7 @@ export async function initializeSw() {
 	if (!('serviceWorker' in navigator)) return;
 
 	try {
-		await navigator.serviceWorker.register('/sw.js?v=36-recovery', { scope: '/', type: 'classic', updateViaCache: 'none' });
+		await navigator.serviceWorker.register('/sw.js?v=82-63cf52721f9d', { scope: '/', type: 'classic', updateViaCache: 'none' });
 		const registration = await navigator.serviceWorker.ready;
 		registration.active?.postMessage({
 			msg: 'initialize',

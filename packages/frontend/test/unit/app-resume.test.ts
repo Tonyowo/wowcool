@@ -50,7 +50,7 @@ test('a restricted browser denying service worker registration can still start o
 	vi.stubGlobal('navigator', { serviceWorker: { register } });
 	await expect(initializeSw()).resolves.toBeUndefined();
 	expect(register).toHaveBeenCalledTimes(1);
-	expect(register).toHaveBeenCalledWith('/sw.js?v=36-recovery', expect.objectContaining({ scope: '/', updateViaCache: 'none' }));
+	expect(register).toHaveBeenCalledWith('/sw.js?v=82-63cf52721f9d', expect.objectContaining({ scope: '/', updateViaCache: 'none' }));
 });
 
 test('initializes the active service worker after registration', async () => {
