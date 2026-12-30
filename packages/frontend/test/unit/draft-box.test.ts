@@ -73,7 +73,7 @@ test('one draft offers direct editing without sorting, with filters retained if 
 	expect(view.container.querySelector('[data-sort="true"]')).toBeTruthy();
 });
 
-test.each([{ cw: 'spoilers' }, { visibility: 'specified' }, { text: '$[replyVisible summer]' }])('cloud preview conceals protected content (%j)', change => {
+test.each([{ cw: 'spoilers' }, { visibility: 'followers' }, { privateAudience: 'friends' }, { visibility: 'specified' }, { text: '$[replyVisible summer]' }])('cloud preview conceals protected content (%j)', change => {
 	rows.value = [{ ...draft, ...change }];
 	const view = render(MkNoteDraftsList, { props: { scheduled: false }, global });
 	expect(view.container.textContent).not.toContain('summer');

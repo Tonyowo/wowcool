@@ -113,6 +113,11 @@ export function createDraftSession() {
 	return { restored, write, requiresReview };
 }
 
+// Apply the same summary policy to device, scheduled and cloud drafts.
+export function hideDraftPreview(data: Pick<Misskey.entities.NoteDraft, 'visibility' | 'privateAudience' | 'text'>) {
+	return !!data.privateAudience || data.visibility === 'followers' || data.visibility === 'specified' || !!data.text?.includes('$[replyVisible');
+}
+
 export function getDeviceDrafts(drafts: StoredDrafts, userId: string) {
 	return Object.entries(drafts).flatMap(([key, draft]) => {
 		if (typeof draft?.updatedAt !== 'string' || typeof draft.data?.text !== 'string' || (draft.ownerId != null && draft.ownerId !== userId)) return [];
@@ -126,7 +131,7 @@ export function getDeviceDrafts(drafts: StoredDrafts, userId: string) {
 		if (owner !== userId) return [];
 		if (match && (match[2] === 'note' || match[2] === 'quick') !== (match[3] == null)) return [];
 		const { data } = draft;
-		const hidden = data.useCw || data.text.includes('$[replyVisible') || data.visibility === 'specified';
+		const hidden = data.useCw || hideDraftPreview(data);
 		const first = data.files?.[0];
 		if (!data.text?.trim() && !data.hashtags?.trim() && !data.cw?.trim() && !data.files?.length && !data.poll && !data.quoteId && !data.publishUnknown) return [];
 		const replyId = draft.replyId ?? (match?.[2] === 'reply' ? match[3] : undefined);

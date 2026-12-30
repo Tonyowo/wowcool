@@ -123,16 +123,20 @@ async function renameProfile() {
 
 // Sign-in sessions live on this device. Copying their index creates
 // unusable account switcher entries on a different device.
-function portableProfile() {
-	const preferences = { ...prefer.profile.preferences };
+function portablePreferences<T extends object>(source: T) {
+	const preferences = { ...source };
 	Reflect.deleteProperty(preferences, 'accounts');
 	// A backup cannot follow an in-flight write on the source device.
 	for (const [key, records] of Object.entries(preferences)) {
-		if (!records.some(([, , meta]) => meta.pendingSync)) continue;
+		if (!Array.isArray(records) || !records.some(([, , meta]) => meta.pendingSync)) continue;
 		const copy = records.map(([scope, value, meta]) => [scope, value, meta.pendingSync ? {} : meta]);
 		Reflect.set(preferences, key, copy);
 	}
-	return { ...prefer.profile, preferences };
+	return preferences;
+}
+
+function portableProfile() {
+	return { ...prefer.profile, preferences: portablePreferences(prefer.profile.preferences) };
 }
 
 function exportCurrentProfile() {
@@ -360,8 +364,8 @@ async function restoreProfile(name: string, read: () => Promise<unknown>, key?: 
 		const mustPause = store.s.enablePreferencesAutoCloudBackup && (key !== prefer.profile.name || profile.id !== prefer.profile.id ||
 			(profile.backupWriter != null && profile.backupWriter !== writer()));
 		if (mustPause && !pause && !await confirmPause(name, i18n.ts._preferencesBackup.restoreFromBackup)) return;
-		const preferences = { ...profile.preferences };
-		delete preferences.accounts;
+		// Older backups may still contain a write belonging to another device.
+		const preferences = portablePreferences(profile.preferences);
 		if (prefer.profile.preferences.accounts) preferences.accounts = prefer.profile.preferences.accounts;
 		const restored: Record<string, unknown> = { ...profile, preferences };
 		delete restored.backupWriter;

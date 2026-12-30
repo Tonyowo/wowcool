@@ -3,9 +3,11 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
+import { defineComponent, h, nextTick, ref } from 'vue';
+import { cleanup, render } from '@testing-library/vue';
 import type { entities } from 'misskey-js';
-import { feedState, isFresh } from '@/composables/use-feed-updates.js';
+import { feedState, isFresh, provideFeedUpdates, useFeedUpdate } from '@/composables/use-feed-updates.js';
 import { localHistory, viewedPosts } from '@/utility/community-history.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { calendarUpdates, type CalendarItem } from '@/utility/work-calendar.js';
@@ -48,4 +50,44 @@ test('updates respect muted bells, collapse duplicate schedules and keep separat
 	expect(updates.map(row => row.id)).toEqual(['s2', 's1']);
 	expect(updates[1].unread).toBe('plan:2026-12-01:2');
 	expect(updates[1].receipt).toBe('original');
+});
+
+test('batched exits and late observer deliveries cannot mark posts as read', async () => {
+	vi.useFakeTimers();
+	let update!: (entries: Partial<IntersectionObserverEntry>[]) => void;
+	vi.stubGlobal('IntersectionObserver', class {
+		constructor(callback: typeof update) {
+			update = callback;
+		}
+
+		observe() {}
+		disconnect() {}
+	});
+	const row = defineComponent({
+		setup() {
+			const el = ref<HTMLElement>();
+			useFeedUpdate(post, () => el.value);
+			return () => h('div', { ref: el }, [h('article', [h('header')])]);
+		},
+	});
+	try {
+		const view = render(defineComponent({
+			setup() {
+				provideFeedUpdates('reader', true);
+				return () => h(row);
+			},
+		}));
+		await nextTick();
+		const visible = { isIntersecting: true, intersectionRatio: 1 };
+		update([visible, { isIntersecting: false, intersectionRatio: 0 }]);
+		vi.advanceTimersByTime(3100);
+		expect(viewedPosts('reader').size).toBe(0);
+		view.unmount();
+		update([visible]);
+		expect(vi.getTimerCount()).toBe(0);
+	} finally {
+		cleanup();
+		vi.useRealTimers();
+		vi.unstubAllGlobals();
+	}
 });

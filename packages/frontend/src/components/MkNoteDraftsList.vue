@@ -116,6 +116,7 @@ import { watch, ref, markRaw } from 'vue';
 import type * as Misskey from 'misskey-js';
 import MkButton from '@/components/MkButton.vue';
 import MkPagination from '@/components/MkPagination.vue';
+import { hideDraftPreview } from '@/utility/community-drafts.js';
 import { getNoteSummary } from '@/utility/get-note-summary.js';
 import { audienceLabel, audienceIcon } from '@/utility/audience-label.js';
 import { i18n } from '@/i18n.js';
@@ -134,7 +135,7 @@ const emit = defineEmits<{
 }>();
 
 function summary(draft: Misskey.entities.NoteDraft) {
-	if (draft.visibility === 'specified' || draft.cw != null || draft.text?.includes('$[replyVisible')) return i18n.ts._community.privateDraft;
+	if (draft.cw != null || hideDraftPreview(draft)) return i18n.ts._community.privateDraft;
 	return getNoteSummary(draft, { showRenote: false, showReply: false }) || i18n.ts.draft;
 }
 

@@ -20,13 +20,13 @@ export function useWorkCalendar(workId?: string) {
 	const unread = computed(() => calendarUpdates(items.value));
 	const origin = Symbol();
 	useGlobalEvent('workCalendarChanged', source => {
-		if (source !== origin && !workId) void load();
+		if (source !== origin) void load();
 	});
 	let active = false;
 	let request = 0;
 
-	async function load() {
-		if (!active || busy.value) return;
+	async function refresh() {
+		if (!active) return;
 		const id = ++request;
 		try {
 			const data = await misskeyApi('works/calendar', { workId }, undefined, AbortSignal.timeout(15000));
@@ -38,21 +38,26 @@ export function useWorkCalendar(workId?: string) {
 		}
 	}
 
+	async function load() {
+		if (!busy.value) await refresh();
+	}
+
 	async function save(key: string, value: unknown) {
-		if (busy.value) return false;
+		if (!active || busy.value) return false;
 		request++;
 		busy.value = true;
 		try {
 			await misskeyApi('i/registry/set', { scope: ['client', 'community', 'work_calendar'], key, value }, undefined, AbortSignal.timeout(15000));
+			// The button still reflects the old value until the server read completes.
+			globalEvents.emit('workCalendarChanged', origin);
+			await refresh();
+			return !failed.value;
 		} catch {
 			failed.value = true;
 			return false;
 		} finally {
 			busy.value = false;
 		}
-		globalEvents.emit('workCalendarChanged', origin);
-		await load();
-		return !failed.value;
 	}
 
 	function activate() {
@@ -73,7 +78,7 @@ export function useWorkCalendar(workId?: string) {
 	onBeforeUnmount(deactivate);
 	onBeforeUnmount(onAppResume(load));
 	useInterval(() => {
-		if (active && !window.document.hidden) void load();
+		if (active && !window.document.hidden && navigator.onLine !== false) void load();
 	}, 60000, { immediate: false, afterMounted: true });
 
 	return {
@@ -81,6 +86,7 @@ export function useWorkCalendar(workId?: string) {
 		toggle: (item: CalendarItem) => save(item.id, !item.enabled),
 		read: (item: CalendarItem) => save('seen:' + item.id, item.receipt),
 		async markAllRead() {
+			if (!active || busy.value) return false;
 			if (!result.value || failed.value) await load();
 			if (!result.value || failed.value) return false;
 			if (!unread.value.length) return true;

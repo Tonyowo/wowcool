@@ -4,18 +4,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div ref="root" :class="['chromatic-ignore', $style.root, { [$style.cover]: cover }]" :title="title ?? ''">
-	<TransitionGroup
+<div :class="['chromatic-ignore', $style.root, { [$style.cover]: cover }]" :title="title ?? ''">
+	<Transition
+		:css="prefer.s.animation && !!props.transition"
 		:duration="prefer.s.animation && props.transition?.duration || undefined"
 		:enterActiveClass="prefer.s.animation && props.transition?.enterActiveClass || undefined"
-		:leaveActiveClass="prefer.s.animation && (props.transition?.leaveActiveClass ?? $style.transition_leaveActive) || undefined"
+		:leaveActiveClass="props.transition?.leaveActiveClass ?? $style.transition_leaveActive"
 		:enterFromClass="prefer.s.animation && props.transition?.enterFromClass || undefined"
 		:leaveToClass="prefer.s.animation && props.transition?.leaveToClass || undefined"
 		:enterToClass="prefer.s.animation && props.transition?.enterToClass || undefined"
 		:leaveFromClass="prefer.s.animation && props.transition?.leaveFromClass || undefined"
 	>
 		<MkBlurhash
-			key="canvas"
 			:class="$style.canvas"
 			:blurhash="hash ?? null"
 			:height="props.height"
@@ -23,28 +23,27 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:onlyAvgColor="props.onlyAvgColor"
 			:show="hide"
 		/>
-		<img
-			v-show="!hide || loading === 'lazy'"
-			key="img"
-			ref="img"
-			:style="hide ? { position: 'absolute', inset: 0, opacity: 0 } : undefined"
-			:height="imgHeight ?? undefined"
-			:width="imgWidth ?? undefined"
-			:class="$style.img"
-			:src="src ?? undefined"
-			:title="title ?? undefined"
-			:alt="alt ?? undefined"
-			:data-marker="marker ?? undefined"
-			:loading="loading"
-			:fetchpriority="fetchpriority"
-			decoding="async"
-			draggable="false"
-			tabindex="-1"
-			style="-webkit-user-drag: none;"
-			@load="onLoad"
-			@error="src && emit('error')"
-		/>
-	</TransitionGroup>
+	</Transition>
+	<img
+		v-show="!hide || loading === 'lazy'"
+		ref="img"
+		:style="hide ? { position: 'absolute', inset: 0, opacity: 0 } : undefined"
+		:height="props.height"
+		:width="props.width"
+		:class="$style.img"
+		:src="src ?? undefined"
+		:title="title ?? undefined"
+		:alt="alt ?? undefined"
+		:data-marker="marker ?? undefined"
+		:loading="loading"
+		:fetchpriority="fetchpriority"
+		decoding="async"
+		draggable="false"
+		tabindex="-1"
+		style="-webkit-user-drag: none;"
+		@load="onLoad"
+		@error="src && emit('error')"
+	/>
 </div>
 </template>
 
@@ -88,51 +87,36 @@ const props = withDefaults(defineProps<{
 	onlyAvgColor: false,
 });
 
-const root = useTemplateRef('root');
 const emit = defineEmits<{ error: [] }>();
 const img = useTemplateRef('img');
 const loaded = ref(false);
-const imgWidth = ref(props.width);
-const imgHeight = ref(props.height);
 const hide = computed(() => !loaded.value || props.forceBlurhash);
 
 function onLoad() {
-	if (props.loading === 'lazy' && img.value?.complete && img.value.naturalWidth > 0) loaded.value = true;
+	if (props.src && img.value?.complete && img.value.naturalWidth > 0) loaded.value = true;
 }
 
-function waitForDecode() {
-	if (props.loading === 'lazy') {
-		loaded.value = false;
-		return;
+// The two layers never reorder. Size them with CSS instead of measuring
+// every avatar. Switching loading priority alone must keep a decoded image.
+watch(() => props.src, async (src, _, cleanup) => {
+	loaded.value = false;
+	if (!src) return;
+	let cancelled = false;
+	cleanup(() => { cancelled = true; });
+	await nextTick();
+	const image = img.value;
+	if (!image || cancelled) return;
+	// Never force an offscreen lazy request. Native load/error are also
+	// the fallback for browsers with missing or rejected decode().
+	if (props.loading !== 'lazy' && image.decode) {
+		try {
+			await image.decode();
+		} catch {
+			// A successful load can still be used after a decode interruption.
+		}
 	}
-	if (props.src != null && props.src !== '') {
-		const src = props.src;
-		nextTick()
-			.then(() => img.value?.decode())
-			.then(() => {
-				if (props.src === src) loaded.value = true;
-			}, () => {
-				if (props.src === src && img.value?.complete && !img.value.naturalWidth) emit('error');
-			});
-	} else {
-		loaded.value = false;
-	}
-}
-
-watch([() => props.width, () => props.height, root], () => {
-	const ratio = props.width / props.height;
-	const clientWidth = root.value?.clientWidth ?? 300;
-	imgWidth.value = clientWidth;
-	imgHeight.value = Math.round(clientWidth / ratio);
-}, {
-	immediate: true,
-});
-
-watch(() => props.src, () => {
-	waitForDecode();
-}, {
-	immediate: true,
-});
+	if (!cancelled) onLoad();
+}, { immediate: true });
 </script>
 
 <style lang="scss" module>

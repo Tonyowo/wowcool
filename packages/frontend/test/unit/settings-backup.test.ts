@@ -468,3 +468,17 @@ test('a backup preserves the local value without copying an unfinished sync to t
 		Object.assign(profile.preferences, { animation: [[{}, true, {}]] });
 	}
 });
+
+test('a legacy backup cannot import another device’s pending writes or disable unrelated sync', async () => {
+	confirm.mockResolvedValueOnce({ canceled: false });
+	const preferences = {
+		animation: [[{}, false, { sync: true, pendingSync: { id: 'phone', started: Date.now() } }]],
+		skipNoteRender: [[{}, true, { sync: true }]],
+	};
+	api.mockResolvedValueOnce({ ...profile, preferences });
+	await restoreFromCloudBackup(profile.name);
+	expect(save).toHaveBeenCalledWith('preferences', { ...profile, preferences: {
+		animation: [[{}, false, {}]], skipNoteRender: preferences.skipNoteRender,
+	} });
+	expect(preferences.animation[0][2]).toHaveProperty('pendingSync');
+});

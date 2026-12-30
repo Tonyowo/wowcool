@@ -88,6 +88,7 @@ export function useFeedUpdate(note: entities.Note, root: () => HTMLElement | nul
 		if (!header) return;
 		let timer: number | undefined;
 		let visible = false;
+		let disposed = false;
 
 		function schedule() {
 			window.clearTimeout(timer);
@@ -96,13 +97,17 @@ export function useFeedUpdate(note: entities.Note, root: () => HTMLElement | nul
 			}, 3000);
 		}
 
-		const observer = new IntersectionObserver(([entry]) => {
-			visible = entry.isIntersecting && entry.intersectionRatio >= 0.6;
+		const observer = new IntersectionObserver(entries => {
+			if (disposed) return;
+			// WebKit can batch an entry and exit while the page is busy.
+			const last = entries.at(-1);
+			visible = !!last?.isIntersecting && last.intersectionRatio >= 0.6;
 			schedule();
 		}, { threshold: 0.6 });
 		observer.observe(header);
 		window.document.addEventListener('visibilitychange', schedule);
 		cleanup(() => {
+			disposed = true;
 			observer.disconnect();
 			window.clearTimeout(timer);
 			window.document.removeEventListener('visibilitychange', schedule);

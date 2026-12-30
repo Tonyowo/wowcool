@@ -31,7 +31,9 @@ export function normalizeQuery(input: string) {
 
 function valid(kind: HistoryKind, value: string) {
 	if (kind === 'views') return /^[a-zA-Z0-9_-]{1,64}$/.test(value);
-	return value.length > 0 && value.length <= 100 && !/https?:\/\//i.test(value);
+	if (value.length > 100) return false;
+	const term = normalizeQuery(value);
+	return term.length > 0 && term.length <= 100 && !/https?:\/\//i.test(term);
 }
 
 export function localHistory(userId: string, kind: HistoryKind) {
@@ -43,9 +45,9 @@ export function localHistory(userId: string, kind: HistoryKind) {
 		const items = Array.isArray(raw?.items) ? raw.items.filter((item: HistoryEntry) =>
 			typeof item?.value === 'string' && valid(kind, item.value) && Number.isSafeInteger(item.time) && Number.isFinite(new Date(item.time).getTime()),
 		).filter((item: HistoryEntry) => {
-			if (kind !== 'views') return true;
-			if (seen.has(item.value)) return false;
-			seen.add(item.value);
+			const identity = kind === 'searches' ? normalizeQuery(item.value).toLowerCase() : item.value;
+			if (!identity || seen.has(identity)) return false;
+			seen.add(identity);
 			return true;
 		}).slice(0, limits[kind]) : [];
 		return { enabled: raw?.enabled !== false, items };

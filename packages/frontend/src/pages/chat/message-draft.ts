@@ -39,7 +39,7 @@ export function messageDraft(ownerId: string, target: { type: 'user' | 'room'; i
 				if (draft?.ownerId !== ownerId || !validContent(draft)) return null;
 				const { text, file, replyId } = draft;
 				const pending = 'pending' in draft ? draft.pending : null;
-				if (validContent(pending) && 'clientMessageId' in pending && typeof pending.clientMessageId === 'string'
+				if (validContent(pending) && (pending.text.trim() || pending.file) && 'clientMessageId' in pending && typeof pending.clientMessageId === 'string'
 					&& /^[0-9a-f]{32}$/.test(pending.clientMessageId)) {
 					return { text, file, replyId, pending: { replyId: pending.replyId, text: pending.text, file: pending.file, clientMessageId: pending.clientMessageId } };
 				}

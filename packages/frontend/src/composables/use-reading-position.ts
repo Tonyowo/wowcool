@@ -223,6 +223,10 @@ export function useReadingPosition(
 		container.addEventListener('scroll', delayed, options);
 		const reset = () => {
 			stop();
+			// Discard both old samples even if a smooth return to the top has not started.
+			window.clearTimeout(timer);
+			window.clearTimeout(settledCapture);
+			timer = settledCapture = undefined;
 			if (timeline) timelines.delete(timeline);
 			if (window.history.state?.communityPosition?.key === key) {
 				const state = { ...window.history.state };

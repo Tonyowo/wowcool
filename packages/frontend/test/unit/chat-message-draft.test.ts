@@ -67,6 +67,13 @@ describe('chat message drafts', () => {
 		expect(other.read()?.pending).toEqual(newer);
 	});
 
+	test('an empty pending delivery does not block a valid next draft after reload', () => {
+		alice.write({ ...content, pending: newPendingMessage('  ', null, 'reply') });
+		expect(alice.read()).toEqual(content);
+		alice.write({ ...content, pending: newPendingMessage('', content.file) });
+		expect(alice.read()?.pending?.file).toEqual(content.file);
+	});
+
 	test('never retries malformed stored delivery IDs', () => {
 		alice.write({ ...content, pending: { ...content, clientMessageId: 'invalid' } });
 		expect(alice.read()).toEqual(content);

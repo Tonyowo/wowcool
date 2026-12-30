@@ -99,3 +99,14 @@ test('legacy duplicate views do not displace other records or duplicate row keys
 	] }));
 	expect(views.read()).toEqual({ enabled: false, items: [{ value: 'same', time: 101 }, { value: 'older', time: 1 }] });
 });
+
+test('legacy searches keep the newest spelling and session, excluding blank terms and full-width URLs', () => {
+	const history = localHistory('a', 'searches');
+	const recent = { value: 'Blue Sky', time: 35, id: 'new' };
+	window.localStorage.setItem(history.key, JSON.stringify({ items: [
+		recent, { value: 'ＢＬＵＥ　sky', time: 32, id: 'old' },
+		{ value: '　', time: 3 }, { value: 'ｈｔｔｐｓ：／／example.com', time: 2 },
+	] }));
+	expect(history.read().items).toEqual([recent]);
+	expect(history.remove('Blue Sky').items).toEqual([]);
+});

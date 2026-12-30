@@ -203,7 +203,8 @@ describe('device drafts', () => {
 		}, 'a')[0];
 		expect(preview({}).cover).toBe(image);
 		expect(preview({ files: [{ ...image, isSensitive: true }] }).cover).toBeUndefined();
-		for (const change of [{ useCw: true }, { visibility: 'specified' as const }, { text: '$[replyVisible hidden]' }]) {
+		for (const change of [{ useCw: true }, { visibility: 'specified' as const }, { visibility: 'followers' as const }, { privateAudience: 'self' as const }, { text: '$[replyVisible hidden]' }]) {
+			expect(preview(change).preview).toBeNull();
 			expect(preview(change).cover).toBeUndefined();
 			expect(preview(change).hashtags).toBeUndefined();
 		}

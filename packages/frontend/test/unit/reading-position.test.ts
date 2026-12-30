@@ -372,3 +372,17 @@ test.each([true, false])('a short recommendation list restores the next or previ
 		window.history.replaceState(null, '', '/');
 	}
 });
+
+test('a pending scroll sample cannot undo an explicit return to the top', () => {
+	vi.useFakeTimers();
+	const { root } = setup('different');
+	const pane = root.value!;
+	const card = pane.firstElementChild as HTMLElement;
+	Object.defineProperty(card, 'offsetHeight', { value: 150 });
+	pane.scrollTop = 90;
+	pane.dispatchEvent(new Event('scroll'));
+	const reset = vi.mocked(mainRouter.on).mock.calls.at(-1)![1] as () => void;
+	reset();
+	vi.advanceTimersByTime(700);
+	expect(window.history.state.communityPosition?.id).not.toBe('new');
+});

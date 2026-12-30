@@ -34,8 +34,9 @@
 手机底部是「首页、发现、发布、消息、我的」。桌面端把常用入口放在左侧，右边可以直接搜索。第一次来，挑几部喜欢的作品或几个话题就能开始，也可以先跳过。
 
 - **首页看新帖**　「广场」看社区里最近发生了什么，「关注」只看自己关注的人。想多认识一些人，就到「推荐」看看，也可以告诉系统哪些内容不感兴趣。
-- **搜一次，接着逛**　搜「摄影」可以找帖子、话题和用户，搜作品名还能找到酷评条目。常用的搜索有历史记录，喜欢的话题可以直接订阅。
+- **搜一次，接着逛**　搜「摄影」可以找帖子、话题和用户，搜作品名还能找到酷评条目。历史搜索会合并大小写和全半角不同的同一关键词。喜欢的话题可以直接订阅。
 - **读懂楼中楼**　回复谁、谁是楼主、正文里又提到了谁，分开显示。点互动提醒能回到对应评论，对话跨了页也能查看上下文。
+- **接着上次读**　从信息流点进帖子再返回，可以接着原来的位置读。快速划过的内容不会仅因短暂出现在屏幕上就算作已读。
 
 <p align="center">
   <a href="./docs/wowcool/screenshots/interests.png"><img src="./docs/wowcool/screenshots/interests.png" width="29%" alt="初次使用时选择喜欢的电影和话题，也可直接进入首页"></a>
@@ -54,13 +55,13 @@
 
 | 想做什么 | 从哪里开始 |
 | --- | --- |
-| 只想留个分数，或者认真写一篇长评 | 在「评价」里打分、写感想，之后还能修改。涉及关键剧情可以标记剧透。 |
+| 只想留个分数，或者认真写一篇长评 | 用五颗星打分，满分 10 分，每次可调 0.5 分。在「评价」里写感想，之后还能修改。涉及关键剧情可以标记剧透。 |
 | 想聊某个镜头、角色或游戏关卡 | 去「讨论」看关联帖子。连载作品可以选到具体一集，分季收录的作品各自记录评分和进度。 |
 | 从一条资讯找到原作 | 点帖里的作品卡片看资料、评价和相关讨论。在作品页发帖也能带上关联。 |
 
 ## 字幕交流
 
-同一部番可以有多位译者、多个字幕组和多个版本。先找对季度与集数，再按语言、格式、适配片源和版本说明挑选。
+同一部番可以有多位译者、多个字幕组和多个版本。先找对季度与集数，再按语言、格式、适配片源和版本说明挑选。可以为关注的影视和动漫作品开启字幕更新提醒。游戏详情保留游戏进度和讨论，不显示字幕入口。
 
 <p align="center">
   <a href="./docs/wowcool/screenshots/subtitle-file.png"><img src="./docs/wowcool/screenshots/subtitle-file.png" width="72%" alt="桌面端为第 1 集填写简日双语 ASS 字幕、适配片源与外部链接"></a>
@@ -73,6 +74,9 @@
 
 同一套编辑器可以发一张速写、一组正片或一篇长文。加上图片、视频、表情、话题和关联作品，选好谁能看到，再发布。来不及写完就留在草稿箱。
 
+- **排好图片再发**　上传、查看进度、重试和拖动排序都在同一个网格里完成。超过九张时，帖子在第九格标出剩余数量，点开后可以继续往后看。
+- **放心续写**　仅粉丝可见或指定收件人的草稿在列表中隐藏正文，点开仍可编辑。发送途中断网，先确认帖子是否已经发出，避免重复发布。
+
 <p align="center">
   <a href="./docs/wowcool/screenshots/compose.png"><img src="./docs/wowcool/screenshots/compose.png" width="29%" alt="手机端编辑一条同人画分享帖，已关联《葬送的芙莉莲》和同名话题"></a>
   <a href="./docs/wowcool/screenshots/favorites.png"><img src="./docs/wowcool/screenshots/favorites.png" width="29%" alt="我的收藏，可按帖子、作品和收藏夹整理，也可搜索正文或作者"></a>
@@ -84,7 +88,7 @@
 
 ## 消息与兴趣群
 
-「互动」集中看评论、提及、点赞和转发。「通知」收社区提醒。「聊天」里能私聊，也能和同好约拍、追番、交流创作。群里消息太多，可以引用原话回复，从聊天记录跳到原消息。
+「互动」集中看评论、提及、点赞和转发。「通知」收社区提醒。「聊天」里能私聊，也能和同好约拍、追番、交流创作。群里消息太多，可以引用原话回复，从聊天记录跳到原消息。私聊和群聊分别保留未写完的消息。切换设备后，已读状态会随会话同步。
 
 <p align="center">
   <a href="./docs/wowcool/screenshots/group.png"><img src="./docs/wowcool/screenshots/group.png" width="72%" alt="桌面端兴趣群里，几位同好引用一张照片讨论取景"></a>
@@ -95,7 +99,7 @@
 ## 个人设置与社区管理
 
 - **阅读与外观**　晴空蓝、樱花粉、薄荷绿、柠檬黄、星云紫都有成对的深浅配色，可跟随系统切换。手机也可以把哇酷添加到主屏幕。
-- **账号与隐私**　可调整通知、关注申请、私聊和列表可见范围，管理屏蔽与黑名单，设置通行密钥和双重验证，备份或恢复偏好设置。
+- **账号与隐私**　可调整通知、关注申请、私聊和列表可见范围，管理屏蔽与黑名单，设置通行密钥和双重验证，备份或恢复偏好设置。恢复时保留本机登录的账号，不会重放原设备尚未同步的设置变更。
 - **语言**　访客首页、注册登录、社区规则及账号邮件支持简体中文、繁體中文、English 和日本語。
 - **站务与运营**　控制面板汇总用户、帖子和互动数据，支持公告、认证、举报处理、处罚、申诉和操作日志。官方运营账号的认证不授予站务权限。
 
@@ -133,6 +137,9 @@ pnpm --filter frontend test test/unit/kuping-episode-picker.test.ts
 | 同名系列按创作者分开整理 | [画廊系列](./packages/frontend/src/pages/gallery/series.ts) | [系列归属](./packages/frontend/test/unit/gallery-series.test.ts) |
 | 切换私聊和群聊时保留各自的草稿 | [聊天草稿](./packages/frontend/src/pages/chat/message-draft.ts) | [会话隔离](./packages/frontend/test/unit/chat-message-draft.test.ts) |
 | 分享字幕时定位到正确集数 | [字幕管理](./packages/frontend/src/pages/kuping-subtitles.vue) | [分集与分享](./packages/frontend/test/unit/kuping-subtitle-episodes.test.ts) |
+| 快速滑过和停下来阅读时，怎样判断已读 | [信息流更新](./packages/frontend/src/composables/use-feed-updates.ts) | [可见时间](./packages/frontend/test/unit/feed-updates.test.ts) |
+| 切换图片时怎样避免旧图闪回 | [图片与占位图](./packages/frontend/src/components/MkImgWithBlurhash.vue) | [换图与懒加载](./packages/frontend/test/unit/image-placeholder.test.ts) |
+| 怎样避免反复开关同一作品的更新提醒 | [作品日历](./packages/frontend/src/composables/use-work-calendar.ts) | [写入与回读](./packages/frontend/test/unit/work-calendar-sync.test.ts) |
 | 链接缺少封面时仍能读懂卡片 | [链接预览](./packages/frontend/src/components/MkUrlPreview.vue) | [预览降级](./packages/frontend/test/unit/url-preview.test.ts) |
 
 <details>
@@ -160,7 +167,7 @@ pnpm dev
 
 从 `main` 新建分支，向 **`Tonyowo/wowcool:main`** 提交 Pull Request。用中文描述「在哪一步遇到了什么问题，改完后怎样验证」就很好。界面改动欢迎附上桌面端和手机端的前后对比，请用测试账号并隐藏私人信息。
 
-文档、中文措辞、键盘操作和小屏适配都欢迎改进。看代码可以先读[项目地图](./docs/wowcool/PROJECT.md)和[贡献指南](./CONTRIBUTING.md)，验证方法见[测试说明](./docs/contributing/testing.md)。
+文档、中文措辞、键盘操作和小屏适配都欢迎改进。看代码可以先读[项目地图](./docs/wowcool/PROJECT.md)和[贡献指南](./CONTRIBUTING.md)，验证方法见[测试说明](./docs/contributing/testing.md)。跨端改动可以按[社区验收清单](./docs/wowcool/ACCEPTANCE.md)复查断网恢复、隐私和多设备操作。
 
 ## 版本与上游
 
