@@ -59,6 +59,7 @@ import { accountSection } from './account-section.js';
 import { computed, nextTick, onActivated, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue';
 import type { PageMetadata } from '@/page.js';
 import type { SuperMenuDef } from '@/components/MkSuperMenu.vue';
+import { observedWidth } from '@/utility/observed-width.js';
 import { i18n } from '@/i18n.js';
 import { getScrollContainer } from '@@/js/scroll.js';
 import { userPage } from '@@/js/user.js';
@@ -144,7 +145,8 @@ const panelPage = computed(() => preferencePanel.value || ['mute-block', 'securi
 let layoutFrame: number | undefined;
 const ro = new ResizeObserver(entries => {
 	if (layoutFrame != null) cancelAnimationFrame(layoutFrame);
-	const width = entries[0]?.borderBoxSize[0]?.inlineSize;
+	if (!entries.length) return;
+	const width = observedWidth(entries[0]);
 	if (!width || (width < NARROW_THRESHOLD) === narrow.value) return;
 
 	// Switching columns changes the observed panel height. Leave the resize delivery cycle first.

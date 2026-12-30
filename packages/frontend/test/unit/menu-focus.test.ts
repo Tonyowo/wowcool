@@ -308,3 +308,29 @@ test('Tab allows the browser to traverse native date fields within the dialog', 
 		expect(tab.defaultPrevented).toBe(false);
 	}
 });
+
+test('dialog follows the keyboard viewport and resets when zoomed or restored', async () => {
+	const viewport = Object.assign(new window.EventTarget(), { height: 649, offsetTop: 35, scale: 1 });
+	vi.stubGlobal('innerHeight', 1180);
+	vi.stubGlobal('visualViewport', viewport);
+	try {
+		const view = render(MkModalWindow, { global });
+		await nextTick();
+		const panel = view.getByTestId('bg').nextElementSibling as HTMLElement;
+		expect(panel.style.top).toBe('35px');
+		expect(panel.style.height).toBe('649px');
+		viewport.offsetTop = 76;
+		viewport.dispatchEvent(new window.Event('scroll'));
+		await nextTick();
+		expect(panel.style.top).toBe('76px');
+		for (const [scale, height, expected] of [[2, 400, ''], [1, 0, ''], [1, 580, '580px'], [1, 1180, '']] as const) {
+			Object.assign(viewport, { scale, height });
+			viewport.dispatchEvent(new window.Event('resize'));
+			await nextTick();
+			expect(panel.style.height).toBe(expected);
+		}
+		view.unmount();
+	} finally {
+		vi.unstubAllGlobals();
+	}
+});

@@ -59,6 +59,7 @@ import { useId, onMounted, onUnmounted, nextTick, ref, useTemplateRef, watch, co
 import { throttle, debounce } from 'throttle-debounce';
 import type { InputHTMLAttributes } from 'vue';
 import type { SuggestionType } from '@/utility/autocomplete.js';
+import { observedWidth } from '@/utility/observed-width.js';
 import MkButton from '@/components/MkButton.vue';
 import { i18n } from '@/i18n.js';
 import { Autocomplete } from '@/utility/autocomplete.js';
@@ -172,7 +173,7 @@ const updatePadding = (entries: ResizeObserverEntry[]) => {
 	if (inputEl.value == null) return;
 
 	for (const entry of entries) {
-		const width = entry.borderBoxSize[0].inlineSize;
+		const width = observedWidth(entry);
 		if (width === 0) continue;
 		if (entry.target === prefixEl.value) {
 			inputEl.value.style.paddingLeft = width + 'px';

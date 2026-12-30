@@ -71,6 +71,7 @@ export type GetMkSelectValueTypesFromDef<T extends MkSelectItem[]> = T[number] e
 <script lang="ts" setup generic="const ITEMS extends MkSelectItem[], MODELT extends OptionValue">
 import { useId, onMounted, onUnmounted, nextTick, ref, watch, computed, toRefs, useTemplateRef } from 'vue';
 import type { MenuItem } from '@/types/menu.js';
+import { observedWidth } from '@/utility/observed-width.js';
 import * as os from '@/os.js';
 
 const fieldId = useId();
@@ -116,7 +117,7 @@ const updatePadding = (entries: ResizeObserverEntry[]) => {
 	if (inputEl.value == null) return;
 
 	for (const entry of entries) {
-		const width = entry.borderBoxSize[0].inlineSize;
+		const width = observedWidth(entry);
 		if (width === 0) continue;
 		if (entry.target === prefixEl.value) {
 			inputEl.value.style.paddingLeft = width + 'px';

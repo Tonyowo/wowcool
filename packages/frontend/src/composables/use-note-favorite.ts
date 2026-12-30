@@ -76,11 +76,21 @@ function queue(id: string, refresh = false) {
 	if (timer != null) return;
 	timer = window.setTimeout(() => {
 		timer = undefined;
-		const ids = [...queued].filter(id => !pending.has(id));
+		const ids = new Set([...queued].filter(id => !pending.has(id)));
 		queued.clear();
 		// Connectivity can change during the batch delay. Resume refreshes visible notes.
-		if (isOffline() || window.document.hidden) return;
-		for (let i = 0; i < ids.length; i += 100) void fetchBatch(ids.slice(i, i + 100));
+		if (isOffline() || window.document.hidden || !ids.size) return;
+		// Fill a small batch with mounted cards, never the whole paginated feed.
+		// The visible set alone drives periodic and cross-device refreshes.
+		let remaining = 48;
+		for (const [el, id] of observed) {
+			if (refresh || ids.size >= 10 || remaining-- === 0) break;
+			if (!el.isConnected || pending.has(id) || reads.has(id) || ids.has(id)) continue;
+			const last = checkedAt.get(id);
+			if (last == null) ids.add(id);
+		}
+		const batch = [...ids];
+		for (let i = 0; i < batch.length; i += 100) void fetchBatch(batch.slice(i, i + 100));
 	}, 60);
 }
 

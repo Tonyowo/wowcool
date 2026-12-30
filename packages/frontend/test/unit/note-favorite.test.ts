@@ -228,3 +228,31 @@ test.each([undefined, null, {}, [null], ['another-note']].map(result => ({ resul
 	expect(card.saved.value).toBe(true);
 	expect(mocks.emit).not.toHaveBeenCalled();
 });
+
+test('scroll batches include only a bounded preview and resume refreshes visible cards alone', async () => {
+	vi.useFakeTimers();
+	let enter!: (entries: { target: Element; isIntersecting: boolean }[]) => void;
+	vi.stubGlobal('IntersectionObserver', class {
+		constructor(callback: typeof enter) {
+			enter = callback;
+		}
+		observe() {}
+		unobserve() {}
+		disconnect() {}
+	});
+	mocks.api.mockResolvedValue([]);
+	const view = render({
+		directives: { observeFavorite: vObserveFavorite },
+		template: '<button v-for="i in 15" :key="i" v-observe-favorite="\'preview-\' + i"/>',
+	});
+	const buttons = view.getAllByRole('button');
+	enter([{ target: buttons[0], isIntersecting: true }]);
+	await vi.advanceTimersByTimeAsync(100);
+	expect(mocks.api.mock.calls[0][1].noteIds).toHaveLength(10);
+	enter([{ target: buttons[0], isIntersecting: false }, { target: buttons[1], isIntersecting: true }]);
+	await vi.advanceTimersByTimeAsync(100);
+	expect(mocks.api).toHaveBeenCalledOnce();
+	window.dispatchEvent(new Event('online'));
+	await vi.advanceTimersByTimeAsync(300);
+	expect(mocks.api).toHaveBeenLastCalledWith('notes/favorites/statuses', { noteIds: ['preview-2'] });
+});

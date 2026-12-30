@@ -75,8 +75,52 @@ async function offlineContentHTML(serverError: boolean) {
 	<button type="button" onclick="location.reload()">${escapeText(retry)}</button>
 </main>
 ${serverError ? '' : `<script>
-	// Only retry a failed GET once per offline page, never a write.
-	window.addEventListener('online', () => location.reload(), { once: true });
+	// Only this failed GET navigation can be reloaded. Never replay a form or API call.
+	let retrying = false;
+	function retry() {
+		if (retrying) return;
+		retrying = true;
+		location.reload();
+	}
+	window.addEventListener('online', retry, { once: true });
+
+	// A connection can recover without an online event. Bound checks and prevent a
+	// reload loop when the manifest is reachable but the requested page is not.
+	const key = 'wc-offline-retry';
+	const delays = [2000, 5000, 12000];
+	let timer;
+	let checking = false;
+	async function checkConnection() {
+		if (retrying || checking || document.hidden || !navigator.onLine || !delays.length) return;
+		clearTimeout(timer);
+		checking = true;
+		delays.shift();
+		// A stalled probe must not prevent later attempts on a flaky connection.
+		const controller = new AbortController();
+		const deadline = setTimeout(() => controller.abort(), 5000);
+		try {
+			if (Date.now() - Number(sessionStorage.getItem(key)) < 60000) return;
+			const response = await fetch('/manifest.json', {
+				method: 'HEAD', cache: 'no-store', credentials: 'omit', redirect: 'error',
+				signal: controller.signal,
+			});
+			if (response.ok && response.headers.get('content-type')?.includes('json') && !document.hidden && !retrying) {
+				sessionStorage.setItem(key, String(Date.now()));
+				retry();
+				return;
+			}
+		} catch {
+			// The manual button and online event also work without storage access.
+		} finally {
+			clearTimeout(deadline);
+			checking = false;
+		}
+		if (delays.length) timer = setTimeout(checkConnection, delays[0]);
+	}
+	timer = setTimeout(checkConnection, delays[0]);
+	document.addEventListener('visibilitychange', () => {
+		if (!document.hidden) checkConnection();
+	});
 </script>`}
 </body>
 </html>`;

@@ -33,7 +33,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<section v-if="$i && !featured && !category && !searchTerm && recentShelf.length" class="_panel" :class="$style.resume" :aria-label="kp.library">
 			<strong :class="$style.shelfLink"><i class="ti ti-books" aria-hidden="true"></i> {{ kp.library }} · {{ kp.journalRecent }}</strong>
 			<div v-for="item in recentShelf" :key="item.id">
-				<MkA class="_nowrap" :to="'/works/' + item.id">{{ item.title }}</MkA>
+				<MkA :to="'/works/' + item.id">{{ item.title }}</MkA>
 				<MkWorkInterest :work="item"/>
 				<MkA v-if="item.hasSubtitles && catalogueCategory(item.category, item.parent) !== 'game'" :to="'/works/' + item.id + '?section=subtitles'" :aria-label="item.title + ' · ' + i18n.ts._subtitles.title"><i class="ti ti-badge-cc" aria-hidden="true"></i> {{ i18n.ts._subtitles.title }}</MkA>
 				<MkA :to="'/works/' + item.id + '?section=discussion'" :aria-label="editionTitle(item) + ' · ' + kp.discussion"><i class="ti ti-messages" aria-hidden="true"></i> {{ kp.discussion }}</MkA>
@@ -479,12 +479,21 @@ definePage(() => ({ title: kp.name, icon: 'ti ti-star' }));
 
 <style lang="scss" module>
 .resume {
+	container: recentShelf / inline-size;
 	padding: 6px 16px;
 	> div, a { display: flex; align-items: center; gap: 5px; }
 	> div { gap: 12px; @media (max-width: 480px) { gap: 6px; button { font-size: 12px; flex: none; } } }
 	a { min-height: var(--MI-touchTarget); font-size: .93rem; color: var(--MI_THEME-accent); flex: none; }
 	.shelfLink { display: flex; align-items: center; gap: 6px; min-height: 40px; color: var(--MI_THEME-fg); font-size: var(--MI-sectionTitle); }
-	> div > a:first-child { display: block; flex: 1; min-width: 0; line-height: var(--MI-touchTarget); color: var(--MI_THEME-fg); font-size: 1rem; }
+	> div > a:first-child { display: block; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: var(--MI-touchTarget); color: var(--MI_THEME-fg); font-size: 1rem; }
+	@container recentShelf (max-width: 16rem) {
+		> div {
+			flex-wrap: wrap;
+			column-gap: 12px;
+			row-gap: 0;
+			> a:first-child { flex-basis: 100%; white-space: normal; line-height: 1.45; align-content: center; overflow-wrap: anywhere; }
+		}
+	}
 }
 .subtitleManager.subtitleManager { left: 0; right: auto; }
 .links, .reviews {
@@ -833,6 +842,10 @@ definePage(() => ({ title: kp.name, icon: 'ti ti-star' }));
 		scroll-snap-type: x proximity;
 		scrollbar-width: thin;
 		> .pick { scroll-snap-align: start; }
+	}
+	.hot .tile small {
+		word-break: keep-all;
+		b { display: inline-block; white-space: nowrap; }
 	}
 	.tile strong { font-size: 1rem; }
 }

@@ -11,6 +11,7 @@ import MkInput from '@/components/MkInput.vue';
 import MkTextarea from '@/components/MkTextarea.vue';
 import MkCodeEditor from '@/components/MkCodeEditor.vue';
 import MkSelect from '@/components/MkSelect.vue';
+import { observedWidth } from '@/utility/observed-width.js';
 import { popupMenu } from '@/os.js';
 
 vi.mock('@/os.js', () => ({ popupMenu: vi.fn() }));
@@ -128,4 +129,13 @@ test('code fields allow reverse tabbing and never edit a read-only result', asyn
 	expect(field.value).toBe('text');
 	await fireEvent.keyDown(field, { key: 'Tab' });
 	expect(field.value).toBe('\ttext');
+});
+
+test('uses the border width even on browsers with contentRect only', () => {
+	const target = document.createElement('div');
+	Object.defineProperty(target, 'offsetWidth', { value: 410 });
+	const legacy = { target, contentRect: new DOMRect(0, 0, 380, 32) } as unknown as ResizeObserverEntry;
+	expect(observedWidth(legacy)).toBe(410);
+	expect(observedWidth({ ...legacy, borderBoxSize: [] })).toBe(410);
+	expect(observedWidth({ ...legacy, borderBoxSize: [{ inlineSize: 0, blockSize: 32 }] })).toBe(0);
 });

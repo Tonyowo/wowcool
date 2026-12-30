@@ -48,6 +48,11 @@ export function messageDraft(ownerId: string, target: { type: 'user' | 'room'; i
 				return null;
 			}
 		},
+		// An editor opened in another tab may have seen a different delivery.
+		// Only a send, rejection or acknowledgement may change the retry key.
+		edit(content: Content) {
+			return this.write({ ...content, pending: this.read()?.pending });
+		},
 		// A late acknowledgement must not delete an edit made in another tab.
 		acknowledge(clientMessageId: string) {
 			const current = this.read();

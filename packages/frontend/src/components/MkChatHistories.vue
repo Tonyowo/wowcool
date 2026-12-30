@@ -114,16 +114,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</MkA>
 	<MkButton v-if="displayLimit < visibleHistory.length" rounded @click="displayLimit += 100">{{ i18n.ts.loadMore }}</MkButton>
 </div>
-<div v-if="fetchError && !initializing" class="_gaps_s">
+<MkInfo v-if="offline && !inbox" role="status">{{ i18n.ts._communityRecovery.offline }}</MkInfo>
+<div v-else-if="!offline && fetchError && !initializing" class="_gaps_s">
 	<MkInfo warn>{{ i18n.ts._community.chatHistoryFailed }}</MkInfo>
 	<div class="_buttons">
 		<MkButton rounded @click="fetchHistory"><i class="ti ti-refresh"></i> {{ i18n.ts.retry }}</MkButton>
 	</div>
 </div>
-<MkResult v-else-if="!initializing && !query?.trim() && filteredHistory.length === 0" type="empty" emptyIcon="ti-messages" :text="emptyTitle">
+<MkResult v-else-if="!offline && !initializing && !query?.trim() && filteredHistory.length === 0" type="empty" emptyIcon="ti-messages" :text="emptyTitle">
 	<button v-if="emptyActionLabel" type="button" class="_button _link" @click="emit('emptyAction')">{{ emptyActionLabel }} <i class="ti ti-chevron-right" aria-hidden="true"></i></button>
 </MkResult>
-<MkLoading v-if="initializing"/>
+<MkLoading v-if="initializing && !offline"/>
 </template>
 
 <script lang="ts" setup>
@@ -138,6 +139,8 @@ import { broadcastBody, formatChatMessagePreviewText, isSystemChatMessage, shoul
 import { i18n } from '@/i18n.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { ensureSignin } from '@/i.js';
+import { useComposerOffline } from '@/composables/use-composer-offline.js';
+import { onAppResume } from '@/utility/app-resume.js';
 import { useGlobalEvent } from '@/events.js';
 import * as os from '@/os.js';
 import MkButton from '@/components/MkButton.vue';
@@ -274,11 +277,13 @@ function applyFilter() {
 	emit('stats', getChatHistoryStats(conversationItems.value));
 }
 
+const offline = useComposerOffline();
 const historyEl = useTemplateRef('historyEl');
 let refreshQueued = false;
 let deletionRevision = 0;
 
 async function fetchHistory() {
+	if (offline.value) return;
 	if (fetching.value) {
 		refreshQueued = true;
 		return;
@@ -295,7 +300,7 @@ async function fetchHistory() {
 			$i.id, () => isActivated,
 		);
 		const [direct, groups] = await Promise.allSettled([load(false), load(true)]);
-		if (!isActivated || revision !== deletionRevision) return;
+		if (!isActivated || offline.value || revision !== deletionRevision) return;
 
 		const cached = (room: boolean) => conversationItems.value.filter(item => Boolean(item.message.toRoomId) === room).map(item => item.message);
 		const userMessages = direct.status === 'fulfilled' ? direct.value : cached(false);
@@ -314,7 +319,7 @@ async function fetchHistory() {
 			emit('loadFailed');
 		}
 	} catch {
-		if (refreshQueued || !isActivated) return;
+		if (refreshQueued || !isActivated || offline.value) return;
 		fetchError.value = true;
 		emit('loadFailed');
 	} finally {
@@ -412,15 +417,14 @@ function activate() {
 	void fetchHistory();
 }
 
-function onVisible() {
-	if (!props.inbox && isActivated && !window.document.hidden) void fetchHistory();
+// Inbox refresh is coordinated by its parent. Standalone columns also need
+// to catch up on reconnect and when restored from the back-forward cache.
+if (!props.inbox) {
+	onBeforeUnmount(onAppResume(() => {
+		if (isActivated) void fetchHistory();
+	}));
 }
-
-onMounted(() => {
-	window.document.addEventListener('visibilitychange', onVisible);
-	activate();
-});
-onBeforeUnmount(() => window.document.removeEventListener('visibilitychange', onVisible));
+onMounted(activate);
 onActivated(activate);
 
 function deactivate() {

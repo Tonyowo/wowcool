@@ -37,7 +37,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 			<XWorkAlerts v-if="$i" v-show="tab === 'notifications' && systemCategory === 'system'" ref="workAlerts" @count="workCount = $event"/>
 			<XSeriesUpdates v-if="$i" v-show="tab === 'notifications' && systemCategory === 'system'" ref="seriesUpdates" @count="seriesCount = $event"/>
-			<MkInfo v-if="summaryFailed && primaryTab === 'conversation'" warn>
+			<MkInfo v-if="offline && chatAvailable && primaryTab === 'conversation'" role="status">{{ i18n.ts._communityRecovery.offline }}</MkInfo>
+			<MkInfo v-else-if="summaryFailed && primaryTab === 'conversation'" warn>
 				{{ i18n.ts._communityContent.syncFailed }} <button class="_textButton" @click="fetchCounts">{{ i18n.ts.retry }}</button>
 			</MkInfo>
 			<KeepAlive>
@@ -104,6 +105,7 @@ import type { ChatHomeFocusTarget, ChatHomeTab, InteractionCategory } from './ho
 import type { PageHeaderItem } from '@/types/page-header.js';
 import { definePage } from '@/page.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { useComposerOffline } from '@/composables/use-composer-offline.js';
 import { onAppResume } from '@/utility/app-resume.js';
 import { emitChatHomeInvalidated } from './state.js';
 import { globalEvents, useGlobalEvent } from '@/events.js';
@@ -154,6 +156,7 @@ const filter = ref<ChatConversationFilter>(parseChatHomeFilter(props.filter));
 const q = ref(props.q ?? '');
 const groupsFocusTarget = ref<GroupFocusTarget>(parseChatHomeFocus(props.focus));
 const taskTarget = computed(() => groupsFocusTarget.value === 'discover' ? null : groupsFocusTarget.value);
+const offline = useComposerOffline();
 const summaryFailed = ref(false);
 const summary = ref<entities.ChatSummaryResponse>({
 	invitations: 0,
@@ -400,10 +403,10 @@ function syncRoute() {
 let requestId = 0;
 
 async function fetchCounts() {
-	if (!chatAvailable.value) return;
+	if (!chatAvailable.value || offline.value) return;
 	const id = ++requestId;
 	const counts = await misskeyApi('chat/summary', {}, undefined, AbortSignal.timeout?.(15000)).catch(() => null);
-	if (id !== requestId || !chatAvailable.value) return;
+	if (id !== requestId || !chatAvailable.value || offline.value) return;
 	summaryFailed.value = !counts;
 	if (!counts) return;
 	summary.value = counts;

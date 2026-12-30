@@ -67,6 +67,20 @@ describe('chat message drafts', () => {
 		expect(other.read()?.pending).toEqual(newer);
 	});
 
+	test('an edit from an older tab neither drops nor resurrects a delivery after acknowledgement', () => {
+		const other = messageDraft('alice', room);
+		const pending = newPendingMessage('first', null);
+		expect(other.read()).toBeNull();
+		alice.write({ text: '', file: null, pending });
+		other.edit(content);
+		expect(alice.read()).toEqual({ ...content, pending });
+		other.edit({ text: '', file: null });
+		expect(alice.read()?.pending).toEqual(pending);
+		alice.acknowledge(pending.clientMessageId);
+		other.edit(content);
+		expect(alice.read()).toEqual(content);
+	});
+
 	test('an empty pending delivery does not block a valid next draft after reload', () => {
 		alice.write({ ...content, pending: newPendingMessage('  ', null, 'reply') });
 		expect(alice.read()).toEqual(content);

@@ -45,6 +45,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { onActivated, onMounted, onUnmounted, provide, watch, ref, computed } from 'vue';
 import type { SuperMenuDef } from '@/components/MkSuperMenu.vue';
 import type { PageMetadata } from '@/page.js';
+import { observedWidth } from '@/utility/observed-width.js';
 import { i18n } from '@/i18n.js';
 import MkSuperMenu from '@/components/MkSuperMenu.vue';
 import { $i, iAmAdmin } from '@/i.js';
@@ -108,7 +109,7 @@ misskeyApi('admin/abuse-user-reports', {
 const NARROW_THRESHOLD = 720;
 const ro = new ResizeObserver((entries) => {
 	if (entries.length === 0) return;
-	const width = entries[0].borderBoxSize[0].inlineSize;
+	const width = observedWidth(entries[0]);
 	if (width > 0) narrow.value = width < NARROW_THRESHOLD;
 });
 

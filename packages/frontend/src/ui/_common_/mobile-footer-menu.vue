@@ -260,6 +260,20 @@ watch(rootEl, (el, _, onCleanup) => {
 		font-size: 19px;
 	}
 
+	@media (orientation: landscape) and (max-height: 500px) and (min-width: 600px) {
+		.item {
+			grid-template-rows: auto;
+			grid-auto-flow: column;
+			column-gap: 6px;
+			justify-content: center;
+			align-items: center;
+			min-height: var(--MI-touchTarget);
+			padding-block: 4px;
+
+			&.post .itemInner { margin-top: 0; }
+		}
+	}
+
 	.label {
 		max-width: 100%;
 		font-size: max(12px, .85rem);

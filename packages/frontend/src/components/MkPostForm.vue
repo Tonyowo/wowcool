@@ -2814,7 +2814,7 @@ defineExpose({
 .footerButton[aria-expanded=true] { color: var(--MI_THEME-accent); }
 
 .dialog .emojiPanel {
-	height: clamp(120px, min(35dvh, var(--compose-viewport, 100dvh) - 270px), 288px);
+	height: clamp(120px, min(35dvh, var(--MI-dialogHeight, 100dvh) - 270px), 288px);
 }
 
 .quick .footerLeft {
@@ -2920,7 +2920,7 @@ defineExpose({
 	--compose-pad: 26px;
 	display: flex;
 	flex-direction: column;
-	max-height: calc(100dvh - 64px);
+	max-height: min(100%, 100dvh - 64px);
 	background: var(--MI_THEME-panel);
 	color: var(--MI_THEME-fg);
 	overflow: clip;
@@ -3156,7 +3156,6 @@ defineExpose({
 	@media (max-width: 600px), (max-height: 500px) and (pointer: coarse) {
 		--compose-pad: 17px;
 		max-height: 100dvh;
-		padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
 		.header {
 			padding: env(safe-area-inset-top, 0px) 15px 0;
 			min-height: 55px;
@@ -3164,7 +3163,7 @@ defineExpose({
 		.submitInner { min-width: 68px; line-height: 35px; }
 		.editorBody { padding-block: 18px 4px; }
 		.audience { padding-bottom: 12px; }
-		.text { min-height: clamp(72px, var(--compose-viewport, 100dvh) - 346px, 142px); }
+		.text { min-height: clamp(72px, var(--MI-dialogHeight, 100dvh) - 346px, 142px); }
 		.topicChips { margin-block: 13px 16px; }
 		.closeButton { margin: 0 0 0 -11px; }
 	}

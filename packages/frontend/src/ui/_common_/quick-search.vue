@@ -290,7 +290,7 @@ function submit(word: string) {
 	z-index: 100;
 	display: flex;
 	flex-direction: column;
-	padding: calc(10px + env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+	padding: calc(10px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
 	background: var(--MI_THEME-bg);
 	gap: 12px;
 

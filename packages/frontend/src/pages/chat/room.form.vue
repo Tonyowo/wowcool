@@ -212,7 +212,7 @@ const sendButtonTitle = computed(() => isSpeakMuted.value ? i18n.ts._groupChat.m
 // A pending delivery and the next draft are separate, including after reload.
 function persistDraft() {
 	if (sessionChanged.value || unmounted) return;
-	draftFailed.value = !draft.write({ replyId: replyId.value, text: text.value, file: file.value, pending: pending.value });
+	draftFailed.value = !draft.edit({ replyId: replyId.value, text: text.value, file: file.value });
 }
 
 watch([text, file, replyId], persistDraft);
@@ -396,6 +396,15 @@ async function send(retry = false) {
 		sendError.value = i18n.ts._communityContent.chatOffline;
 		return;
 	}
+	// Another tab may have queued a delivery since this composer was opened.
+	if (!retry) {
+		const waiting = draft.read()?.pending;
+		if (waiting) {
+			pending.value = waiting;
+			sendError.value = i18n.ts._communityContent.chatFailed;
+			return;
+		}
+	}
 	const originalLabel = replyLabel.value;
 	const attempt = pending.value ?? newPendingMessage(text.value, file.value, replyId.value);
 	if (!retry) {
@@ -404,7 +413,7 @@ async function send(retry = false) {
 		emojiOpen.value = false;
 		text.value = '';
 		file.value = null;
-		persistDraft();
+		draftFailed.value = !draft.write({ text: '', file: null, pending: attempt });
 	}
 
 	const controller = new AbortController();
@@ -422,9 +431,11 @@ async function send(retry = false) {
 		pending.value = null;
 		emit('confirmed', confirmed);
 	} catch (err) {
+		if (unmounted || sessionChanged.value) return;
 		const code = err && typeof err === 'object' && 'code' in err ? err.code : null;
 		const labels = i18n.ts._communityContent;
 		if (canRestoreRejectedMessage(code, retry, { text: text.value, file: file.value, replyId: replyId.value })) {
+			draftFailed.value = !draft.acknowledge(attempt.clientMessageId);
 			pending.value = null;
 			text.value = attempt.text;
 			file.value = attempt.file;

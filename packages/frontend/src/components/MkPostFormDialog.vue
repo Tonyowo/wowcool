@@ -15,7 +15,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<MkPostForm
 		ref="form"
 		:class="$style.form"
-		:style="[bounds, { '--compose-viewport': bounds?.height }]"
 		class="_popup"
 		v-bind="formProps"
 		dialogMode
@@ -30,9 +29,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, onMounted, onBeforeUnmount, ref, useTemplateRef } from 'vue';
+import { computed, useTemplateRef } from 'vue';
 import type { PostFormProps } from '@/types/post-form.js';
-import { viewportBounds } from '@/pages/chat/mobile-layout.js';
 import { mainRouter } from '@/router.js';
 import MkModal from '@/components/MkModal.vue';
 import MkPostForm from '@/components/MkPostForm.vue';
@@ -57,23 +55,6 @@ const emit = defineEmits<{
 
 const modal = useTemplateRef('modal');
 const form = useTemplateRef('form');
-const bounds = ref<ReturnType<typeof viewportBounds>>();
-const viewport = window.visualViewport;
-
-function updateBounds() {
-	bounds.value = viewport && window.matchMedia('(max-width: 600px), (max-height: 500px) and (pointer: coarse)').matches ? viewportBounds(viewport) : undefined;
-}
-
-onMounted(() => {
-	updateBounds();
-	viewport?.addEventListener('resize', updateBounds);
-	viewport?.addEventListener('scroll', updateBounds);
-});
-
-onBeforeUnmount(() => {
-	viewport?.removeEventListener('resize', updateBounds);
-	viewport?.removeEventListener('scroll', updateBounds);
-});
 
 function onPosted() {
 	modal.value?.close({

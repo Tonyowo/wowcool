@@ -62,6 +62,9 @@ export function misskeyApi<
 
 			// A successful HTTP status alone must not clear a pending draft or profile.
 			if (res.ok) {
+				if (endpoint === 'chat/summary' && !['unreadConversations', 'unreadDirectConversations', 'unreadGroupConversations',
+					'unreadMentionConversations', 'invitations', 'myRequests', 'joiningRooms', 'ownedRooms', 'pendingRequests']
+					.every(key => Number.isSafeInteger(body?.[key]) && body[key] >= 0)) throw new Error('Invalid chat summary');
 				if (endpoint === 'notes/create' && !body?.createdNote?.id) throw new Error('Invalid post response');
 				if (endpoint === 'admin/update-meta' && res.status !== 204) throw new Error('Invalid settings confirmation');
 				if ((endpoint === 'chat/messages/create-to-user' || endpoint === 'chat/messages/create-to-room') && !validChatMessage(body)) {
@@ -86,7 +89,7 @@ export function misskeyApi<
 						typeof field?.name !== 'string' || typeof field.value !== 'string'))) throw new Error('Invalid profile fields');
 				}
 				if (endpoint === 'admin/meta' && !body?.proxyAccountId) throw new Error('Invalid admin settings');
-				if ((endpoint === 'chat/messages/user-timeline' || endpoint === 'chat/messages/room-timeline') && (!Array.isArray(body) || !body.every(validChatMessage))) {
+				if ((endpoint === 'chat/history' || endpoint === 'chat/messages/user-timeline' || endpoint === 'chat/messages/room-timeline') && (!Array.isArray(body) || !body.every(validChatMessage))) {
 					throw new Error('Invalid chat timeline');
 				}
 			}

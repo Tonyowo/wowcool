@@ -14,7 +14,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 >
 	<div v-show="visible" ref="modalRootEl" tabindex="-1" :class="[$style.root, { [$style.sending]: useSendAnime, [$style.drawer]: type === 'drawer', [$style.dialog]: type === 'dialog', [$style.popup]: type === 'popup' }]" :style="{ zIndex, pointerEvents: visible ? 'auto' : 'none', '--transformOrigin': transformOrigin, '--modal-duration': (visible ? transitionDuration.enter : transitionDuration.leave) + 'ms', '--drawer-bottom': drawerBottom + 'px' }">
 		<div data-testid="bg" :data-test-is-transparent="isEnableBgTransparent" class="_modalBg" :class="[$style.bg, { [$style.bgTransparent]: isEnableBgTransparent }]" :style="{ zIndex }" @click="onBgClick" @mousedown.prevent="onBgClick" @contextmenu.prevent.stop="() => {}"></div>
-		<div ref="content" :class="[$style.content, { [$style.fixed]: fixed }]" :style="{ zIndex, bottom: type === 'drawer' ? drawerBottom + 'px' : undefined, '--drawer-height': type === 'drawer' ? 'calc(' + drawerHeight + 'px - 16px - env(safe-area-inset-top, 0px))' : undefined }" @click.self="onBgClick" @mousedown.passive="onContentMousedown">
+		<div ref="content" :class="[$style.content, { [$style.fixed]: fixed }]" :style="{ zIndex, ...dialogBounds, bottom: type === 'drawer' ? drawerBottom + 'px' : undefined, '--drawer-height': type === 'drawer' ? 'calc(' + drawerHeight + 'px - 16px - env(safe-area-inset-top, 0px))' : undefined }" @click.self="onBgClick" @mousedown.passive="onContentMousedown">
 			<slot :max-height="maxHeight" :type="type"></slot>
 		</div>
 	</div>
@@ -82,6 +82,17 @@ provide(DI.inModal, true);
 const maxHeight = ref<number>();
 const drawerBottom = ref(0);
 const drawerHeight = ref(window.innerHeight);
+const dialogBounds = ref<{ top: string; height: string; '--MI-dialogHeight': string }>();
+
+function updateDialog() {
+	const view = window.visualViewport;
+	if (!view || Math.abs(view.scale - 1) > 0.01 || view.height <= 0 || view.height >= window.innerHeight) {
+		dialogBounds.value = undefined;
+		return;
+	}
+	const height = view.height + 'px';
+	dialogBounds.value = { top: Math.max(0, view.offsetTop) + 'px', height, '--MI-dialogHeight': height };
+}
 
 function updateDrawer() {
 	const viewport = window.visualViewport;
@@ -341,15 +352,17 @@ onMounted(() => {
 
 		fixed.value = modalType === 'drawer' || getFixedContainer(anchorElement) != null;
 		maxHeight.value = undefined;
-		if (modalType === 'drawer') {
-			updateDrawer();
-			window.addEventListener('resize', updateDrawer);
-			window.visualViewport?.addEventListener('resize', updateDrawer);
-			window.visualViewport?.addEventListener('scroll', updateDrawer);
+		if (modalType !== 'dialog') dialogBounds.value = undefined;
+		if (modalType === 'dialog' || modalType === 'drawer') {
+			const update = modalType === 'dialog' ? updateDialog : updateDrawer;
+			update();
+			window.addEventListener('resize', update);
+			window.visualViewport?.addEventListener('resize', update);
+			window.visualViewport?.addEventListener('scroll', update);
 			onCleanup(() => {
-				window.removeEventListener('resize', updateDrawer);
-				window.visualViewport?.removeEventListener('resize', updateDrawer);
-				window.visualViewport?.removeEventListener('scroll', updateDrawer);
+				window.removeEventListener('resize', update);
+				window.visualViewport?.removeEventListener('resize', update);
+				window.visualViewport?.removeEventListener('scroll', update);
 			});
 		}
 		if (modalType === 'popup' && anchorElement) {
@@ -372,7 +385,7 @@ onMounted(() => {
 		transformOrigin.value = 'center';
 		if (content.value) {
 			content.value.style.left = '';
-			content.value.style.top = '';
+			if (modalType !== 'dialog' || !dialogBounds.value) content.value.style.top = '';
 		}
 		nextTick(align);
 	}, { immediate: true });
@@ -462,11 +475,12 @@ defineExpose({
 	&.dialog {
 		> .content {
 			position: fixed;
+			box-sizing: border-box;
 			top: 0;
 			bottom: 0;
 			left: env(safe-area-inset-left, 0px);
 			right: env(safe-area-inset-right, 0px);
-			margin: auto;
+			margin: 0 auto;
 			padding: 32px;
 			display: flex;
 			overflow: auto;

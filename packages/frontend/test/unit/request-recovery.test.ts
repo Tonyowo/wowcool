@@ -104,3 +104,21 @@ test('rejects partial chat acknowledgements and malformed timeline entries befor
 	await expect(misskeyApi('chat/messages/create-to-user')).resolves.toEqual(message);
 	await expect(misskeyApi('chat/messages/room-timeline')).resolves.toEqual([message]);
 });
+
+test('invalid inbox responses cannot mark chats read or replace cached history', async () => {
+	const summary = {
+		unreadConversations: 1, unreadDirectConversations: 1, unreadGroupConversations: 0, unreadMentionConversations: 0,
+		invitations: 0, myRequests: 0, joiningRooms: 1, ownedRooms: 0, pendingRequests: 0,
+	};
+	const fetch = vi.fn().mockResolvedValueOnce(Response.json({}))
+		.mockResolvedValueOnce(Response.json({ ...summary, unreadConversations: -1 }))
+		.mockResolvedValueOnce(Response.json(summary))
+		.mockResolvedValueOnce(Response.json([{ id: 'partial' }]))
+		.mockResolvedValueOnce(Response.json([]));
+	vi.stubGlobal('fetch', fetch);
+	await expect(misskeyApi('chat/summary', {})).rejects.toThrow('Invalid chat summary');
+	await expect(misskeyApi('chat/summary', {})).rejects.toThrow('Invalid chat summary');
+	await expect(misskeyApi('chat/summary', {})).resolves.toEqual(summary);
+	await expect(misskeyApi('chat/history', { room: true })).rejects.toThrow('Invalid chat timeline');
+	await expect(misskeyApi('chat/history', { room: false })).resolves.toEqual([]);
+});
