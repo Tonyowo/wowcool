@@ -6,9 +6,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <PageWithHeader>
 	<div v-if="iAmModerator" class="_spacer _gaps" :class="$style.page" style="--MI_SPACER-w: 900px;">
-		<form :class="$style.row" @submit.prevent="search">
-			<input v-model="query" type="search" maxlength="100" :disabled="busy" :placeholder="t.search" :aria-label="t.search">
-			<button class="_button" :disabled="busy" type="submit"><i class="ti ti-search" aria-hidden="true"></i> {{ i18n.ts.search }}</button>
+		<form :class="$style.search" @submit.prevent="search">
+			<MkInput v-model="query" type="search" :maxLength="100" :disabled="busy"><template #label>{{ t.search }}</template></MkInput>
+			<MkButton rounded primary :disabled="busy" type="submit">{{ i18n.ts.search }}</MkButton>
 		</form>
 		<div :class="$style.row">
 			<small>{{ t.audit }}</small>
@@ -70,6 +70,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { onActivated, onDeactivated, onUnmounted, ref } from 'vue';
 import type { Endpoints } from 'misskey-js';
+import MkButton from '@/components/MkButton.vue';
+import MkInput from '@/components/MkInput.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import { i18n } from '@/i18n.js';
 import { iAmModerator } from '@/i.js';
@@ -218,17 +220,16 @@ definePage(() => ({ title: i18n.ts._communityPanel.groupAdmin, icon: 'ti ti-mess
 </script>
 
 <style lang="scss" module>
+@use "./search.module.scss" as *;
+
 .page {
 	overflow-wrap: anywhere;
 
-	button, input {
-		min-height: 44px;
+	> button, .row > button, .card button {
+		min-height: var(--MI-touchTarget);
 		box-sizing: border-box;
 		border-radius: 12px;
 		padding: 0 14px;
-	}
-
-	button {
 		color: var(--MI_THEME-accent);
 		background: var(--MI_THEME-accentedBg);
 		font-weight: 600;
@@ -239,24 +240,15 @@ definePage(() => ({ title: i18n.ts._communityPanel.groupAdmin, icon: 'ti ti-mess
 		&.danger { color: var(--MI_THEME-error); background: transparent; }
 	}
 
-	input {
-		flex: 1;
-		min-width: 0;
-		font: inherit;
-		color: inherit;
-		border: 1px solid var(--MI_THEME-divider);
-		background: var(--MI_THEME-panel);
-	}
-
-	small { color: var(--MI_THEME-fgTransparentWeak, var(--MI_THEME-fg)); }
+	small { font-size: var(--MI-captionSize); color: var(--MI_THEME-muted); line-height: 1.55; }
 }
 
 .policy { display: block; line-height: 1.6; }
 .card {
 	border: 1px solid var(--MI_THEME-divider);
 	border-radius: var(--MI-radius);
-	padding: clamp(14px, 3vw, 22px);
-	h3 { margin: 0; font-size: 1.08em; }
+	padding: var(--MI-adminCardPadding);
+	h3 { margin: 0; font-size: var(--MI-sectionTitle); }
 	article { border-top: 1px solid var(--MI_THEME-divider); padding-top: 14px; }
 }
 

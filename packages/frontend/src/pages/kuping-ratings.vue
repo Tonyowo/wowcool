@@ -132,7 +132,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<small>{{ reviewsPendingOrPresent || notes.length || fetching || hasMore || error ? kp.friendsHint : kp.friendsEmpty }}</small>
 					<MkA class="_link" to="/works/peers" @click.capture.exact="returnToFriends = true">{{ kp.peersTitle }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 				</div>
-				<p v-else-if="!editing && !focus && !reviewsPendingOrPresent && !notes.length && !fetching && !hasMore && !error" role="status"><small>{{ kp.noReviews }}</small></p>
+				<p v-else-if="!editing && !focus && !reviewsPendingOrPresent && !notes.length && !fetching && !hasMore && !error" :class="$style.noReviews" role="status">{{ kp.noReviews }}</p>
 				<small v-if="sort !== 'following' && focus && !failed && !loading && !summary.reviews.some(matches)">{{ kp.reviewGone }}</small>
 			</section>
 			<template v-for="row in merged(notes, hasMore && !(error && !notes.length)).items" :key="row.key">
@@ -813,10 +813,18 @@ void load();
 	min-height: 48px;
 	button { padding-inline: clamp(8px, 3vw, 22px); font-size: 15px; }
 }
+.noReviews {
+	margin: 0;
+	padding: 16px 0;
+	text-align: center;
+	text-wrap: balance;
+	line-height: var(--MI-replyLine);
+	color: var(--MI_THEME-muted);
+}
 .reviewActions {
 	flex-wrap: wrap;
 	justify-content: end;
-	button { min-height: 38px; }
+	button { min-height: var(--MI-touchTarget); }
 	@media (max-width: 420px) {
 		gap: 3px;
 		button { font-size: 13px; padding-inline: 7px; }

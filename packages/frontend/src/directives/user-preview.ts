@@ -33,7 +33,7 @@ export class UserPreview {
 	}
 
 	private show() {
-		if (!window.document.body.contains(this.el)) return;
+		if (isTouchUsing || !window.document.body.contains(this.el)) return;
 		if (this.promise) return;
 
 		const showing = ref(true);
@@ -77,6 +77,8 @@ export class UserPreview {
 	}
 
 	private onMouseover() {
+		// Touch browsers can synthesize mouseover on a different avatar after expanding replies.
+		if (isTouchUsing || window.matchMedia('(any-hover: none)').matches) return;
 		if (this.showTimer) window.clearTimeout(this.showTimer);
 		if (this.hideTimer) window.clearTimeout(this.hideTimer);
 		this.showTimer = window.setTimeout(this.show, 500);

@@ -95,6 +95,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<Mfm
 						v-if="appearNote.text && parsed?.length"
 						:parsedNodes="parsed"
+						:paragraphSpacing="standalone"
 						:text="appearNote.text"
 						:author="appearNote.user"
 						:nyaize="'respect'"
@@ -265,7 +266,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<span v-if="commentId" hidden></span>
 							<div v-else-if="archived" :class="$style.deleted">{{ i18n.ts._communityViewing.archivedEmpty }}</div>
 							<div v-else :class="$style.startDiscussion">
-								<span :class="$style.emptyDiscussion">{{ i18n.ts._communityContent.firstComment }}</span>
+								<span :class="$style.emptyDiscussion" role="status">{{ i18n.ts._communityContent.firstComment }}</span>
 								<XNewsTopic v-if="standalone && relatedTopic" :key="relatedTopic" :tag="relatedTopic"/>
 								<MkA v-else-if="relatedTopic" class="_link" :to="topicPath(relatedTopic)">#{{ relatedTopic }} · {{ i18n.ts._communityContent.discussion }}</MkA>
 							</div>
@@ -729,7 +730,7 @@ const keymap = {
 	display: flex;
 	align-items: center;
 	flex-wrap: wrap;
-	gap: 4px 14px;
+	gap: 6px 12px;
 }
 
 @include actions.editorial-footer;
@@ -746,8 +747,9 @@ const keymap = {
 	> span { min-width: 0; }
 	max-width: 100%;
 	white-space: nowrap;
-	min-height: 32px;
-	font-size: .92em;
+	min-height: 34px;
+	font-size: max(var(--MI-captionSize), .92em);
+	@media (pointer: coarse) { min-height: var(--MI-touchTarget); }
 }
 
 .root {
@@ -1031,7 +1033,10 @@ const keymap = {
 }
 
 .emptyDiscussion {
-	padding-block: 12px;
+	padding-block: 14px;
+	text-align: center;
+	text-wrap: balance;
+	line-height: var(--MI-replyLine);
 	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 }
 
@@ -1270,7 +1275,7 @@ const keymap = {
 	}
 	.noteHeaderUsername, .noteFooterInfo {
 		margin: 0;
-		font-size: .88rem;
+		font-size: var(--MI-captionSize);
 		color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 		opacity: 1;
 	}

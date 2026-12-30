@@ -137,6 +137,14 @@ describe('MkUrlPreview', () => {
 		return result;
 	};
 
+	test.each(['Example', 'https://example.org/news'])('does not repeat the site or raw URL as a summary (%s)', async description => {
+		const url = 'https://example.org/news';
+		const { container } = await renderPreviewBy({ url, title: 'Weekend', sitename: 'Example', description }, 200, true);
+		assert.isNull(container.querySelector('article > p'));
+		assert.strictEqual(container.querySelector('article footer')?.textContent, 'Example');
+		assert.strictEqual(container.querySelector('a')?.getAttribute('href'), url);
+	});
+
 	test('does not repeat a title in the compact description', async () => {
 		const url = 'https://example.org/news';
 		const { container } = await renderPreviewBy({ url, title: 'Weekend', description: ' Weekend ' }, 200, true);

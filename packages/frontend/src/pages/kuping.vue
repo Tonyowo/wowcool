@@ -482,9 +482,9 @@ definePage(() => ({ title: kp.name, icon: 'ti ti-star' }));
 	padding: 6px 16px;
 	> div, a { display: flex; align-items: center; gap: 5px; }
 	> div { gap: 12px; @media (max-width: 480px) { gap: 6px; button { font-size: 12px; flex: none; } } }
-	a { min-height: 42px; font-size: 13px; color: var(--MI_THEME-accent); flex: none; }
-	.shelfLink { display: flex; align-items: center; gap: 6px; min-height: 36px; color: var(--MI_THEME-fg); font-size: 14px; }
-	> div > a:first-child { display: block; flex: 1; min-width: 0; line-height: 42px; color: var(--MI_THEME-fg); font-size: 14px; }
+	a { min-height: var(--MI-touchTarget); font-size: .93rem; color: var(--MI_THEME-accent); flex: none; }
+	.shelfLink { display: flex; align-items: center; gap: 6px; min-height: 40px; color: var(--MI_THEME-fg); font-size: var(--MI-sectionTitle); }
+	> div > a:first-child { display: block; flex: 1; min-width: 0; line-height: var(--MI-touchTarget); color: var(--MI_THEME-fg); font-size: 1rem; }
 }
 .subtitleManager.subtitleManager { left: 0; right: auto; }
 .links, .reviews {

@@ -20,6 +20,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<b v-else style="display: block;"><i class="ti ti-movie"></i> {{ prefer.s.dataSaver.media && video.size ? bytes(video.size) : i18n.ts.video }}</b>
 			<span style="display: block;">{{ i18n.ts.clickToShow }}<span v-if="positionLabel"> · {{ positionLabel }}</span></span>
 		</div>
+		<span v-if="cover" aria-hidden="true" :class="$style.tileHint">
+			<i :class="video.isSensitive ? 'ti ti-eye-exclamation' : 'ti ti-movie'"></i>
+			<span>{{ video.isSensitive ? i18n.ts.sensitive : i18n.ts.video }}</span>
+			<span v-if="prefer.s.dataSaver.media && video.size">{{ bytes(video.size) }}</span>
+		</span>
 	</button>
 
 	<div v-else ref="playButton" role="button" tabindex="0" :aria-label="[i18n.ts.video, video.comment?.trim(), positionLabel].filter(Boolean).join(' · ')" :class="$style.videoRoot" @click="emit('mediaClick', $event)" @keydown.enter.self.prevent="emit('mediaClick', $event)" @keydown.space.self.prevent="emit('mediaClick', $event)">
@@ -46,7 +51,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div v-else :class="$style.posterFallback" aria-hidden="true"></div>
 		<div :class="$style.playIconWrapper">
 			<div :class="$style.playIcon">
-				<i class="ti ti-player-play"></i>
+				<i class="ti ti-player-play" aria-hidden="true"></i>
 			</div>
 		</div>
 	</div>
@@ -191,7 +196,9 @@ defineExpose<MediaComponentExposes>({
 
 .hiddenTextWrapper {
 	text-align: center;
-	font-size: 0.8em;
+	font-size: var(--MI-captionSize);
+	line-height: 1.5;
+	overflow-wrap: anywhere;
 	color: #fff;
 }
 
@@ -233,15 +240,38 @@ defineExpose<MediaComponentExposes>({
 	height: 50px;
 	box-shadow: var(--MI-mediaPlayShadow);
 	border-radius: 100%;
-	font-size: 120%;
+	font-size: 21px;
+	> i { margin-inline-start: 2px; }
 	background: var(--MI_THEME-accent);
 	color: var(--MI_THEME-fgOnAccent);
 	scale: 1;
 	transition: scale 100ms ease;
 }
 
+.tileHint { display: none; }
+
+@container (max-width: 136px) {
+	.tile .hidden { padding: 0; }
+	.tile .hiddenTextWrapper {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+	}
+	.tileHint {
+		display: grid;
+		justify-items: center;
+		color: #fff;
+		font-size: var(--MI-captionSize);
+		line-height: 1.3;
+		overflow-wrap: anywhere;
+		> i { font-size: 18px; }
+	}
+}
+
 .tile {
 	.video { object-fit: cover; }
-	.playIcon { width: 36px; height: 36px; font-size: 1em; }
+	.playIcon { width: 36px; height: 36px; font-size: 16px; }
 }
 </style>

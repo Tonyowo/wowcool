@@ -18,7 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 	<XTopicLink v-if="discussionTag" :tag="discussionTag" discussion/>
 	<XInterestRooms v-if="discussionTag" :rooms="groups"/>
-	<div v-if="open && !busy && !failed && !more && !notes.length" :class="$style.empty">{{ discussion ? kp.discussionHint : kp.essayEmpty }}</div>
+	<div v-if="open && !busy && !failed && !more && !notes.length" :class="$style.empty" role="status">{{ discussion ? kp.discussionHint : kp.essayEmpty }}</div>
 </section>
 <template v-if="open">
 	<slot :notes="notes" :busy="busy" :failed="failed" :more="more" :load="load" :footer="footer">
@@ -227,6 +227,9 @@ async function write(initialText = '', spoiler = false): Promise<string | undefi
 }
 .empty {
 	text-align: center;
+	color: var(--MI_THEME-muted);
+	line-height: var(--MI-replyLine);
+	text-wrap: balance;
 	padding: 20px 0;
 }
 </style>

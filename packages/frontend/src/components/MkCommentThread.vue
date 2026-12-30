@@ -429,7 +429,7 @@ async function loadReplies(open = true) {
 }
 
 .thread {
-	scroll-margin-block-start: 64px;
+	scroll-margin-block-start: max(64px, calc(var(--MI-stickyTop, 0px) + 12px));
 	--thread-line: color-mix(in srgb, var(--MI_THEME-muted) 40%, transparent);
 	--thread-axis: calc(var(--inset, 16px) + 17px);
 	--reply-indent: 42px;
@@ -460,7 +460,7 @@ async function loadReplies(open = true) {
 	scroll-margin-block: 72px 100px;
 	font-weight: 500;
 	&:hover span { text-decoration: underline; }
-	font-size: 0.9em;
+	font-size: var(--MI-captionSize);
 	color: var(--MI_THEME-accent);
 }
 
@@ -492,7 +492,7 @@ async function loadReplies(open = true) {
 }
 
 .replies {
-	--comment-padding: 10px;
+	--comment-padding: 8px 10px;
 	border-radius: var(--MI-controlRadius);
 	background: color-mix(in srgb, var(--MI_THEME-bg) 65%, var(--MI_THEME-panel));
 	overflow-wrap: anywhere;
@@ -505,6 +505,8 @@ async function loadReplies(open = true) {
 	}
 	--elbow: calc(var(--inset, 16px) + var(--reply-indent) - var(--thread-axis));
 	margin-inline: var(--thread-axis) var(--inset, 16px);
+	margin-block: 4px;
+	padding-block: 4px;
 
 	> .branch {
 		position: relative;
@@ -517,7 +519,7 @@ async function loadReplies(open = true) {
 	position: absolute;
 	pointer-events: none;
 	inset-inline-start: calc(var(--elbow) + var(--comment-avatar) / 2 - .75px);
-	inset-block: calc(19px + var(--comment-avatar)) -1px;
+	inset-block: calc(17px + var(--comment-avatar)) 1px;
 	inline-size: 1.5px;
 	border-radius: 1px;
 	background: var(--thread-line);

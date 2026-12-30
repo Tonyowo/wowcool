@@ -25,12 +25,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 				<i class="ti ti-chevron-right" aria-hidden="true"></i>
 			</MkA>
-			<section v-if="subtitleId && row && entry" class="_panel _gaps" :class="$style.panel">
+			<section v-if="subtitleId && row && entry" class="_panel _gaps" :class="[$style.panel, $style.detail]">
 				<div :class="$style.row">
 					<MkAvatar :user="row.user" :class="$style.avatar"/>
 					<div class="_gaps_s">
 						<strong><MkUserName :user="row.user"/></strong>
-						<small><span aria-live="polite">{{ label(entry.episode) }} · {{ entry.version }}</span> · <MkTime :time="entry.date"/></small>
+						<small :class="$style.version">
+							<span aria-live="polite">{{ label(entry.episode) }} · {{ entry.version }}</span>
+							<MkTime :time="entry.date"/>
+						</small>
 					</div>
 					<MkA v-if="row.user.id === $i?.id && $i?.canPublishSubtitles" :to="'/works/subtitles/edit/' + row.id + '?episode=' + episode" :class="$style.link"><i class="ti ti-edit" aria-hidden="true"></i> {{ i18n.ts.edit }}</MkA>
 				</div>
@@ -407,6 +410,17 @@ definePage(() => ({ title: heading.value, icon: 'ti ti-badge-cc' }));
 	gap: 14px;
 	> i, .link { margin-left: auto; }
 }
+.detail {
+	> .row strong { font-size: var(--MI-sectionTitle); }
+	> .row > div { gap: 4px; }
+}
+.version {
+	display: flex;
+	align-items: baseline;
+	flex-wrap: wrap;
+	gap: 2px 12px;
+	> span { min-width: 0; }
+}
 .link { display: inline-flex; align-items: center; gap: 5px; flex: none; min-height: 44px; color: var(--MI_THEME-accent); }
 .cover { width: 58px; flex: none; }
 .avatar.avatar { width: 44px; height: 44px; flex: none; }
@@ -440,17 +454,19 @@ definePage(() => ({ title: heading.value, icon: 'ti ti-badge-cc' }));
 		}
 	}
 }
-.tags span { min-height: 30px; font-size: .9em; }
+.tags span { min-height: 30px; font-size: var(--MI-captionSize); max-width: 100%; box-sizing: border-box; }
 .episodes {
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(min(100%, 5.2rem), 1fr));
 	max-height: 200px;
 	overflow-y: auto;
 	font-variant-numeric: tabular-nums;
+	overscroll-behavior: contain;
 
 	> button {
 		min-height: var(--MI-touchTarget);
 		padding-inline: 4px;
+		&:focus-visible { outline-offset: -3px; }
 		&[aria-pressed=true] { box-shadow: inset 0 0 0 1px currentColor; }
 	}
 }

@@ -11,7 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<form :class="$style.search" @submit.prevent="search">
 			<MkInput v-model="query" type="search" :maxLength="120" :disabled="locked"><template #label>{{ kp.auditSearch }}</template></MkInput>
-			<MkButton rounded type="submit" :disabled="locked">{{ i18n.ts.search }}</MkButton>
+			<MkButton rounded primary type="submit" :disabled="locked">{{ i18n.ts.search }}</MkButton>
 		</form>
 		<small v-if="state === 'pending'" :class="$style.help">{{ kp.auditHelp }}</small>
 		<MkLoading v-if="loading && !rows.length"/>
@@ -164,6 +164,8 @@ definePage(() => ({ title: kp.scoreAudit, icon: 'ti ti-file-star' }));
 </script>
 
 <style lang="scss" module>
+@use "./search.module.scss" as *;
+
 .page { --MI_SPACER-w: 820px; }
 .tabs, .meta, .signals, .card header {
 	display: flex;
@@ -171,7 +173,7 @@ definePage(() => ({ title: kp.scoreAudit, icon: 'ti ti-file-star' }));
 	flex-wrap: wrap;
 	gap: 8px 12px;
 }
-.help { color: var(--MI_THEME-muted); line-height: 1.6; }
+.help { font-size: var(--MI-captionSize); color: var(--MI_THEME-muted); line-height: 1.6; }
 .tabs {
 	padding: 6px;
 	gap: 4px;
@@ -184,14 +186,8 @@ definePage(() => ({ title: kp.scoreAudit, icon: 'ti ti-file-star' }));
 		&[aria-pressed=true] { color: var(--MI_THEME-accent); background: var(--MI_THEME-accentedBg); font-weight: 600; }
 	}
 }
-.search {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr) auto;
-	align-items: end;
-	gap: 10px;
-}
 .card {
-	padding: clamp(14px, 3vw, 22px);
+	padding: var(--MI-adminCardPadding);
 	border: 1px solid var(--MI_THEME-divider);
 	overflow-wrap: anywhere;
 	header { font-weight: 600; }

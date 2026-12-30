@@ -158,6 +158,9 @@ definePage(() => ({
 
 	small {
 		display: block;
+		font-size: var(--MI-captionSize);
+		font-weight: 400;
+		line-height: 1.55;
 		margin-top: 4px;
 		color: var(--MI_THEME-muted);
 	}

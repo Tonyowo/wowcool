@@ -570,8 +570,9 @@ rt {
 }
 
 ._caption {
-	font-size: 0.8em;
-	opacity: 0.7;
+	font-size: var(--MI-captionSize);
+	line-height: 1.55;
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 }
 
 ._monospace {

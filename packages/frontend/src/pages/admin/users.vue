@@ -11,8 +11,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkInput v-model="searchUsername" type="search" :ariaLabel="i18n.ts.username" :placeholder="i18n.ts._communityPanel.usernameHint" autocapitalize="off" :spellcheck="false">
 					<template #prefix><i class="ti ti-search" aria-hidden="true"></i></template>
 				</MkInput>
-				<button type="button" class="_button" :class="$style.toggle" :aria-expanded="expanded" @click="expanded = !expanded">
-					<i class="ti ti-filter" aria-hidden="true"></i>{{ i18n.ts.filter }}
+				<button type="button" class="_button" :class="$style.toggle" :aria-label="i18n.ts.filter" :title="i18n.ts.filter" :aria-expanded="expanded" @click="expanded = !expanded">
+					<i class="ti ti-filter" aria-hidden="true"></i><span>{{ i18n.ts.filter }}</span>
 				</button>
 			</div>
 			<div v-if="expanded" class="_panel _gaps_s" :class="$style.options">
@@ -209,6 +209,8 @@ definePage(() => ({
 <style lang="scss" module>
 @use "./filter-toggle.module.scss" as *;
 
+.toolbar > .toggle { min-height: var(--MI-formHeight); }
+
 .toolbar, .current {
 	display: flex;
 	align-items: center;
@@ -247,6 +249,16 @@ definePage(() => ({
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 
 		> :first-child { grid-column: 1 / -1; }
+	}
+}
+
+@container adminForm (width < 26rem) {
+	.toolbar > .toggle {
+		min-width: var(--MI-formHeight);
+		justify-content: center;
+		padding-inline: 0;
+		font-size: 18px;
+		> span { display: none; }
 	}
 }
 

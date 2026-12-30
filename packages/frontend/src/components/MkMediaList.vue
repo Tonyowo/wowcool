@@ -315,14 +315,15 @@ defineExpose({
 		right: 6px;
 		bottom: 6px;
 		min-width: 24px;
-		height: 28px;
+		min-height: 28px;
+		line-height: 1.4;
 		padding-inline: 6px;
 		border-radius: 7px;
 		display: grid;
 		place-items: center;
 		background: var(--MI-mediaBadgeBg);
 		color: var(--MI-mediaBadgeFg);
-		font-size: 1.08rem;
+		font-size: 1rem;
 		font-variant-numeric: tabular-nums;
 		font-weight: 600;
 		pointer-events: none;

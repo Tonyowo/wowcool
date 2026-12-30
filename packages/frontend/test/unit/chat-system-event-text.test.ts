@@ -5,7 +5,7 @@
 
 import { describe, expect, test } from 'vitest';
 import { i18n } from '@/i18n.js';
-import { attachmentLabel, broadcastBody, mentionsEveryone, formatChatMessagePreviewText, shouldShowChatHistorySenderSubline } from '@/utility/chat-system-event-text.js';
+import { attachmentLabel, broadcastBody, continuesChatSender, mentionsEveryone, formatChatMessagePreviewText, shouldShowChatHistorySenderSubline } from '@/utility/chat-system-event-text.js';
 
 describe('chat excerpts', () => {
 	test('keeps the line break between a quotation and a named link', () => {
@@ -79,5 +79,24 @@ describe('broadcast mentions', () => {
 		expect(broadcastBody('再见 @all！')).toBe('再见 @all！');
 		expect(mentionsEveryone('foo@all @allen @全员集合')).toBe(false);
 		expect(broadcastBody('@allen 你好')).toBe('@allen 你好');
+	});
+});
+
+describe('chat sender continuity', () => {
+	const a = { fromUserId: 'a', toRoomId: 'r', text: '好呀', createdAt: '2026-09-11T14:12:00Z' };
+	const b = { ...a, createdAt: '2026-09-11T14:12:59Z' };
+
+	test('only joins adjacent short messages in the same minute', () => {
+		expect(continuesChatSender(b, a)).toBe(true);
+		expect(continuesChatSender(a, b)).toBe(false);
+		expect(continuesChatSender({ ...b, createdAt: '2026-09-11T14:13:00Z' }, b)).toBe(false);
+	});
+
+	test.each([
+		{ fromUserId: 'b' }, { toRoomId: 'other' }, { mentionAll: true }, { replyId: 'reply' },
+		{ fileId: 'img' }, { text: '一行\n两行' }, { text: '字'.repeat(121) }, { type: 'system', systemEvent: { type: 'join' } },
+	])('restores sender context around %o', change => {
+		expect(continuesChatSender({ ...b, ...change }, a)).toBe(false);
+		expect(continuesChatSender(b, { ...a, ...change })).toBe(false);
 	});
 });

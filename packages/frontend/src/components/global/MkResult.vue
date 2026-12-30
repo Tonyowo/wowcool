@@ -48,7 +48,7 @@ watch(() => props.type, (type, _, cleanup) => {
 const image = computed(() => props.type === 'empty' ? instance.infoImageUrl :
 	props.type === 'notFound' ? instance.notFoundImageUrl : offline.value ? null : instance.serverErrorImageUrl);
 const icon = computed(() => props.type === 'empty' ? props.emptyIcon ?? 'ti-inbox' :
-	props.type === 'notFound' ? 'ti-file-search' : offline.value ? 'ti-wifi-off' : 'ti-refresh');
+	props.type === 'notFound' ? 'ti-file-search' : offline.value ? 'ti-wifi-off' : 'ti-alert-triangle');
 const message = computed(() => props.text ?? (props.type === 'empty' ? i18n.ts._communityEditor.empty :
 	props.type === 'notFound' ? i18n.ts.notFound : offline.value ? i18n.ts._communityRecovery.offline : i18n.ts._viewFeedback.failed));
 </script>
@@ -57,7 +57,7 @@ const message = computed(() => props.text ?? (props.type === 'empty' ? i18n.ts._
 .root {
 	position: relative;
 	text-align: center;
-	padding: clamp(24px, 6vh, 48px) min(5%, 18px);
+	padding: clamp(24px, 5vh, 40px) min(5%, 18px);
 	gap: 12px;
 	overflow-wrap: anywhere;
 
@@ -97,7 +97,7 @@ const message = computed(() => props.text ?? (props.type === 'empty' ? i18n.ts._
 	font-size: 1rem;
 	font-weight: 500;
 	margin-inline: auto;
-	line-height: 1.65;
+	line-height: var(--MI-replyLine);
 }
 
 .img {

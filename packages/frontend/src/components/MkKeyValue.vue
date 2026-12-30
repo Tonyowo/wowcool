@@ -55,8 +55,9 @@ const copy_ = () => {
 }
 
 .key {
-	font-size: 0.85em;
+	font-size: var(--MI-captionSize);
+	line-height: 1.5;
 	padding: 0 0 0.25em 0;
-	opacity: 0.75;
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 }
 </style>

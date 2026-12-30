@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <MkResult type="error">
-	<MkButton :class="$style.button" rounded @click="() => emit('retry')">{{ i18n.ts.retry }}</MkButton>
+	<MkButton :class="$style.button" rounded @click="emit('retry')"><i class="ti ti-refresh" aria-hidden="true"></i> {{ i18n.ts.retry }}</MkButton>
 </MkResult>
 </template>
 

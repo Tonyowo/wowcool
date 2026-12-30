@@ -20,3 +20,13 @@ test.each([true, false])('position keeps its text and respects advanced MFM = %s
 	const text = view.getByText('你好');
 	expect(text.style.transform).toBe(advancedMfm ? 'translateX(2em) translateY(1em)' : '');
 });
+
+test.each([true, false])('only spaces blank lines in the reading view (%s)', paragraphSpacing => {
+	const renderMfm = createMfmRenderer({
+		components: () => ({ Url: {}, Link: {}, Mention: {}, A: {}, Time: {}, Emoji: {}, CustomEmoji: {} }),
+		replyVisibleLabel: () => 'locked',
+	});
+	const view = render({ render: () => renderMfm({ text: '第一行\r\n第二行\n\n下一段', paragraphSpacing }, { emit: vi.fn() }) });
+	expect(view.container.querySelectorAll('br')).toHaveLength(3);
+	expect(view.container.querySelectorAll('span > span > br')).toHaveLength(paragraphSpacing ? 1 : 0);
+});

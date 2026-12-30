@@ -377,6 +377,7 @@ definePage(() => INFO.value);
 		--MI-formLabelSize: .94rem;
 		--MI-formFontSize: max(16px, 1rem);
 		--MI-formHeight: 49px;
+		--MI-adminCardPadding: clamp(14px, 3cqi, 20px);
 		--MI-formLabelGap: 7px;
 		--MI-formBorder: var(--MI_THEME-inputBorder);
 		--MI-controlRadius: 12px;

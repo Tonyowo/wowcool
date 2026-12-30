@@ -219,10 +219,13 @@ definePage(() => ({
 }
 
 .overview, .controls {
-	padding: clamp(12px, 3vw, 20px);
+	padding: var(--MI-adminCardPadding);
+	border: 1px solid var(--MI_THEME-divider);
+
+	small { font-size: var(--MI-captionSize); }
 
 	h2 {
-		font-size: 1.05em;
+		font-size: var(--MI-sectionTitle);
 		margin: 0;
 	}
 }
@@ -242,8 +245,7 @@ definePage(() => ({
 }
 
 .hint, .heading small {
-	color: var(--MI_THEME-fg);
-	opacity: .76;
+	color: var(--MI_THEME-muted);
 	line-height: 1.55;
 }
 

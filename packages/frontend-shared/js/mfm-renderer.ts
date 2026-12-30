@@ -28,6 +28,7 @@ opacity: 0.7;
 export type MfmBaseProps = {
 	text: string;
 	plain?: boolean;
+	paragraphSpacing?: boolean;
 	nowrap?: boolean;
 	author?: Misskey.entities.UserLite;
 	isNote?: boolean;
@@ -140,11 +141,16 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 
 					if (!props.plain) {
 						const res: (VNode | string)[] = [];
-						for (const t of text.split('\n')) {
-							res.push(h('br'));
-							res.push(t);
+						const lines = text.split('\n');
+						for (const [index, line] of lines.entries()) {
+							if (index > 0) {
+								// Keep both line breaks for selection and copying. Only shorten blank
+								// lines in the main reading view, never inside nested formatting.
+								const blank = props.paragraphSpacing && ast === rootAst && index > 1 && lines[index - 1] === '';
+								res.push(blank ? h('span', { style: 'display: block; line-height: .85em;' }, [h('br')]) : h('br'));
+							}
+							res.push(line);
 						}
-						res.shift();
 						return res;
 					} else {
 						return [text.replace(/\n/g, ' ')];

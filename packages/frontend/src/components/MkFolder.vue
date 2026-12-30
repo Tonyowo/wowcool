@@ -274,8 +274,9 @@ watch(opened, (isOpened) => {
 }
 
 .headerLower {
-	color: color(from var(--MI_THEME-fg) srgb r g b / 0.75);
-	font-size: .85em;
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+	font-size: var(--MI-captionSize);
+	line-height: 1.5;
 	padding-left: 4px;
 }
 
@@ -314,12 +315,13 @@ watch(opened, (isOpened) => {
 
 .headerTextSub {
 	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
-	font-size: .85em;
+	font-size: var(--MI-captionSize);
+	line-height: 1.5;
 }
 
 .headerRight {
 	margin-left: auto;
-	color: color(from var(--MI_THEME-fg) srgb r g b / 0.75);
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 	white-space: nowrap;
 }
 

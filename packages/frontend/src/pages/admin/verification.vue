@@ -240,23 +240,16 @@ definePage(() => ({ title: labels.title, icon: 'ti ti-rosette-discount-check' })
 </script>
 
 <style lang="scss" module>
+@use "./search.module.scss" as *;
+
 .page { --MI_SPACER-w: 740px; container-type: inline-size; }
 .panel {
-	padding: clamp(14px, 3vw, 20px);
+	padding: var(--MI-adminCardPadding);
 	border: 1px solid var(--MI_THEME-divider);
 	overflow-wrap: anywhere;
 	small { font-size: var(--MI-captionSize); color: var(--MI_THEME-muted); line-height: 1.55; }
 }
-.heading, .row, .search { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
-.search {
-	align-items: end;
-	> :first-child { flex: 1; min-width: 0; }
-	> button { --MI-controlHeight: var(--MI-formHeight); }
-	@container (max-width: 380px) {
-		gap: 8px;
-		> button { min-width: 5.5rem; }
-	}
-}
+.heading, .row { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
 .kinds {
 	display: grid;
 	grid-template-columns: repeat(3, minmax(0, 1fr));

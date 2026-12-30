@@ -118,7 +118,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							:moveClass="prefer.s.animation && !awayFromLatest ? $style.transition_x_move : ''"
 							tag="div" :class="$style.messages"
 						>
-							<template v-for="item in timeline.toReversed()" :key="item.id">
+							<template v-for="(item, index) in chronological" :key="item.id">
 								<div
 									v-if="item.type === 'item'"
 									:ref="setMessageRef(item.data.id)" :data-message-id="item.data.id"
@@ -126,6 +126,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 								>
 									<XMessage
 										:message="item.data" :sources="messageIndex"
+										:previous="locatedMessageId === item.data.id ? undefined : previousMessage(index)"
 										:canReply="canUseChatForm && !room?.isSpeakMuted"
 										canLocate
 										:ownerId="room?.ownerId"
@@ -312,6 +313,13 @@ const showIndicator = ref(false);
 const timelineEl = useTemplateRef('timelineEl');
 const formEl = useTemplateRef<InstanceType<typeof XForm>>('formEl');
 const timeline = makeDateSeparatedTimelineComputedRef(messages);
+const chronological = computed(() => timeline.value.toReversed());
+
+function previousMessage(index: number) {
+	const previous = chronological.value[index - 1];
+	return previous?.type === 'item' ? previous.data : undefined;
+}
+
 const firstMessageTime = computed(() => {
 	const first = messages.value.at(-1);
 	if (!first) return '';
@@ -321,6 +329,8 @@ const firstMessageTime = computed(() => {
 });
 const isJoinedRoom = computed(() => room.value?.isJoined ?? false);
 const handledInviteCodeKey = ref<string | null>(null);
+// Keep the located sender visible after the highlight fades to avoid shifting the timeline.
+const locatedMessageId = ref<string | null>(null);
 const highlightedMessageId = ref<string | null>(null);
 const messageElements = new Map<string, HTMLElement>();
 let highlightTimeoutHandle = 0;
@@ -442,6 +452,7 @@ function setMessageRef(messageId: string) {
 
 async function scrollToMessage(messageId: string) {
 	tab.value = 'chat';
+	locatedMessageId.value = messageId;
 	await nextTick();
 	const element = messageElements.get(messageId);
 	if (element == null) return;

@@ -26,7 +26,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		@pointerleave="clearAvatarLongPress"
 	/>
 	<div :class="[$style.body, message.file != null ? $style.fullWidth : null]" @contextmenu.stop="onContextmenu">
-		<div v-if="showSenderHeader" :class="$style.header">
+		<div v-if="showSenderHeader" :class="[$style.header, { [$style.continued]: continued }]">
 			<template v-if="message.fromUser != null">
 				<MkUserName :class="$style.senderName" :user="message.fromUser"/>
 				<span v-if="ownerId === message.fromUserId" :class="$style.owner">{{ i18n.ts._messageCenter.groupOwner }}</span>
@@ -97,7 +97,7 @@ import * as Misskey from 'misskey-js';
 import { isLink } from '@@/js/is-link.js';
 import type { MenuItem } from '@/types/menu.js';
 import type { NormalizedChatMessage } from './room.vue';
-import { attachmentLabel, broadcastBody, chatExcerpt, formatChatSystemEventText, isSystemChatMessage } from '@/utility/chat-system-event-text.js';
+import { attachmentLabel, broadcastBody, chatExcerpt, continuesChatSender, formatChatSystemEventText, isSystemChatMessage } from '@/utility/chat-system-event-text.js';
 import MkContentHidden from '@/components/MkContentHidden.vue';
 import { chatReplyChain, emitChatHomeInvalidated } from './state.js';
 import { hideList, useTemporaryHide } from '@/utility/temporary-hide.js';
@@ -121,6 +121,7 @@ const $i = ensureSignin();
 
 const props = defineProps<{
 	message: NormalizedChatMessage | Misskey.entities.ChatMessage;
+	previous?: NormalizedChatMessage;
 	isSearchResult?: boolean;
 	standalone?: boolean;
 	ownerId?: string;
@@ -162,6 +163,9 @@ const showSenderHeader = computed(() => {
 	if (isRoomMessage.value) return !isMe.value || props.isSearchResult;
 	return !isMe.value && prefer.s['chat.showSenderName'];
 });
+const continued = computed(() => props.previous != null && !props.isSearchResult && !props.standalone &&
+	continuesChatSender(props.message, props.previous) &&
+	!rules?.rules.value.some(rule => rule.kind === 'message' && rule.value === props.previous?.id));
 const searchResultTarget = computed(() => {
 	if (!props.isSearchResult) return null;
 
@@ -521,6 +525,16 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 	margin-bottom: 6px;
 }
 
+// Preserve the sender for assistive technology, and when navigating directly to a message.
+.header.continued:not(:focus-within) {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
 .senderName { font-weight: 600; color: var(--MI_THEME-fg); }
 
 .senderName, .senderAcct {
@@ -547,9 +561,11 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 	background: var(--MI_THEME-panel);
 	color: var(--MI_THEME-fg);
 	text-align: start;
-	font-size: 1.05rem;
+	font-size: 1.06rem;
 	line-height: var(--MI-replyLine);
 	overflow-wrap: anywhere;
+	> :global(._selectable) { word-break: normal; }
+	a { overflow-wrap: anywhere; }
 	box-shadow: 0 2px 6px color-mix(in srgb, var(--MI_THEME-fg) 3%, transparent);
 	.isMe & {
 		background: color-mix(in srgb, var(--MI_THEME-brand, var(--MI_THEME-accent)) 18%, var(--MI_THEME-panel));
@@ -615,7 +631,7 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 	time { margin-inline: 6px; font-variant-numeric: tabular-nums; }
 	button { height: 32px; width: 36px; font-size: 16px; }
 	@media (pointer: coarse) {
-		button { height: 40px; width: 44px; }
+		button { height: var(--MI-touchTarget); width: var(--MI-touchTarget); }
 	}
 }
 

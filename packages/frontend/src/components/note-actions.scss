@@ -14,6 +14,10 @@
 		color: var(--MI_THEME-muted);
 	}
 
+	.editorialTopics {
+		> span { min-width: 0; }
+	}
+
 	.editorialTopics a[href^="/tags/"] {
 		margin-inline-end: .35em;
 		font-weight: 500;
@@ -25,7 +29,7 @@
 
 	.editorialSources,
 	.editorialTopics {
-		margin-top: 8px;
+		margin-top: 10px;
 		font-size: max(var(--MI-captionSize), .94em);
 		line-height: 1.6;
 		overflow-wrap: anywhere;

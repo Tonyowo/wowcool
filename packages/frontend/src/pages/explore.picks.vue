@@ -328,7 +328,7 @@ onUnmounted(() => request?.abort());
 	display: flex;
 	gap: 8px;
 	flex-wrap: wrap;
-	padding-bottom: 2px;
+	padding-bottom: 10px;
 	scrollbar-width: none;
 
 	a, button {

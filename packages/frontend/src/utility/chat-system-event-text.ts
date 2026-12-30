@@ -78,6 +78,17 @@ function formatAdminPermissions(permissions: string[] | null | undefined): strin
 	return permissions.map(permission => adminPermissionLabels[permission] ?? permission).join(lang.startsWith('en') ? ', ' : '、');
 }
 
+type TimelineMessage = ChatMessageLike & { createdAt: string; fromUserId: string; replyId?: string | null; mentionAll?: boolean };
+
+// Only group short, adjacent messages in the same minute. Keep context on replies and attachments.
+export function continuesChatSender(current: TimelineMessage, previous: TimelineMessage): boolean {
+	if (previous.fromUserId !== current.fromUserId || previous.toRoomId !== current.toRoomId) return false;
+	if ([current, previous].some(m => isSystemChatMessage(m) || m.mentionAll || m.replyId || m.fileId || m.file || !m.text || m.text.length > 120 || m.text.includes('\n'))) return false;
+	const time = Date.parse(current.createdAt);
+	const earlier = Date.parse(previous.createdAt);
+	return time >= earlier && Math.floor(time / 60000) === Math.floor(earlier / 60000);
+}
+
 export function isSystemChatMessage(message: ChatMessageLike): boolean {
 	return message.type === 'system' && message.systemEvent != null;
 }

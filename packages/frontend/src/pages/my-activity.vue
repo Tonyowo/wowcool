@@ -468,7 +468,19 @@ definePage(() => ({ title: current.value.title, icon: 'ti ' + current.value.icon
 	gap: 8px;
 	> :first-child { flex: 1; min-width: 210px; }
 }
-.tools button { min-height: 40px; }
+.tools button { min-height: var(--MI-touchTarget); }
+.tools > button {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+}
+
+@media (max-width: 420px) {
+	.tools:has(> span + .filter + button) {
+		row-gap: 4px;
+		> .filter { order: -1; flex-basis: 100%; }
+	}
+}
 .manage { color: var(--MI_THEME-accent); }
 
 .filter {
@@ -478,7 +490,7 @@ definePage(() => ({ title: current.value.title, icon: 'ti ' + current.value.icon
 	flex: 1 1 128px;
 	min-width: 0;
 	padding-inline: 14px;
-	min-height: 42px;
+	min-height: var(--MI-touchTarget);
 	background: var(--MI_THEME-bg);
 	border-radius: 22px;
 	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
@@ -492,6 +504,8 @@ definePage(() => ({ title: current.value.title, icon: 'ti ' + current.value.icon
 		font: inherit;
 		color: var(--MI_THEME-fg);
 		line-height: 40px;
+		&::placeholder { color: var(--MI_THEME-muted); opacity: 1; }
+		@media (pointer: coarse) { font-size: max(16px, 1rem); }
 	}
 }
 .action {

@@ -22,7 +22,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	v-else-if="!isDeleted && !hardMuted && !hideByPlugin && muted === false"
 	ref="rootEl"
 	v-hotkey="visitorPreview ? {} : keymap"
-	:class="[$style.root, { [$style.preview]: styledCard, [$style.visitor]: visitorPreview, [$style.homeCard]: homeCard, [$style.channelCard]: homeCard && inChannel, [$style.compact]: compact, [$style.showActionsOnlyHover]: !visitorPreview && !compact && prefer.s.showNoteActionsOnlyHover, [$style.skipRender]: prefer.s.skipNoteRender && !windowed }]"
+	:class="[$style.root, { [$style.preview]: styledCard, [$style.visitor]: visitorPreview, [$style.homeCard]: homeCard, [$style.channelCard]: homeCard && inChannel, [$style.compact]: compact, [$style.showActionsOnlyHover]: !visitorPreview && !compact && prefer.s.showNoteActionsOnlyHover, [$style.skipRender]: prefer.s.skipNoteRender && !windowed && !compact }]"
 	:tabindex="visitorPreview ? -1 : 0"
 	:role="visitorPreview ? undefined : 'group'"
 	:aria-label="visitorPreview ? undefined : (compact ? i18n.ts._community.comment : i18n.ts.note) + ' · ' + (appearNote.user.name ?? appearNote.user.username)"
@@ -784,6 +784,8 @@ const keymap = {
 	}
 }
 
+// Keep compact comments at their actual height. Replacing estimated heights
+// during a WebKit tap can shift the reply toggle onto a different user link.
 .skipRender {
 	// TODO: これが有効だとTransitionGroupでnoteを追加するときに一瞬がくっとなってしまうのをどうにかしたい
 	// Transitionが完了するのを待ってからskipRenderを付与すれば解決しそうだけどパフォーマンス的な影響が不明
@@ -1203,7 +1205,8 @@ const keymap = {
 	vertical-align: bottom;
 	max-width: 100%;
 	color: var(--MI_THEME-accent);
-	font-size: .94em;
+	font-size: max(var(--MI-captionSize), .94em);
+	line-height: inherit;
 	&:hover { text-decoration: underline; }
 }
 
@@ -1395,6 +1398,9 @@ const keymap = {
 }
 
 .root.compact {
+	&[data-comment-id] {
+		scroll-margin-block: calc(var(--MI-stickyTop, 0px) + 12px) max(76px, var(--MI-stickyBottom, 0px));
+	}
 	.article {
 		display: flex;
 		padding: var(--comment-padding, 10px var(--inset, 16px));
@@ -1409,7 +1415,7 @@ const keymap = {
 		container-type: inline-size;
 		overflow-x: clip;
 	}
-	.main > .cardHeader { margin-bottom: 5px; }
+	.main > .cardHeader { margin-bottom: 3px; }
 	.text { line-height: var(--MI-replyLine); overflow-wrap: anywhere; }
 
 	@container (max-width: 330px) {

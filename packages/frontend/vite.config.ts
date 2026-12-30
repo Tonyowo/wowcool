@@ -151,7 +151,7 @@ export function getConfig(): UserConfig {
 				// distinct namespace when their shared dependency graph changes.
 				name: 'wowcool-preload-revision',
 				augmentChunkHash(chunk) {
-					return chunk.dynamicImports.length ? 'preload-37' : undefined;
+					return chunk.dynamicImports.length ? 'preload-63' : undefined;
 				},
 			},
 			{

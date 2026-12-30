@@ -9,7 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<template #header>
 			<div ref="bar" :class="$style.bar">
 				<button v-for="item in headerTabs" :key="item.key" type="button" class="_button" :class="$style.tab" :aria-pressed="primaryTab === item.key" :title="item.title" @click="primaryTab = item.key">
-					<span class="_nowrap">{{ item.title }}</span>
+					<span>{{ item.title }}</span>
 					<span v-if="item.count > 0" :class="$style.count">{{ item.count > 99 ? '99+' : item.count }}</span>
 				</button>
 				<button v-for="action in headerActions" :key="action.icon" class="_button" :disabled="reading" :class="$style.action" :aria-label="action.text" :title="action.text" @click="action.handler"><i :class="action.icon" aria-hidden="true"></i></button>
@@ -579,13 +579,18 @@ if (!props.side && !props.embedded) definePage(() => ({
 	position: relative;
 	flex: 0 1 112px;
 	min-width: 0;
-	// Reserve the badge row even when all conversations have been read.
-	padding: 20px 4px 16px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex-wrap: wrap;
+	align-content: center;
+	gap: 2px 4px;
+	padding: 6px 2px;
 	line-height: 1.25;
 	font-size: 1rem;
 	min-height: var(--community-header-height, 54px);
 	align-self: stretch;
-	> span:first-child { display: block; }
+	> span:first-child { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 	&[aria-pressed=true] {
 		color: var(--MI_THEME-accent);
 		font-weight: 600;
@@ -603,14 +608,12 @@ if (!props.side && !props.embedded) definePage(() => ({
 }
 
 .count {
-	position: absolute;
-	inset-block-start: 1px;
+	flex: none;
 	min-width: 18px;
 	padding-inline: 4px;
 	box-sizing: border-box;
 	border-radius: 10px;
 	background: var(--MI_THEME-accentedBg);
-	inset-inline-end: max(0px, 50% - 45px);
 	font-size: 12px;
 	line-height: 18px;
 	font-weight: 600;

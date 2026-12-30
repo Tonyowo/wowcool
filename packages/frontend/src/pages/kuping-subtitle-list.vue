@@ -18,7 +18,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<XCover v-else :work="row.work" :class="$style.cover"/>
 			<div :class="$style.metadata">
 				<strong><MkUserName v-if="workId" :user="row.user"/><template v-else>{{ editionTitle(row.work) }}</template></strong>
-				<span>{{ row.language }} · {{ subtitleFormatLabel(row.format) }} · {{ row.source }}</span>
+				<span :class="$style.format">
+					<span>{{ row.language }}</span>
+					<span>{{ subtitleFormatLabel(row.format) }}</span>
+					<span v-if="row.source">{{ row.source }}</span>
+				</span>
 				<small v-if="selectedEpisode && !row.selectedEpisode && row.latest && row.latest !== selectedEpisode">{{ i18n.tsx._kuping.otherSubtitle({ n: selectedEpisode }) }}</small>
 				<small><span>{{ episodeLabel(row) }}</span> <MkTime :time="row.updatedAt"/></small>
 			</div>
@@ -179,21 +183,30 @@ onBeforeUnmount(() => {
 .row { border-top: 1px solid var(--MI_THEME-divider); }
 .row:first-child { border: 0; }
 .row:has(.tools) .info { padding-bottom: 0; }
+.format {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 2px 8px;
+	> span { min-width: 0; }
+	> span + span { color: var(--MI_THEME-muted); }
+}
+
 .info {
 	display: flex;
 	align-items: center;
-	gap: 14px;
-	padding: 18px 0;
+	gap: clamp(10px, 3vw, 14px);
+	padding: 16px 0;
 	overflow-wrap: anywhere;
-	> i { margin-left: auto; }
+	> i { flex: none; margin-left: auto; color: var(--MI_THEME-muted); }
 	&:hover { text-decoration: none; }
 	&:hover strong { color: var(--MI_THEME-accent); }
 }
 .metadata {
 	min-width: 0;
 	display: grid;
-	gap: 4px;
+	gap: 5px;
 	line-height: 1.5;
+	> strong { font-size: var(--MI-sectionTitle); }
 	> span { font-size: .95rem; }
 	small {
 		display: flex;

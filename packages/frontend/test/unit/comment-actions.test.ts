@@ -7,7 +7,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/vue';
 import { nextTick, reactive, ref } from 'vue';
 import type { entities } from 'misskey-js';
-import { preferReactive } from '../setup.unit.js';
+import { preferReactive, preferState } from '../setup.unit.js';
 import { note as fakeNote } from '../../.storybook/fakes.js';
 import { hotkeyDirective } from '@/directives/hotkey.js';
 import { conversationPath } from '@/utility/comment-branches.js';
@@ -98,6 +98,23 @@ afterEach(() => {
 });
 
 describe('comment actions', () => {
+	test('keeps actual comment heights while allowing deferred rendering on feed cards', () => {
+		const saved = preferState.skipNoteRender;
+		const classes = (compact: boolean, skip: boolean) => {
+			preferState.skipNoteRender = skip;
+			const view = render(MkNote, { ...options, props: { note: comment(), compact } });
+			const result = view.container.querySelector('[role="group"]')!.className;
+			view.unmount();
+			return result;
+		};
+		try {
+			expect(classes(true, true)).toBe(classes(true, false));
+			expect(classes(false, true)).not.toBe(classes(false, false));
+		} finally {
+			preferState.skipNoteRender = saved;
+		}
+	});
+
 	test('keeps the profile link and verification controls separate without nesting buttons in a reply target', async () => {
 		const user: entities.UserLite = { ...fakeNote().user, host: null, username: 'alice', name: 'Alice', verification: { kind: 'personal', description: 'Artist' } };
 		const view = render(MkUserName, {

@@ -198,7 +198,7 @@ defineExpose<MediaComponentExposes>({
 	width: 100%;
 	height: 100%;
 	background: var(--MI_THEME-bg);
-	color: var(--MI_THEME-fg);
+	color: var(--MI_THEME-muted);
 	font-size: var(--MI-captionSize);
 	text-align: center;
 	overflow: auto;
@@ -226,7 +226,7 @@ defineExpose<MediaComponentExposes>({
 	.failed > span {
 		font-size: 0;
 		> b { font-size: var(--MI-captionSize); margin-inline-start: 4px; }
-		> i { font-size: 18px; }
+		> i { font-size: 18px; vertical-align: middle; }
 	}
 
 	.failedActions {
@@ -368,11 +368,12 @@ defineExpose<MediaComponentExposes>({
 	}
 }
 
+.indicators:has(~ .menuTop) { inset-inline-end: 32px; }
+
 .indicators {
 	display: inline-flex;
 	position: absolute;
-	top: 10px;
-	left: 10px;
+	inset: 6px 6px auto;
 	pointer-events: none;
 	flex-wrap: wrap;
 	gap: 3px;
@@ -391,7 +392,8 @@ defineExpose<MediaComponentExposes>({
 	font-variant-numeric: tabular-nums;
 	display: inline-block;
 	font-weight: bold;
-	font-size: 0.8em;
+	font-size: var(--MI-captionSize);
+	line-height: 1.4;
 	padding: 2px 5px;
 }
 

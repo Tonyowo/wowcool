@@ -182,12 +182,12 @@ const site = computed(() => summalyResult.value?.sitename?.trim() || originalUrl
 const title = computed(() => articleTitle.value ?? site.value);
 const description = computed(() => {
 	const text = summalyResult.value?.description?.trim();
-	return basic.value || text === title.value ? null : text;
+	return basic.value || text === title.value || text === site.value || text === props.url || text === requestUrl.href ? null : text;
 });
 const canReplaceSource = computed(() => !!articleTitle.value && !sensitive.value && !player.value.url && !tweetId.value);
 const sourceLabel = computed(() => {
 	const label = articleTitle.value ? site.value : originalUrl.host;
-	return label === title.value ? null : label;
+	return label.toLowerCase() === title.value.toLowerCase() ? null : label;
 });
 
 const coverFailed = ref(false);
@@ -424,7 +424,7 @@ onBeforeUnmount(() => {
 			display: flex;
 			flex-direction: column;
 			justify-content: center;
-			gap: 6px;
+			gap: 5px;
 			height: 100%;
 			padding-block: 0;
 			line-height: 1.4;
@@ -516,12 +516,15 @@ onBeforeUnmount(() => {
 }
 
 .header {
+	min-width: 0;
 	margin-bottom: 8px;
 }
 
 .title {
 	margin: 0;
 	font-size: 1em;
+	color: var(--MI_THEME-fg);
+	overflow-wrap: anywhere;
 }
 
 .text {
@@ -586,6 +589,7 @@ onBeforeUnmount(() => {
 
 		&.compact > .body {
 			gap: 2px;
+			padding-inline: 10px;
 		}
 	}
 

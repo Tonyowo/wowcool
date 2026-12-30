@@ -248,6 +248,8 @@ button.account, div.account {
 	span small { margin-top: 6px; color: var(--MI_THEME-muted); font-size: .92rem; line-height: 1.4; }
 	.current {
 		max-width: 32%;
+		font-size: var(--MI-captionSize);
+		line-height: 1.45;
 		padding: 5px 9px;
 		border-radius: 16px;
 		color: var(--MI_THEME-accent);

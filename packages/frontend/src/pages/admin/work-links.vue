@@ -11,7 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<form :class="$style.search" @submit.prevent="load()">
 			<MkInput v-model="query" type="search" :disabled="busy || !!editing" :maxLength="120"><template #label>{{ kp.search }}</template></MkInput>
-			<MkButton rounded type="submit" :disabled="busy || !!editing">{{ i18n.ts.search }}</MkButton>
+			<MkButton rounded primary type="submit" :disabled="busy || !!editing">{{ i18n.ts.search }}</MkButton>
 		</form>
 		<small v-if="state === 'pending'" :class="$style.help">{{ kp.linkHelp }}</small>
 		<MkLoading v-if="loading"/>
@@ -225,14 +225,16 @@ definePage(() => ({ title: kp.links, icon: 'ti ti-file-settings' }));
 </script>
 
 <style lang="scss" module>
+@use "./search.module.scss" as *;
+
 .page { --MI_SPACER-w: 920px; --MI_SPACER-min: 12px; }
 .card {
-	padding: clamp(14px, 3vw, 22px);
+	padding: var(--MI-adminCardPadding);
 	overflow-wrap: anywhere;
 	border: 1px solid var(--MI_THEME-divider);
 	border-radius: var(--MI-radius);
 }
-.help { color: var(--MI_THEME-muted); line-height: 1.6; }
+.help { font-size: var(--MI-captionSize); color: var(--MI_THEME-muted); line-height: 1.6; }
 .tabs {
 	padding: 6px;
 	display: flex;
@@ -252,7 +254,6 @@ definePage(() => ({ title: kp.links, icon: 'ti ti-file-settings' }));
 		}
 	}
 }
-.search { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 12px; }
 .metadata {
 	grid-column: 1 / -1;
 	summary { color: var(--MI_THEME-accent); cursor: pointer; padding-block: 6px; }
@@ -266,5 +267,6 @@ definePage(() => ({ title: kp.links, icon: 'ti ti-file-settings' }));
 	align-items: center;
 	line-height: 1.65;
 	small, strong { display: block; }
+	small { font-size: var(--MI-captionSize); line-height: 1.55; color: var(--MI_THEME-muted); }
 }
 </style>
