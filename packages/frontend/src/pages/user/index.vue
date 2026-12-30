@@ -52,7 +52,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import type { ShallowRef } from 'vue';
-import { defineAsyncComponent, computed, watch, ref, useTemplateRef, inject, watchEffect, onActivated, onDeactivated } from 'vue';
+import { defineAsyncComponent, computed, watch, ref, useTemplateRef, inject, watchEffect, onActivated, onDeactivated, onBeforeUnmount } from 'vue';
 import * as Misskey from 'misskey-js';
 import { useRelationshipRefresh } from './relationship-cache.js';
 import feed from '../community-feed.module.scss';
@@ -107,10 +107,17 @@ const own = computed(() => !!$i && user.value?.id === $i.id);
 const profileOwner = inject<ShallowRef<Misskey.entities.User | null> | null>('profileOwner', null);
 const active = ref(true);
 onActivated(() => {
-	if (!active.value && user.value) refreshProfile();
+	if (active.value) return;
 	active.value = true;
+	if (user.value) refreshProfile();
 });
-onDeactivated(() => { active.value = false; });
+
+function leaveProfile() {
+	active.value = false;
+}
+
+onDeactivated(leaveProfile);
+onBeforeUnmount(leaveProfile);
 watchEffect(onCleanup => {
 	if (!profileOwner || router !== mainRouter || !active.value || !user.value) return;
 	const current = user.value;
@@ -139,14 +146,25 @@ const error = ref<any>(null);
 // 初回読込時専用（使える場合はサーバーコンテキストから取得する）
 let generation = 0;
 
+// Stacked views stay mounted behind the current screen. Re-resolve an ID on return.
+const currentId = computed(() => {
+	if (!props.userId || !active.value) return null;
+	const route = router.currentRef.value;
+	return route.route.path === '/users/:userId' && route.props.get('userId') === props.userId ? props.userId : null;
+});
+
 function fetchUser(): void {
 	const ticket = ++generation;
 	if (props.userId) {
-		const id = props.userId;
-		void misskeyApi('users/show', { userId: id }).then(account => {
-			if (props.userId === id) router.replaceByPath(userPage(account));
+		user.value = null;
+		error.value = null;
+		const id = currentId.value;
+		if (!id) return;
+		const isCurrent = () => ticket === generation && currentId.value === id;
+		void misskeyApi('users/show', { userId: id }, undefined, AbortSignal.timeout?.(15000)).then(account => {
+			if (isCurrent()) router.replaceByPath(userPage(account));
 		}).catch(err => {
-			if (props.userId === id) error.value = err;
+			if (isCurrent()) error.value = err;
 		});
 		return;
 	}
@@ -168,14 +186,14 @@ function fetchUser(): void {
 	misskeyApi('users/show', {
 		username,
 		host,
-	}).then(u => {
+	}, undefined, AbortSignal.timeout?.(15000)).then(u => {
 		if (ticket === generation && account === props.acct) user.value = u;
 	}).catch(err => {
 		if (ticket === generation && account === props.acct) error.value = err;
 	});
 }
 
-watch([() => props.acct, () => props.userId], fetchUser, {
+watch([() => props.acct, currentId], fetchUser, {
 	immediate: true,
 });
 

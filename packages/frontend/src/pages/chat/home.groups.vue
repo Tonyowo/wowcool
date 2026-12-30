@@ -16,7 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 	<MkInfo v-if="!canManageGroups">{{ i18n.ts._chat.chatIsReadOnlyForThisAccountOrServer }}</MkInfo>
 
-	<div v-if="fetchError && !showDiscover" class="_gaps_s">
+	<div v-if="fetchError && (!showDiscover || (submittedQuery && !discoverError))" class="_gaps_s">
 		<MkInfo warn>{{ i18n.ts._community.groupError }}</MkInfo>
 		<div class="_buttons">
 			<MkButton rounded @click="fetchAll()"><i class="ti ti-refresh"></i> {{ i18n.ts.retry }}</MkButton>
@@ -51,14 +51,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<XRoom v-for="room in directory" :key="room.id" :room="room"/>
 			</div>
 		</div>
-		<MkResult v-else-if="!suggestions.length && !recommending && !discoverFetching && !discoverError && !discoverHasMore" type="empty" :emptyIcon="submittedQuery ? 'ti-search' : 'ti-users-group'" :text="submittedQuery ? i18n.ts.notFound : i18n.ts._groupChat.noPublic"/>
+		<MkResult v-else-if="!suggestions.length && !recommending && !discoverFetching && !discoverError && !discoverHasMore && (!submittedQuery || (!fetchError && !fetching && !hasMore))" type="empty" :emptyIcon="submittedQuery ? 'ti-search' : 'ti-users-group'" :text="submittedQuery ? i18n.ts._communitySearch.empty : i18n.ts._groupChat.noPublic"/>
 		<div v-if="discoverError" class="_gaps_s">
 			<MkInfo warn>{{ i18n.ts._groupChat.failed }}</MkInfo>
 			<div class="_buttons">
 				<MkButton rounded @click="failedAppend ? loadMoreDiscover() : refreshDiscover()"><i class="ti ti-refresh"></i> {{ i18n.ts.retry }}</MkButton>
 			</div>
 		</div>
-		<MkLoading v-if="discoverFetching || (recommending && !discoverRooms.length)"/>
+		<MkLoading v-if="discoverFetching || (submittedQuery && fetching) || (recommending && !discoverRooms.length)"/>
 		<div v-if="discoverHasMore && !discoverFetching && !discoverError" class="_buttons">
 			<MkButton rounded @click="loadMoreDiscover"><i class="ti ti-chevron-down"></i> {{ i18n.ts._groupChat.more }}</MkButton>
 		</div>
@@ -95,16 +95,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 	<section v-if="focusTarget === 'requests' && requests.length > 0" class="_gaps_s">
 		<h2 :class="$style.sectionTitle">{{ i18n.ts._community.requests }}</h2>
-		<MkFolder v-for="(request, index) in requests" :key="request.id" :defaultOpen="index === 0" :canPage="false">
-			<template #icon><i class="ti ti-send"></i></template>
-			<template #label>{{ request.room.name }}</template>
-			<template #suffix><MkTime :time="request.createdAt"/></template>
-
-			<div class="_gaps_s">
-				<XRoom :room="request.room"/>
-				<MkInfo v-if="request.message">{{ request.message }}</MkInfo>
-			</div>
-		</MkFolder>
+		<XRoom v-for="request in requests" :key="request.id" :room="request.room" :requestedAt="request.createdAt" :requestMessage="request.message"/>
 	</section>
 
 	<section v-if="focusTarget === 'approvals' && approvalRooms.length > 0" class="_gaps_s">
@@ -172,12 +163,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div v-if="filteredRooms.length > 0" :class="$style.rooms">
 			<XRoom v-for="room in filteredRooms" :key="room.id" inDirectory :room="room"/>
 		</div>
-		<MkResult v-else-if="!fetching && !fetchError && !hasMore" type="empty" emptyIcon="ti-users-group" :text="i18n.ts._groupChat.noGroups">
-			<MkButton v-if="canManageGroups" inline rounded primary @click="emit('focus', 'discover')">{{ i18n.ts._community.discoverGroups }}</MkButton>
-		</MkResult>
+		<MkResult v-else-if="!fetching && !fetchError && !hasMore" type="empty" emptyIcon="ti-users-group" :text="i18n.ts._groupChat.noGroups"/>
 		<MkLoading v-if="fetching"/>
 	</section>
-	<MkButton v-if="hasMore && !showDiscover" rounded :disabled="fetching" @click="fetchAll(true)">{{ i18n.ts.loadMore }}</MkButton>
+	<MkButton v-if="hasMore && (!showDiscover || submittedQuery) && !fetchError" rounded :disabled="fetching" @click="fetchAll(true)">{{ i18n.ts.loadMore }}</MkButton>
 </div>
 </template>
 
@@ -186,6 +175,7 @@ import { computed, onActivated, onDeactivated, onMounted, onBeforeUnmount, ref, 
 import * as Misskey from 'misskey-js';
 import { url } from '@@/js/config.js';
 import XRoom from './XRoom.vue';
+import { directoryRooms } from './history-items.js';
 import type { ChatHomeFocusTarget } from './home.route.js';
 import {
 	applyChatRoomPatch,
@@ -246,7 +236,7 @@ const discoverRooms = ref<Misskey.entities.ChatRoom[]>([]);
 const daily = i18n.ts._roomDaily;
 const { topics, refresh: refreshTopics } = useTopicSubscriptions(() => showDiscover.value);
 const suggestions = ref<Misskey.entities.ChatRoom[]>([]);
-const directory = computed(() => discoverRooms.value.filter(r => !r.isJoined && !suggestions.value.some(item => item.id === r.id)));
+const directory = computed(() => directoryRooms(allRooms.value, discoverRooms.value, suggestions.value, submittedQuery.value));
 const discoverFetching = ref(false);
 const discoverError = ref(false);
 const failedAppend = ref(false);
@@ -341,11 +331,11 @@ async function fetchDiscoverRooms(options?: {
 	try {
 		if (!options?.append && !submittedQuery.value) void recommendRooms();
 		const rooms = await misskeyApi('chat/rooms/discover', {
-			limit: 30, excludeJoined: true, query: submittedQuery.value || undefined,
+			limit: 30, excludeJoined: !submittedQuery.value, query: submittedQuery.value || undefined,
 			untilId: options?.append ? discoverUntilId.value ?? undefined : undefined,
 		}, undefined, AbortSignal.timeout?.(15000));
 		if (request !== discoverRevision) return;
-		const nextRooms = rooms.filter(room => !room.isJoined);
+		const nextRooms = submittedQuery.value ? rooms : rooms.filter(room => !room.isJoined);
 		discoverRooms.value = options?.append ? [...discoverRooms.value, ...nextRooms.filter(room => !discoverRooms.value.some(existing => existing.id === room.id))] : nextRooms;
 		discoverHasMore.value = rooms.length === 30;
 		discoverUntilId.value = rooms.length > 0 ? rooms[rooms.length - 1].id : null;
@@ -389,8 +379,8 @@ async function fetchAll(append = false) {
 			hasMore.value = items.length === 100;
 		} else {
 			const [owned, joined] = await Promise.all([
-				append && !moreOwned ? [] : misskeyApi('chat/rooms/owned', { limit: 100, untilId: append ? ownedRooms.value.at(-1)?.id : undefined }),
-				append && !moreJoined ? [] : misskeyApi('chat/rooms/joining', { limit: 100, untilId: append ? joiningMemberships.value.at(-1)?.id : undefined }),
+				append && !moreOwned ? [] : misskeyApi('chat/rooms/owned', { limit: 100, untilId: append ? ownedRooms.value.at(-1)?.id : undefined }, undefined, AbortSignal.timeout?.(15000)),
+				append && !moreJoined ? [] : misskeyApi('chat/rooms/joining', { limit: 100, untilId: append ? joiningMemberships.value.at(-1)?.id : undefined }, undefined, AbortSignal.timeout?.(15000)),
 			]);
 			if (id !== revision) return;
 			ownedRooms.value = append ? [...ownedRooms.value, ...owned] : owned;
@@ -655,6 +645,7 @@ onBeforeUnmount(deactivate);
 
 useGlobalEvent('chatHomeInvalidated', ({ reason }) => {
 	if (reason === 'visible' || reason === 'join-request-resolved') refresh();
+	if (reason === 'visible' && active && showDiscover.value) void refreshDiscover();
 });
 
 useGlobalEvent('chatRoomUpdated', ({ roomId, patch }) => {

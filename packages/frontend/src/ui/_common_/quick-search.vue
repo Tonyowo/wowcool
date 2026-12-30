@@ -13,7 +13,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<button v-if="mobile" type="button" class="_textButton" :class="$style.cancel" @click="emit('cancel')">{{ i18n.ts.cancel }}</button>
 	</div>
 	<div v-if="open || mobile" class="_panel" :class="$style.panel" @mousedown.prevent>
-		<button v-if="term" class="_button" data-suggestion :class="$style.row" @click="submit(term)">
+		<div v-if="prompt" :class="$style.empty" role="status">{{ prompt === 'topic' ? i18n.ts._community.topicInput : i18n.ts.enterUsername }}</div>
+		<button v-else-if="term" class="_button" data-suggestion :class="$style.row" @click="submit(term)">
 			<i class="ti ti-search" aria-hidden="true"></i><strong class="_nowrap">{{ i18n.ts.search }} {{ term }}</strong>
 		</button>
 		<template v-if="recent.length || (!term && failed)">
@@ -31,7 +32,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</template>
 		<component :is="mobile ? 'button' : MkA" v-for="work in works" :key="'work-' + work.id" data-suggestion :class="$style.row" class="_button" :to="mobile ? undefined : '/works/' + work.id" @click="select('/works/' + work.id)">
 			<XCover :work="work" :class="$style.poster"/>
-			<span class="_nowrap"><strong :class="$style.name" class="_nowrap">{{ work.title }}</strong><small>{{ [catalogueName(work.category, work.categoryName, work.parent), work.year].filter(Boolean).join(' · ') }}</small></span>
+			<span class="_nowrap"><strong :class="$style.name" class="_nowrap">{{ work.title }}</strong><small>{{ [catalogueName(work.category, work.categoryName, work.parent), seasonLabel(work), work.year].filter(Boolean).join(' · ') }}</small></span>
 		</component>
 		<component :is="mobile ? 'button' : MkA" v-for="user in users" :key="user.id" data-suggestion :class="$style.row" class="_button" :to="mobile ? undefined : userPage(user)" @click="select(userPage(user))">
 			<MkAvatar :user="user" :link="false" :class="$style.avatar"/>
@@ -48,6 +49,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { computed, onMounted, onBeforeUnmount, ref, useTemplateRef } from 'vue';
+import { seasonLabel } from '@/pages/kuping-media.js';
 import XCover from '@/pages/kuping-cover.vue';
 import { catalogueName } from '@/utility/interest-directory.js';
 import { userPage } from '@@/js/user.js';
@@ -63,7 +65,7 @@ import { miLocalStorage } from '@/local-storage.js';
 import MkA from '@/components/global/MkA.vue';
 import { topicBoards, topicNames, topicPath } from '@/utility/community-topics.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { matchingHistory, quickSearchTopics, stageSearch } from '@/utility/search-session.js';
+import { matchingHistory, quickSearchTopics, searchPrompt, stageSearch } from '@/utility/search-session.js';
 
 const props = defineProps<{ tags: string[]; mobile?: boolean }>();
 const emit = defineEmits<{ cancel: []; navigate: [path: string] }>();
@@ -77,7 +79,8 @@ const field = useTemplateRef('field');
 const input = ref('');
 const open = ref(false);
 const term = computed(() => normalizeQuery(input.value));
-const recent = computed(() => enabled.value && !failed.value ? matchingHistory(items.value, term.value) : []);
+const prompt = computed(() => searchPrompt(term.value));
+const recent = computed(() => !prompt.value && enabled.value && !failed.value ? matchingHistory(items.value, term.value) : []);
 const trends = () => props.mobile ? mobileTags.value : props.tags;
 const { users, works, topics: matched } = useSearchSuggestions(() => open.value ? term.value : '', () => 'all', trends);
 const topics = computed(() => term.value ? matched.value : trends().slice(0, 3));
@@ -162,7 +165,7 @@ function onBlur(event: FocusEvent) {
 }
 
 function submit(word: string) {
-	if (!word) return;
+	if (!word || searchPrompt(word)) return;
 	if (word.length > 100) {
 		os.toast(i18n.ts.tooLong);
 		return;

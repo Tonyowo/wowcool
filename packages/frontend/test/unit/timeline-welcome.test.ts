@@ -64,7 +64,8 @@ test('empty following never loads unrelated posts or duplicates the desktop peop
 	expect(api).not.toHaveBeenCalled();
 	expect(view.getByText('#anime')).toBeTruthy();
 	expect(view.queryByText('#skip')).toBeNull();
-	expect(view.getByText(i18n.ts._community.recommended).getAttribute('href')).toBe('/explore');
+	expect(view.getByText(i18n.ts._community.myTopics).getAttribute('href')).toBe('/explore#subscriptions');
+	expect(view.queryByText(i18n.ts._community.recommended)).toBeNull();
 });
 
 test('mobile can retry people without sending opted-out interests or loading posts', async () => {
@@ -74,6 +75,7 @@ test('mobile can retry people without sending opted-out interests or loading pos
 	await fireEvent.click(await view.findByRole('button'));
 	await view.findByText('creator');
 	expect(view.queryByText('#anime')).toBeNull();
+	expect(view.getByText(i18n.ts._community.recommended).getAttribute('href')).toBe('/explore');
 	expect(api.mock.calls.map(([path, params]) => [path, params.interests])).toEqual([['users/discovery', []], ['users/discovery', []]]);
 	globalEvents.emit('unfollowConfirmed', 'author');
 	await view.findByText(i18n.ts._community.emptyFollowing);

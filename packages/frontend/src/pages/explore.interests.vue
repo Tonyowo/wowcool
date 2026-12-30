@@ -16,7 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkInput v-if="searchable" ref="search" v-model="input" type="search" :placeholder="searchLabel" :ariaLabel="searchLabel" @enter="search?.blur()">
 			<template #prefix><i class="ti ti-search" aria-hidden="true"></i></template>
 		</MkInput>
-		<small v-if="input.trim() && !term && !step" role="status">{{ i18n.ts._community.invalidTopic }}</small>
+		<small v-if="prompt" role="status">{{ searchLabel }}</small>
 		<MkLoading v-else-if="searching"/>
 		<template v-else>
 			<small v-if="searchError" role="status">
@@ -32,7 +32,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<i v-if="!step || topics.includes(tag)" :class="topics.includes(tag) ? 'ti ti-check' : 'ti ti-plus'" aria-hidden="true"></i> {{ label }}
 				</button>
 			</div>
-			<template v-if="step && visibleWorks.length">
+			<template v-if="visibleWorks.length">
 				<div :class="$style.row">
 					<strong>{{ setup.chooseWorks }}</strong>
 					<button v-if="shelf.length > 4" type="button" class="_textButton" @click="batch = (batch + 1) % Math.ceil(shelf.length / 4)">{{ labels.next }}</button>
@@ -53,6 +53,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</template>
 		</template>
 		<div v-if="step && hiddenSelections.length" :class="$style.selected" role="group" :aria-label="i18n.ts._community.myTopics">
+			<small>{{ i18n.ts._community.followingTopic }}</small>
 			<button v-for="tag in hiddenSelections" :key="tag" type="button" class="_button _nowrap" v-bind="pickState(tag)" :aria-label="i18n.ts._community.stopFollowingTopic + ' #' + discussionLabel(tag)" @click="toggle(tag)">#{{ discussionLabel(tag) }} <i class="ti ti-x" aria-hidden="true"></i></button>
 		</div>
 	</div>
@@ -74,9 +75,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<i class="ti ti-refresh" aria-hidden="true"></i> {{ labels.next }}
 		</button>
 		<div v-if="step && $i?.notesCount === 0" :class="$style.first">
-			<button type="button" class="_button" data-testid="setup-first-post" @click="emit('compose')"><i class="_publishIcon" aria-hidden="true"></i> {{ setup.firstPost }}</button>
 			<small>{{ topics.length ? setup.firstTopicHint : setup.firstHint }}</small>
-			<div v-if="topics.length" :class="$style.tags">
+			<div :class="$style.tags">
+				<button type="button" class="_button" data-testid="setup-first-post" @click="emit('compose')"><i class="_publishIcon" aria-hidden="true"></i> {{ setup.firstPost }}</button>
 				<button v-for="tag in postTopics" :key="tag" type="button" class="_button _nowrap" :aria-label="setup.firstPost + ' #' + discussionLabel(tag)" @click="emit('compose', tag)">#{{ discussionLabel(tag) }}</button>
 			</div>
 		</div>
@@ -98,6 +99,7 @@ import { instance } from '@/instance.js';
 import type { StarterWork } from '@/utility/interest-directory.js';
 import { catalogueCategories, starterCategories, starterWorks } from '@/utility/interest-directory.js';
 import { eventTopic, seasonCategories } from '@/utility/community-growth.js';
+import { searchPrompt, searchTerms, topicSearchName } from '@/utility/search-session.js';
 import { topicLimit, topicName, topicNames } from '@/utility/community-topics.js';
 import { misskeyApi, misskeyApiGet } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
@@ -126,12 +128,13 @@ watch(() => failed.value && pending.value.size > 0, value => emit('unsaved', val
 watch([topics, saving], () => emit('selection', topics.value[0], saving.value), { immediate: true, flush: 'sync' });
 const trends = ref<string[]>([]);
 const input = ref('');
-const searchLabel = props.step ? setup.findInterest : i18n.ts._community.topicsSearch;
+const searchLabel = setup.findInterest;
 const found = ref<StarterWork[]>([]);
 const batch = ref(0);
 const failedCovers = ref(new Set<string>());
 watch(() => props.searchable, () => { input.value = ''; });
-const term = computed(() => topicName(input.value));
+const prompt = computed(() => searchPrompt(input.value));
+const term = computed(() => topicSearchName(input.value));
 const matches = ref<string[]>([]);
 const searching = ref(false);
 const searchError = ref(false);
@@ -142,9 +145,11 @@ watch([() => input.value.trim(), searchRetry], ([query], _, onCleanup) => {
 	found.value = [];
 	const tag = term.value;
 	searchError.value = false;
-	const title = query.replace(/^[#＃](.*?)[#＃]?$/u, '$1').trim();
-	const searchWorks = props.step && title && title.length <= 120 && !title.includes('\0');
-	searching.value = !!(tag || searchWorks);
+	const { quoted, text, workQuery } = searchTerms(query);
+	// Retain book marks for catalogue year/edition parsing, compare bare titles locally.
+	const title = quoted ? text : query.replace(/^[#＃](.*?)[#＃]?$/u, '$1').trim();
+	const searchWorks = props.searchable && title && query.length <= 120 && !title.includes('\0');
+	searching.value = !prompt.value && !!(tag || searchWorks);
 	if (!searching.value) return;
 	const controller = new AbortController();
 	let stale = false;
@@ -153,7 +158,7 @@ watch([() => input.value.trim(), searchRetry], ([query], _, onCleanup) => {
 		try {
 			const [tags, works] = await Promise.allSettled([
 				tag ? misskeyApi('hashtags/search', { query: tag, limit: 12 }, undefined, controller.signal) : null,
-				searchWorks ? misskeyApi('works/search', { query: title, limit: 12 }, undefined, controller.signal) : null,
+				searchWorks ? misskeyApi('works/search', { query: quoted ? workQuery : title, limit: 12 }, undefined, controller.signal) : null,
 			]);
 			if (stale) return;
 			const remoteWorks = works.status === 'fulfilled' && Array.isArray(works.value) ? works.value : [];
@@ -161,7 +166,7 @@ watch([() => input.value.trim(), searchRetry], ([query], _, onCleanup) => {
 			// Curated choices may not have posts yet. Keep them searchable, even on a partial response.
 			const needle = title.normalize('NFKC').toLowerCase();
 			const localWorks = searchWorks ? onboarding.flatMap(row => row.works?.length ? row.works : catalogue.value[row.id] ?? [])
-				.filter(work => (work.title || work.tag).normalize('NFKC').toLowerCase().includes(needle) || topicName(work.tag) === tag) : [];
+				.filter(work => (work.title || work.tag).normalize('NFKC').toLowerCase().includes(needle) || (tag && topicName(work.tag) === tag)) : [];
 			found.value = [...remoteWorks, ...localWorks];
 			const localTags = tag ? [...topics.value, ...categories, ...suggestions.value].filter(name => name.startsWith(tag)) : [];
 			matches.value = topicNames([...localTags, ...remoteTags]).slice(0, 12);
@@ -192,8 +197,8 @@ const events = ref<string[]>([]);
 const catalogue = ref<Record<string, StarterWork[]>>({});
 const preferred = computed(() => categoryChoices.filter(item => topics.value.includes(item.tag)).map(item => item.id));
 const shelf = computed(() => {
-	if (!props.step) return [];
 	if (input.value.trim()) return starterWorks([found.value]);
+	if (!props.step) return [];
 	const rows = onboarding.filter(item => !preferred.value.length || preferred.value.includes(item.id));
 	return starterWorks(rows.map(row => row.works?.length ? row.works : catalogue.value[row.id] ?? []));
 });
@@ -208,7 +213,7 @@ const suggestions = computed(() => topicNames([...trends.value, ...events.value,
 const postTopics = computed(() => [...topics.value].sort((a, b) => Number(categories.includes(a)) - Number(categories.includes(b))).slice(0, 3));
 const choices = computed(() => {
 	if (!input.value.trim() && props.step) return categoryChoices;
-	return (input.value.trim() ? matches.value : starterTopics.value).filter(tag => !props.step || !visibleWorks.value.some(work => work.tag === tag))
+	return (input.value.trim() ? matches.value : starterTopics.value).filter(tag => !visibleWorks.value.some(work => work.tag === tag))
 		.map(tag => ({ id: tag, tag, label: discussionLabel(tag) }));
 });
 const hiddenSelections = computed(() => {
@@ -466,6 +471,8 @@ if (props.step === 'topics') {
 
 .selected {
 	display: flex;
+	align-items: center;
+	small { flex: none; }
 	gap: 8px;
 	overflow-x: auto;
 	button {
@@ -476,14 +483,12 @@ if (props.step === 'topics') {
 	}
 }
 
-.first {
-	> button {
-		display: block;
-		min-height: 36px;
-		font-weight: bold;
+.first .tags {
+	justify-content: center;
+	padding-bottom: 0;
+	button:first-child {
 		color: var(--MI_THEME-accent);
-		margin: auto;
+		background: var(--MI_THEME-accentedBg);
 	}
-	.tags { justify-content: center; }
 }
 </style>

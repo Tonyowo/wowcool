@@ -13,7 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="$style.toolbar">
 			<label :class="$style.search">
 				<i class="ti ti-search" aria-hidden="true"></i>
-				<input v-model="searchQuery" maxlength="100" type="search" :aria-label="i18n.ts._messageCenter.findChat" :placeholder="i18n.ts._messageCenter.findChat" @keydown.enter="!$event.isComposing && $event.keyCode !== 229 && triggerImmediateSearch()">
+				<input ref="searchInput" v-model="searchQuery" maxlength="100" type="search" :aria-label="i18n.ts._messageCenter.findChat" :placeholder="i18n.ts._messageCenter.findChat" @keydown.esc="!$event.isComposing && $event.keyCode !== 229 && clearSearch()" @keydown.enter="!$event.isComposing && $event.keyCode !== 229 && triggerImmediateSearch()">
 			</label>
 			<slot v-if="!searchMode" name="tools"/>
 			<button v-else class="_textButton" @click="clearSearch">{{ i18n.ts.cancel }}</button>
@@ -91,7 +91,7 @@ import * as Misskey from 'misskey-js';
 import XMessage from './XMessage.vue';
 import { visibleMessageResults } from './state.js';
 import XRoom from './XRoom.vue';
-import { showChatFilter } from './history-items.js';
+import { roomMatchesQuery, showChatFilter } from './history-items.js';
 import type { ChatConversationFilter, ChatHistoryStats } from './history-items.js';
 import { i18n } from '@/i18n.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -119,6 +119,7 @@ const emit = defineEmits<{
 	(ev: 'update:query', value: string): void;
 }>();
 
+const searchInput = ref<HTMLInputElement>();
 const searchQuery = ref(props.query);
 const hasConversations = ref(false);
 const searching = ref(false);
@@ -153,13 +154,6 @@ function cancelSearch() {
 	searchTimer = null;
 }
 
-function roomMatchesQuery(room: Misskey.entities.ChatRoom, query: string) {
-	const normalized = query.trim().toLowerCase();
-	if (normalized === '') return true;
-
-	return room.name.toLowerCase().includes(normalized) || room.description.toLowerCase().includes(normalized);
-}
-
 function clearSearchState() {
 	searchFailed.value = false;
 	searching.value = false;
@@ -169,6 +163,7 @@ function clearSearchState() {
 
 function clearSearch() {
 	searchQuery.value = '';
+	searchInput.value?.focus({ preventScroll: true });
 }
 
 async function runSearch(rawQuery = searchQuery.value) {

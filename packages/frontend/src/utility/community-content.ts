@@ -44,7 +44,10 @@ export function orderComments<T extends Comment>(items: readonly T[], hot: boole
 
 // Only the dedicated topic field accepts list separators. Keep punctuation in post text intact.
 export function splitTopics(input: string) {
-	return input.split(/[\s,，、；]+/u).filter(Boolean);
+	// A pasted work title may include a season or chapter separated by spaces.
+	return input.replace(/》(?=《)/gu, '》 ')
+		.replace(/《([^《》]+)》/gu, (original, title: string) => title.replace(/[\s,，、；]+/gu, '') || original)
+		.split(/[\s,，、；]+/u).filter(Boolean);
 }
 
 export function appendTopics(text: string, input: string) {
@@ -56,7 +59,7 @@ export function appendTopics(text: string, input: string) {
 			if (node.type === 'hashtag') used.add(node.props.hashtag.normalize('NFKC').toLowerCase());
 		}
 	}
-	const tags = splitTopics(input).map(tag => tag.replace(/^[#＃]/u, '').replace(/[#＃]$/u, '')).filter(tag => {
+	const tags = splitTopics(input).map(tag => tag.replace(/^[#＃]/u, '').replace(/[#＃]$/u, '').normalize('NFKC')).filter(tag => {
 		const key = topicName(tag);
 		if (!key) return !!tag;
 		if (used.has(key)) return false;

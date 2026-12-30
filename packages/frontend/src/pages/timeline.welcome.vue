@@ -8,14 +8,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<section class="_panel" :class="$style.panel">
 		<header>
 			<i class="_peopleSuggestionIcon" aria-hidden="true"></i>
-			<strong>{{ labels.findPeers }}</strong>
-			<MkA to="/explore#users">{{ i18n.ts._communityGrowth.start }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+			<strong>{{ labels.followNobody }}</strong>
+			<MkA to="/explore#users">{{ labels.findPeers }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 		</header>
 		<p>{{ i18n.ts._community.emptyFollowing }}</p>
 		<div :class="$style.tags">
 			<MkA v-for="tag in interests.slice(0, 3)" :key="tag" class="_nowrap" :to="topicPath(tag)">#{{ discussionLabel(tag) }}</MkA>
-			<MkA to="/explore">{{ i18n.ts._community.recommended }}</MkA>
-			<MkA to="/explore#topics">{{ i18n.ts._community.findTopics }}</MkA>
+			<MkA v-if="interests.length" to="/explore#subscriptions">{{ i18n.ts._community.myTopics }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+			<MkA v-else to="/explore#topics">{{ i18n.ts._community.findTopics }}</MkA>
+			<MkA v-if="!interests.length" to="/explore">{{ i18n.ts._community.recommended }}</MkA>
 		</div>
 		<template v-if="!sidebar">
 			<MkLoading v-if="busy"/>
@@ -33,6 +34,7 @@ import { useTopicSubscriptions } from '@/composables/use-topic-subscriptions.js'
 import { useCreatorSuggestions } from '@/composables/use-creator-suggestions.js';
 import { useGlobalEvent } from '@/events.js';
 import { i18n } from '@/i18n.js';
+import { matchesTopic } from '@/utility/discussion-picks.js';
 import { discussionPreferences } from '@/utility/discussion-selection.js';
 import { discussionLabel } from '@/utility/discussion-post.js';
 import { topicPath } from '@/utility/community-topics.js';
@@ -41,7 +43,11 @@ const labels = i18n.ts._communityLayout;
 const sidebar = inject('communitySidebarSearch', ref(false));
 const prefs = shallowRef(discussionPreferences());
 const { topics, loading } = useTopicSubscriptions();
-const interests = computed(() => prefs.value.personalize ? topics.value.filter(tag => !prefs.value.hidden.includes(tag)) : []);
+const interests = computed(() => {
+	if (!prefs.value.personalize) return [];
+	const hidden = new Set(prefs.value.hidden);
+	return topics.value.filter(tag => !matchesTopic(tag, hidden));
+});
 const { people, busy, error, recommend } = useCreatorSuggestions(() => sidebar.value || loading.value ? null : interests.value);
 
 function refreshPreferences() {
@@ -64,7 +70,7 @@ useGlobalEvent('communityTopicPreferencesChanged', refreshPreferences);
 		gap: 8px;
 
 		> i { color: var(--MI_THEME-accent); font-size: 1.25em; }
-		a { margin-left: auto; font-size: 0.9em; color: var(--MI_THEME-fgTransparentWeak); }
+		a { margin-left: auto; flex: none; line-height: 2.6; font-size: 0.94em; color: var(--MI_THEME-accent); }
 	}
 }
 
@@ -81,7 +87,8 @@ useGlobalEvent('communityTopicPreferencesChanged', refreshPreferences);
 	gap: 6px;
 	a {
 		max-width: 100%;
-		padding: 8px 12px;
+		padding: 0 12px;
+		line-height: 40px;
 		font-size: 0.9em;
 		background: var(--MI_THEME-accentedBg);
 		color: var(--MI_THEME-accent);

@@ -199,14 +199,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<button
 						v-if="$i"
 						ref="bookmark" v-observe-favorite="appearNote.id" :class="[$style.footerButton, { [$style.saved]: saved }]" class="_button" type="button"
-						:aria-label="saved == null ? i18n.ts._communityContent.favoriteUnknown : saved ? i18n.ts.unfavorite : i18n.ts._community.savePrivate" :aria-pressed="saved"
+						:aria-label="saved == null ? i18n.ts._communityContent.favoriteUnknown : saved ? i18n.ts._community.savedPrivate : i18n.ts._community.savePrivate" :aria-pressed="saved"
 						:disabled="saving" :aria-busy="saving" :title="i18n.ts._communityContent.collectionHint" aria-keyshortcuts="Alt+ArrowDown"
 						@pointerdown="startHold($event, true)" @pointermove="moveHold" @pointerup="cancelHold" @pointercancel="cancelHold" @pointerleave="cancelHold"
 						@touchend="endTouch" @contextmenu.stop.prevent="bookmarkMenu" @keydown.alt.down.stop.prevent="clip()"
 						@click.stop="clickBookmark($event, saveNote)"
 					>
 						<MkFavoriteIcon :saved="saved"/>
-						<span v-if="standalone" :class="$style.actionLabel">{{ i18n.ts.favorite }}</span>
+						<span v-if="standalone" :class="$style.actionLabel">{{ saved ? i18n.ts._portfolio.savedOne : i18n.ts.favorite }}</span>
 					</button>
 					<button v-if="$i && prefer.s.showClipButtonInNoteFooter" ref="clipButton" class="_button" :class="[$style.footerButton, $style.clipShortcut]" :aria-label="i18n.ts.clip" @click.stop="clip()">
 						<i class="ti ti-folder-heart"></i>

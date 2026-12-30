@@ -43,7 +43,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkA class="_link" :to="'/notes/' + resumeReplyId">{{ i18n.ts._communityContent.findComment }}</MkA>
 			</MkInfo>
 			<MkInfo v-if="truncated" warn>{{ i18n.ts._community.threadLimit }}</MkInfo>
-			<MkError v-if="error" @retry="loadReplies()"/>
+			<MkError v-if="error && !cursor" @retry="loadReplies()"/>
 			<MkLoading v-else-if="loading && !cursor"/>
 			<MkResult v-else-if="!hasMore && visibleReplies.length === 0 && !missingTarget" type="empty" :text="authorOnly ? i18n.ts._community.noAuthorComments : undefined"/>
 		</template>
@@ -55,8 +55,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			@click="loadMore($event)"
 		>
 			<MkLoading v-if="loading" em aria-hidden="true"/>
-			<i v-else class="ti ti-chevron-down" aria-hidden="true"></i>
-			<span>{{ i18n.ts._community.olderReplies }}</span>
+			<i v-else class="ti" :class="error ? 'ti-refresh' : 'ti-chevron-down'" aria-hidden="true"></i>
+			<span aria-live="polite">{{ error ? i18n.ts._viewFeedback.retryPage : i18n.ts._community.olderReplies }}</span>
 		</button>
 		<button
 			v-if="!authorOnly" ref="toggle" type="button" class="_button" :class="$style.loadReplies"
@@ -262,7 +262,7 @@ const error = ref(false);
 const threadNoteIds = new Set([props.note.id]);
 const deleted = new Set<string>();
 const cursor = ref<string>();
-const showMore = computed(() => expanded.value && hasMore.value && !error.value && !!cursor.value);
+const showMore = computed(() => expanded.value && hasMore.value && !!cursor.value);
 const oldestFirst = computed(() => props.authorOnly ? props.oldestFirst : !props.resumeReplyId);
 let reloadPending = false;
 
@@ -403,7 +403,11 @@ async function loadReplies(open = true) {
 			if (recentIds.delete(reply.id)) replies.value = replies.value.filter(item => item.id !== reply.id);
 		}
 		const existing = new Set(replies.value.map(item => item.id));
-		const page = response.items.filter(item => !existing.has(item.id) && !deleted.has(item.id));
+		const page = response.items.filter(item => {
+			if (existing.has(item.id) || deleted.has(item.id)) return false;
+			existing.add(item.id);
+			return true;
+		});
 		if (!props.authorOnly && !oldestFirst.value) replies.value.unshift(...page.reverse());
 		else replies.value.splice(replies.value.length - recentIds.size, 0, ...page);
 		if (!response.hasMore) recentIds.clear();

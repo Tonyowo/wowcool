@@ -12022,7 +12022,7 @@ export interface Locale extends ILocale {
          */
         "find": string;
         /**
-         * お気に入りと下書きはマイページから開けます。投稿画面の「その他」からも下書きを開けます。端末に保存した下書きは同じ端末とブラウザーでご確認ください。
+         * お気に入りと下書きはマイページから開けます。投稿欄の下からも下書きを開けます。未送信の添付ファイルは保存されません。端末に保存した下書きは同じ端末とブラウザーでご確認ください。
          */
         "records": string;
         /**
@@ -18575,7 +18575,7 @@ export interface Locale extends ILocale {
          */
         "chatScopeHint": string;
         /**
-         * 同じ投稿へのリアクションとリポストを種類別にまとめる
+         * フォロー、リアクション、リポストの通知をまとめる
          */
         "groupActivity": string;
         /**
@@ -19597,7 +19597,7 @@ export interface Locale extends ILocale {
     };
     "_communityLayout": {
         /**
-         * 好きな話題をいくつでも。購読は後で変更できます。
+         * 選ぶと購読されます。新着投稿は「タグ」の「購読中」で確認できます。
          */
         "pickTopics": string;
         /**
@@ -19645,7 +19645,7 @@ export interface Locale extends ILocale {
          */
         "nextPeople": string;
         /**
-         * 話題を選んで投稿すると、タグが自動で付きます。
+         * そのまま投稿するか、話題を選んでタグを付けられます。
          */
         "firstTopicHint": string;
         /**
@@ -19825,6 +19825,14 @@ export interface Locale extends ILocale {
          */
         "findPeers": string;
         /**
+         * まだ誰もフォローしていません
+         */
+        "followNobody": string;
+        /**
+         * ユーザー一覧
+         */
+        "peopleDirectory": string;
+        /**
          * 他のトピック
          */
         "otherTopics": string;
@@ -19845,7 +19853,7 @@ export interface Locale extends ILocale {
          */
         "meet": string;
         /**
-         * フォローするとホームの「フォロー中」に投稿が表示されます。
+         * フォローするとホームの「フォロー中」に投稿が表示されます。後で選ぶこともできます。
          */
         "meetHint": string;
         /**
@@ -20457,7 +20465,7 @@ export interface Locale extends ILocale {
          */
         "viewProfile": string;
         /**
-         * メッセージやグループを検索
+         * 相手、メッセージ、グループを検索
          */
         "findChat": string;
         /**
@@ -21619,7 +21627,7 @@ export interface Locale extends ILocale {
          */
         "choose": string;
         /**
-         * タップして購読・解除できます。スキップして後で変更することもできます。
+         * タップで購読、もう一度タップで解除できます。
          */
         "intro": string;
         /**
@@ -21631,7 +21639,7 @@ export interface Locale extends ILocale {
          */
         "people": string;
         /**
-         * 最近の公開投稿、プロフィールのタグの順に優先し、最近アクティブな人も紹介します。
+         * 関連する投稿やプロフィールのタグがある人を優先しています。
          */
         "why": string;
         /**
@@ -21881,7 +21889,19 @@ export interface Locale extends ILocale {
          */
         "skipPending": string;
         /**
-         * 添付ファイル {count} 件をアップロードして下書きに保存
+         * タグは128文字以内で、数字のみや特殊記号は使えません。
+         */
+        "invalidTopic": string;
+        /**
+         * {position} 件目のアップロードに失敗しました。サムネイルから再試行できます。
+         */
+        "uploadFailedAt": ParameterizedString<"position">;
+        /**
+         * 投稿時に自動アップロード
+         */
+        "autoUpload": string;
+        /**
+         * {count} 件を先に下書きに保存
          */
         "uploadPending": ParameterizedString<"count">;
         /**
@@ -22341,7 +22361,7 @@ export interface Locale extends ILocale {
          */
         "topicsHint": string;
         /**
-         * トピック名または #タグで検索
+         * タグや作品名で検索
          */
         "topicsSearch": string;
         /**
@@ -22565,7 +22585,7 @@ export interface Locale extends ILocale {
          */
         "searchRooms": string;
         /**
-         * 該当する趣味グループはありません
+         * 該当する他のグループはありません。参加中のグループはマイグループから確認できます。
          */
         "roomsEmpty": string;
         /**
@@ -23199,7 +23219,7 @@ export interface Locale extends ILocale {
          */
         "refresh": string;
         /**
-         * 趣味グループはありません
+         * 他のグループはありません。参加中のグループはマイグループから確認できます。
          */
         "noPublic": string;
         /**

@@ -144,6 +144,26 @@ test('a lost response checks the server once without repeating a successful writ
 	expect(mocks.alert).not.toHaveBeenCalled();
 });
 
+test('drops queued reads when offline and checks visible bookmarks on reconnect', async () => {
+	vi.useFakeTimers();
+	vi.stubGlobal('IntersectionObserver', undefined);
+	vi.stubGlobal('navigator', { onLine: true });
+	mocks.api.mockResolvedValueOnce(['queued']);
+	const view = render({
+		directives: { observeFavorite: vObserveFavorite },
+		template: '<button v-observe-favorite="\'queued\'"/>',
+	});
+	vi.stubGlobal('navigator', { onLine: false });
+	await vi.advanceTimersByTimeAsync(100);
+	expect(mocks.api).not.toHaveBeenCalled();
+	vi.stubGlobal('navigator', { onLine: true });
+	window.dispatchEvent(new Event('online'));
+	await vi.advanceTimersByTimeAsync(300);
+	expect(mocks.api).toHaveBeenCalledTimes(1);
+	expect(useNoteFavorite('queued').saved.value).toBe(true);
+	view.unmount();
+});
+
 test('an interrupted recheck keeps the last confirmed bookmark until reconnection', async () => {
 	vi.useFakeTimers();
 	vi.stubGlobal('IntersectionObserver', undefined);

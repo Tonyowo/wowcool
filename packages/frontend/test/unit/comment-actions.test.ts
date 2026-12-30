@@ -278,6 +278,25 @@ describe('comment actions', () => {
 		expect(view.queryByRole('button', { name: i18n.ts._community.collapseReplies })).toBeNull();
 	});
 
+	test('retries a failed page in place and drops repeated entries from the response', async () => {
+		const first = { ...comment(), id: 'first', replyId: 'comment', text: 'first' };
+		const second = { ...first, id: 'second', text: 'second' };
+		api.mockResolvedValueOnce({ ...response([first]), hasMore: true, nextCursor: first.id })
+			.mockRejectedValueOnce(new Error('offline'))
+			.mockResolvedValueOnce(response([first, second, second]));
+		const view = render(MkCommentThread, { ...options, props: { note: comment() } });
+		await fireEvent.click(view.getByRole('button', { name: i18n.tsx._community.expandReplies({ count: 1 }) }));
+		const more = await view.findByRole('button', { name: i18n.ts._community.olderReplies });
+		more.focus();
+		await fireEvent.click(more, { detail: 0 });
+		expect(await view.findByRole('button', { name: i18n.ts._viewFeedback.retryPage })).toBe(more);
+		expect(document.activeElement).toBe(more);
+		await fireEvent.click(more, { detail: 0 });
+		await waitFor(() => expect(document.activeElement?.getAttribute('data-comment-id')).toBe('second'));
+		expect(view.getAllByText('second')).toHaveLength(1);
+		expect(api.mock.calls[2]).toEqual(api.mock.calls[1]);
+	});
+
 	test('keeps pagination next to collapse, ignores repeated clicks and continues keyboard reading at the next reply', async () => {
 		let complete!: (value: ReturnType<typeof response>) => void;
 		const first = { ...comment(), id: 'first', replyId: 'comment', text: 'first' };
@@ -535,7 +554,7 @@ describe('comment actions', () => {
 		await fireEvent.click(await view.findByRole('button', { name: i18n.ts._community.olderReplies }));
 		handlers.get('notePosted')!(mine);
 		fail();
-		await waitFor(() => expect(view.container.querySelector('mk-error-stub')).not.toBeNull());
+		await view.findByRole('button', { name: i18n.ts._viewFeedback.retryPage });
 		expect(view.getAllByText('just sent')).toHaveLength(1);
 		expect(view.getByText('first')).toBeTruthy();
 		expect(api).toHaveBeenCalledTimes(2);

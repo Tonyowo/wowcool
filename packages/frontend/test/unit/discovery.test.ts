@@ -6,6 +6,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { cleanup, render, fireEvent } from '@testing-library/vue';
 import { defineComponent, h, KeepAlive, nextTick, ref } from 'vue';
+import { popupMenu } from '@/os.js';
 import Explore from '@/pages/explore.vue';
 import { i18n } from '@/i18n.js';
 import { recommendationFeedback } from '@/utility/recommendation-feedback.js';
@@ -19,7 +20,8 @@ vi.mock('@/router.js', () => {
 	return { mainRouter, useRouter: () => env.embedded ? { ...mainRouter } : mainRouter };
 });
 vi.mock('@/page.js', () => ({ definePage: vi.fn() }));
-vi.mock('@/ui/_common_/home-sidebar.vue', () => ({ default: { template: `<button type="button" data-testid="sidebar" @click="$emit('expand')"/>` } }));
+vi.mock('@/pages/explore.interests.vue', () => ({ default: { template: '<div data-testid="interests"/>' } }));
+vi.mock('@/ui/_common_/home-sidebar.vue', () => ({ default: { template: `<button type="button" data-testid="sidebar" @click="$emit('edit')"/>` } }));
 vi.mock('@/pages/explore.events.vue', () => ({ default: { template: '<div/>' } }));
 vi.mock('@/pages/explore.featured.vue', () => ({ default: { template: `<div data-testid="featured" @click="$emit('refreshed')"/>` } }));
 vi.mock('@/pages/explore.users.vue', () => ({ default: { template: '<div data-testid="users"/>' } }));
@@ -71,16 +73,32 @@ test.each(['users', 'groups', 'events'])('back from %s returns to the originatin
 	expect(env.replace).not.toHaveBeenCalled();
 });
 
-test('back collapses the expanded people list before leaving discovery', async () => {
-	const back = vi.spyOn(window.history, 'back').mockImplementation(() => {});
-	window.history.replaceState({ fromApp: true }, '');
+test('editing interests does not mount the full directory and back returns to people', async () => {
 	const view = open('users', true);
 	await fireEvent.click(view.getByTestId('sidebar'));
-	expect(view.getByTestId('users')).toBeTruthy();
+	expect(view.getByTestId('interests')).toBeTruthy();
+	expect(view.queryByTestId('users')).toBeNull();
 	await fireEvent.click(view.getByRole('button', { name: i18n.ts.goBack }));
 	expect(view.getByTestId('sidebar')).toBeTruthy();
+});
+
+test.each(['groups', 'users'])('the directory opens from %s and back returns to suggestions', async source => {
+	const back = vi.spyOn(window.history, 'back').mockImplementation(() => {});
+	window.history.replaceState({ fromApp: true }, '');
+	const view = open(source, true);
+	await fireEvent.click(view.getByRole('button', { name: i18n.ts.more }));
+	const menu = vi.mocked(popupMenu).mock.calls[0][0];
+	const action = menu.find(item => item && typeof item === 'object' && 'text' in item && item.text === i18n.ts._communityLayout.peopleDirectory);
+	if (!action || typeof action !== 'object' || !('action' in action) || typeof action.action !== 'function') throw new Error('Missing member directory');
+	await action.action(new PointerEvent('click'));
+	expect(env.replace).toHaveBeenCalledWith('/explore', { hash: 'directory' });
+	await view.rerender({ initialTab: 'directory' });
+	expect(view.getByTestId('users')).toBeTruthy();
+	await fireEvent.click(view.getByRole('button', { name: i18n.ts.goBack }));
+	expect(env.replace).toHaveBeenLastCalledWith('/explore', { hash: 'users' });
+	await view.rerender({ initialTab: 'users' });
+	expect(view.getByTestId('sidebar')).toBeTruthy();
 	expect(back).not.toHaveBeenCalled();
-	expect(env.replace).not.toHaveBeenCalled();
 });
 
 test.each([false, true])('direct or embedded links fall back to discovery (embedded=%s)', async embedded => {

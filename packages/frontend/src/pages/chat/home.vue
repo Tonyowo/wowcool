@@ -18,7 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="$style.body">
 			<div v-if="tab === 'groups' && groupsFocusTarget && groupsFocusTarget !== 'discover'" :class="$style.shortcuts">
 				<button type="button" class="_button" @click="tab = 'conversation'"><i class="ti ti-arrow-left" aria-hidden="true"></i> {{ i18n.ts._messageCenter.backToChats }}</button>
-				<button type="button" class="_button" @click="openGroups(null)">{{ i18n.ts._community.groups }}</button>
+				<button type="button" class="_button" @click="openGroups(null)">{{ i18n.ts._messageCenter.groupHub }}</button>
 			</div>
 			<template v-else-if="primaryTab === 'interactions'">
 				<div :class="$style.filters" role="group" :aria-label="i18n.ts.filter">

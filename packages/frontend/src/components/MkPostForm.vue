@@ -123,9 +123,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<div @focusout="onTopicBlur">
 			<div v-show="showTopicField" :class="{ [$style.topicEdit]: dialogMode }">
-				<input ref="hashtagsInputEl" v-model="hashtags" :aria-label="dialogMode ? i18n.ts._community.topic : i18n.ts.hashtags" :class="$style.hashtags" :placeholder="dialogMode ? i18n.ts._communityLayout.topicEntry : i18n.ts.hashtags" :list="topicListId" @keydown.enter="confirmTopics">
+				<input ref="hashtagsInputEl" v-model="hashtags" :aria-invalid="invalidTopics || undefined" :aria-label="dialogMode ? i18n.ts._community.topic : i18n.ts.hashtags" :class="$style.hashtags" :placeholder="dialogMode ? i18n.ts._communityLayout.topicEntry : i18n.ts.hashtags" :list="topicListId" @keydown.enter="confirmTopics">
 				<button v-if="dialogMode" class="_button" @pointerdown="choosingTopic = true" @pointercancel="choosingTopic = false" @click="confirmTopics">{{ i18n.ts.done }}</button>
 			</div>
+			<small v-if="showTopicField && invalidTopics" :class="$style.topicError" role="status">{{ labels.invalidTopic }}</small>
 			<div v-if="showTopicField && suggestions.length" role="group" :aria-label="i18n.ts._communityViewing.suggestTopics" :class="$style.trends">
 				<button v-for="tag in suggestions" :key="tag" class="_button" @pointerdown="choosingTopic = true" @mousedown.prevent @pointercancel="choosingTopic = false" @click="addTopic(tag)">#{{ discussionLabel(tag) }}</button>
 			</div>
@@ -213,19 +214,25 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<ComposerEmojiPicker v-if="emojiOpen && !toolsLocked" embedded :class="$style.emojiPanel" :pinnedEmojis="pinnedEmojis" @chosen="chooseEmoji" @esc="dismissEmoji"/>
 		<div v-if="draftStatus === 'failed' || offline || uploader.items.value.length || (!dialogMode && draftSaved)" :class="$style.feedback">
-			<div v-if="dialogMode && (activeUpload || failedPosition)" :class="$style.transfer" data-transfer>
-				<span v-if="activeUpload" role="status">{{ i18n.ts.uploading }} {{ files.length }}/{{ attachmentCount }} · {{ uploadProgress }}%</span>
-				<span v-else role="alert">{{ i18n.ts.failedToUpload }} · {{ files.length + failedPosition }}/{{ attachmentCount }}</span>
+			<div v-if="dialogMode && (activeUpload || (failedPosition && !offline && draftStatus !== 'failed'))" :class="$style.transfer" data-transfer>
+				<span v-if="activeUpload" role="status">{{ i18n.ts.uploading }} {{ files.length + 1 }}/{{ attachmentCount }} · {{ uploadProgress }}%</span>
+				<span v-else role="alert">{{ i18n.tsx._communityContent.uploadFailedAt({ position: files.length + failedPosition }) }}</span>
 				<button v-if="activeUpload" type="button" class="_button" :aria-label="i18n.ts.cancel + ' · ' + i18n.ts.upload" @click="activeUpload.abort?.()">{{ i18n.ts.cancel }}</button>
-				<button v-else type="button" class="_button" :disabled="offline || submitting || !uploader.readyForUpload.value" @click="retryUpload">{{ i18n.ts._communityViewing.uploadRetry }}</button>
 				<div v-if="activeUpload" aria-hidden="true" :style="{ transform: 'scaleX(' + uploadProgress / 100 + ')' }"></div>
 			</div>
-			<span v-else role="status">
+			<span v-else role="status" :class="$style.feedbackMessage">
 				<button v-if="draftStatus === 'failed'" class="_button" :disabled="submitting" @click="saveDraft">{{ labels.failed }} · {{ i18n.ts.retry }}</button>
-				<template v-else-if="offline"><i class="ti ti-wifi-off" aria-hidden="true"></i> {{ i18n.ts._communityRecovery.offline }}<template v-if="draftSaved"> · {{ labels.saved }}</template></template>
+				<template v-else-if="offline">
+					<i class="ti ti-wifi-off" aria-hidden="true"></i> {{ i18n.ts._communityRecovery.offline }}
+					<template v-if="uploader.items.value.length && !instant"> · {{ i18n.tsx._communityContent.pendingCount({ count: uploader.items.value.length }) }}</template>
+					<template v-else-if="draftSaved"> · {{ labels.saved }}</template>
+				</template>
 				<template v-else-if="uploader.uploading.value">{{ i18n.ts.uploading }} {{ uploadProgress }}%</template>
 				<template v-else-if="uploader.items.value.some(item => item.preprocessing)">{{ i18n.ts.processing }}<MkEllipsis/></template>
-				<button v-else-if="uploader.items.value.length" class="_button" :class="$style.uploadAction" :disabled="mock || submitting || restoringDraft || restoreFailed || !uploader.readyForUpload.value" @click="retryUpload"><i class="ti ti-cloud-upload" aria-hidden="true"></i> {{ instant ? i18n.tsx.uploadNFiles({ n: uploader.items.value.length }) : i18n.tsx._communityContent.uploadPending({ count: uploader.items.value.length }) }}</button>
+				<span v-else-if="uploader.items.value.length" :class="$style.pendingActions">
+					<span v-if="dialogMode && !instant">{{ labels.autoUpload }}</span>
+					<button class="_button" :class="$style.uploadAction" :disabled="mock || submitting || restoringDraft || restoreFailed || !uploader.readyForUpload.value" @click="retryUpload"><i class="ti ti-cloud-upload" aria-hidden="true"></i> {{ instant ? i18n.tsx.uploadNFiles({ n: uploader.items.value.length }) : i18n.tsx._communityContent.uploadPending({ count: uploader.items.value.length }) }}</button>
+				</span>
 				<template v-else-if="!dialogMode && draftSaved"><i class="ti ti-device-floppy" aria-hidden="true"></i> {{ labels.saved }}</template>
 			</span>
 		</div>
@@ -267,7 +274,7 @@ import { linkedWorkIds } from '@/utility/extract-url-from-mfm.js';
 import { appendTopics, postTextLength, recentTopics, splitTopics } from '@/utility/community-content.js';
 import { parseEpisode } from '@/utility/watchlist.js';
 import { discussionLabel, pastedNoteId } from '@/utility/discussion-post.js';
-import { topicNames, topicBoards } from '@/utility/community-topics.js';
+import { topicName, topicNames, topicBoards } from '@/utility/community-topics.js';
 import { caretScrollDelta } from '@/pages/chat/mobile-layout.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { fetchUsersByIds } from '@/utility/fetch-users-by-ids.js';
@@ -600,7 +607,7 @@ const maxCwTextLength = 100;
 // Preserve the original audience when reopening old drafts. Never silently publish them to the square.
 const retiredDestination = computed(() => targetChannel.value != null && !isEditing.value && !replyTargetNote.value);
 const canPost = computed((): boolean => {
-	if (editingCandidate.value || retiredDestination.value || (replyTargetNote.value && privateAudience.value !== replyTargetNote.value.privateAudience)) return false;
+	if (editingCandidate.value || invalidTopics.value || retiredDestination.value || (replyTargetNote.value && privateAudience.value !== replyTargetNote.value.privateAudience)) return false;
 	if (visibility.value === 'specified' && !privateAudience.value && !visibleUsers.value.length && !replyTargetNote.value) return false;
 	if (props.workEssay && !text.value.trim()) return false;
 	return !confirmDraftAuthor.value && !restoringDraft.value && !restoreFailed.value && !props.mock && !submitting.value && !publishUnknown.value && !posting.value && !posted.value && !uploader.uploading.value && (uploader.items.value.length === 0 || uploader.readyForUpload.value) &&
@@ -635,6 +642,7 @@ const editingTopics = ref(false);
 const choosingTopic = ref(false);
 const topicListId = useId();
 const topicTokens = computed(() => splitTopics(hashtags.value));
+const invalidTopics = computed(() => withHashtags.value && topicTokens.value.some(tag => !topicName(tag)));
 const selectedTopics = computed(() => topicNames(topicTokens.value));
 const canShowChips = computed(() => selectedTopics.value.length > 0 && selectedTopics.value.length === topicTokens.value.length);
 const showTopicField = computed(() => withHashtags.value && (!props.dialogMode || editingTopics.value || !canShowChips.value));
@@ -676,8 +684,8 @@ function onTopicBlur(event: FocusEvent) {
 
 function finishTopics() {
 	choosingTopic.value = false;
-	editingTopics.value = false;
-	if (topicTokens.value.every(tag => topicNames([tag]).length)) {
+	editingTopics.value = invalidTopics.value;
+	if (!invalidTopics.value) {
 		const body = draftText.value;
 		hashtags.value = appendTopics(body, hashtags.value).slice(body.length).trim();
 	}
@@ -686,6 +694,11 @@ function finishTopics() {
 
 function confirmTopics(event?: Event) {
 	if (event?.defaultPrevented) return;
+	if (event instanceof KeyboardEvent) {
+		if (event.isComposing || event.keyCode === 229) return;
+		// Focus returns to the body below. Do not let Enter insert a newline there.
+		event.preventDefault();
+	}
 	if (!props.dialogMode) {
 		hashtagsInputEl.value?.blur();
 		return;
@@ -2381,7 +2394,7 @@ async function openDraftBox() {
 }
 
 async function retryUpload() {
-	if (submitting.value || !uploader.readyForUpload.value) return;
+	if (submitting.value || !uploader.readyForUpload.value || !readyToPublish()) return;
 	submitting.value = true;
 	try {
 		await uploadFiles();
@@ -2541,6 +2554,23 @@ defineExpose({
 
 .closeButton {
 	margin-right: 12px;
+}
+
+.topicError {
+	display: block;
+	padding: 4px var(--compose-pad, 14px);
+	color: var(--MI_THEME-warn);
+}
+
+.feedbackMessage { width: 100%; }
+
+.pendingActions {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	column-gap: 8px;
+	width: 100%;
 }
 
 .feedback, .trends {

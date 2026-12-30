@@ -15,7 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<template v-else-if="peers" #header>
 		<div :class="feed.bar">
 			<button type="button" class="_button" :aria-label="i18n.ts.goBack" @click="back"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
-			<strong>{{ layout.peers }}</strong>
+			<strong>{{ editingInterests ? growth.editInterests : expanded ? layout.peopleDirectory : layout.peers }}</strong>
 			<button class="_button" :aria-label="i18n.ts.more" @click="peerMenu"><i class="ti ti-dots" aria-hidden="true"></i></button>
 		</div>
 	</template>
@@ -55,12 +55,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 	</template>
 	<div v-if="tab === 'users'" :class="feed.feed">
-		<div v-if="people.length > 1" class="_panel" :class="feed.tabs" role="group" :aria-label="layout.peers">
+		<div v-if="people.length > 1 && !editingInterests" class="_panel" :class="feed.tabs" role="group" :aria-label="layout.peers">
 			<button v-for="item in people" :key="item.key" type="button" class="_button" :aria-pressed="section === item.key" @click="tab = item.key">
 				{{ item.title }}
 			</button>
 		</div>
-		<XHomeSidebar v-if="peers && section === 'users' && !expanded" embedded @expand="expanded = true"/>
+		<XInterests v-if="editingInterests" searchable/>
+		<XHomeSidebar v-else-if="peers && section === 'users' && !expanded" embedded @edit="editInterests"/>
 	</div>
 	<template v-if="tab === 'topics'">
 		<div v-if="creating" :class="feed.feed" style="padding-bottom: 0;">
@@ -92,7 +93,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</template>
 	<XEvents v-else-if="section === 'events'"/>
 	<template v-else-if="section === 'users'">
-		<XUsers v-if="!peers || expanded"/>
+		<XUsers v-if="!peers || expanded" :directoryOnly="peers"/>
 	</template>
 	<XRoles v-else-if="section === 'roles'"/>
 	<XFeatured v-else :key="tab" :refresh="refresh" :initialSection="section" :interest="initialTab" @busy="busy = $event" @refreshed="page?.scrollToTop('instant')"/>
@@ -109,7 +110,8 @@ import { discussionPreferences } from '@/utility/discussion-selection.js';
 import { miLocalStorage } from '@/local-storage.js';
 import MkInput from '@/components/MkInput.vue';
 import MkButton from '@/components/MkButton.vue';
-import { topicName, topicPath } from '@/utility/community-topics.js';
+import { topicSearchName } from '@/utility/search-session.js';
+import { topicPath } from '@/utility/community-topics.js';
 import { discussionPost } from '@/utility/discussion-post.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { globalEvents, useGlobalEvent } from '@/events.js';
@@ -117,6 +119,7 @@ import frame from './library/library.module.scss';
 import feed from './community-feed.module.scss';
 import XHomeSidebar from '@/ui/_common_/home-sidebar.vue';
 import XTopics from './explore.topics.vue';
+import XInterests from './explore.interests.vue';
 import XUsers from './explore.users.vue';
 import XRoles from './explore.roles.vue';
 import * as os from '@/os.js';
@@ -215,6 +218,7 @@ watch(() => props.initialTab, key => {
 const section = computed(() => {
 	const key = props.initialTab;
 	if (!key) return 'hot';
+	if (key === 'directory') return 'users';
 	if (key === 'subscriptions') return $i ? key : 'topics';
 	if (key === 'groups' && !people.value.some(t => t.key === key)) return 'users';
 	if (key === 'channels') return 'topics';
@@ -252,12 +256,15 @@ function closeCreation(event: KeyboardEvent) {
 
 const writing = ref(false);
 const name = ref('');
-const tag = computed(() => topicName(name.value));
+const tag = computed(() => topicSearchName(name.value));
 const count = ref(0);
 const similar = ref<string[]>([]);
 const checking = ref(false);
 const lookupFailed = ref(false);
 const retry = ref(0);
+const expanded = computed(() => props.initialTab === 'directory');
+const editingInterests = ref(false);
+watch([communityHome, () => props.initialTab], () => { editingInterests.value = false; });
 watch(section, () => {
 	personal.value = discussionPreferences().personalize;
 	creating.value = false;
@@ -326,22 +333,27 @@ function eventMenu(ev: MouseEvent) {
 }
 
 const peers = computed(() => communityHome.value && tab.value === 'users');
-const expanded = ref(false);
+
+function editInterests() {
+	editingInterests.value = true;
+	page.value?.scrollToTop('instant');
+}
 
 function back() {
-	if (expanded.value && section.value === 'users') expanded.value = false;
+	if (editingInterests.value) editingInterests.value = false;
+	else if (expanded.value) tab.value = 'users';
 	else if (router === mainRouter && window.history.state?.fromApp) window.history.back();
 	else tab.value = 'hot';
 }
 
 function peerMenu(ev: PointerEvent) {
 	os.popupMenu([
-		{ text: expanded.value ? i18n.ts._communityGrowth.people : i18n.ts._community.explorePeople, icon: 'ti ti-user-search', action: () => {
-			expanded.value = !expanded.value;
-			tab.value = 'users';
+		{ text: expanded.value ? growth.people : layout.peopleDirectory, icon: 'ti ti-user-search', action: () => {
+			tab.value = expanded.value ? 'users' : 'directory';
+			page.value?.scrollToTop('instant');
 		} },
-		{ text: i18n.ts.search, action: search },
-		{ text: i18n.ts._community.topic, action: () => { tab.value = 'topics'; } },
+		{ text: i18n.ts.search, icon: 'ti ti-search', action: search },
+		{ text: i18n.ts._community.topic, icon: 'ti ti-hash', action: () => { tab.value = 'topics'; } },
 	], ev.currentTarget ?? ev.target);
 }
 

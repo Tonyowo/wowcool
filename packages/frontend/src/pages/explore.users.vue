@@ -17,7 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</MkTab>
 	<div v-if="origin === 'local'">
 		<template v-if="tag == null">
-			<XInterests v-if="$i"/>
+			<XInterests v-if="$i && !directoryOnly"/>
 			<MkFoldableSection class="_margin" persistKey="explore-pinned-users">
 				<template #header><i class="ti ti-pin ti-fw" style="margin-right: 0.5em;"></i>{{ i18n.ts.pinnedUsers }}</template>
 				<MkUserList :paginator="pinnedUsersPaginator"/>
@@ -84,6 +84,7 @@ import { Paginator } from '@/utility/paginator.js';
 
 const props = defineProps<{
 	tag?: string;
+	directoryOnly?: boolean;
 }>();
 
 const origin = ref<'local' | 'remote'>('local');

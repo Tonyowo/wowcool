@@ -387,6 +387,43 @@ test('posting as another signed-in account does not change the current account�
 	expect(readDrafts()[initial.localDraftKey]).toBeUndefined();
 });
 
+test('keeps invalid topics editable and turns pasted work titles into one tag per work', async () => {
+	const view = await openForm({});
+	await typePost(view.editor, '看完了 #动漫');
+	await fireEvent.click(view.getByRole('button', { name: i18n.ts._community.topic }));
+	const input = view.container.querySelector<HTMLInputElement>('input[list]')!;
+	await fireEvent.input(input, { target: { value: '迷宫饭 #!!!' } });
+	await fireEvent.click(view.getByRole('button', { name: i18n.ts.done }));
+	expect(input.getAttribute('aria-invalid')).toBe('true');
+	expect(view.send.disabled).toBe(true);
+	expect(view.getByText(i18n.ts._communityContent.invalidTopic)).toBeTruthy();
+	await fireEvent.input(input, { target: { value: '《迷宫饭》 ＃动漫＃ 《夏目友人帐 第七季》' } });
+	await fireEvent.click(view.getByRole('button', { name: i18n.ts.done }));
+	expect(input.value).toBe('#迷宫饭 #夏目友人帐第七季');
+	expect(view.send.disabled).toBe(false);
+});
+
+test('topic confirmation consumes Enter before focus goes back to the post body', async () => {
+	const view = await openForm({});
+	await typePost(view.editor, '正文');
+	await fireEvent.click(view.getByRole('button', { name: i18n.ts._community.topic }));
+	const input = view.container.querySelector<HTMLInputElement>('input[list]')!;
+	await fireEvent.input(input, { target: { value: '《迷宫饭》' } });
+	const enter = () => new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+	await fireEvent.compositionStart(input);
+	const composing = enter();
+	await fireEvent(input, composing);
+	expect(composing.defaultPrevented).toBe(false);
+	expect(document.activeElement).toBe(input);
+	await fireEvent.compositionEnd(input);
+	await new Promise(resolve => window.setTimeout(resolve, 0));
+	const confirm = enter();
+	await fireEvent(input, confirm);
+	expect(confirm.defaultPrevented).toBe(true);
+	expect(input.value).toBe('#迷宫饭');
+	expect(view.editor.textContent).toContain('正文');
+});
+
 test('topic editing can be closed from the toolbar, with deduplicated removable chips', async () => {
 	const view = await openForm({});
 	await typePost(view.editor, '漫展返图 #摄影');

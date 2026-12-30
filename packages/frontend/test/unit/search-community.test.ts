@@ -97,6 +97,18 @@ test('pressing Enter again during a request or adding trailing whitespace keeps 
 	expect(view.queryByText('post1')).not.toBeNull();
 });
 
+test.each(['＃', '＠'])('an incomplete %s prompts for input without replacing a search with empty results', async marker => {
+	const view = mount();
+	const field = view.getByRole('searchbox');
+	await fireEvent.update(field, marker);
+	await fireEvent.keyDown(field, { key: 'Enter' });
+	expect(view.getByRole('status').textContent).toBe(marker === '＃' ? i18n.ts._community.topicInput : i18n.ts.enterUsername);
+	expect(view.getByText(i18n.ts.search).hasAttribute('disabled')).toBe(true);
+	expect(window.history.state.communitySearch).toBeUndefined();
+	await fireEvent.update(field, marker + 'test');
+	expect(view.getByText(i18n.ts.search).hasAttribute('disabled')).toBe(false);
+});
+
 test('suggestions link directly to topics without a second submit action', async () => {
 	vi.useFakeTimers();
 	api.mockImplementation(async (path, params) => path === 'hashtags/discover' && params.query ? [{ tag: '摄影社' }] : []);

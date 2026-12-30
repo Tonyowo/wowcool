@@ -24,7 +24,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div v-else-if="communityHome && src === 'local' && !continuation && recentTopics.length" class="_panel" :class="$style.tip">
 			<i class="ti ti-hash" aria-hidden="true"></i>
 			<div :class="$style.daily">
-				<strong>{{ weekLabels.yourTopics }}</strong>
+				<MkA to="/explore#subscriptions" :class="$style.subscriptions"><strong>{{ i18n.ts._community.myTopics }}</strong> <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 				<MkA v-for="tag in recentTopics" :key="tag" class="_link _nowrap" :to="topicPath(tag)">#{{ discussionLabel(tag) }}</MkA>
 			</div>
 			<button type="button" class="_button" :aria-label="i18n.ts.close" @click="closeTopics"><i class="ti ti-x" aria-hidden="true"></i></button>
@@ -482,6 +482,14 @@ definePage(() => ({
 	display: block;
 	margin-top: 3px;
 	font-size: 0.95em;
+}
+
+.subscriptions {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	min-height: 40px;
+	i { color: var(--MI_THEME-accent); }
 }
 
 .daily {

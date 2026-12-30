@@ -78,6 +78,8 @@ function queue(id: string, refresh = false) {
 		timer = undefined;
 		const ids = [...queued].filter(id => !pending.has(id));
 		queued.clear();
+		// Connectivity can change during the batch delay. Resume refreshes visible notes.
+		if (isOffline() || window.document.hidden) return;
 		for (let i = 0; i < ids.length; i += 100) void fetchBatch(ids.slice(i, i + 100));
 	}, 60);
 }

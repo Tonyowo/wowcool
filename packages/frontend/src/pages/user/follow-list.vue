@@ -119,7 +119,7 @@ async function load(account: string) {
 	loading = true;
 	failed.value = false;
 	try {
-		const result = await misskeyApi('users/show', Misskey.acct.parse(account));
+		const result = await misskeyApi('users/show', Misskey.acct.parse(account), undefined, AbortSignal.timeout?.(15000));
 		if (request !== id) return;
 		user.value = result;
 		version.value++;
@@ -180,7 +180,7 @@ watch([() => props.acct, () => props.type, () => props.section], () => {
 }, { flush: 'sync' });
 
 watch(query, (value, _, onCleanup) => {
-	const term = value.normalize('NFKC').trim();
+	const term = value.normalize('NFKC').trim().replace(/^@(?=[^@]+$)/u, '').trim();
 	const timer = window.setTimeout(() => { search.value = term; }, term ? 250 : 0);
 	onCleanup(() => window.clearTimeout(timer));
 });

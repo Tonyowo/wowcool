@@ -17,6 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div :class="$style.metaLine">
 				<span v-if="room.myRole !== 'owner'">{{ i18n.ts._groupChat.owner }} {{ room.owner.name ?? room.owner.username }}</span>
 				<span>{{ i18n.tsx._groupChat.members({ n: room.memberCount }) }}</span>
+				<MkTime v-if="requestedAt" :time="requestedAt"/>
 			</div>
 		</div>
 		<div v-if="room.isJoined && (!inDirectory || room.myRole === 'owner' || room.myRole === 'admin')" :class="[$style.badge, $style.stateJoined]">{{ room.myRole === 'owner' ? i18n.ts._groupChat.owner : room.myRole === 'admin' ? i18n.ts._groupChat.admin : i18n.ts._groupChat.joined }}</div>
@@ -24,11 +25,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div v-if="room.isPaused" :class="$style.badge">{{ i18n.ts._roomModeration.paused }}</div>
 			<div v-else-if="room.memberCount >= room.maxMembers" :class="$style.badge">{{ i18n.ts._roomDaily.full }}</div>
 			<div v-else-if="room.invitationExists" :class="[$style.badge, $style.stateInvited]">{{ i18n.ts._groupChat.invited }}</div>
-			<div v-else-if="room.joinRequestExists" :class="[$style.badge, $style.stateRequested]">{{ i18n.ts._groupChat.applied }}</div>
+			<div v-else-if="room.joinRequestExists || requestedAt" :class="[$style.badge, $style.stateRequested]">{{ i18n.ts._groupChat.applied }}</div>
 			<div v-else-if="room.allowJoinRequest && room.joinPolicy !== 'invite_only'" :class="$style.badge">{{ i18n.ts._groupChat.request }}</div>
 		</template>
 	</div>
-	<div v-if="room.description" :class="$style.description">{{ room.description }}</div>
+	<div v-if="requestMessage" :class="$style.requestMessage">{{ requestMessage }}</div>
+	<div v-else-if="room.description" :class="$style.description">{{ room.description }}</div>
 	<div v-if="room.isMuted || (room.pendingRequestCount ?? 0) > 0" :class="$style.badges">
 		<div v-if="room.isMuted" :class="$style.badge"><i class="ti ti-bell-off" aria-hidden="true"></i> {{ i18n.ts._roomDaily.muted }}</div>
 		<div v-if="(room.pendingRequestCount ?? 0) > 0" :class="[$style.badge, $style.statePending]">{{ i18n.ts._groupChat.pending }} {{ room.pendingRequestCount }}</div>
@@ -37,12 +39,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import MkTime from '@/components/global/MkTime.vue';
 import { i18n } from '@/i18n.js';
 import * as Misskey from 'misskey-js';
 
 defineProps<{
 	room: Misskey.entities.ChatRoom;
 	inDirectory?: boolean;
+	requestedAt?: string;
+	requestMessage?: string | null;
 }>();
 </script>
 
@@ -63,6 +68,14 @@ defineProps<{
 		background: color-mix(in srgb, var(--MI_THEME-panel) 92%, var(--MI_THEME-bg) 8%);
 		border-color: color-mix(in srgb, var(--MI_THEME-accent) 24%, var(--MI_THEME-divider));
 	}
+}
+
+.requestMessage {
+	margin-top: var(--MI-marginHalf);
+	padding: var(--MI-marginHalf);
+	border-radius: var(--MI-radius);
+	background: var(--MI_THEME-accentedBg);
+	white-space: pre-wrap;
 }
 
 .header {

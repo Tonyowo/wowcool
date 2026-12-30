@@ -203,3 +203,22 @@ test('one pending follow request per sender, retaining all unread source IDs', (
 		expect(rows[0].notification).toMatchObject({ id: 'new', isRead: false });
 	}
 });
+
+test('same-day follows share one row and every read receipt, preserving distinct people, messages and dates', () => {
+	const follow = (id: string, user: string, day: number, message?: string) => ({
+		id, user: { id: user }, type: message == null ? 'follow' : 'followRequestAccepted',
+		isRead: id === 'first', createdAt: new Date(2026, 11, day, 12).toISOString(), message,
+	} as entities.Notification);
+	const entries = [
+		follow('first', 'a', 2), follow('second', 'b', 2), follow('third', 'a', 2),
+		follow('fourth', 'a', 2, 'hello'), follow('fifth', 'a', 2, 'hello '),
+		follow('sixth', 'a', 2, 'welcome'), follow('last', 'a', 1),
+	];
+	const rows = groupNotifications(entries, true);
+	expect(rows.map(row => row.sourceIds)).toEqual([['first', 'third'], ['second'], ['fourth', 'fifth'], ['sixth'], ['last']]);
+	expect(rows[0].notification).toMatchObject({ id: 'first', isRead: false });
+	expect(unreadGroups(entries, 6, true)).toEqual({ activity: 5, system: 0 });
+	expect(groupNotifications(entries, false)).toHaveLength(entries.length);
+	const split = [entries[2], event('x', 'a', 'reaction', 'post'), entries[0], event('y', 'b', 'reaction', 'post')];
+	expect(groupNotifications(split, true).map(row => row.sourceIds)).toEqual([['third', 'first'], ['x'], ['y']]);
+});

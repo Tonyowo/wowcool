@@ -24,6 +24,29 @@ export type ChatHistoryStats = {
 	group: number;
 };
 
+function normalizeSearch(value: string): string {
+	return value.normalize('NFKC').trim().toLowerCase();
+}
+
+export function matchingDirectChats(items: ChatHistoryItem[], raw: string) {
+	const query = normalizeSearch(raw).replace(/^@/, '').trim();
+	if (!query) return [];
+	return items.filter(item => item.other && !item.message.toRoomId &&
+		[item.other.username, item.other.name].some(value => value && normalizeSearch(value).includes(query)));
+}
+
+export function roomMatchesQuery(room: Misskey.entities.ChatRoom, query: string) {
+	const term = normalizeSearch(query);
+	return !term || [room.name, room.description].some(value => value && normalizeSearch(value).includes(term));
+}
+
+export function directoryRooms(mine: Misskey.entities.ChatRoom[], results: Misskey.entities.ChatRoom[], suggestions: Misskey.entities.ChatRoom[], query: string) {
+	if (!query) return results.filter(room => !room.isJoined && !suggestions.some(item => item.id === room.id));
+	const matches = mine.filter(room => roomMatchesQuery(room, query));
+	const known = new Set(matches.map(room => room.id));
+	return [...matches, ...results.filter(room => !known.has(room.id))];
+}
+
 export function showChatFilter(filter: ChatConversationFilter, current: ChatConversationFilter, stats?: ChatHistoryStats): boolean {
 	if (filter === 'all' || filter === current) return true;
 	return stats != null && stats[filter] > 0 && stats[filter] < stats.all;

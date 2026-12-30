@@ -29,6 +29,16 @@ export function notificationKey(item: entities.Notification) {
 	return 'id:' + item.id;
 }
 
+function groupKey(item: entities.Notification, enabled: boolean): string {
+	// Only one request per sender can be pending, even when grouping is off.
+	if (item.type === 'receiveFollowRequest') return 'request:' + item.user.id;
+	if (enabled && (item.type === 'follow' || item.type === 'followRequestAccepted') && item.user?.id && Number.isFinite(Date.parse(item.createdAt))) {
+		const message = item.type === 'followRequestAccepted' ? item.message?.trim() || '' : '';
+		return JSON.stringify([item.type, item.user.id, new Date(item.createdAt).toDateString(), message]);
+	}
+	return notificationKey(item);
+}
+
 export function groupNotifications(items: entities.Notification[], enabled: boolean): NotificationGroup[] {
 	const groups: NotificationGroup[] = [];
 	const byEvent = new Map<string, NotificationGroup>();
@@ -37,8 +47,9 @@ export function groupNotifications(items: entities.Notification[], enabled: bool
 	for (const item of items) {
 		if (seen.has(item.id)) continue;
 		seen.add(item.id);
-		// Only one request per sender can be pending. Retain every source ID for read receipts.
-		const key = item.type === 'receiveFollowRequest' ? 'request:' + item.user.id : notificationKey(item);
+		const groupable = enabled && (item.type === 'reaction' || item.type === 'renote');
+		if (!groupable && item.isRead) actions.clear();
+		const key = groupKey(item, enabled);
 		const existing = byEvent.get(key);
 		if (existing) {
 			const primary = existing.notification.type === 'mention' ? item : existing.notification;
@@ -48,11 +59,9 @@ export function groupNotifications(items: entities.Notification[], enabled: bool
 		}
 		// Group interleaved reactions and reposts by subject and local day.
 		// A read row between unread batches remains a reading boundary.
-		const groupable = enabled && (item.type === 'reaction' || item.type === 'renote');
 		const date = groupable ? new Date(item.createdAt).toDateString() : '';
 		const action = groupable ? JSON.stringify([item.type, subject(item), date]) : '';
 		const previous = action ? actions.get(action) : undefined;
-		if (!groupable && item.isRead) actions.clear();
 		if (previous && groupable) {
 			const base = previous.notification;
 			// Repeated actions by one person should keep the newest action and a single avatar.

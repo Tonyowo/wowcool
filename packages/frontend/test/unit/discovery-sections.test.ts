@@ -23,7 +23,7 @@ vi.mock('@/router.js', () => ({ mainRouter: {}, useRouter: () => ({
 	currentRoute: { value: route }, current: { props: { get: () => route.tag } }, replace,
 }) }));
 vi.mock('@/preferences.js', () => ({ prefer: { s: {} } }));
-vi.mock('@/composables/use-interest-rooms.js', () => ({ useInterestRooms: () => [] }));
+vi.mock('@/composables/use-interest-rooms.js', () => ({ useInterestRooms: () => ref([]) }));
 vi.mock('@/composables/use-creator-suggestions.js', () => ({ useCreatorSuggestions: () => ({}) }));
 vi.mock('@/pages/gallery/discovery.vue', () => ({ default: { template: '<div/>' } }));
 vi.mock('@/pages/watch-progress.vue', () => ({ default: {} }));
@@ -219,6 +219,16 @@ test('embedded search leaves the sync warning to its parent and places close bef
 	expect(close.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 	await fireEvent.click(close);
 	expect(view.emitted().close).toHaveLength(1);
+});
+
+test('book titles and balanced full-width tags find the same topic without merging free words', async () => {
+	api.mockResolvedValue([{ tag: '迷宫饭第二季' }]);
+	const view = render(Topics, { props: { subscriptions: false, initialQuery: '《迷宫饭 第二季》' }, global });
+	const link = await view.findByRole('link');
+	expect(link.getAttribute('href')).toBe('/tags/' + encodeURIComponent('迷宫饭第二季'));
+	await view.rerender({ initialQuery: '＃迷宫饭 第二季＃' });
+	await view.findByRole('link');
+	expect(api.mock.calls.map(([, params]) => params.query)).toEqual(['迷宫饭第二季', '迷宫饭第二季']);
 });
 
 test('an empty topic query result gives different guidance from an empty directory', async () => {

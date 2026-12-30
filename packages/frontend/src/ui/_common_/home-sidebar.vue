@@ -38,8 +38,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<i class="_peopleSuggestionIcon" aria-hidden="true"></i>
 			<strong>{{ i18n.ts._communityGrowth.people }}</strong>
 			<button v-if="authors.length > 3" class="_button" type="button" @click="nextBatch">{{ i18n.ts._communityGrowth.next }} <i class="ti ti-arrows-shuffle" aria-hidden="true"></i></button>
-			<button v-else-if="embedded" class="_button" type="button" :aria-label="i18n.ts.more + ' · ' + i18n.ts._communityGrowth.people" @click="emit('expand')">{{ i18n.ts.more }} <i class="ti ti-chevron-right" aria-hidden="true"></i></button>
-			<MkA v-else to="/explore#users" :aria-label="i18n.ts.more + ' · ' + i18n.ts._communityGrowth.people">{{ i18n.ts.more }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+			<MkA v-else-if="!embedded" to="/explore#users" :aria-label="i18n.ts.more + ' · ' + i18n.ts._communityGrowth.people">{{ i18n.ts.more }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 		</header>
 		<MkLoading v-if="pending || loading"/>
 		<button v-else-if="error" type="button" class="_textButton" @click="recommend">{{ i18n.ts.retry }}</button>
@@ -48,7 +47,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<small v-else-if="embedded && interests.length && authors.length && !authors.some(item => item.tag)">{{ i18n.ts._communityGrowth.noMatches }}</small>
 			<MkCreatorRow v-for="(item, index) in authors" v-show="index >= offset && index < offset + 3" :key="item.user.id + (item.note?.id ?? '')" :item="item" :compact="!embedded"/>
 			<div v-if="embedded" :class="$style.creatorLinks">
-				<button type="button" class="_button" @click="emit('expand')"><i class="ti ti-adjustments-star" aria-hidden="true"></i> {{ i18n.ts._communityGrowth.editInterests }}</button>
+				<button type="button" class="_button" @click="emit('edit')"><i class="ti ti-adjustments-star" aria-hidden="true"></i> {{ i18n.ts._communityGrowth.editInterests }}</button>
 				<MkA to="/works/peers"><i class="ti ti-user-heart" aria-hidden="true"></i> {{ i18n.ts._communityGrowth.reviewPeers }}</MkA>
 			</div>
 		</template>
@@ -93,7 +92,7 @@ import { topicPath, topicBoards } from '@/utility/community-topics.js';
 import type { TopicActivity } from '@/utility/community-topics.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 
-const emit = defineEmits<{ expand: [] }>();
+const emit = defineEmits<{ edit: [] }>();
 const props = defineProps<{ embedded?: boolean; roomsEnabled?: boolean }>();
 const directory = useInterestRooms(() => props.roomsEnabled);
 const rooms = computed(() => directory.value.slice(0, 3));

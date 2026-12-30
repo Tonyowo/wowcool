@@ -15,7 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<button type="button" class="_button" :class="$style.clear" :aria-label="i18n.ts.clear" @click="clearInput"><i class="ti ti-x" aria-hidden="true"></i></button>
 					</template>
 				</MkInput>
-				<button class="_textButton" :class="$style.submit" :disabled="!input.trim() || results?.pending" @click="submit(input)">{{ i18n.ts.search }}</button>
+				<button class="_textButton" :class="$style.submit" :disabled="!input.trim() || !!prompt || results?.pending" @click="submit(input)">{{ i18n.ts.search }}</button>
 			</div>
 			<div ref="tabBar" :class="[feed.tabs, $style.tabs]">
 				<button v-for="item in tabs" :key="item.key" class="_button" :aria-pressed="tab === item.key" @click="tab = item.key">{{ item.title }}</button>
@@ -27,6 +27,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			{{ i18n.tsx._communityContent.searchScope({ scope: searchScope }) }}
 			<button v-if="tab !== 'topics'" class="_textButton" @click="tab = 'topics'">{{ i18n.ts._communityContent.searchTopics }}</button>
 		</MkInfo>
+		<div v-if="prompt" class="_panel" :class="$style.panel" role="status">{{ prompt === 'topic' ? i18n.ts._community.topicInput : i18n.ts.enterUsername }}</div>
 		<div v-if="suggestions.length" :class="$style.chips">
 			<button v-for="word in suggestions" :key="word" class="_button _nowrap" @click="submit(word)"><i class="ti ti-clock-search" aria-hidden="true"></i> {{ word }}</button>
 		</div>
@@ -133,7 +134,7 @@ import XCover from './kuping-cover.vue';
 import { seasonLabel } from './kuping-media.js';
 import { catalogueName } from '@/utility/interest-directory.js';
 import { userPage } from '@@/js/user.js';
-import { matchingHistory, readSearch, saveSearch, takeSearch } from '@/utility/search-session.js';
+import { matchingHistory, readSearch, saveSearch, searchPrompt, takeSearch } from '@/utility/search-session.js';
 import type { SearchFilter } from '@/utility/search-session.js';
 import { normalizeQuery } from '@/utility/community-history.js';
 import { topicBoards, topicNames, topicPath } from '@/utility/community-topics.js';
@@ -185,7 +186,8 @@ const initial = seed ? null : restore();
 const tab = ref(initial?.tab ?? 'all');
 const filter = ref<SearchFilter>(initial?.filter ?? 'latest');
 const input = ref(seed || initial?.term || '');
-const query = ref(input.value);
+const prompt = computed(() => searchPrompt(input.value));
+const query = ref(prompt.value ? '' : input.value);
 const options = useTemplateRef('options');
 const author = shallowRef<entities.UserLite | null>(null);
 const start = ref('');
@@ -255,7 +257,8 @@ function activateSearch() {
 		return;
 	}
 	if (keepSeed) return;
-	input.value = query.value = saved?.term ?? '';
+	input.value = saved?.term ?? '';
+	query.value = prompt.value ? '' : input.value;
 	tab.value = saved?.tab ?? 'all';
 	filter.value = saved?.filter ?? 'latest';
 }
@@ -273,10 +276,10 @@ const tags = ref<string[]>([]);
 const loading = ref(false);
 const error = ref(false);
 const typing = computed(() => query.value ? '' : normalizeQuery(input.value));
-const suggestions = computed(() => enabled.value && !failed.value && typing.value ? matchingHistory(items.value, typing.value) : []);
+const suggestions = computed(() => enabled.value && !failed.value && !prompt.value && typing.value ? matchingHistory(items.value, typing.value) : []);
 const { works, users, topics } = useSearchSuggestions(() => typing.value, () => tab.value, () => tags.value);
 const hasMatches = computed(() => works.value.length + topics.value.length + users.value.length > 0);
-const showBrowse = computed(() => !query.value && !hasMatches.value && !suggestions.value.length);
+const showBrowse = computed(() => !prompt.value && !query.value && !hasMatches.value && !suggestions.value.length);
 const showTrends = computed(() => showBrowse.value && tab.value !== 'users' && tab.value !== 'works');
 
 watch(tabs, available => {
@@ -289,7 +292,7 @@ watch(input, value => {
 
 function submit(value: string) {
 	const term = normalizeQuery(value);
-	if (!term || (term === query.value && results.value?.pending)) return;
+	if (!term || searchPrompt(term) || (term === query.value && results.value?.pending)) return;
 	if (term.length > 100) {
 		os.toast(i18n.ts.tooLong);
 		return;

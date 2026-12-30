@@ -57,6 +57,20 @@ export async function quickSearchTopics(account: string, load: () => Promise<str
 	return tags;
 }
 
+// Free text may contain several words. Only join them in a topic field
+// when the user has explicitly delimited a single title or hashtag.
+export function topicSearchName(input: string) {
+	const raw = normalizeQuery(input);
+	return /^《[^《》]+》$|^#[^#]+#$/u.test(raw) ? searchTerms(raw).tag : topicName(raw);
+}
+
+export function searchPrompt(input: string) {
+	const raw = normalizeQuery(input);
+	if (raw === '@') return 'user';
+	if (raw === '#') return 'topic';
+	return null;
+}
+
 export function searchTerms(input: string) {
 	const raw = normalizeQuery(input);
 	const handle = raw.startsWith('@');

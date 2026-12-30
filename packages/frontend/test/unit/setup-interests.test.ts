@@ -204,6 +204,16 @@ test('topic loading errors in meet people can recover, episode labels compose th
 	expect(view.emitted('compose')).toEqual([['晴空_ep6']]);
 });
 
+test('book marks preserve catalogue intent and still match an offline starter title and its topic', async () => {
+	findWorks.mockRejectedValueOnce(new Error('offline'));
+	const view = await mount();
+	await fireEvent.update(view.getByRole('searchbox'), '《晴空》');
+	await view.findByText(i18n.ts._communitySearch.searchFailed);
+	expect(findWorks).toHaveBeenCalledWith('《晴空》', expect.any(AbortSignal));
+	expect(findTags).toHaveBeenCalledWith('晴空', expect.any(AbortSignal));
+	expect(view.getAllByText('晴空')).toHaveLength(1);
+});
+
 test('Chinese wrapped searches use the plain title and preserve usable results on partial failure', async () => {
 	findTags.mockResolvedValue(['晴空', '晴空_ep6']);
 	findWorks.mockRejectedValueOnce(new Error('offline'));

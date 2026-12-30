@@ -130,7 +130,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, onActivated, onDeactivated, onMounted, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
 import { useInterval } from '@@/js/use-interval.js';
 import type { ChatConversationFilter, ChatHistoryItem, ChatHistoryStats } from '@/pages/chat/history-items.js';
-import { collectChatHistory, conversationKey, filterChatHistoryItems, getChatHistoryStats, pinnedFirst } from '@/pages/chat/history-items.js';
+import { collectChatHistory, conversationKey, filterChatHistoryItems, getChatHistoryStats, matchingDirectChats, pinnedFirst } from '@/pages/chat/history-items.js';
 import { emitChatHomeInvalidated, emitChatRoomUpdated } from '@/pages/chat/state.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { hideList } from '@/utility/temporary-hide.js';
@@ -229,10 +229,7 @@ watch([() => props.filter, () => props.query], () => { displayLimit.value = 100;
 const conversationItems = ref<ChatHistoryItem[]>([]);
 const filteredHistory = ref<ChatHistoryViewItem[]>([]);
 const visibleHistory = computed(() => {
-	const query = props.query?.trim().replace(/^@/, '').toLowerCase();
-	if (!query) return props.query?.trim() ? [] : filteredHistory.value;
-	return conversationItems.value.filter(item => item.other && !item.message.toRoomId &&
-		[item.other.username, item.other.name].some(value => value?.toLowerCase().includes(query))).map(decorateItem);
+	return props.query?.trim() ? matchingDirectChats(conversationItems.value, props.query).map(decorateItem) : filteredHistory.value;
 });
 
 watch(() => visibleHistory.value.length > 0, matches => emit('matches', matches), { immediate: true });

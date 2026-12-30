@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test } from 'vitest';
-import { showChatFilter, collectChatHistory, filterChatHistoryItems, type ChatHistoryItem } from '@/pages/chat/history-items.js';
+import { matchingDirectChats, directoryRooms, showChatFilter, collectChatHistory, filterChatHistoryItems, type ChatHistoryItem } from '@/pages/chat/history-items.js';
 
 const baseItems = [{
 	id: 'direct-unread',
@@ -112,4 +112,20 @@ test('only offers meaningful chat filters while preserving a selected empty view
 	expect(showChatFilter('unread', 'unread', stats)).toBe(true);
 	expect(showChatFilter('all', 'unread')).toBe(true);
 	expect(showChatFilter('unread', 'all', { ...stats, unread: 1 })).toBe(true);
+});
+
+test('direct conversation search accepts full-width accounts and nicknames, excluding rooms', () => {
+	const direct = { ...baseItems[0], other: { name: '小夏', username: 'Bob' } } as ChatHistoryItem;
+	const list = [direct, { ...direct, message: { ...direct.message, toRoomId: 'room' } }];
+	for (const query of ['＠ｂＯｂ', '小夏', ' @Bob ']) expect(matchingDirectChats(list, query)).toEqual([direct]);
+	expect(matchingDirectChats(list, '＠')).toEqual([]);
+});
+
+test('explicit interest group searches include existing groups exactly once, while discovery skips them', () => {
+	const room = (id: string, isJoined: boolean) => ({ id, name: '夏日摄影社', description: 'ＡＣＧ', isJoined } as Parameters<typeof directoryRooms>[0][number]);
+	const mine = [room('own', true), room('joined', true)];
+	const results = [room('joined', true), room('new', false), room('other', false)];
+	expect(directoryRooms(mine, results, [results[1]], '').map(r => r.id)).toEqual(['other']);
+	expect(directoryRooms(mine, results, [], 'acg').map(r => r.id)).toEqual(['own', 'joined', 'new', 'other']);
+	expect(directoryRooms(mine, [], [], '不存在')).toEqual([]);
 });
