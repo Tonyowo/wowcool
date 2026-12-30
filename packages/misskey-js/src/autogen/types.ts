@@ -14386,7 +14386,7 @@ export interface operations {
                      * @default all
                      * @enum {string}
                      */
-                    state?: 'all' | 'alive' | 'available' | 'admin' | 'moderator' | 'adminOrModerator' | 'root' | 'suspended' | 'verified';
+                    state?: 'all' | 'alive' | 'available' | 'admin' | 'moderator' | 'adminOrModerator' | 'root' | 'suspended' | 'verified' | 'subtitlePublishers';
                     /**
                      * @default combined
                      * @enum {string}

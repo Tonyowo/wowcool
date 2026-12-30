@@ -9,17 +9,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<details v-if="layout === 'mobile'" v-reveal-search :class="ui.details" :open="!desktop">
 			<summary><span :class="ui.sectionTitle"><i class="ti ti-device-mobile" aria-hidden="true"></i>{{ labels.gestures }}</span></summary>
 			<SearchMarker :keywords="['swipe', 'horizontal', 'tab']">
-				<label :class="ui.toggle"><SearchLabel>{{ i18n.ts.enableHorizontalSwipe }}</SearchLabel><input v-model="enableHorizontalSwipe" type="checkbox" role="switch"/></label>
+				<MkPreferenceContainer k="enableHorizontalSwipe" :menuLabel="i18n.ts.enableHorizontalSwipe">
+					<label :class="ui.toggle"><SearchLabel>{{ i18n.ts.enableHorizontalSwipe }}</SearchLabel><input v-model="enableHorizontalSwipe" type="checkbox" role="switch"/></label>
+				</MkPreferenceContainer>
 			</SearchMarker>
 			<SearchMarker :keywords="['swipe', 'pull', 'refresh']">
-				<label :class="ui.toggle"><SearchLabel>{{ i18n.ts._settings.enablePullToRefresh }}</SearchLabel><input v-model="enablePullToRefresh" type="checkbox" role="switch"/></label>
+				<MkPreferenceContainer k="enablePullToRefresh" :menuLabel="i18n.ts._settings.enablePullToRefresh">
+					<label :class="ui.toggle"><SearchLabel>{{ i18n.ts._settings.enablePullToRefresh }}</SearchLabel><input v-model="enablePullToRefresh" type="checkbox" role="switch"/></label>
+				</MkPreferenceContainer>
 			</SearchMarker>
-			<label v-if="showClassicMobile || prefer.r.devMode.value" :class="ui.choice">{{ labels.mobile }}
-				<select v-model="communityMobileNavigation">
-					<option :value="true">{{ labels.five }}</option>
-					<option :value="false">{{ labels.classic }}</option>
-				</select>
-			</label>
 		</details>
 		<details v-else v-reveal-search :class="ui.details" :open="desktop">
 			<summary><span :class="ui.sectionTitle"><i class="ti ti-device-desktop" aria-hidden="true"></i>{{ labels.desktopLayout }}</span></summary>
@@ -29,18 +27,30 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<option value="sideIcon">{{ labels.icons }}</option>
 				</select>
 			</label>
-			<label v-if="communityDesktopNavigation" :class="[ui.choice, $style.sidebar]">{{ labels.sidebar }}
-				<select v-model="communitySidebar">
-					<option :value="true">{{ labels.sidebarFeed }}</option>
-					<option :value="false">{{ i18n.ts.widgets }}</option>
-				</select>
-			</label>
+			<MkPreferenceContainer k="communitySidebar" :menuLabel="labels.sidebar">
+				<label :class="[ui.choice, $style.sidebar]">{{ labels.sidebar }}
+					<select v-model="communitySidebar">
+						<option :value="true">{{ labels.sidebarFeed }}</option>
+						<option :value="false">{{ i18n.ts.widgets }}</option>
+					</select>
+				</label>
+			</MkPreferenceContainer>
 		</details>
 	</template>
-	<p :class="ui.hint">{{ labels.deviceSave }}</p>
-	<details v-if="prefer.r.devMode.value || !communityDesktopNavigation || !communitySidebar" :class="ui.details">
+	<p :class="ui.hint">{{ labels.syncHint }}</p>
+	<details :class="ui.details">
 		<summary>{{ i18n.ts.advancedSettings }}</summary>
-		<label :class="ui.toggle">{{ i18n.ts._communityLayout.compact }}<input v-model="communityDesktopNavigation" type="checkbox" role="switch"/></label>
+		<MkPreferenceContainer k="communityMobileNavigation" :menuLabel="labels.mobile">
+			<label :class="ui.choice">{{ labels.mobile }}
+				<select v-model="communityMobileNavigation">
+					<option :value="true">{{ labels.five }}</option>
+					<option :value="false">{{ labels.classic }}</option>
+				</select>
+			</label>
+		</MkPreferenceContainer>
+		<MkPreferenceContainer k="communityDesktopNavigation" :menuLabel="i18n.ts._communityLayout.compact">
+			<label :class="ui.toggle">{{ i18n.ts._communityLayout.compact }}<input v-model="communityDesktopNavigation" type="checkbox" role="switch"/></label>
+		</MkPreferenceContainer>
 		<button v-if="openWidgets && !communitySidebar" class="_button" :class="ui.row" @click="openWidgets">
 			<i class="ti ti-apps" aria-hidden="true"></i><span>{{ i18n.ts.widgets }}</span>
 		</button>
@@ -88,14 +98,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</MkPreferenceContainer>
 			</SearchMarker>
 		</div>
-	</details>
-	<details :class="ui.details">
-		<summary>{{ i18n.ts.syncBetweenDevices }}</summary>
-		<MkPreferenceContainer k="enableHorizontalSwipe" :menuLabel="i18n.ts.enableHorizontalSwipe"><span>{{ i18n.ts.enableHorizontalSwipe }}</span></MkPreferenceContainer>
-		<MkPreferenceContainer k="enablePullToRefresh" :menuLabel="i18n.ts._settings.enablePullToRefresh"><span>{{ i18n.ts._settings.enablePullToRefresh }}</span></MkPreferenceContainer>
-		<MkPreferenceContainer k="communitySidebar" :menuLabel="labels.sidebar"><span>{{ labels.sidebar }}</span></MkPreferenceContainer>
-		<MkPreferenceContainer k="communityMobileNavigation" :menuLabel="labels.mobile"><span>{{ labels.mobile }}</span></MkPreferenceContainer>
-		<MkPreferenceContainer k="communityDesktopNavigation" :menuLabel="i18n.ts._communityLayout.compact"><span>{{ i18n.ts._communityLayout.compact }}</span></MkPreferenceContainer>
 	</details>
 </SearchMarker>
 </template>
@@ -146,8 +148,6 @@ const itemTypeValues = computed(() => items.value.map(x => x.type));
 const communityDesktopNavigation = prefer.model('communityDesktopNavigation');
 const communitySidebar = prefer.model('communitySidebar');
 const communityMobileNavigation = prefer.model('communityMobileNavigation');
-// Keep the switch available for the whole visit when upgrading a legacy layout.
-const showClassicMobile = !communityMobileNavigation.value;
 const menuDisplay = store.model('menuDisplay');
 const showNavbarSubButtons = prefer.model('showNavbarSubButtons');
 

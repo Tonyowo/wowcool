@@ -30,7 +30,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkButton primary rounded :disabled="busy || !reason.trim()" @click="issue">{{ t.issue }}</MkButton>
 	</div>
 	<MkLoading v-if="!ready && !failed"/>
-	<MkButton v-if="failed" rounded :disabled="busy" @click="load()">{{ i18n.ts.retry }}</MkButton>
+	<MkButton v-if="failed" rounded :disabled="busy" @click="load(retryAppend)">{{ i18n.ts.retry }}</MkButton>
 	<MkResult v-else-if="queue && ready && !records.length" type="empty" :text="t.clear"/>
 	<small v-else-if="ready && !records.length && !composing">{{ t.empty }}</small>
 	<article v-for="item in records" :key="item.id" class="_gaps_s _panel">
@@ -73,7 +73,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 		</div>
 	</article>
-	<MkButton v-if="more" :disabled="busy" rounded @click="load(true)">{{ i18n.ts.loadMore }}</MkButton>
+	<MkButton v-if="more && !failed" :disabled="busy" rounded @click="load(true)">{{ i18n.ts.loadMore }}</MkButton>
 </section>
 </template>
 
@@ -100,6 +100,7 @@ const records = ref<RecordItem[]>([]);
 const ready = ref(false);
 const busy = ref(false);
 const failed = ref(false);
+const retryAppend = ref(false);
 const more = ref(false);
 const selected = ref<string | null>(null);
 const action = ref<Action>('appeal');
@@ -132,6 +133,7 @@ async function load(append = false) {
 		window.clearTimeout(timer);
 		scheduleExpiry();
 	} catch {
+		retryAppend.value = append;
 		failed.value = true;
 	} finally {
 		busy.value = false;

@@ -137,3 +137,72 @@ test('open settings reflect changes to sync flags from another tab without writi
 	expect(io.cloudSet).not.toHaveBeenCalled();
 	expect(io.save).not.toHaveBeenCalled();
 });
+
+test('failed writes pause only that setting across reloads and keep the local edit', async () => {
+	const io = provider();
+	io.cloudGetBulk.mockResolvedValueOnce({}).mockResolvedValue({ animation: true });
+	io.cloudSet.mockRejectedValueOnce(new Error('offline'));
+	const prefs = new PreferencesManager(io, { id: 'alice' });
+	await prefs.cloudReady;
+	prefs.commit('animation', false);
+	await vi.waitFor(() => expect(prefs.isSyncEnabled('animation')).toBe(false));
+	const snapshot = structuredClone(prefs.profile);
+	const reloaded = new PreferencesManager({ ...io, load: () => snapshot }, { id: 'alice' });
+	await reloaded.cloudReady;
+	expect(reloaded.s.animation).toBe(false);
+	expect(reloaded.isSyncEnabled('animatedMfm')).toBe(true);
+});
+
+test('renaming and applying a cloud edit notify the other open settings tabs', async () => {
+	const io = provider();
+	io.cloudGetBulk.mockResolvedValue({ animation: false });
+	const prefs = new PreferencesManager(io, { id: 'alice' });
+	const notify = vi.fn();
+	prefs.on('optionsChanged', notify);
+	const name = computed(() => prefs.profileName);
+	expect(name.value).toBe('test');
+	await prefs.cloudReady;
+	expect(notify).toHaveBeenCalledOnce();
+	prefs.renameProfile('mobile');
+	expect(name.value).toBe('mobile');
+	expect(notify).toHaveBeenCalledTimes(2);
+});
+
+test.each([true, false])('a second tab cannot roll back an in-flight local edit (success=%s)', async success => {
+	const io = provider();
+	let snapshot: ReturnType<StorageProvider['load']> = io.load();
+	const shared = { ...io, load: () => structuredClone(snapshot) };
+	io.save.mockImplementation(({ profile }) => { snapshot = structuredClone(profile); });
+	io.cloudGetBulk.mockResolvedValueOnce({}).mockResolvedValue({ animation: true, animatedMfm: false });
+	let finish!: () => void;
+	io.cloudSet.mockImplementation(() => new Promise<void>((resolve, reject) => {
+		finish = () => success ? resolve() : reject(new Error('offline'));
+	}));
+	const writer = new PreferencesManager(shared, { id: 'alice' });
+	await writer.cloudReady;
+	writer.commit('animation', false);
+	const reader = new PreferencesManager(shared, { id: 'alice' });
+	await reader.cloudReady;
+	expect(reader.s.animation).toBe(false);
+	expect(reader.s.animatedMfm).toBe(false);
+	writer.reloadProfile();
+	finish();
+	await vi.waitFor(() => expect(writer.getMatchedRecordOf('animation')[2].pendingSync).toBeUndefined());
+	reader.reloadProfile();
+	expect(reader.s.animation).toBe(false);
+	expect(reader.isSyncEnabled('animation')).toBe(success);
+	expect(reader.isSyncEnabled('animatedMfm')).toBe(true);
+});
+
+test('interrupted sync pauses only the abandoned record without overwriting the edit', async () => {
+	const io = provider();
+	const snapshot: NonNullable<ReturnType<StorageProvider['load']>> = io.load();
+	snapshot.preferences.animation = [[{}, false, { sync: true, pendingSync: { id: 'closed', started: Date.now() - 65_000 } }]];
+	io.cloudGetBulk.mockResolvedValue({ animation: true, animatedMfm: false });
+	const prefs = new PreferencesManager({ ...io, load: () => snapshot }, { id: 'alice' });
+	await prefs.cloudReady;
+	expect(prefs.s.animation).toBe(false);
+	expect(prefs.isSyncEnabled('animation')).toBe(false);
+	expect(prefs.s.animatedMfm).toBe(false);
+	expect(prefs.isSyncEnabled('animatedMfm')).toBe(true);
+});

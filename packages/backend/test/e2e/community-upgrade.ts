@@ -748,6 +748,10 @@ describe('community upgrade', () => {
 
 	test('verification is local, administrator-only, versioned and independent of roles', async () => {
 		const target = await signup({ username: 'verifiedreader' });
+		const staff = await signup();
+		const mod = await role(rootUser, { isModerator: true });
+		expect((await api('admin/roles/assign', { userId: staff.id, roleId: mod.id }, rootUser)).status).toBe(204);
+		const filter = { state: 'subtitlePublishers', origin: 'local', username: target.username } as const;
 		const userId = target.id;
 		const params = { userId, revision: null, kind: 'personal', description: '插画师' } as const;
 		const show = async () => (await api('users/show', { userId }, observer)).body;
@@ -763,9 +767,13 @@ describe('community upgrade', () => {
 		expect((await show()).verificationRevision).toBeUndefined();
 		expect(first).toMatchObject({ kind: 'personal', description: '插画师' });
 		expect((await list()).some(user => user.id === userId)).toBe(true);
+		expect((await api('admin/show-users', filter, rootUser)).body).toEqual([]);
 		for (const kind of ['organization', 'official'] as const) {
 			const revision = await current();
-			expect((await api('admin/update-verification', { ...params, kind, revision }, rootUser)).status).toBe(204);
+			expect((await api('admin/update-verification', { ...params, kind, revision, canPublishSubtitles: true }, rootUser)).status).toBe(204);
+			const publishers = await api('admin/show-users', filter, rootUser);
+			expect(await api('admin/show-users', filter, staff)).toMatchObject({ status: 200, body: [] });
+			expect(publishers.body.some(user => user.id === userId)).toBe(kind === 'organization');
 			const profile = await show();
 			expect(profile.verification?.kind).toBe(kind);
 			expect(profile.isStaff).toBe(false);

@@ -22,14 +22,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</label>
 	</SearchMarker>
 	<SearchMarker :keywords="['auto', 'load', 'more', 'scroll']">
-		<label :class="ui.toggle"><SearchLabel>{{ i18n.ts.enableInfiniteScroll }}</SearchLabel><input v-model="enableInfiniteScroll" type="checkbox" role="switch"/></label>
+		<MkPreferenceContainer k="enableInfiniteScroll" :menuLabel="i18n.ts.enableInfiniteScroll">
+			<label :class="ui.toggle"><SearchLabel>{{ i18n.ts.enableInfiniteScroll }}</SearchLabel><input v-model="enableInfiniteScroll" type="checkbox" role="switch"/></label>
+		</MkPreferenceContainer>
 	</SearchMarker>
 	<h2 :class="ui.sectionTitle"><i class="ti ti-photo-video" aria-hidden="true"></i>{{ labels.mediaMotion }}</h2>
 	<SearchMarker :keywords="['url', 'preview', 'autoplay', 'player', 'embed']">
-		<label :class="ui.toggle"><SearchLabel>{{ i18n.ts._communityPreferences.autoplay }}</SearchLabel><input v-model="autoplayEmbededPlayerOfUrlPreview" :disabled="!instance.enableUrlPreview || dataSaver.disableUrlPreview" type="checkbox" role="switch"/></label>
+		<MkPreferenceContainer k="autoplayEmbededPlayerOfUrlPreview" :menuLabel="i18n.ts._communityPreferences.autoplay">
+			<label :class="ui.toggle"><SearchLabel>{{ i18n.ts._communityPreferences.autoplay }}</SearchLabel><input v-model="autoplayEmbededPlayerOfUrlPreview" :disabled="!instance.enableUrlPreview || dataSaver.disableUrlPreview" type="checkbox" role="switch"/></label>
+		</MkPreferenceContainer>
 	</SearchMarker>
 	<SearchMarker :keywords="['animation', 'motion', 'reduce']">
-		<label :class="ui.toggle"><SearchLabel>{{ i18n.ts._communityPreferences.reduce }}</SearchLabel><input v-model="reduceAnimation" type="checkbox" role="switch"/></label>
+		<MkPreferenceContainer k="animation" :menuLabel="i18n.ts._communityPreferences.reduce">
+			<label :class="ui.toggle"><SearchLabel>{{ i18n.ts._communityPreferences.reduce }}</SearchLabel><input v-model="reduceAnimation" type="checkbox" role="switch"/></label>
+		</MkPreferenceContainer>
 	</SearchMarker>
 	<SearchMarker v-slot="slotProps" :keywords="['datasaver']">
 		<details :class="ui.details" :open="slotProps.isParentOfTarget">
@@ -88,7 +94,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</details>
 		</SearchMarker>
 	</template>
-	<p :class="ui.hint">{{ labels.deviceSave }}</p>
+	<p :class="ui.hint">{{ labels.syncHint }}</p>
 	<details v-reveal-search :class="ui.details">
 		<summary>{{ i18n.ts.advancedSettings }}</summary>
 		<div class="_gaps_m">
@@ -687,12 +693,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 
 		</div>
-	</details>
-	<details :class="ui.details">
-		<summary>{{ i18n.ts.syncBetweenDevices }}</summary>
-		<MkPreferenceContainer k="enableInfiniteScroll" :menuLabel="i18n.ts.enableInfiniteScroll"><span>{{ i18n.ts.enableInfiniteScroll }}</span></MkPreferenceContainer>
-		<MkPreferenceContainer k="autoplayEmbededPlayerOfUrlPreview" :menuLabel="i18n.ts._communityPreferences.autoplay"><span>{{ i18n.ts._communityPreferences.autoplay }}</span></MkPreferenceContainer>
-		<MkPreferenceContainer k="animation" :menuLabel="i18n.ts._communityPreferences.reduce"><span>{{ i18n.ts._communityPreferences.reduce }}</span></MkPreferenceContainer>
 	</details>
 </SearchMarker>
 </template>

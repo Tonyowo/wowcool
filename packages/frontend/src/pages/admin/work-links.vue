@@ -6,10 +6,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <PageWithHeader>
 	<div class="_spacer _gaps" :class="$style.page">
-		<details :class="$style.help">
-			<summary>{{ i18n.ts.help }}</summary>
-			<MkInfo>{{ kp.linkHelp }}</MkInfo>
-		</details>
 		<div class="_panel" :class="$style.tabs" role="group" :aria-label="kp.links">
 			<button v-for="key in states" :key="key" class="_button" :disabled="busy || !!editing" :aria-pressed="state === key" @click="state = key">{{ kp[key] }}</button>
 		</div>
@@ -17,6 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkInput v-model="query" type="search" :disabled="busy || !!editing" :maxLength="120"><template #label>{{ kp.search }}</template></MkInput>
 			<MkButton rounded type="submit" :disabled="busy || !!editing">{{ i18n.ts.search }}</MkButton>
 		</form>
+		<small v-if="state === 'pending'" :class="$style.help">{{ kp.linkHelp }}</small>
 		<MkLoading v-if="loading"/>
 		<p v-else-if="!rows.length && !failed" role="status">{{ kp.reviewEmpty }}</p>
 		<template v-else>
@@ -65,8 +62,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</template>
 			</article>
 		</template>
-		<MkError v-if="failed" @retry="load(rows.length > 0)"/>
-		<MkButton v-else-if="more" full rounded :disabled="busy || !!editing" @click="load(true)">{{ i18n.ts.more }}</MkButton>
+		<MkError v-if="failed" @retry="load(retryMode)"/>
+		<MkButton v-else-if="more" full rounded :disabled="busy || !!editing" @click="load('more')">{{ i18n.ts.more }}</MkButton>
 	</div>
 </PageWithHeader>
 </template>
@@ -79,7 +76,6 @@ import { i18n } from '@/i18n.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import * as os from '@/os.js';
 import MkButton from '@/components/MkButton.vue';
-import MkInfo from '@/components/MkInfo.vue';
 import MkInput from '@/components/MkInput.vue';
 import XEdit from './work-edit.vue';
 import XCover from '../kuping-cover.vue';
@@ -100,22 +96,42 @@ const loading = ref(false);
 const more = ref(false);
 let filter = '';
 
-async function load(append = false) {
+type LoadMode = 'search' | 'more' | 'refresh';
+let retryMode: LoadMode = 'search';
+let offset = 0;
+
+async function load(mode: LoadMode = 'search') {
 	if (busy.value || editing.value) return;
 	busy.value = true;
 	failed.value = false;
 	more.value = false;
-	if (!append) {
+	if (mode !== 'more') {
 		active.value = '';
-		rows.value = [];
-		filter = query.value.trim();
-		loading.value = true;
+		if (mode === 'search') {
+			rows.value = [];
+			filter = query.value.trim();
+			offset = 0;
+		}
+		loading.value = !rows.value.length;
 	}
 	try {
-		const data = await misskeyApi('admin/work-links', { state: state.value === 'offline' ? 'single' : state.value, hidden: state.value === 'offline', query: filter, limit: 21, offset: rows.value.length });
-		rows.value = [...rows.value, ...data.slice(0, 20)];
-		more.value = data.length > 20;
+		// A review can move a work between queues. Refresh the loaded range without collapsing the list.
+		const end = mode === 'refresh' ? Math.max(offset, 20) : offset + 20;
+		let start = mode === 'more' ? offset : 0;
+		const items = new Map((mode === 'more' ? rows.value : []).map(row => [row.work.id, row]));
+		while (start < end) {
+			const size = Math.min(end - start, 49);
+			const data = await misskeyApi('admin/work-links', { state: state.value === 'offline' ? 'single' : state.value, hidden: state.value === 'offline', query: filter, limit: size + 1, offset: start });
+			for (const row of data.slice(0, size)) items.set(row.work.id, row);
+			start += Math.min(data.length, size);
+			more.value = data.length > size;
+			if (!more.value) break;
+		}
+		offset = start;
+		rows.value = [...items.values()];
 	} catch {
+		if (mode === 'refresh') rows.value = [];
+		retryMode = mode;
 		failed.value = true;
 	} finally {
 		loading.value = busy.value = false;
@@ -124,7 +140,7 @@ async function load(append = false) {
 
 function refresh() {
 	editing.value = '';
-	void load();
+	void load('refresh');
 }
 
 async function visibility(row: Row) {
@@ -145,7 +161,7 @@ async function visibility(row: Row) {
 	} finally {
 		busy.value = false;
 	}
-	await load();
+	await load('refresh');
 }
 
 function choose(row: Row) {
@@ -168,7 +184,7 @@ function reviewInfo(work: Row['work']) {
 }
 
 function label(work: Row['work']) {
-	return [work.title, work.year || '', work.total ? i18n.tsx._kuping.episodes({ n: work.total }) : '', work.sourceUrl ? (work.sourceUrl.startsWith('https://bgm.tv/') ? 'Bangumi' : 'NeoDB') : ''].filter(Boolean).join(' · ');
+	return [work.title, work.categoryName, reviewInfo(work).summary, work.year || '', work.total ? i18n.tsx._kuping.episodes({ n: work.total }) : '', work.sourceUrl ? (work.sourceUrl.startsWith('https://bgm.tv/') ? 'Bangumi' : 'NeoDB') : ''].filter(Boolean).join(' · ');
 }
 
 async function find(row: Row) {
@@ -191,7 +207,7 @@ async function review(row: Row, target: Row['work'], action: 'linked' | 'separat
 	try {
 		const { canceled } = await os.confirm({
 			type: 'warning', plainText: true, okText: action === 'linked' ? kp.link : kp.split,
-			text: action === 'linked' ? i18n.tsx._kuping.linkConfirm({ from: label(row.work), to: label(target) }) : i18n.tsx._kuping.splitConfirm({ title: row.work.title }),
+			text: action === 'linked' ? i18n.tsx._kuping.linkConfirm({ from: label(row.work), to: label(target) }) : i18n.tsx._kuping.splitConfirm({ title: label(row.work) }),
 		});
 		if (canceled) return;
 		await misskeyApi('admin/review-work-link', { workId: row.work.id, targetId: target.id, previousId: row.target?.id, expected: row.state, action });
@@ -201,7 +217,7 @@ async function review(row: Row, target: Row['work'], action: 'linked' | 'separat
 	} finally {
 		busy.value = false;
 	}
-	await load();
+	await load('refresh');
 }
 
 watch(state, () => load(), { immediate: true });
@@ -216,14 +232,16 @@ definePage(() => ({ title: kp.links, icon: 'ti ti-file-settings' }));
 	border: 1px solid var(--MI_THEME-divider);
 	border-radius: var(--MI-radius);
 }
-.help summary { cursor: pointer; color: var(--MI_THEME-fgTransparentWeak); line-height: 2; }
+.help { color: var(--MI_THEME-muted); line-height: 1.6; }
 .tabs {
 	padding: 6px;
 	display: flex;
 	flex-wrap: wrap;
 	gap: 4px;
 	> button {
-		flex: 1 0 3.6em;
+		flex: 1 1 0;
+		min-width: 3em;
+		font-size: .94em;
 		overflow-wrap: anywhere;
 		min-height: 44px;
 		border-radius: 20px;

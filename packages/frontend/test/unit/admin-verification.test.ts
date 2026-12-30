@@ -157,3 +157,16 @@ test('the main list retains local search and limits identity choices to three ty
 	await fireEvent.click(await page.findByText(labels.edit));
 	expect(page.getByRole('group', { name: labels.title }).querySelectorAll('button')).toHaveLength(3);
 });
+
+test('keeps publisher search scoped to the grant and handles a full-width at sign', async () => {
+	api.mockResolvedValue([user]);
+	const page = openPage(null);
+	await page.findByText(labels.edit);
+	await fireEvent.click(page.getByText(i18n.ts._communityPanel.subtitleGrant));
+	expect(api.mock.calls[1][1]).toMatchObject({ state: 'subtitlePublishers', origin: 'local', offset: 0 });
+	await fireEvent.update(page.getByRole('searchbox'), '＠artist');
+	await fireEvent.click(page.getByText(i18n.ts.search));
+	expect(api.mock.calls[2][1]).toMatchObject({ state: 'subtitlePublishers', username: 'artist' });
+	await fireEvent.click(page.getByText(i18n.ts.reset));
+	expect(api.mock.calls[3][1]).toMatchObject({ state: 'subtitlePublishers', username: undefined });
+});

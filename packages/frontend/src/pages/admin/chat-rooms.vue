@@ -12,7 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</form>
 		<div :class="$style.row">
 			<small>{{ t.audit }}</small>
-			<MkA class="_link" to="/admin/abuses">{{ i18n.ts._communityModeration.queue }}</MkA>
+			<button v-if="filter" type="button" class="_button" :disabled="busy" @click="query = ''; search()">{{ i18n.ts.reset }} · {{ filter }}</button>
 		</div>
 		<MkLoading v-if="busy && !rows.length"/>
 		<button v-if="failed" class="_button" :disabled="busy" @click="loadRooms(rows.length > 0)">{{ i18n.ts.error }} · {{ i18n.ts.retry }}</button>
@@ -30,7 +30,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<small>{{ i18n.tsx._groupChat.members({ n: row.room.memberCount }) }}</small>
 			</div>
 			<small :class="$style.row">
-				<span>{{ i18n.ts.createdAt }} <MkTime :time="row.room.createdAt" mode="detail"/></span>
+				<span>{{ i18n.ts.createdAt }} <MkTime :time="row.room.createdAt" mode="absolute"/></span>
 				<span>{{ t.recent }} <MkTime v-if="row.lastActivity" :time="row.lastActivity"/><template v-else>{{ t.noActivity }}</template></span>
 			</small>
 			<MkInfo v-if="row.room.isPaused" warn>{{ t.paused }}</MkInfo>
@@ -68,7 +68,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref } from 'vue';
+import { onActivated, onDeactivated, onUnmounted, ref } from 'vue';
 import type { Endpoints } from 'misskey-js';
 import MkInfo from '@/components/MkInfo.vue';
 import { i18n } from '@/i18n.js';
@@ -87,7 +87,8 @@ const visibility = {
 	unlisted: { label: group.linkOnly, icon: 'ti ti-link' },
 };
 const query = ref('');
-let filter = '';
+const filter = ref('');
+let session = 0;
 const rows = ref<Row[]>([]);
 const messages = ref<Endpoints['admin/chat-room-messages']['res']>([]);
 const active = ref<string | null>(null);
@@ -98,13 +99,14 @@ const failed = ref(false);
 const reviewFailed = ref(false);
 
 function search() {
-	if (busy.value) return;
-	filter = query.value.trim();
+	if (busy.value || !iAmModerator || inactive) return;
+	filter.value = query.value.trim().replace(/^＠/u, '@');
 	void loadRooms(false);
 }
 
 async function loadRooms(append: boolean) {
-	if (busy.value) return;
+	if (busy.value || !iAmModerator || inactive) return;
+	const current = session;
 	busy.value = true;
 	failed.value = false;
 	if (!append) {
@@ -113,13 +115,15 @@ async function loadRooms(append: boolean) {
 		rows.value = [];
 	}
 	try {
-		const page = await misskeyApi('admin/chat-rooms', { query: filter, untilId: rows.value.at(-1)?.room.id, limit: 20 });
+		const page = await misskeyApi('admin/chat-rooms', { query: filter.value, untilId: rows.value.at(-1)?.room.id, limit: 20 });
+		if (current !== session) return;
 		rows.value.push(...page);
 		more.value = page.length === 20;
 	} catch {
+		if (current !== session) return;
 		failed.value = true;
 	} finally {
-		busy.value = false;
+		if (current === session) busy.value = false;
 	}
 }
 
@@ -130,55 +134,85 @@ function toggle(row: Row) {
 }
 
 async function review(row: Row) {
+	if (busy.value || !iAmModerator || inactive) return;
+	const current = session;
 	busy.value = true;
 	reviewFailed.value = false;
 	try {
 		const page = await misskeyApi('admin/chat-room-messages', { roomId: row.room.id, untilId: messages.value.at(-1)?.id, limit: 30 });
+		if (current !== session) return;
 		messages.value.push(...page);
 		moreMessages.value = page.length === 30;
 	} catch {
+		if (current !== session) return;
 		reviewFailed.value = true;
 	} finally {
-		busy.value = false;
+		if (current === session) busy.value = false;
 	}
 }
 
 async function act(row: Row, action: Action, member?: Row['staffMutes'][number], messageId?: string) {
-	if (busy.value) return;
+	if (busy.value || !iAmModerator || inactive) return;
+	const current = session;
 	busy.value = true;
 	try {
 		const { canceled, result } = await os.inputText({
 			title: t[action] + ' · ' + (member ? '@' + member.username : row.room.name),
 			text: t.reason, minLength: 1, maxLength: 300,
 		});
-		if (canceled || !result?.trim()) return;
+		if (current !== session || canceled || !result?.trim()) return;
 		await os.apiWithDialog('admin/moderate-chat-room', {
 			roomId: row.room.id, action, reason: result.trim(), userId: member?.userId, messageId,
 		});
+		if (current !== session) return;
 		if (action === 'pause' || action === 'resume') row.room.isPaused = action === 'pause';
 		if (action === 'remove') messages.value = messages.value.filter(m => m.id !== messageId);
 		if (action === 'mute' && member) row.staffMutes.push(member);
 		if (action === 'unmute') row.staffMutes = row.staffMutes.filter(u => u.userId !== member?.userId);
+	} catch {
+		// apiWithDialog displays the error. Keep the existing room state.
 	} finally {
-		busy.value = false;
+		if (current === session) busy.value = false;
 	}
 }
 
 async function dissolve(row: Row) {
-	if (busy.value) return;
+	if (busy.value || !iAmModerator || inactive) return;
+	const current = session;
 	busy.value = true;
 	try {
 		const { canceled, result } = await os.inputText({ title: t.dissolve, text: t.confirm, placeholder: row.room.name });
-		if (canceled) return;
+		if (current !== session || canceled) return;
 		if (result !== row.room.name) return os.alert({ type: 'error', title: t.confirm });
 		await os.apiWithDialog('chat/rooms/delete', { roomId: row.room.id });
+		if (current !== session) return;
 		rows.value = rows.value.filter(r => r.room.id !== row.room.id);
 		if (active.value === row.room.id) toggle(row);
+	} catch {
+		// apiWithDialog displays the error. Keep the existing room state.
 	} finally {
-		busy.value = false;
+		if (current === session) busy.value = false;
 	}
 }
 
+let inactive = false;
+
+function leave() {
+	inactive = true;
+	session++;
+	busy.value = false;
+	active.value = null;
+	messages.value = [];
+	rows.value = [];
+}
+
+onDeactivated(leave);
+onUnmounted(leave);
+onActivated(() => {
+	if (!inactive) return;
+	inactive = false;
+	void loadRooms(false);
+});
 if (iAmModerator) search();
 definePage(() => ({ title: i18n.ts._communityPanel.groupAdmin, icon: 'ti ti-message-cog' }));
 </script>

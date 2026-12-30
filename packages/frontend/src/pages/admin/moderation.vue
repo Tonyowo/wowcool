@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader :tabs="headerTabs">
+<PageWithHeader>
 	<div class="_spacer" style="--MI_SPACER-w: 700px; --MI_SPACER-min: 16px; --MI_SPACER-max: 32px;">
 		<SearchMarker path="/admin/moderation" :label="i18n.ts._communityPanel.rules" :keywords="['moderation']" icon="ti ti-file-certificate" :inlining="['serverRules']">
 			<div class="_gaps_m">
@@ -50,7 +50,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<MkTextarea v-model="preservedUsernames" :ariaLabel="i18n.ts.preservedUsernames">
 								<template #caption>{{ i18n.ts.preservedUsernamesDescription }}</template>
 							</MkTextarea>
-							<MkButton primary :disabled="saving" @click="saveList('preservedUsernames')">{{ i18n.ts.save }}</MkButton>
+							<div v-if="preservedUsernames !== savedLists.preservedUsernames" class="_buttons">
+								<MkButton rounded primary :disabled="saving" @click="saveList('preservedUsernames')">{{ i18n.ts.save }}</MkButton>
+								<MkButton rounded :disabled="saving" @click="preservedUsernames = savedLists.preservedUsernames">{{ i18n.ts.cancel }}</MkButton>
+							</div>
 						</div>
 					</MkFolder>
 				</SearchMarker>
@@ -64,7 +67,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<MkTextarea v-model="sensitiveWords" :ariaLabel="i18n.ts.sensitiveWords">
 								<template #caption>{{ i18n.ts.sensitiveWordsDescription }}<br>{{ i18n.ts.sensitiveWordsDescription2 }}</template>
 							</MkTextarea>
-							<MkButton primary :disabled="saving" @click="saveList('sensitiveWords')">{{ i18n.ts.save }}</MkButton>
+							<div v-if="sensitiveWords !== savedLists.sensitiveWords" class="_buttons">
+								<MkButton rounded primary :disabled="saving" @click="saveList('sensitiveWords')">{{ i18n.ts.save }}</MkButton>
+								<MkButton rounded :disabled="saving" @click="sensitiveWords = savedLists.sensitiveWords">{{ i18n.ts.cancel }}</MkButton>
+							</div>
 						</div>
 					</MkFolder>
 				</SearchMarker>
@@ -78,7 +84,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<MkTextarea v-model="prohibitedWords" :ariaLabel="i18n.ts.prohibitedWords">
 								<template #caption>{{ i18n.ts.prohibitedWordsDescription }}<br>{{ i18n.ts.prohibitedWordsDescription2 }}</template>
 							</MkTextarea>
-							<MkButton primary :disabled="saving" @click="saveList('prohibitedWords')">{{ i18n.ts.save }}</MkButton>
+							<div v-if="prohibitedWords !== savedLists.prohibitedWords" class="_buttons">
+								<MkButton rounded primary :disabled="saving" @click="saveList('prohibitedWords')">{{ i18n.ts.save }}</MkButton>
+								<MkButton rounded :disabled="saving" @click="prohibitedWords = savedLists.prohibitedWords">{{ i18n.ts.cancel }}</MkButton>
+							</div>
 						</div>
 					</MkFolder>
 				</SearchMarker>
@@ -92,7 +101,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<MkTextarea v-model="prohibitedWordsForNameOfUser" :ariaLabel="i18n.ts.prohibitedWordsForNameOfUser">
 								<template #caption>{{ i18n.ts.prohibitedWordsForNameOfUserDescription }}<br>{{ i18n.ts.prohibitedWordsDescription2 }}</template>
 							</MkTextarea>
-							<MkButton primary :disabled="saving" @click="saveList('prohibitedWordsForNameOfUser')">{{ i18n.ts.save }}</MkButton>
+							<div v-if="prohibitedWordsForNameOfUser !== savedLists.prohibitedWordsForNameOfUser" class="_buttons">
+								<MkButton rounded primary :disabled="saving" @click="saveList('prohibitedWordsForNameOfUser')">{{ i18n.ts.save }}</MkButton>
+								<MkButton rounded :disabled="saving" @click="prohibitedWordsForNameOfUser = savedLists.prohibitedWordsForNameOfUser">{{ i18n.ts.cancel }}</MkButton>
+							</div>
 						</div>
 					</MkFolder>
 				</SearchMarker>
@@ -106,7 +118,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<MkTextarea v-model="hiddenTags" :ariaLabel="i18n.ts.hiddenTags">
 								<template #caption>{{ i18n.ts.hiddenTagsDescription }}</template>
 							</MkTextarea>
-							<MkButton primary :disabled="saving" @click="saveList('hiddenTags')">{{ i18n.ts.save }}</MkButton>
+							<div v-if="hiddenTags !== savedLists.hiddenTags" class="_buttons">
+								<MkButton rounded primary :disabled="saving" @click="saveList('hiddenTags')">{{ i18n.ts.save }}</MkButton>
+								<MkButton rounded :disabled="saving" @click="hiddenTags = savedLists.hiddenTags">{{ i18n.ts.cancel }}</MkButton>
+							</div>
 						</div>
 					</MkFolder>
 				</SearchMarker>
@@ -120,7 +135,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<MkTextarea v-model="silencedHosts" :ariaLabel="i18n.ts.silencedInstances">
 								<template #caption>{{ i18n.ts.silencedInstancesDescription }}</template>
 							</MkTextarea>
-							<MkButton primary :disabled="saving" @click="saveList('silencedHosts')">{{ i18n.ts.save }}</MkButton>
+							<div v-if="silencedHosts !== savedLists.silencedHosts" class="_buttons">
+								<MkButton rounded primary :disabled="saving" @click="saveList('silencedHosts')">{{ i18n.ts.save }}</MkButton>
+								<MkButton rounded :disabled="saving" @click="silencedHosts = savedLists.silencedHosts">{{ i18n.ts.cancel }}</MkButton>
+							</div>
 						</div>
 					</MkFolder>
 				</SearchMarker>
@@ -134,7 +152,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<MkTextarea v-model="mediaSilencedHosts" :ariaLabel="i18n.ts.mediaSilencedInstances">
 								<template #caption>{{ i18n.ts.mediaSilencedInstancesDescription }}</template>
 							</MkTextarea>
-							<MkButton primary :disabled="saving" @click="saveList('mediaSilencedHosts')">{{ i18n.ts.save }}</MkButton>
+							<div v-if="mediaSilencedHosts !== savedLists.mediaSilencedHosts" class="_buttons">
+								<MkButton rounded primary :disabled="saving" @click="saveList('mediaSilencedHosts')">{{ i18n.ts.save }}</MkButton>
+								<MkButton rounded :disabled="saving" @click="mediaSilencedHosts = savedLists.mediaSilencedHosts">{{ i18n.ts.cancel }}</MkButton>
+							</div>
 						</div>
 					</MkFolder>
 				</SearchMarker>
@@ -148,7 +169,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<MkTextarea v-model="blockedHosts" :ariaLabel="i18n.ts.blockedInstances">
 								<template #caption>{{ i18n.ts.blockedInstancesDescription }}</template>
 							</MkTextarea>
-							<MkButton primary :disabled="saving" @click="saveList('blockedHosts')">{{ i18n.ts.save }}</MkButton>
+							<div v-if="blockedHosts !== savedLists.blockedHosts" class="_buttons">
+								<MkButton rounded primary :disabled="saving" @click="saveList('blockedHosts')">{{ i18n.ts.save }}</MkButton>
+								<MkButton rounded :disabled="saving" @click="blockedHosts = savedLists.blockedHosts">{{ i18n.ts.cancel }}</MkButton>
+							</div>
 						</div>
 					</MkFolder>
 				</SearchMarker>
@@ -159,7 +183,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref, computed } from 'vue';
+import { ref, reactive } from 'vue';
 import * as Misskey from 'misskey-js';
 import XServerRules from './server-rules.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
@@ -205,10 +229,11 @@ const blockedHosts = ref(meta.blockedHosts.join('\n'));
 const silencedHosts = ref(meta.silencedHosts?.join('\n') ?? '');
 const mediaSilencedHosts = ref(meta.mediaSilencedHosts.join('\n'));
 
-async function updateAccess(settings: Misskey.entities.AdminUpdateMetaRequest, apply?: () => void, warn = false) {
+async function updateAccess(settings: Misskey.entities.AdminUpdateMetaRequest, apply?: () => void, warn = false, check?: () => Promise<boolean>) {
 	if (saving.value) return;
 	saving.value = true;
 	try {
+		if (check && !await check()) return;
 		if (warn && (await os.confirm({ type: 'warning', text: i18n.ts.acknowledgeNotesAndEnable })).canceled) return;
 		await os.apiWithDialog('admin/update-meta', settings, undefined, {
 			'7042709d-f227-46c5-9266-a2049037a5e1': { text: i18n.ts._communityPanel.mailLock },
@@ -248,11 +273,30 @@ const ruleLists = {
 	mediaSilencedHosts,
 };
 
-function saveList(key: keyof typeof ruleLists) {
-	return updateAccess({ [key]: ruleLists[key].value.split('\n') });
-}
+const savedLists = reactive(Object.fromEntries(Object.entries(ruleLists).map(([key, list]) => [key, list.value])));
 
-const headerTabs = computed(() => []);
+function saveList(key: keyof typeof ruleLists) {
+	const draft = ruleLists[key].value;
+	if (draft === savedLists[key]) return;
+	let entries = draft.split('\n').filter(line => line.trim().length > 0);
+	// Mirror the server's host normalization so consecutive saves compare like for like.
+	if (key === 'blockedHosts') entries = entries.map(host => host.toLowerCase());
+	if (key === 'silencedHosts' || key === 'mediaSilencedHosts') entries = [...new Set(entries)].sort();
+	return updateAccess({ [key]: entries }, () => {
+		savedLists[key] = entries.join('\n');
+		if (ruleLists[key].value === draft) ruleLists[key].value = savedLists[key];
+	}, false, async () => {
+		// Compare only this list. Leave unrelated settings and any edits made while saving alone.
+		try {
+			const current = await misskeyApi('admin/meta', {}, undefined, AbortSignal.timeout(15000));
+			if ((current[key] ?? []).join('\n') === savedLists[key]) return true;
+			await os.alert({ type: 'warning', text: i18n.ts._communityPanel.listChanged });
+		} catch {
+			await os.alert({ type: 'error', text: i18n.ts.tryAgain });
+		}
+		return false;
+	});
+}
 
 definePage(() => ({
 	title: i18n.ts._communityPanel.rules,

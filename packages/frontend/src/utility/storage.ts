@@ -8,12 +8,16 @@ import * as os from '@/os.js';
 import { store } from '@/store.js';
 import { i18n } from '@/i18n.js';
 
-export const storagePersistenceSupported = window.isSecureContext && 'storage' in navigator;
+export const storagePersistenceSupported = window.isSecureContext && typeof navigator.storage?.persisted === 'function' && typeof navigator.storage?.persist === 'function';
 const storagePersisted = ref(false);
 
 export async function getStoragePersistenceStatusRef() {
 	if (storagePersistenceSupported) {
-		storagePersisted.value = await navigator.storage.persisted().catch(() => false);
+		try {
+			storagePersisted.value = await navigator.storage.persisted();
+		} catch {
+			storagePersisted.value = false;
+		}
 	}
 
 	return readonly(storagePersisted);

@@ -7,8 +7,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 <SearchMarker :class="ui.organized" path="/settings/profiles" :label="i18n.ts._communityPreferences.backupSettings" :keywords="['profile', 'settings', 'preferences', 'manage']" icon="ti ti-settings-cog">
 	<div class="_gaps">
 		<div>
+			<p :class="ui.hint">{{ labels.backupScope }}</p>
 			<button type="button" class="_button" :class="ui.row" :disabled="saving" @click="profileMenu">
-				<i class="ti ti-settings-2" aria-hidden="true"></i><span>{{ i18n.ts._communityPreferences.backupFiles }}</span><i class="ti ti-chevron-down" aria-hidden="true"></i>
+				<i class="ti ti-settings-2" aria-hidden="true"></i><span :class="$style.name">{{ labels.backupName }} · {{ prefer.profileName || labels.firstName }}<small>{{ labels.backupFiles }}</small></span><i class="ti ti-chevron-down" aria-hidden="true"></i>
 			</button>
 			<label :class="ui.toggle">
 				{{ i18n.ts._preferencesBackup.autoBackup }}
@@ -17,12 +18,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<p v-if="!store.r.enablePreferencesAutoCloudBackup.value && store.r.preferencesBackupPausedFor.value === accountId" class="_caption" role="status">{{ i18n.ts._communityPreferences.backupPaused }}</p>
 		</div>
 		<MkLoading v-if="loading"/>
-		<MkResult v-else-if="failed" type="error">
+		<MkResult v-if="failed" type="error">
 			<MkButton rounded style="margin: auto;" @click="load">{{ i18n.ts.retry }}</MkButton>
 		</MkResult>
-		<template v-else>
+		<template v-if="!loading && (!failed || backups.length)">
 			<MkButton primary rounded full :disabled="saving" @click="backup()">
-				<i class="ti ti-cloud-upload" aria-hidden="true"></i> {{ i18n.ts.preferencesBackups }}
+				<i class="ti ti-cloud-upload" aria-hidden="true"></i> {{ labels.backupNow }}
 			</MkButton>
 			<section>
 				<h2 :class="ui.sectionTitle"><i class="ti ti-cloud-download" aria-hidden="true"></i>{{ i18n.ts._preferencesBackup.restoreFromBackup }}</h2>
@@ -44,7 +45,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import ui from './account.module.scss';
-import { computed, ref } from 'vue';
+import { computed, onUnmounted, ref } from 'vue';
+import { prefer } from '@/preferences.js';
+import { onAppResume } from '@/utility/app-resume.js';
 import * as os from '@/os.js';
 import MkButton from '@/components/MkButton.vue';
 import { store } from '@/store.js';
@@ -56,6 +59,7 @@ import MkInfo from '@/components/MkInfo.vue';
 import { enableStoragePersistence, getStoragePersistenceStatusRef, storagePersistenceSupported } from '@/utility/storage.js';
 import { getPreferencesProfileMenu, backupCurrentProfile, restoreFromCloudBackup, deleteCloudBackup, listCloudBackups, setAutoBackup } from '@/preferences/utility.js';
 
+const labels = i18n.ts._communityPreferences;
 const accountId = $i!.id;
 const checkSession = settingsSession($i!);
 const storagePersisted = await getStoragePersistenceStatusRef();
@@ -66,6 +70,7 @@ const loading = ref(true);
 const saving = ref(false);
 
 function profileMenu(ev: MouseEvent) {
+	if (!checkSession()) return;
 	os.popupMenu(getPreferencesProfileMenu(), ev.currentTarget ?? ev.target);
 }
 
@@ -83,7 +88,7 @@ async function toggleAutoBackup(event: Event) {
 }
 
 async function backup(enableAuto = false) {
-	if (saving.value) return;
+	if (saving.value || !checkSession()) return;
 	saving.value = true;
 	try {
 		if (!await backupCurrentProfile()) return;
@@ -95,7 +100,7 @@ async function backup(enableAuto = false) {
 }
 
 async function restore(name: string) {
-	if (saving.value) return;
+	if (saving.value || !checkSession()) return;
 	saving.value = true;
 	try {
 		await restoreFromCloudBackup(name);
@@ -104,23 +109,29 @@ async function restore(name: string) {
 	}
 }
 
+let request = 0;
+
 async function load() {
-	loading.value = true;
+	const ticket = ++request;
+	loading.value = !backups.value.length;
 	failed.value = false;
 	try {
-		backups.value = await listCloudBackups();
+		const rows = await listCloudBackups();
+		if (ticket !== request) return;
+		backups.value = rows;
 	} catch {
-		failed.value = true;
+		if (ticket === request) failed.value = true;
 	} finally {
-		loading.value = false;
+		if (ticket === request) loading.value = false;
 	}
 }
 
 async function del(name: string) {
-	if (saving.value) return;
+	if (saving.value || !checkSession()) return;
 	saving.value = true;
 	try {
 		if (!await deleteCloudBackup(name)) return;
+		request++;
 		backups.value = backups.value.filter(item => item.name !== name);
 	} catch {
 		await os.alert({ type: 'error', text: i18n.ts.tryAgain });
@@ -129,6 +140,9 @@ async function del(name: string) {
 	}
 }
 
+onUnmounted(onAppResume(() => {
+	if (!saving.value && !loading.value && checkSession()) void load();
+}));
 void load();
 
 definePage(() => ({
@@ -138,6 +152,17 @@ definePage(() => ({
 </script>
 
 <style lang="scss" module>
+.name {
+	padding-block: 10px;
+	overflow-wrap: anywhere;
+
+	small {
+		display: block;
+		margin-top: 4px;
+		color: var(--MI_THEME-muted);
+	}
+}
+
 .backup {
 	display: flex;
 	align-items: center;

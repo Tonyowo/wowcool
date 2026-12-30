@@ -19,9 +19,11 @@ import { TAB_ID } from '@/tab-id.js';
 // クラウド同期用グループ名
 const syncGroup = 'default';
 
+let loadedSnapshot: string | null = null;
 const io: StorageProvider = {
 	load: () => {
 		const savedProfileRaw = miLocalStorage.getItem('preferences');
+		loadedSnapshot = savedProfileRaw;
 		if (savedProfileRaw == null) {
 			return null;
 		} else {
@@ -30,7 +32,9 @@ const io: StorageProvider = {
 	},
 
 	save: (ctx) => {
-		miLocalStorage.setItem('preferences', JSON.stringify(ctx.profile));
+		const snapshot = JSON.stringify(ctx.profile);
+		miLocalStorage.setItem('preferences', snapshot);
+		loadedSnapshot = snapshot;
 	},
 
 	cloudGet: async (ctx) => {
@@ -86,15 +90,16 @@ const io: StorageProvider = {
 	},
 
 	cloudGetBulk: async (ctx) => {
-		// TODO: 値の取得を1つのリクエストで済ませたい(バックエンド側でAPIの新設が必要)
-		const fetchings = ctx.needs.map(need => io.cloudGet(need).then(res => [need.key, res] as const));
-		const cloudDatas = await Promise.all(fetchings);
-
-		const res = {} as Partial<Record<string, any>>;
-		for (const cloudData of cloudDatas) {
-			if (cloudData[1] != null) {
-				res[cloudData[0]] = cloudData[1].value;
-			}
+		const entries = await misskeyApi<Record<string, unknown>>('i/registry/get-all', {
+			scope: ['client', 'preferences', 'sync'],
+		}, undefined, AbortSignal.timeout(15000));
+		const res: Partial<Record<string, any>> = {};
+		for (const { key, scope } of ctx.needs) {
+			const rows = entries[syncGroup + ':' + key];
+			if (!Array.isArray(rows)) continue;
+			const row = rows.find(item => Array.isArray(item) && item.length === 2 &&
+				item[0] != null && typeof item[0] === 'object' && !Array.isArray(item[0]) && isSameScope(item[0], scope));
+			if (row) res[key] = row[1];
 		}
 
 		return res;
@@ -104,16 +109,22 @@ const io: StorageProvider = {
 export const prefer = new PreferencesManager(io, $i);
 
 onAppResume(() => {
+	reconcilePreferences();
 	if ($i && matchesSession($i, () => miLocalStorage.getItemAsJson('account'))) {
 		void prefer.refreshSyncedPreferences();
 	}
 });
 
 //#region タブ間同期
-let latestPreferencesUpdate: {
-	tabId: string;
-	timestamp: number;
-} | null = null;
+// A BroadcastChannel message may arrive before localStorage in another process.
+// Keep compatibility with older tabs and reconcile once per stored snapshot.
+function reconcilePreferences() {
+	if (miLocalStorage.getItem('preferences') !== loadedSnapshot) prefer.reloadProfile();
+}
+
+window.addEventListener('storage', event => {
+	if (event.key === 'preferences' && event.storageArea === window.localStorage) reconcilePreferences();
+});
 
 const preferencesChannel = new BroadcastChannel<{
 	type: 'preferencesUpdate';
@@ -122,14 +133,10 @@ const preferencesChannel = new BroadcastChannel<{
 }>('preferences');
 
 function broadcastPreferences() {
-	latestPreferencesUpdate = {
-		tabId: TAB_ID,
-		timestamp: Date.now(),
-	};
 	preferencesChannel.postMessage({
 		type: 'preferencesUpdate',
 		tabId: TAB_ID,
-		timestamp: latestPreferencesUpdate.timestamp,
+		timestamp: Date.now(),
 	});
 }
 
@@ -138,18 +145,7 @@ prefer.on('optionsChanged', broadcastPreferences);
 
 preferencesChannel.addEventListener('message', (ev) => {
 	const msg = ev.data;
-	if (msg.type === 'preferencesUpdate') {
-		if (msg.tabId === TAB_ID) return;
-		if (latestPreferencesUpdate != null) {
-			if (msg.timestamp <= latestPreferencesUpdate.timestamp) return;
-		}
-		prefer.reloadProfile();
-		if (_DEV_) console.log('prefer:received update from other tab');
-		latestPreferencesUpdate = {
-			tabId: msg.tabId,
-			timestamp: msg.timestamp,
-		};
-	}
+	if (msg.type === 'preferencesUpdate' && msg.tabId !== TAB_ID) reconcilePreferences();
 });
 //#endregion
 

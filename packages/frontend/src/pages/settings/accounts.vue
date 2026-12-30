@@ -25,7 +25,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</span>
 			<i class="ti ti-dots" aria-hidden="true"></i>
 		</button>
-		<button type="button" class="_button" :class="ui.row" @click="addExistingAccount">
+		<button type="button" class="_button" :class="ui.row" :aria-disabled="adding" @click="addExistingAccount">
 			<i class="ti ti-login-2" aria-hidden="true"></i>{{ labels.add }}
 		</button>
 		<SearchMarker :keywords="['logout', 'signout']" icon="ti ti-power">
@@ -89,7 +89,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 								<div class="_gaps_m">
 									<FormInfo warn>{{ i18n.ts._accountDelete.mayTakeTime }}</FormInfo>
-									<FormInfo>{{ i18n.ts._accountDelete.sendEmail }}</FormInfo>
+									<FormInfo v-if="instance.enableEmail && $i.emailVerified && $i.email">{{ i18n.ts._accountDelete.sendEmail }}</FormInfo>
 									<MkButton v-if="!$i.isDeleted" danger @click="deleteAccount"><SearchText>{{ i18n.ts._accountDelete.requestAccountDelete }}</SearchText></MkButton>
 									<MkButton v-else disabled>{{ i18n.ts._accountDelete.inProgress }}</MkButton>
 								</div>
@@ -115,7 +115,7 @@ import { signout } from '@/signout.js';
 import MkFolder from '@/components/MkFolder.vue';
 import MkButton from '@/components/MkButton.vue';
 import { prefer } from '@/preferences.js';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import AccountPanel from './account-panel.vue';
 import ui from './account.module.scss';
 import { ensureSignin } from '@/i.js';
@@ -205,13 +205,17 @@ function showMenu(account: Account, ev: MouseEvent) {
 	}], ev.currentTarget ?? ev.target);
 }
 
-function addExistingAccount() {
-	if (!checkSession()) return;
-	getAccountWithSigninDialog().then((res) => {
-		if (res != null) {
-			os.success();
-		}
-	});
+const adding = ref(false);
+
+async function addExistingAccount() {
+	if (adding.value || !checkSession()) return;
+	adding.value = true;
+	try {
+		const account = await getAccountWithSigninDialog();
+		if (account && checkSession()) os.success();
+	} finally {
+		adding.value = false;
+	}
 }
 
 definePage(() => ({ title: prefs.accountHub, icon: 'ti ti-user-share' }));

@@ -37,6 +37,7 @@ type Scope = Partial<{
 
 type ValueMeta = Partial<{
 	sync: boolean;
+	pendingSync: { id: string; started: number };
 }>;
 
 type PrefRecord<K extends keyof PREF> = [scope: Scope, value: ValueOf<K>, meta: ValueMeta];
@@ -149,6 +150,12 @@ function createEmptyProfile(): PossiblyNonNormalizedPreferencesProfile {
 	};
 }
 
+function normalizeDataSaver(saved: unknown) {
+	const defaults = getInitialPrefValue('dataSaver');
+	if (typeof saved !== 'object' || saved === null || Array.isArray(saved)) return defaults;
+	return { ...defaults, ...saved };
+}
+
 function normalizePreferences(preferences: PossiblyNonNormalizedPreferencesProfile['preferences'], account: { id: string } | null): PreferencesProfile['preferences'] {
 	const data = {} as Record<string, [scope: Scope, value: any, meta: ValueMeta][]>;
 	for (const key in PREF_DEF) {
@@ -183,6 +190,11 @@ function normalizePreferences(preferences: PossiblyNonNormalizedPreferencesProfi
 				continue;
 			}
 
+			if (key === 'dataSaver') {
+				data[key] = records.map(([scope, value, meta]) => [scope, normalizeDataSaver(value), meta]);
+				continue;
+			}
+
 			data[key] = key === 'lightTheme' || key === 'darkTheme'
 				? records.map(([scope, value, meta]) => [scope, migrateSelectedTheme(key, value), meta])
 				: records;
@@ -198,7 +210,6 @@ function normalizePreferences(preferences: PossiblyNonNormalizedPreferencesProfi
 export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 	private io: StorageProvider;
 	private readonly cloudWrites = new Map<keyof PREF, Promise<void>>();
-	private readonly failedWrites = new Set<keyof PREF>();
 	private readonly revisions = new Map<keyof PREF, number>();
 	private readonly enabling = new Set<keyof PREF>();
 	private readonly optionsVersion = ref(0);
@@ -301,20 +312,28 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 		}
 
 		record[1] = v;
+		// Include the write in the very first snapshot other tabs see.
+		const pending = record[2].sync ? { id: genId(), started: Date.now() } : null;
+		if (pending) record[2].pendingSync = pending;
 		_save();
 
-		if (record[2].sync) {
-			// Serialize updates to the same registry key. A late response must not
-			// overwrite a more recent toggle, or replay it after sync was disabled.
-			const write: Promise<void> = (this.cloudWrites.get(key) ?? Promise.resolve()).then(async () => {
+		if (pending) {
+			const isCurrent = () => {
 				const current = this.getMatchedRecordOf(key);
-				if (!current[2].sync || !isSameScope(current[0], record[0]) || !deepEqual(current[1], v)) return;
+				return current[2].pendingSync?.id === pending.id && current[2].sync &&
+					isSameScope(current[0], record[0]) && deepEqual(current[1], v);
+			};
+			// Serialize writes and only acknowledge the revision that was sent.
+			const write: Promise<void> = (this.cloudWrites.get(key) ?? Promise.resolve()).then(async () => {
+				if (!isCurrent()) return;
 				await this.io.cloudSet({ key, scope: record[0], value: v });
-				this.failedWrites.delete(key);
+				if (!isCurrent()) return;
+				delete this.getMatchedRecordOf(key)[2].pendingSync;
+				this.saveOptions();
 			}).catch(() => {
-				if (this.cloudWrites.get(key) !== write) return;
-				this.failedWrites.add(key);
-				os.toast(i18n.ts.syncBetweenDevices + ' · ' + i18n.ts.error);
+				if (this.cloudWrites.get(key) !== write || !isCurrent()) return;
+				this.disableSync(key);
+				os.toast(i18n.ts._communityPreferences.syncPaused);
 			}).finally(() => {
 				if (this.cloudWrites.get(key) === write) this.cloudWrites.delete(key);
 			});
@@ -385,7 +404,17 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 		for (const _key in PREF_DEF) {
 			const key = _key as keyof PREF;
 			const record = this.getMatchedRecordOf(key);
-			if (record[2].sync && !this.cloudWrites.has(key) && !this.failedWrites.has(key)) {
+			const pending = record[2].pendingSync;
+			if (pending) {
+				// The writer may have closed. Never replace an unacknowledged local
+				// edit with a cloud copy, even after both 15s requests timed out.
+				if (!this.cloudWrites.has(key) && Math.abs(Date.now() - pending.started) > 60_000) {
+					this.disableSync(key);
+					os.toast(i18n.ts._communityPreferences.syncPaused);
+				}
+				continue;
+			}
+			if (record[2].sync && !this.cloudWrites.has(key)) {
 				needs.push({
 					key,
 					scope: record[0],
@@ -404,6 +433,9 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 		// Keep local settings when offline or if a newer tab has reloaded the profile.
 		if (cloudValues == null || sequence !== this.cloudRead || profile !== this.profile) return;
 		let changed = false;
+		if (Object.hasOwn(cloudValues, 'dataSaver')) {
+			cloudValues.dataSaver = normalizeDataSaver(cloudValues.dataSaver);
+		}
 		for (const key of ['lightTheme', 'darkTheme'] as const) {
 			if (cloudValues[key] != null) cloudValues[key] = migrateSelectedTheme(key, cloudValues[key] as ValueOf<typeof key>);
 		}
@@ -422,7 +454,7 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 			}
 		}
 
-		if (changed) this.save();
+		if (changed) this.saveOptions();
 		if (_DEV_) console.log('cloud fetch completed');
 	}
 
@@ -598,17 +630,20 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 		if (!this.isSyncEnabled(key) && !this.enabling.has(key)) return;
 
 		const record = this.getMatchedRecordOf(key);
+		delete record[2].pendingSync;
 		delete record[2].sync;
-		this.failedWrites.delete(key);
 		this.revisions.set(key, (this.revisions.get(key) ?? 0) + 1);
 		this.saveOptions();
 	}
 
+	public get profileName() {
+		void this.optionsVersion.value;
+		return this.profile.name;
+	}
+
 	public renameProfile(name: string) {
 		this.profile.name = name;
-		// TODO: バックアップのキーが名前ベースであることを考えると名前=IDであるから、idも再生成する方が自然かもしれない
-		// (将来名前ではなくIDをキーにするようになったとした場合、名前を変えたのにバックアップのキーが変わらないことになってしまう)
-		this.save();
+		this.saveOptions();
 	}
 
 	public reloadProfile() {

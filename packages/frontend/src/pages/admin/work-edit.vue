@@ -26,7 +26,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<p v-if="!valid" role="alert" :class="$style.error">{{ kp.invalidEdit }}</p>
 	<div class="_buttons">
 		<MkButton rounded :disabled="busy" @click="emit('cancel')">{{ i18n.ts.cancel }}</MkButton>
-		<MkButton primary rounded :disabled="busy || !valid" @click="save">{{ i18n.ts.save }}</MkButton>
+		<MkButton primary rounded :disabled="busy || !valid || !dirty" @click="save">{{ i18n.ts.save }}</MkButton>
 	</div>
 </div>
 </template>
@@ -53,6 +53,7 @@ const shownKeys = keys.filter(key => key !== 'total' || ['anime', 'tv'].includes
 const draft = reactive({ title: original.title, aliases: original.aliases, mediaInfo: original.mediaInfo, cover: original.cover, description: original.description, year: original.year, total: original.total });
 const locks = reactive(new Set(props.row.lockedFields));
 const busy = ref(false);
+const dirty = computed(() => keys.some(key => changed(key) || locks.has(key) !== props.row.lockedFields.includes(key)));
 const valid = computed(() => {
 	if (!draft.title.trim() || Array.from(draft.description).length > 1200) return false;
 	if (![draft.year, draft.total].every(n => Number.isInteger(n) && n >= 0 && n <= 9999)) return false;
@@ -79,7 +80,7 @@ function toggle(key: Key) {
 }
 
 async function save() {
-	if (!valid.value || busy.value) return;
+	if (!dirty.value || !valid.value || busy.value) return;
 	busy.value = true;
 	try {
 		await misskeyApi('admin/update-work', {

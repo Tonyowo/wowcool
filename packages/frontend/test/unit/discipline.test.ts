@@ -55,3 +55,16 @@ test('active restrictions and report history do not offer a second action', asyn
 	await report.findByText(i18n.ts._discipline.empty);
 	expect(report.queryByText(i18n.ts.createNew)).toBeNull();
 });
+
+test('retry after a failed history page keeps existing records and the same cursor', async () => {
+	const first = Array.from({ length: 20 }, (_, i) => ({ id: String(i), reason: 'entry ' + i, kind: 'warn' }));
+	api.mockResolvedValueOnce(first).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([{ id: '20', reason: 'older entry', kind: 'warn' }]);
+	const page = view();
+	await fireEvent.click(await page.findByText(i18n.ts.loadMore));
+	await page.findByText(i18n.ts.retry);
+	expect(page.queryByText(i18n.ts.loadMore)).toBeNull();
+	await fireEvent.click(page.getByText(i18n.ts.retry));
+	await page.findByText('older entry');
+	expect(page.getByText('entry 0')).toBeTruthy();
+	expect(api.mock.calls[2][1]).toMatchObject({ untilId: '19' });
+});

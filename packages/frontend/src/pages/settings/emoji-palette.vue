@@ -14,31 +14,39 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<span class="_link" :class="$style.preview">{{ i18n.ts.preview }}</span>
 	</button>
 	<SearchMarker :keywords="['emoji', 'picker', 'scale', 'size']">
-		<label :class="ui.choice"><SearchLabel>{{ i18n.ts._communityPreferences.size }}</SearchLabel>
-			<select v-model="emojiPickerScale">
-				<option v-for="size in emojiPickerScaleDef" :key="size.value" :value="size.value">{{ size.label }}</option>
-			</select>
-		</label>
+		<MkPreferenceContainer k="emojiPickerScale" :menuLabel="i18n.ts._communityPreferences.size">
+			<label :class="ui.choice"><SearchLabel>{{ i18n.ts._communityPreferences.size }}</SearchLabel>
+				<select v-model="emojiPickerScale">
+					<option v-for="size in emojiPickerScaleDef" :key="size.value" :value="size.value">{{ size.label }}</option>
+				</select>
+			</label>
+		</MkPreferenceContainer>
 	</SearchMarker>
-	<label :class="ui.toggle">{{ labels.recent }}<input v-model="showRecent" type="checkbox" role="switch"/></label>
+	<MkPreferenceContainer k="showRecentEmoji" :menuLabel="labels.recent">
+		<label :class="ui.toggle">{{ labels.recent }}<input v-model="showRecent" type="checkbox" role="switch"/></label>
+	</MkPreferenceContainer>
 	<h2 :class="ui.sectionTitle"><i class="ti ti-mood-happy" aria-hidden="true"></i>{{ labels.paletteUse }}</h2>
 	<SearchMarker :keywords="['main', 'palette']">
-		<label :class="ui.choice"><SearchLabel>{{ i18n.ts._communityPreferences.common }}</SearchLabel>
-			<select v-model="emojiPaletteForMain">
-				<option :value="null">{{ i18n.ts.auto }}</option>
-				<option v-for="palette in prefer.r.emojiPalettes.value" :key="palette.id" :value="palette.id">{{ palette.name || i18n.ts.noName }} · {{ palette.emojis.filter(item => item && item !== '\n').length }}</option>
-			</select>
-		</label>
+		<MkPreferenceContainer k="emojiPaletteForMain" :menuLabel="i18n.ts._communityPreferences.common">
+			<label :class="ui.choice"><SearchLabel>{{ i18n.ts._communityPreferences.common }}</SearchLabel>
+				<select v-model="emojiPaletteForMain">
+					<option :value="null">{{ i18n.ts.auto }}</option>
+					<option v-for="palette in prefer.r.emojiPalettes.value" :key="palette.id" :value="palette.id">{{ palette.name || i18n.ts.noName }} · {{ palette.emojis.filter(item => item && item !== '\n').length }}</option>
+				</select>
+			</label>
+		</MkPreferenceContainer>
 	</SearchMarker>
 	<SearchMarker :keywords="['reaction', 'palette']">
-		<label :class="ui.choice"><SearchLabel>{{ i18n.ts._communityPreferences.reactions }}</SearchLabel>
-			<select v-model="emojiPaletteForReaction">
-				<option :value="null">{{ i18n.ts.auto }}</option>
-				<option v-for="palette in prefer.r.emojiPalettes.value" :key="palette.id" :value="palette.id">{{ palette.name || i18n.ts.noName }} · {{ palette.emojis.filter(item => item && item !== '\n').length }}</option>
-			</select>
-		</label>
+		<MkPreferenceContainer k="emojiPaletteForReaction" :menuLabel="i18n.ts._communityPreferences.reactions">
+			<label :class="ui.choice"><SearchLabel>{{ i18n.ts._communityPreferences.reactions }}</SearchLabel>
+				<select v-model="emojiPaletteForReaction">
+					<option :value="null">{{ i18n.ts.auto }}</option>
+					<option v-for="palette in prefer.r.emojiPalettes.value" :key="palette.id" :value="palette.id">{{ palette.name || i18n.ts.noName }} · {{ palette.emojis.filter(item => item && item !== '\n').length }}</option>
+				</select>
+			</label>
+		</MkPreferenceContainer>
 	</SearchMarker>
-	<p :class="ui.hint">{{ labels.instant }}</p>
+	<p :class="ui.hint">{{ labels.syncHint }}</p>
 	<SearchMarker v-slot="editor" :label="i18n.ts._simpleSettings.palette">
 		<details :class="ui.details" :open="editor.isParentOfTarget">
 			<summary>{{ i18n.ts._simpleSettings.palette }}</summary>
@@ -106,13 +114,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 		</details>
 	</SearchMarker>
-	<details :class="ui.details">
-		<summary>{{ i18n.ts.syncBetweenDevices }}</summary>
-		<MkPreferenceContainer k="emojiPaletteForMain" :menuLabel="i18n.ts._communityPreferences.common"><span>{{ i18n.ts._communityPreferences.common }}</span></MkPreferenceContainer>
-		<MkPreferenceContainer k="emojiPaletteForReaction" :menuLabel="i18n.ts._communityPreferences.reactions"><span>{{ i18n.ts._communityPreferences.reactions }}</span></MkPreferenceContainer>
-		<MkPreferenceContainer k="emojiPickerScale" :menuLabel="i18n.ts._communityPreferences.size"><span>{{ i18n.ts._communityPreferences.size }}</span></MkPreferenceContainer>
-		<MkPreferenceContainer k="showRecentEmoji" :menuLabel="labels.recent"><span>{{ labels.recent }}</span></MkPreferenceContainer>
-	</details>
 </SearchMarker>
 </template>
 

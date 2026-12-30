@@ -87,3 +87,19 @@ test('sign out requires confirmation and the same active account', async () => {
 	await fireEvent.click(button);
 	expect(actions.signout).toHaveBeenCalledOnce();
 });
+
+test('repeated activation opens only one sign-in dialog and cancel permits another attempt', async () => {
+	let cancel!: () => void;
+	actions.getAccountWithSigninDialog.mockReturnValueOnce(new Promise(resolve => {
+		cancel = () => resolve(null);
+	})).mockResolvedValue(null);
+	const page = render(Accounts, { global });
+	const add = page.getByText(i18n.ts._communityAccount.add);
+	await fireEvent.click(add);
+	await fireEvent.click(add);
+	expect(actions.getAccountWithSigninDialog).toHaveBeenCalledOnce();
+	cancel();
+	await Promise.resolve();
+	await fireEvent.click(add);
+	expect(actions.getAccountWithSigninDialog).toHaveBeenCalledTimes(2);
+});

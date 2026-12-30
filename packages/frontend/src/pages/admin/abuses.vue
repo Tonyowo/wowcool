@@ -9,7 +9,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<section class="_panel _gaps" :class="$style.overview" :aria-label="labels.panel">
 			<div :class="$style.heading">
 				<h2>{{ labels.panel }}</h2>
-				<MkA class="_link" to="/admin/appeals">{{ i18n.ts._discipline.pending }}</MkA>
 				<MkA v-if="iAmAdmin" to="/admin/abuse-report-notification-recipient" class="_link">{{ i18n.ts.notificationSetting }}</MkA>
 			</div>
 			<div :class="$style.tasks">
@@ -167,6 +166,7 @@ onDeactivated(() => { active = false; });
 
 function selectQueue(key: 'unresolved' | 'reviewable') {
 	expanded.value = false;
+	resetOrigins();
 	state.value = key;
 }
 
@@ -186,8 +186,9 @@ async function resolved(reportId: string) {
 	// Keep other open forms mounted, including any unsaved reasons.
 	const current = paginator.items.value.find(item => item.id === reportId);
 	if (!current) return;
-	const [updated] = await misskeyApi('admin/abuse-user-reports', { reportId }).catch(() => []);
-	if (!paginator.items.value.includes(current)) return;
+	const reports = await misskeyApi('admin/abuse-user-reports', { reportId }).catch(() => null);
+	if (!reports || !paginator.items.value.includes(current)) return;
+	const [updated] = reports;
 	if (updated) {
 		paginator.updateItem(reportId, () => updated);
 	} else {

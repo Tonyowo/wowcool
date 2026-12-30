@@ -11,7 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div :class="$style.menu">
 		<i v-if="isSyncEnabled" class="ti ti-cloud-cog" aria-hidden="true"></i>
 		<i v-if="isAccountOverrided" class="ti ti-user-cog" aria-hidden="true"></i>
-		<button class="_button" :aria-label="props.menuLabel ?? i18n.ts.more" :aria-description="statusDescription" type="button" aria-haspopup="menu" @click="showMenu($event)"><i class="ti ti-dots" aria-hidden="true"></i></button>
+		<button class="_button" :aria-label="props.menuLabel ? props.menuLabel + ' · ' + i18n.ts.more : i18n.ts.more" :title="statusDescription ?? i18n.ts.more" :aria-description="statusDescription" type="button" aria-haspopup="menu" @click="showMenu($event)"><i class="ti ti-dots" aria-hidden="true"></i></button>
 	</div>
 </div>
 </template>
@@ -83,5 +83,14 @@ function showMenu(ev: PointerEvent, contextmenu?: boolean) {
 
 .root.sync {
 	align-items: center;
+	border-bottom: 1px solid var(--MI_THEME-divider);
+
+	.body > label {
+		border-bottom: none;
+	}
+
+	.menu {
+		margin-inline-start: 2px;
+	}
 }
 </style>

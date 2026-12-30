@@ -17589,6 +17589,10 @@ export interface Locale extends ILocale {
          */
         "testBody": string;
         /**
+         * このリストは別の画面で更新されました。入力内容をコピーしてから再読み込みしてください。
+         */
+        "listChanged": string;
+        /**
          * 登録にはメール認証が必要です。メール送信設定を確認してください。
          */
         "mailLock": string;
@@ -18526,6 +18530,30 @@ export interface Locale extends ILocale {
          * 端末ごとに有効にしてください。ライト・ダークモードは端末別に設定できます。
          */
         "syncColorHint": string;
+        /**
+         * 変更は自動保存されます。各項目の「···」でデバイス間の同期を設定できます。
+         */
+        "syncHint": string;
+        /**
+         * この端末に保存しました。この項目の同期を再度有効にして設定を確認してください。
+         */
+        "syncPaused": string;
+        /**
+         * 今すぐクラウドにバックアップ
+         */
+        "backupNow": string;
+        /**
+         * 別の端末でテーマや表示設定などを復元できます。ログイン中のアカウント、投稿、チャット履歴は含みません。
+         */
+        "backupScope": string;
+        /**
+         * バックアップ名
+         */
+        "backupName": string;
+        /**
+         * 初回バックアップ時に設定
+         */
+        "firstName": string;
         /**
          * 設定名の変更・インポート・エクスポート
          */

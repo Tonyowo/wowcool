@@ -429,3 +429,42 @@ test('turning on automatic backup protects an existing snapshot and requires a s
 	await waitFor(() => expect(set).toHaveBeenCalledWith('enablePreferencesAutoCloudBackup', true));
 	await page.findByRole('button', { name: i18n.ts.restore + ' desktop' });
 });
+
+test('backups omit the device login index and old backups cannot replace it', async () => {
+	const local = [[{}, [['local', { id: 'here', username: 'alice' }]], {}]];
+	const foreign = [[{}, [['remote', { id: 'there', username: 'bob' }]], {}]];
+	Object.assign(profile.preferences, { accounts: local });
+	try {
+		api.mockRejectedValueOnce({ code: 'NO_SUCH_KEY' }).mockResolvedValueOnce(undefined);
+		await expect(backupCurrentProfile()).resolves.toBe(true);
+		expect(api.mock.lastCall?.[1].value.preferences).not.toHaveProperty('accounts');
+		confirm.mockResolvedValueOnce({ canceled: false });
+		api.mockResolvedValueOnce({ ...profile, preferences: { ...profile.preferences, accounts: foreign } });
+		await restoreFromCloudBackup(profile.name);
+		expect(save).toHaveBeenCalledWith('preferences', profile);
+		expect(profile.preferences).toHaveProperty('accounts', local);
+	} finally {
+		Reflect.deleteProperty(profile.preferences, 'accounts');
+	}
+});
+
+test('a malformed data saver cannot replace the active settings', async () => {
+	confirm.mockResolvedValueOnce({ canceled: false });
+	api.mockResolvedValueOnce({ ...profile, preferences: { dataSaver: [[{}, { media: 'false' }, {}]] } });
+	await restoreFromCloudBackup(profile.name);
+	expect(save).not.toHaveBeenCalled();
+	expect(reload).not.toHaveBeenCalled();
+});
+
+test('a backup preserves the local value without copying an unfinished sync to the next device', async () => {
+	const meta = { sync: true, pendingSync: { id: 'local', started: Date.now() } };
+	Object.assign(profile.preferences, { animation: [[{}, false, meta]] });
+	try {
+		api.mockRejectedValueOnce({ code: 'NO_SUCH_KEY' }).mockResolvedValueOnce(undefined);
+		await expect(backupCurrentProfile()).resolves.toBe(true);
+		expect(api.mock.lastCall?.[1].value.preferences.animation).toEqual([[{}, false, {}]]);
+		expect(profile.preferences.animation[0][2]).toEqual(meta);
+	} finally {
+		Object.assign(profile.preferences, { animation: [[{}, true, {}]] });
+	}
+});

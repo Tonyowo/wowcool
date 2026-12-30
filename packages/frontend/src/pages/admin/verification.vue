@@ -13,18 +13,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</header>
 		<section v-else class="_panel _gaps_s" :class="$style.panel">
 			<small>{{ labels.help }}</small>
-			<details :class="$style.guide">
-				<summary><i class="ti ti-badge-cc" aria-hidden="true"></i> {{ i18n.ts._communityPanel.subtitleGrant }}</summary>
-				<small>{{ i18n.ts._subtitles.help }}</small>
-			</details>
+			<div :class="$style.guide" role="group" :aria-label="i18n.ts.filter">
+				<button class="_button" :aria-pressed="!subtitlesOnly" :disabled="locked" @click="changeList(false)">{{ term ? i18n.ts.all : labels.list }}</button>
+				<button class="_button" :aria-pressed="subtitlesOnly" :disabled="locked" @click="changeList(true)"><i class="ti ti-badge-cc" aria-hidden="true"></i> {{ i18n.ts._communityPanel.subtitleGrant }}</button>
+			</div>
 			<form :class="$style.search" @submit.prevent="search">
 				<MkInput v-model="query" :ariaLabel="labels.search" type="search" :disabled="locked" :maxLength="64"><template #label>{{ labels.search }}</template></MkInput>
 				<MkButton rounded primary type="submit" :disabled="locked">{{ i18n.ts.search }}</MkButton>
 			</form>
 		</section>
-		<header v-if="userId == null" :class="$style.heading">
-			<strong>{{ term ? i18n.ts.search + ' · @' + term : labels.list }}</strong>
-			<button v-if="term" class="_textButton" :disabled="locked" @click="query = ''; search()">{{ labels.list }}</button>
+		<header v-if="userId == null && term" :class="$style.heading">
+			<strong>{{ i18n.ts.search }} · @{{ term }}</strong>
+			<button class="_textButton" :disabled="locked" @click="query = ''; search()">{{ i18n.ts.reset }}</button>
 		</header>
 		<MkError v-if="failed" @retry="load(true)"/>
 		<MkLoading v-else-if="loading"/>
@@ -45,9 +45,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<button v-else-if="editing !== user.id" class="_button" :class="$style.action" :disabled="locked" @click="edit(user)">{{ user.verification ? labels.edit : labels.grant }}</button>
 				</div>
 				<div v-if="user.verification && editing !== user.id" :class="$style.badge">
-					<span><MkVerification :kind="user.verification.kind"/> {{ labels[user.verification.kind] }} ·</span>
+					<span>{{ labels[user.verification.kind] }} ·</span>
 					<span :class="$style.identities">{{ displayVerification(user.verification.kind, user.verification.description) }}</span>
-					<span v-if="user.canPublishSubtitles" :class="$style.granted"><i class="ti ti-badge-cc" aria-hidden="true"></i> {{ i18n.ts._subtitles.permission }}</span>
+					<span v-if="user.canPublishSubtitles && (!subtitlesOnly || userId != null)" :class="$style.granted"><i class="ti ti-badge-cc" aria-hidden="true"></i> {{ i18n.ts._subtitles.permission }}</span>
 				</div>
 				<form v-if="editing === user.id" class="_gaps_s" :class="$style.form" @submit.prevent="save(user)">
 					<small v-if="userId != null">{{ labels.help }}</small>
@@ -102,6 +102,7 @@ const props = defineProps<{ userId?: string }>();
 const labels = i18n.ts._accountVerification;
 const kinds = ['personal', 'organization', 'official'] as const;
 const kind = ref<typeof kinds[number]>('personal');
+const subtitlesOnly = ref(false);
 const query = ref('');
 const term = ref('');
 const rows = shallowRef<entities.UserDetailed[]>([]);
@@ -121,9 +122,15 @@ const busy = computed(() => loading.value || saving.value);
 const locked = computed(() => busy.value || !!editing.value);
 let session = 0;
 
+function changeList(value: boolean) {
+	if (locked.value || subtitlesOnly.value === value) return;
+	subtitlesOnly.value = value;
+	search();
+}
+
 function search() {
 	if (locked.value) return;
-	term.value = query.value.trim().replace(/^@/, '');
+	term.value = query.value.trim().replace(/^[@＠]/u, '').trim();
 	offset.value = 0;
 	void load();
 }
@@ -150,7 +157,7 @@ async function load(openEditor = false) {
 		}
 
 		const users = await misskeyApi('admin/show-users', {
-			origin: 'local', state: term.value ? 'all' : 'verified', username: term.value || undefined,
+			origin: 'local', state: subtitlesOnly.value ? 'subtitlePublishers' : term.value ? 'all' : 'verified', username: term.value || undefined,
 			limit: limit + 1, offset: offset.value, sort: '+createdAt',
 		}, undefined, AbortSignal.timeout(15000));
 		if (current !== session) return;
@@ -196,9 +203,11 @@ async function save(user: entities.UserDetailed, revoke = false) {
 	try {
 		const question = i18n.tsx._accountVerification.question({ user: user.username });
 		const subtitleAccess = !revoke && kind.value !== 'official' && grant.value;
-		const text = user.canPublishSubtitles && !subtitleAccess ? question + '\n' + labels.subtitleWarning : question;
+		let text = question;
+		if (user.canPublishSubtitles && !subtitleAccess) text += '\n' + labels.subtitleWarning;
+		if (!user.canPublishSubtitles && subtitleAccess) text += '\n' + i18n.ts._subtitles.permission;
 		const title = revoke ? labels.revoke : labels[kind.value] + ' · ' + encoded.value;
-		if ((await os.confirm({ type: 'warning', title, text })).canceled || current !== session || !available(user)) return;
+		if ((await os.confirm({ type: 'warning', title, text, plainText: true })).canceled || current !== session || !available(user)) return;
 		try {
 			await os.apiWithDialog('admin/update-verification', {
 				userId: user.id, kind: revoke ? 'revoke' : kind.value, description: revoke ? '' : encoded.value,
@@ -265,13 +274,20 @@ definePage(() => ({ title: labels.title, icon: 'ti ti-rosette-discount-check' })
 		&[aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--MI_THEME-accent); }
 	}
 }
-.guide summary {
-	cursor: pointer;
-	min-height: var(--MI-touchTarget);
-	box-sizing: border-box;
-	line-height: 24px;
-	color: var(--MI_THEME-accent);
-	padding-block: 10px;
+.guide {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	> button {
+		min-height: var(--MI-touchTarget);
+		padding: 6px 10px;
+		border-radius: 24px;
+		&[aria-pressed=true] {
+			color: var(--MI_THEME-accent);
+			background: var(--MI_THEME-accentedBg);
+			font-weight: 600;
+		}
+	}
 }
 
 .granted {

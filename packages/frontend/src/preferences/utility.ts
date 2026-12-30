@@ -4,7 +4,6 @@
  */
 
 import type { MenuItem } from '@/types/menu.js';
-import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
 import { i18n } from '@/i18n.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { prefer } from '@/preferences.js';
@@ -93,16 +92,6 @@ export function getPreferencesProfileMenu(): MenuItem[] {
 		},
 	}];
 
-	if (prefer.s.devMode) {
-		menu.push({
-			text: 'Copy profile as text',
-			icon: 'ti ti-clipboard',
-			action: () => {
-				copyToClipboard(JSON.stringify(prefer.profile, null, '\t'));
-			},
-		});
-	}
-
 	return menu;
 }
 
@@ -132,13 +121,28 @@ async function renameProfile() {
 	}
 }
 
+// Sign-in sessions live on this device. Copying their index creates
+// unusable account switcher entries on a different device.
+function portableProfile() {
+	const preferences = { ...prefer.profile.preferences };
+	Reflect.deleteProperty(preferences, 'accounts');
+	// A backup cannot follow an in-flight write on the source device.
+	for (const [key, records] of Object.entries(preferences)) {
+		if (!records.some(([, , meta]) => meta.pendingSync)) continue;
+		const copy = records.map(([scope, value, meta]) => [scope, value, meta.pendingSync ? {} : meta]);
+		Reflect.set(preferences, key, copy);
+	}
+	return { ...prefer.profile, preferences };
+}
+
 function exportCurrentProfile() {
-	const p = prefer.profile;
+	const p = portableProfile();
 	const txtBlob = new Blob([JSON.stringify(p)], { type: 'text/plain' });
 	const dummya = window.document.createElement('a');
 	dummya.href = URL.createObjectURL(txtBlob);
 	dummya.download = `${p.name || p.id}.misskeypreferences`;
 	dummya.click();
+	window.setTimeout(() => URL.revokeObjectURL(dummya.href), 1000);
 }
 
 function importProfile() {
@@ -213,7 +217,7 @@ export async function backupCurrentProfile(): Promise<boolean> {
 }
 
 function backupSnapshot() {
-	return { ...prefer.profile, backupWriter: writer() };
+	return { ...portableProfile(), backupWriter: writer() };
 }
 
 // PostgreSQL jsonb may reorder object keys. Preserve array order and the exact JSON data.
@@ -313,6 +317,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function validPreference(key: string, value: unknown) {
+	if (key === 'dataSaver') return isRecord(value) && Object.values(value).every(item => typeof item === 'boolean');
 	if (key === 'menu' || key === 'mutingEmojis') return Array.isArray(value) && value.every(item => typeof item === 'string');
 	if (key === 'accounts') return Array.isArray(value) && value.every(item => Array.isArray(item) && typeof item[0] === 'string' && isRecord(item[1]));
 	if (key === 'emojiPalettes') return Array.isArray(value) && value.every(item => isRecord(item) && Array.isArray(item.emojis) && item.emojis.every(emoji => typeof emoji === 'string'));
@@ -347,7 +352,7 @@ async function restoreProfile(name: string, read: () => Promise<unknown>, key?: 
 	try {
 		const profile = await read();
 		if (!activeAccount()) return;
-		if (!isRecord(profile) || !validProfile(profile, key)) {
+		if (!isRecord(profile) || !isRecord(profile.preferences) || !validProfile(profile, key)) {
 			await os.alert({ type: 'error', text: i18n.ts._preferencesBackups.cannotLoad });
 			return;
 		}
@@ -355,7 +360,10 @@ async function restoreProfile(name: string, read: () => Promise<unknown>, key?: 
 		const mustPause = store.s.enablePreferencesAutoCloudBackup && (key !== prefer.profile.name || profile.id !== prefer.profile.id ||
 			(profile.backupWriter != null && profile.backupWriter !== writer()));
 		if (mustPause && !pause && !await confirmPause(name, i18n.ts._preferencesBackup.restoreFromBackup)) return;
-		const restored = { ...profile };
+		const preferences = { ...profile.preferences };
+		delete preferences.accounts;
+		if (prefer.profile.preferences.accounts) preferences.accounts = prefer.profile.preferences.accounts;
+		const restored: Record<string, unknown> = { ...profile, preferences };
 		delete restored.backupWriter;
 		if (await changeBackup(mustPause, () => miLocalStorage.setItemAsJson('preferences', restored))) unisonReload();
 	} catch {
