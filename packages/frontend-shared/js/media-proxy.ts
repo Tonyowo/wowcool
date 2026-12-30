@@ -16,6 +16,7 @@ export class MediaProxy {
 	}
 
 	public getProxiedImageUrl(imageUrl: string, type?: 'preview' | 'emoji' | 'avatar', mustOrigin = false, noFallback = false): string {
+		if (imageUrl.startsWith(this.url + '/media/attachment/')) return imageUrl;
 		const localProxy = `${this.url}/proxy`;
 		let _imageUrl = imageUrl;
 
@@ -42,6 +43,8 @@ export class MediaProxy {
 
 	public getStaticImageUrl(baseUrl: string): string {
 		const u = baseUrl.startsWith('http') ? new URL(baseUrl) : new URL(baseUrl, this.url);
+
+		if (u.href.startsWith(this.url + '/media/attachment/')) return u.href;
 
 		if (u.href.startsWith(`${this.url}/emoji/`)) {
 			// もう既にemojiっぽそうだったらsearchParams付けるだけ

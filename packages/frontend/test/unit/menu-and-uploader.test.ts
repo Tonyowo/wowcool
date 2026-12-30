@@ -202,12 +202,12 @@ describe('menu and uploader regressions', () => {
 		assert.isEmpty(queue.items.value);
 	});
 
-	function renderUploadQueue(inlineUpload = true) {
+	function renderUploadQueue(inlineUpload = true, attachment = false) {
 		const signIn = vi.spyOn(account, 'ensureSignin').mockReturnValue({ policies: {} } as ReturnType<typeof account.ensureSignin>);
 		let queue!: ReturnType<typeof useUploader>;
 		render(defineComponent({
 			setup() {
-				queue = useUploader({ multiple: true, inlineUpload });
+				queue = useUploader({ multiple: true, inlineUpload, features: { attachment } });
 				return () => h('div');
 			},
 		}));
@@ -261,6 +261,22 @@ describe('menu and uploader regressions', () => {
 			assert.equal(getTransferName(item), 'custom.gif');
 		} finally {
 			input.mockRestore();
+		}
+	});
+
+	test('chat uploads opt into guarded storage before the user sends a message', async () => {
+		const send = vi.spyOn(drive, 'uploadFile').mockReturnValue({
+			filePromise: Promise.resolve({ id: 'uploaded' } as DriveFile), abort: vi.fn(),
+		});
+		try {
+			for (const chat of [true, false]) {
+				const queue = renderUploadQueue(false, chat);
+				queue.addFiles([new File(['a'], 'one.gif', { type: 'image/gif' })]);
+				await queue.upload();
+				assert.equal(send.mock.calls.at(-1)?.[1]?.postMedia, chat);
+			}
+		} finally {
+			send.mockRestore();
 		}
 	});
 

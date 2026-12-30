@@ -77,6 +77,7 @@ describe('NoteCreateService', () => {
 		const file: MiDriveFile = {
 			id: 'some-file-id',
 			mediaStorage: null,
+			guardAttachment: false,
 			mediaCleanupAt: null,
 			userId: null,
 			user: null,

@@ -164,6 +164,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				/>
 			</div>
 		</div>
+		<MkInfo v-if="attachmentCount && (visibility === 'followers' || visibility === 'specified' || privateAudience)" role="status">{{ i18n.ts._communityContent.attachmentPrivacy }}</MkInfo>
 		<MkPollEditor v-if="poll" v-model="poll" :readonly="isEditing" @destroyed="poll = null"/>
 		<MkInfo v-if="limitedRecipient || replyTargetNote?.canFederate">{{ effectiveLocalOnly ? i18n.ts._community.localOnly : i18n.ts._communityViewing.limited }}</MkInfo>
 		<MkInfo v-if="hasReplyVisibleContentInText">{{ !canAddReplyVisible ? i18n.ts._reviewUi.editLimit : instance.federation === 'none' ? i18n.ts._reviewUi.replyHint : i18n.ts.replyVisibleLocalOnly }}</MkInfo>

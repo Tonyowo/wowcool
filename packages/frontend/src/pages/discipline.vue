@@ -5,8 +5,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <PageWithHeader :actions="actions">
-	<div class="_spacer" style="--MI_SPACER-w: 700px;">
-		<MkDiscipline ref="panel"/>
+	<div class="_spacer _gaps" style="--MI_SPACER-w: 700px;">
+		<MkA v-if="recordId" class="_link" to="/my/discipline">{{ i18n.ts._discipline.allRecords }}</MkA>
+		<MkDiscipline :key="recordId" ref="panel" :recordId="recordId"/>
 	</div>
 </PageWithHeader>
 </template>
@@ -17,6 +18,7 @@ import MkDiscipline from '@/components/MkDiscipline.vue';
 import { definePage } from '@/page.js';
 import { i18n } from '@/i18n.js';
 
+defineProps<{ recordId?: string }>();
 const panel = useTemplateRef('panel');
 const actions = [{ icon: 'ti ti-refresh', text: i18n.ts.reload, handler: () => panel.value?.refresh() }];
 

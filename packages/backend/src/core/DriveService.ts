@@ -409,7 +409,7 @@ export class DriveService {
 			Key: key,
 			Body: stream,
 			ContentType: type,
-			CacheControl: 'max-age=31536000, immutable',
+			CacheControl: 'private, no-cache, must-revalidate',
 		} as PutObjectCommandInput;
 
 		if (filename) params.ContentDisposition = contentDisposition(
@@ -643,6 +643,7 @@ export class DriveService {
 		file.properties = properties;
 		file.blurhash = info.blurhash ?? null;
 		file.isLink = isLink;
+		file.guardAttachment = !!postMedia && user?.host === null && !isLink;
 		if (postMedia && user?.host === null && !isLink && !url && !uri && !folder &&
 			/^(image|video)\//.test(info.type.mime) && !await this.roleService.isModerator(user)) {
 			// A detach event starts the countdown. Never expire an upload solely by age.
@@ -650,7 +651,11 @@ export class DriveService {
 			file.mediaCleanupAt = new Date('9999-01-01T00:00:00Z');
 		}
 		file.requestIp = requestIp;
-		file.requestHeaders = requestHeaders;
+		// Upload diagnostics must never retain the media session, API credentials
+		// or the referring private conversation URL.
+		file.requestHeaders = requestHeaders == null ? null : Object.fromEntries(
+			Object.entries(requestHeaders).filter(([name]) => ['content-type', 'content-length', 'user-agent'].includes(name.toLowerCase())),
+		);
 		file.maybeSensitive = info.sensitive;
 		file.maybePorn = info.porn;
 		file.isSensitive = user

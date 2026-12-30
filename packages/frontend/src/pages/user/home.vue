@@ -172,6 +172,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { defineAsyncComponent, inject, computed, onMounted, onUnmounted, onActivated, onDeactivated, nextTick, watch, ref, useTemplateRef } from 'vue';
 import { profileHighlights } from './profile-highlights.js';
+import { profileContentKey } from './relationship-cache.js';
 import MyShortcuts from '../my.vue';
 import card from '../profile-card.module.scss';
 import feed from '../community-feed.module.scss';
@@ -260,7 +261,7 @@ const user = ref(props.user);
 const highlights = computed(() => profileHighlights(user.value));
 const extraFields = computed(() => user.value.fields.slice(highlights.value.length));
 // Refresh restricted media and posts only when the viewer's access changes.
-const visibilityKey = computed(() => [user.value.isFollowing, user.value.isBlocked].join(':'));
+const visibilityKey = computed(() => profileContentKey(user.value));
 const approved = ref(false);
 const scopeAllowsChat = computed(() => $i && canWriteInDirectChat({
 	user: user.value,

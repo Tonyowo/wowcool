@@ -17359,6 +17359,50 @@ export interface Locale extends ILocale {
     };
     "_discipline": {
         /**
+         * 対応記録を見る
+         */
+        "viewRecord": string;
+        /**
+         * すべての対応記録
+         */
+        "allRecords": string;
+        /**
+         * 異議が認められました
+         */
+        "accepted": string;
+        /**
+         * 元の決定が維持されました
+         */
+        "upheld": string;
+        /**
+         * 警告が届きました
+         */
+        "warningIssued": string;
+        /**
+         * 投稿が一時的に制限されました
+         */
+        "muted": string;
+        /**
+         * 投稿と交流が一時的に制限されました
+         */
+        "frozen": string;
+        /**
+         * 対応が取り消されました
+         */
+        "withdrawn": string;
+        /**
+         * 記録が変更されました。最新の状態を確認してください。
+         */
+        "changed": string;
+        /**
+         * 他の担当者がメモを更新しました。下の最新内容と照合してから保存してください。
+         */
+        "noteConflict": string;
+        /**
+         * 元の通報を見る
+         */
+        "originalReport": string;
+        /**
          * 通報された投稿・返信
          */
         "evidence": string;
@@ -21976,6 +22020,10 @@ export interface Locale extends ILocale {
          * ログイン試行が多すぎます。{seconds} 秒後に再試行してください。
          */
         "loginRetry": ParameterizedString<"seconds">;
+        /**
+         * 同じファイルを公開投稿でも使うと、公開投稿から閲覧できます。
+         */
+        "attachmentPrivacy": string;
         /**
          * 添付ファイルが利用できません。削除するか、再選択してください
          */

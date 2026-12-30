@@ -9,6 +9,7 @@ import { store } from '@/store.js';
 import { waiting } from '@/os.js';
 import { unisonReload } from '@/utility/unison-reload.js';
 import { clear } from '@/utility/idb-proxy.js';
+import { mediaSession } from '@/utility/media-session.js';
 import { $i } from '@/i.js';
 import { encodePushSubscriptionKey } from '@/utility/encode-push-subscription-key.js';
 
@@ -28,6 +29,7 @@ export async function signout(showWaiting = true) {
 	}
 
 	localStorage.clear();
+	await mediaSession();
 
 	const idbAbortController = new AbortController();
 	const timeout = window.setTimeout(() => idbAbortController.abort(), 5000);

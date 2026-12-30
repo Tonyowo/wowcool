@@ -43,6 +43,13 @@ export function reportedChat(comment: string, base: string) {
 	return { id, details: start === -1 ? '' : comment.slice(start + separator.length).trim() };
 }
 
+// Display structured chat reports without turning private message references into navigation.
+export function reportText(comment: string, base: string, reference: string) {
+	const chat = reportedChat(comment, base);
+	if (!chat) return comment;
+	return [comment.split('\n', 1)[0], reference + ' · ' + chat.id, chat.details].filter(Boolean).join('\n');
+}
+
 export function reportSummary(comment: string) {
 	const first = comment.split('\n', 1)[0].trim();
 	const separator = '\n-----\n';

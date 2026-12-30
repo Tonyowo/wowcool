@@ -595,6 +595,10 @@ export class NoteEntityService implements OnModuleInit {
 			this.hideNote(packed);
 		}
 
+		if (packed.files && note.userHost == null && (packed.user.requireSigninToViewContents || packed.privateAudience || packed.visibility === 'specified' || packed.visibility === 'followers')) {
+			packed.files = packed.files.map(file => this.driveFileEntityService.forAttachment(file, 'note', note.id));
+		}
+
 		return packed;
 	}
 

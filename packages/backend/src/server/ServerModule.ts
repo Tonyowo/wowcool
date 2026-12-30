@@ -7,6 +7,7 @@ import { Module } from '@nestjs/common';
 import { EndpointsModule } from '@/server/api/EndpointsModule.js';
 import { CoreModule } from '@/core/CoreModule.js';
 import { ApiCallService } from './api/ApiCallService.js';
+import { AttachmentAccessService } from './file/AttachmentAccessService.js';
 import { FileServerService } from './FileServerService.js';
 import { HealthServerService } from './HealthServerService.js';
 import { NodeinfoServerService } from './NodeinfoServerService.js';
@@ -66,6 +67,7 @@ import { SigninWithPasskeyApiService } from './api/SigninWithPasskeyApiService.j
 		HealthServerService,
 		UrlPreviewService,
 		ActivityPubServerService,
+		AttachmentAccessService,
 		FileServerService,
 		NodeinfoServerService,
 		ServerService,

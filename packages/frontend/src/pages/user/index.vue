@@ -54,7 +54,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import type { ShallowRef } from 'vue';
 import { defineAsyncComponent, computed, watch, ref, useTemplateRef, inject, watchEffect, onActivated, onDeactivated, onBeforeUnmount } from 'vue';
 import * as Misskey from 'misskey-js';
-import { useRelationshipRefresh } from './relationship-cache.js';
+import { profileContentKey, useRelationshipRefresh } from './relationship-cache.js';
 import feed from '../community-feed.module.scss';
 import MkProfileHeader from '@/components/MkProfileHeader.vue';
 import { instance } from '@/instance.js';
@@ -212,11 +212,18 @@ async function refreshUser(reloadTimeline = true): Promise<void> {
 let queued = false;
 
 function refreshProfile() {
-	if (!user.value || queued) return;
+	if (queued) return;
 	queued = true;
 	queueMicrotask(() => {
 		queued = false;
-		if (active.value) void refreshUser(false).catch(() => undefined);
+		if (!active.value) return;
+		if (user.value) {
+			subTimeline.value?.refreshRestrictedReplies();
+			void refreshUser(false).catch(() => undefined);
+		} else if (props.acct != null) {
+			// Invalidate the in-flight snapshot if the relationship changed during initial load.
+			fetchUser();
+		}
 	});
 }
 
@@ -228,7 +235,7 @@ if (me) {
 	useRelationshipRefresh(refreshProfile, true);
 }
 
-const visibilityKey = computed(() => [user.value?.isFollowing, user.value?.isBlocked, user.value?.isBlocking].join(':'));
+const visibilityKey = computed(() => profileContentKey(user.value));
 const allTabs = computed(() => user.value ? [{
 	key: 'home',
 	title: labels.posts,

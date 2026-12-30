@@ -3,10 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import type { AbuseUserReportsRepository } from '@/models/_.js';
-import { DI } from '@/di-symbols.js';
 import { ApiError } from '@/server/api/error.js';
 import { AbuseReportService } from '@/core/AbuseReportService.js';
 
@@ -15,9 +13,17 @@ export const meta = {
 
 	requireCredential: true,
 	requireModerator: true,
+	prohibitMoved: true,
+	limit: { duration: 60000, max: 60 },
 	kind: 'write:admin:resolve-abuse-user-report',
 
 	errors: {
+		noteChanged: {
+			message: 'The moderation note has changed.',
+			code: 'MODERATION_NOTE_CHANGED',
+			id: '6d7a2e63-139a-49c1-98e3-b1e303d09699',
+			httpStatusCode: 409,
+		},
 		noSuchAbuseReport: {
 			message: 'No such abuse report.',
 			code: 'NO_SUCH_ABUSE_REPORT',
@@ -32,27 +38,19 @@ export const paramDef = {
 	type: 'object',
 	properties: {
 		reportId: { type: 'string', format: 'misskey:id' },
-		moderationNote: { type: 'string' },
+		moderationNote: { type: 'string', maxLength: 8192, pattern: '^[^\\u0000]*$' },
+		previousNote: { type: 'string', maxLength: 8192 },
 	},
 	required: ['reportId'],
 } as const;
 
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
-	constructor(
-		@Inject(DI.abuseUserReportsRepository)
-		private abuseUserReportsRepository: AbuseUserReportsRepository,
-		private abuseReportService: AbuseReportService,
-	) {
+	constructor(private abuseReportService: AbuseReportService) {
 		super(meta, paramDef, async (ps, me) => {
-			const report = await this.abuseUserReportsRepository.findOneBy({ id: ps.reportId });
-			if (!report || report.targetUserId === me.id || report.reporterId === me.id) {
-				throw new ApiError(meta.errors.noSuchAbuseReport);
-			}
-
-			await this.abuseReportService.update(report.id, {
-				moderationNote: ps.moderationNote,
-			}, me);
+			const result = await this.abuseReportService.update(ps.reportId, ps, me);
+			if (result === 'unavailable') throw new ApiError(meta.errors.noSuchAbuseReport);
+			if (result === 'conflict') throw new ApiError(meta.errors.noteChanged);
 		});
 	}
 }

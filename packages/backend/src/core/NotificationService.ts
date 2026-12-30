@@ -212,7 +212,8 @@ export class NotificationService implements OnApplicationShutdown {
 			if (notification.type === 'receiveFollowRequest' && (await this.notificationReadService.hiddenIds(notifieeId, [notification])).size) return;
 
 			this.globalEventService.publishMainStream(notifieeId, 'unreadNotification', packed);
-			if (!inAppOnly.has(type)) {
+			// Keep account decisions off lock screens.
+			if (!inAppOnly.has(type) && !('disciplineId' in notification && notification.disciplineId)) {
 				this.pushNotificationService.pushNotification(notifieeId, 'notification', packed);
 			}
 		}, () => { /* aborted, ignore it */ }));

@@ -265,24 +265,24 @@ export class AbuseReportService {
 	@bindThis
 	public async update(
 		reportId: MiAbuseUserReport['id'],
-		params: {
-			moderationNote?: MiAbuseUserReport['moderationNote'];
-		},
+		params: { moderationNote?: string; previousNote?: string },
 		moderator: MiUser,
 	) {
-		const report = await this.abuseUserReportsRepository.findOneByOrFail({ id: reportId });
-
-		await this.abuseUserReportsRepository.update(report.id, {
-			moderationNote: params.moderationNote,
-		});
-
-		if (params.moderationNote != null && report.moderationNote !== params.moderationNote) {
-			this.moderationLogService.log(moderator, 'updateAbuseReportNote', {
-				reportId: report.id,
-				report: report,
-				before: report.moderationNote,
-				after: params.moderationNote,
+		return this.abuseUserReportsRepository.manager.transaction(async manager => {
+			const report = await manager.findOne(MiAbuseUserReport, {
+				where: { id: reportId }, lock: { mode: 'pessimistic_write' },
 			});
-		}
+			if (!report || report.targetUserId === moderator.id || report.reporterId === moderator.id) return 'unavailable';
+			const note = params.moderationNote;
+			if (note == null || report.moderationNote === note) return 'unchanged';
+			// Older clients do not send a snapshot. New clients must compare under the same row lock as the write.
+			if (params.previousNote != null && params.previousNote !== report.moderationNote) return 'conflict';
+
+			await manager.update(MiAbuseUserReport, report.id, { moderationNote: note });
+			await this.moderationLogService.log(moderator, 'updateAbuseReportNote', {
+				reportId, report, before: report.moderationNote, after: note,
+			}, manager);
+			return 'updated';
+		});
 	}
 }

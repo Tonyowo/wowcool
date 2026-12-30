@@ -5759,6 +5759,9 @@ export type components = {
             createdAt: string;
             /** @enum {string} */
             type: 'app';
+            disciplineId?: string;
+            /** @enum {string} */
+            disciplineAction?: 'warn' | 'mute' | 'freeze' | 'accept' | 'uphold' | 'revoke';
             body: string;
             header: string | null;
             icon: string | null;
@@ -15285,6 +15288,7 @@ export interface operations {
                     /** Format: misskey:id */
                     reportId: string;
                     moderationNote?: string;
+                    previousNote?: string;
                 };
             };
         };
@@ -15324,6 +15328,15 @@ export interface operations {
             };
             /** @description I'm Ai */
             418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

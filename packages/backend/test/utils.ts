@@ -620,6 +620,8 @@ export async function initTestDb(justBorrow = false, initEntities?: any[]) {
 		await new MediaCleanup1797429908551().installTriggers(db);
 		const { MediaHistory1797431622903 } = await import('../migration/1797431622903-MediaHistory.js');
 		await new MediaHistory1797431622903().up(db);
+		const { GuardAttachments1798637522309 } = await import('../migration/1798637522309-GuardAttachments.js');
+		await new GuardAttachments1798637522309().installTriggers(db);
 	}
 
 	return db;

@@ -6,7 +6,7 @@
 import { expect, test, vi } from 'vitest';
 import { defineComponent, h, KeepAlive, nextTick, ref } from 'vue';
 import { render } from '@testing-library/vue';
-import { invalidateRelationships, useRelationshipRefresh } from '@/pages/user/relationship-cache.js';
+import { invalidateRelationships, profileContentKey, useRelationshipRefresh } from '@/pages/user/relationship-cache.js';
 
 const channel = vi.hoisted(() => ({ id: 'main', on: vi.fn(), dispose: vi.fn() }));
 const stream = vi.hoisted(() => ({ on: vi.fn(), off: vi.fn(), useChannel: () => channel }));
@@ -155,4 +155,15 @@ test('withdrawals, relationship changes and main-channel recovery coalesce and d
 	} finally {
 		vi.useRealTimers();
 	}
+});
+
+test('invalidates profile content when mutual access changes without losing follower access', () => {
+	const follows = { isFollowing: true };
+	const key = profileContentKey(follows);
+	expect(profileContentKey({ ...follows, isFollowed: true })).not.toBe(key);
+	expect(profileContentKey({ ...follows, isFollowed: false })).toBe(key);
+	expect(profileContentKey({ ...follows, isBlocking: true })).not.toBe(key);
+	expect(profileContentKey({ ...follows, isBlocked: true })).not.toBe(key);
+	expect(profileContentKey({ isFollowed: true })).toBe(profileContentKey({}));
+	expect(profileContentKey(null)).not.toBe(key);
 });

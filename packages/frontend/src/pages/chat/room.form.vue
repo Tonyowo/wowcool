@@ -35,6 +35,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<i v-else class="ti ti-paperclip" aria-hidden="true"></i>
 		<span class="_nowrap">{{ file.name }}</span><i class="ti ti-x" aria-hidden="true"></i>
 	</button>
+	<div v-if="file" :class="$style.attachmentPrivacy" role="status">{{ i18n.ts._communityContent.attachmentPrivacy }}</div>
 	<div :class="$style.bar" @compositionstart="composing = true" @compositionend="finishComposition">
 		<button class="_button" :disabled="isSpeakMuted" :title="attachmentHint" :aria-label="attachmentHint" :class="$style.button" @click="chooseFile"><i class="ti ti-paperclip" aria-hidden="true"></i></button>
 		<MkPostFormTextEditor
@@ -291,7 +292,7 @@ function uploadFile(source: File) {
 		os.toast(i18n.ts._groupChat.oneFile);
 		return;
 	}
-	os.launchUploader([source], { multiple: false }).then(files => {
+	os.launchUploader([source], { multiple: false, features: { attachment: true } }).then(files => {
 		attach(files[0]);
 	}).catch(error => {
 		if (!unmounted && error) os.toast(i18n.ts._communityContent.failed);
@@ -381,6 +382,7 @@ function chooseFile(ev: PointerEvent) {
 		anchorElement: ev.currentTarget ?? ev.target,
 		multiple: false,
 		label: i18n.ts._groupChat.chooseFile,
+		features: { attachment: true },
 	}).then(selectedFile => {
 		attach(selectedFile);
 	}).catch(error => {
@@ -641,6 +643,13 @@ defineExpose({
 		max-width: 100%;
 		object-fit: contain;
 	}
+}
+
+.attachmentPrivacy {
+	margin: 0 4px 8px;
+	font-size: .85em;
+	line-height: 1.5;
+	color: var(--MI_THEME-fg);
 }
 
 .file {

@@ -29,7 +29,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</summary>
 						<div :class="$style.details" class="_selectable">
 							<strong>{{ labels.reportText }}</strong>
-							<p>{{ report.comment }}</p>
+							<p dir="auto">{{ reportText(report.comment, url, i18n.ts._communitySafety.chatReference) }}</p>
 							<div>{{ i18n.ts._communitySafety.reportId }} · {{ report.id }}</div>
 							<div>{{ labels.submitted }} <MkTime :time="report.createdAt" mode="detail"/></div>
 							<div v-if="report.resolvedAt">{{ labels.resolved }} <MkTime :time="report.resolvedAt" mode="detail"/></div>
@@ -67,7 +67,8 @@ import MkProfileHeader from '@/components/MkProfileHeader.vue';
 import MkPagination from '@/components/MkPagination.vue';
 import { Paginator } from '@/utility/paginator.js';
 import { useGlobalEvent } from '@/events.js';
-import { reportTitle } from '@/utility/report-form.js';
+import { url } from '@@/js/config.js';
+import { reportText, reportTitle } from '@/utility/report-form.js';
 import { reportStatus } from '@/utility/community-growth.js';
 import { definePage } from '@/page.js';
 import { i18n } from '@/i18n.js';
@@ -112,6 +113,15 @@ onDeactivated(() => { inactive = true; });
 onActivated(() => {
 	if (inactive) refresh();
 	inactive = false;
+});
+useGlobalEvent('abuseReportUpdated', async id => {
+	const list = reports.value;
+	if (inactive || !list.items.value.some(row => row.id === id)) return;
+	const rows = await misskeyApi('i/abuse-reports', { reportId: id }).catch(() => null);
+	const updated = rows?.[0];
+	if (!updated || updated.id !== id || list !== reports.value || inactive) return;
+	list.updateItem(id, current => current.reviewedAt && !updated.reviewedAt ? current : updated);
+	if (failed.value === id) failed.value = '';
 });
 useGlobalEvent('abuseReportSubmitted', () => {
 	if (!inactive) refresh();
@@ -182,6 +192,6 @@ definePage(() => ({ title: labels.reports, icon: 'ti ti-report-search' }));
 	background: var(--MI_THEME-bg);
 	font-size: .93rem;
 
-	p { white-space: pre-wrap; }
+	p { white-space: pre-wrap; overflow-wrap: anywhere; }
 }
 </style>

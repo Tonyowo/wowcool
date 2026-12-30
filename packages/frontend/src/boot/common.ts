@@ -30,6 +30,7 @@ import { miLocalStorage } from '@/local-storage.js';
 import { fetchCustomEmojis } from '@/custom-emojis.js';
 import { migrateSelectedTheme } from '@/preferences/theme-migration.js';
 import { prefer } from '@/preferences.js';
+import { mediaSession } from '@/utility/media-session.js';
 import { $i } from '@/i.js';
 import { launchPlugins } from '@/plugin.js';
 import { initTelemetry } from '@/telemetry.js';
@@ -131,7 +132,29 @@ export async function common(createVue: () => Promise<App<Element>>) {
 		if (event.persisted) checkSession();
 	});
 	window.document.addEventListener('visibilitychange', checkSession);
-	if ($i?.token) onAppResume(() => { void refreshCurrentAccount(true); });
+	let renewedAt = 0;
+	let pending: Promise<void> | null = null;
+
+	function renewMedia() {
+		if (pending || accountSessionChanged(accountSnapshot, miLocalStorage.getItem('account')) || Date.now() - renewedAt < 240000) return pending;
+		pending = mediaSession($i?.token).then(ok => {
+			if (ok) renewedAt = Date.now();
+			pending = null;
+		});
+		return pending;
+	}
+
+	const mediaReady = renewMedia();
+	if ($i?.token) {
+		onAppResume(() => {
+			void refreshCurrentAccount(true);
+			void renewMedia();
+		});
+		window.addEventListener('online', () => { void renewMedia(); });
+		window.setInterval(() => {
+			if (!window.document.hidden) void renewMedia();
+		}, 60000);
+	}
 
 	//#region Set lang attr
 	const html = window.document.documentElement;
@@ -268,6 +291,7 @@ export async function common(createVue: () => Promise<App<Element>>) {
 		});
 	});
 
+	await mediaReady;
 	const app = await createVue();
 
 	if (_DEV_) {

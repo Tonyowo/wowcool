@@ -11,6 +11,9 @@ import { MiDriveFolder } from './DriveFolder.js';
 @Entity('drive_file')
 @Index(['userId', 'folderId', 'id'])
 export class MiDriveFile {
+	@Column('boolean', { default: false })
+	public guardAttachment: boolean;
+
 	// NULL protects legacy and permanent files. Only newly uploaded post media opt in.
 	@Index('IDX_drive_media_cleanup', { where: '"mediaCleanupAt" IS NOT NULL' })
 	@Column('timestamptz', { nullable: true })

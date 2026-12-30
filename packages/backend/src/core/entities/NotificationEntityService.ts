@@ -197,6 +197,9 @@ export class NotificationEntityService implements OnModuleInit {
 				reportId: notification.reportId, decision: notification.decision, reviewed: notification.reviewed,
 			} : {}),
 			...(notification.type === 'app' ? {
+				...(notification.disciplineId && notification.disciplineAction ? {
+					disciplineId: notification.disciplineId, disciplineAction: notification.disciplineAction,
+				} : {}),
 				body: notification.customBody,
 				header: notification.customHeader,
 				icon: notification.customIcon,

@@ -8,7 +8,7 @@ import { cleanup, fireEvent, render } from '@testing-library/vue';
 import { nextTick } from 'vue';
 import { userDetailed } from '../../.storybook/fakes.js';
 import type { ReportEvidence } from '@/utility/report-form.js';
-import { composeReport, evidenceLinks, reportedChat, reportedNoteId, reportSummary, reportTitle } from '@/utility/report-form.js';
+import { composeReport, evidenceLinks, reportedChat, reportedNoteId, reportSummary, reportText, reportTitle } from '@/utility/report-form.js';
 import MkAbuseReportWindow from '@/components/MkAbuseReportWindow.vue';
 import { i18n } from '@/i18n.js';
 
@@ -164,4 +164,11 @@ test('preview uses only a local structured post link', () => {
 	expect(reportedNoteId(comment.replace('/abc', '/abc?x'), base)).toBeNull();
 	expect(reportedNoteId(comment, 'https://other.example')).toBeNull();
 	expect(reportedNoteId('details\n' + base + '/notes/abc', base)).toBeNull();
+});
+
+test('chat report text keeps the reason and reference without linking to private messages', () => {
+	const base = 'https://example.test';
+	const raw = composeReport('Chat', 'Spam', 'user', [base + '/chat/messages/123'], 'Repeated messages');
+	expect(reportText(raw, base, 'Ref')).toBe('【Chat · Spam】 @user\nRef · 123\nRepeated messages');
+	expect(reportText('ordinary text', base, 'Ref')).toBe('ordinary text');
 });

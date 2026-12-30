@@ -45,9 +45,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div class="_gaps_s">
 				<section v-if="chat" :class="$style.history">
 					<strong>{{ i18n.ts._communitySafety.chatReference }} · {{ chat.id }}</strong>
+					<p v-if="chat.details"><small>{{ i18n.ts._communitySafety.chatEvidence }}</small></p>
 					<p v-if="chat.details" dir="auto">{{ chat.details }}</p>
 					<p v-else>{{ t.unavailable }}</p>
-					<p v-if="chat.details"><small>{{ i18n.ts._communitySafety.chatEvidence }}</small></p>
 				</section>
 				<Mfm v-else :text="report.comment" :linkNavigationBehavior="'window'"/>
 				<section v-if="noteId" :class="$style.history">
@@ -85,11 +85,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkTextarea v-model="moderationNote" :disabled="saving || savingNote" :ariaLabel="i18n.ts.moderationNote">
 					<template #caption>{{ i18n.ts._communityPanel.noteAccess }}</template>
 				</MkTextarea>
-			<small>{{ safety.noteHint }}</small>
-			<div v-if="noteDirty" class="_buttons">
-				<MkButton primary rounded :disabled="savingNote" @click="saveNote">{{ i18n.ts.save }}</MkButton>
-				<MkButton rounded :disabled="savingNote" @click="moderationNote = savedNote">{{ i18n.ts.discard }}</MkButton>
-			</div>
+				<small>{{ safety.noteHint }}</small>
+				<div v-if="noteConflict && noteDirty" role="alert" :class="$style.history">
+					<strong>{{ t.noteConflict }}</strong>
+					<p dir="auto">{{ savedNote || i18n.ts.none }}</p>
+				</div>
+				<small v-if="moderationNote.length > 8192" role="alert">{{ moderationNote.length }} / 8192</small>
+				<div v-if="noteDirty" class="_buttons">
+					<MkButton primary rounded :disabled="savingNote || moderationNote.length > 8192" @click="saveNote">{{ i18n.ts.save }}</MkButton>
+					<MkButton rounded :disabled="savingNote" @click="discardNote">{{ i18n.ts.discard }}</MkButton>
+				</div>
 			</div>
 		</MkFolder>
 
@@ -196,20 +201,35 @@ const moderationNote = ref(props.report.moderationNote ?? '');
 const savedNote = ref(moderationNote.value);
 const noteDirty = computed(() => savedNote.value !== moderationNote.value);
 const savingNote = ref(false);
+const noteConflict = ref(false);
 const safety = i18n.ts._communityProtection;
+
+function discardNote() {
+	moderationNote.value = savedNote.value;
+	noteConflict.value = false;
+}
 
 async function saveNote() {
 	if (savingNote.value || saving.value || !noteDirty.value) return;
 	const note = moderationNote.value;
 	savingNote.value = true;
 	try {
-		await os.apiWithDialog('admin/update-abuse-user-report', {
-			reportId: props.report.id,
-			moderationNote: note,
+		await misskeyApi('admin/update-abuse-user-report', {
+			reportId: props.report.id, moderationNote: note, previousNote: savedNote.value,
 		});
 		savedNote.value = note;
-	} catch {
-		// Keep the draft and retry action visible.
+		noteConflict.value = false;
+		os.success();
+	} catch (err) {
+		if ((err as { code?: string } | null)?.code === 'MODERATION_NOTE_CHANGED') {
+			const rows = await misskeyApi('admin/abuse-user-reports', { reportId: props.report.id }).catch(() => null);
+			if (rows?.[0]?.id === props.report.id) {
+				savedNote.value = rows[0].moderationNote;
+				noteConflict.value = true;
+				return;
+			}
+		}
+		await os.alert({ type: 'error', text: t.error });
 	} finally {
 		savingNote.value = false;
 	}

@@ -403,6 +403,11 @@ export const packedNotificationSchema = {
 		properties: {
 			...baseSchema.properties,
 			type: { type: 'string', optional: false, nullable: false, enum: ['app'] },
+			disciplineId: { type: 'string', optional: true, nullable: false },
+			disciplineAction: {
+				type: 'string', optional: true, nullable: false,
+				enum: ['warn', 'mute', 'freeze', 'accept', 'uphold', 'revoke'],
+			},
 			body: {
 				type: 'string',
 				optional: false, nullable: false,

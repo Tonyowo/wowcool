@@ -68,3 +68,38 @@ test('retry after a failed history page keeps existing records and the same curs
 	expect(page.getByText('entry 0')).toBeTruthy();
 	expect(api.mock.calls[2][1]).toMatchObject({ untilId: '19' });
 });
+
+test('a notification opens one personal record and live review replaces the appeal form', async () => {
+	const { globalEvents } = await import('@/events.js');
+	const row = { id: 'mine', kind: 'warn', reason: 'notice' };
+	api.mockResolvedValueOnce([row]).mockResolvedValueOnce([{ ...row, appeal: 'please review', decision: 'accept', reply: 'checked', revokedAt: new Date().toISOString() }]);
+	const page = render(Discipline, {
+		props: { recordId: 'mine' },
+		global: { stubs: { MkLoading: true, MkTime: true, MkResult: true, MkA: true } },
+	});
+	await fireEvent.click(await page.findByText(i18n.ts._discipline.appeal));
+	expect(api).toHaveBeenCalledWith('i/discipline', expect.objectContaining({ action: 'list', recordId: 'mine' }));
+	globalEvents.emit('disciplineUpdated', 'other');
+	expect(api).toHaveBeenCalledOnce();
+	globalEvents.emit('disciplineUpdated', 'mine');
+	await page.findByText(i18n.ts._discipline.accepted);
+	expect(page.queryByRole('textbox')).toBeNull();
+	expect(page.queryByText(i18n.ts._discipline.accept)).toBeNull();
+});
+
+test('appeals load only the linked report on demand and render its text literally', async () => {
+	api.mockResolvedValueOnce([{ id: 'case', kind: 'warn', reason: 'notice', reportId: 'report' }])
+		.mockResolvedValueOnce([{ id: 'report', comment: '<b>original</b>', resolutionReason: 'internal' }]);
+	const page = render(Discipline, {
+		props: { queue: true },
+		global: { stubs: { MkLoading: true, MkTime: true, MkResult: true, MkA: true } },
+	});
+	const summary = await page.findByText(i18n.ts._discipline.originalReport);
+	expect(api).toHaveBeenCalledOnce();
+	const details = summary.closest('details')!;
+	details.open = true;
+	await fireEvent(details, new Event('toggle'));
+	await page.findByText('<b>original</b>');
+	expect(api).toHaveBeenLastCalledWith('admin/abuse-user-reports', { reportId: 'report' });
+	expect(page.getByText('internal')).toBeTruthy();
+});

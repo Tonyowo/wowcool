@@ -648,6 +648,7 @@ export const ROUTE_DEF = [{
 	loginRequired: true,
 }, {
 	path: '/my/discipline',
+	query: { record: 'recordId' },
 	component: page(() => import('@/pages/discipline.vue')),
 	loginRequired: true,
 }, {

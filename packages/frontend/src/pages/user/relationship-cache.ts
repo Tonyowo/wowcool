@@ -4,8 +4,15 @@
  */
 
 import { onActivated, onDeactivated, onUnmounted, ref, watch } from 'vue';
+import type { entities } from 'misskey-js';
 import { onAppResume } from '@/utility/app-resume.js';
 import { useStream } from '@/stream.js';
+
+// Losing a follow-back revokes friends-only posts even when the viewer still follows.
+export function profileContentKey(user: Pick<entities.UserDetailed, 'isFollowing' | 'isFollowed' | 'isBlocked' | 'isBlocking'> | null) {
+	const follows = user?.isFollowing === true;
+	return [follows, follows && user?.isFollowed === true, user?.isBlocked === true, user?.isBlocking === true].join(':');
+}
 
 const revision = ref(0);
 

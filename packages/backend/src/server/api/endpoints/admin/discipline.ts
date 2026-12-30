@@ -80,7 +80,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			if (ps.reportId && (!['warn', 'mute', 'freeze'].includes(ps.action) || !ps.resolutionReason?.trim())) throw conflict();
 			let resolved: MiAbuseUserReport | null = null;
-			let changed = false;
+			let changedId: string | undefined;
 			const result = await db.transaction(async manager => {
 				const user = await manager.findOne(MiUser, { where: { id: userId }, lock: { mode: 'pessimistic_write' } });
 				if (!user || user.host || user.isDeleted) throw conflict();
@@ -103,8 +103,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 						resolved = await reports.resolveInTransaction(manager, report, { resolvedAs: 'accept', reason: ps.resolutionReason }, me);
 						if (!resolved) throw conflict();
 					}
-					changed = true;
 					const recordId = ids.gen();
+					changedId = recordId;
 					const expiresAt = ps.action === 'warn' ? null : new Date(now.getTime() + ps.hours! * 3600000);
 					const reportId = ps.reportId ?? null;
 					await manager.insert(MiDiscipline, {
@@ -122,6 +122,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					if (!record || record.revokedAt) throw conflict();
 					if (record.reportId && await manager.existsBy(MiAbuseUserReport, { id: record.reportId, reporterId: me.id })) throw conflict();
 					if (ps.action === 'revoke') {
+						// Once appealed, only an independent decision may close the pending review.
+						if (record.appealedAt && !record.reviewedAt) throw conflict();
 						if (record.actorId !== me.id && !await roles.isAdministrator(me)) throw conflict();
 						record.withdrawal = reason;
 					} else {
@@ -135,7 +137,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 						record.revokedAt = now;
 						record.revokedBy = me.id;
 					}
-					changed = true;
+					changedId = record.id;
 					await manager.save(record);
 					await logs.log(me, 'discipline', {
 						recordId: record.id, reportId: record.reportId, userId, action: ps.action, kind: record.kind,
@@ -144,12 +146,13 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				}
 				return history(manager, userId, me.id, undefined, await roles.isAdministrator(me));
 			});
-			if (changed) {
+			if (changedId) {
 				const lang = await email.preferredLanguage(userId).catch(() => null);
 				const title = lang?.startsWith('en') ? 'Account status and appeals' : lang?.startsWith('ja') ? 'アカウントの状態と異議申し立て'
 					: lang === 'zh-TW' ? '帳號狀態與申訴' : '账号状态与申诉';
 				notifications.createNotification(userId, 'app', {
 					appAccessTokenId: null, customHeader: title, customBody: config.url + '/my/discipline', customIcon: null,
+					disciplineId: changedId, disciplineAction: ps.action,
 				});
 			}
 			if (resolved) await reports.notifyResolution(resolved);

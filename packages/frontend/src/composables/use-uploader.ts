@@ -23,6 +23,7 @@ import { isPreviewable, getType } from '@/utility/lightbox.js';
 import { ensureSignin } from '@/i.js';
 
 export type UploaderFeatures = {
+	attachment?: boolean;
 	imageEditing?: boolean;
 	watermark?: boolean;
 };
@@ -116,6 +117,7 @@ export function useUploader(options: {
 
 	const uploaderFeatures = computed<Required<UploaderFeatures>>(() => {
 		return {
+			attachment: options.features?.attachment ?? false,
 			imageEditing: options.features?.imageEditing ?? true,
 			watermark: options.features?.watermark ?? true,
 		};
@@ -470,7 +472,7 @@ export function useUploader(options: {
 		item.progress = null;
 
 		const { filePromise, abort } = uploadFile(item.preprocessedFile ?? item.file, {
-			postMedia: options.postMedia,
+			postMedia: options.postMedia || uploaderFeatures.value.attachment,
 			inlineUpload: options.inlineUpload,
 			name: getTransferName(item),
 			folderId: options.folderId === undefined ? ($i.isAdmin ? prefer.s.uploadFolder : null) : options.folderId,

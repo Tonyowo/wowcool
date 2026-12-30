@@ -52,7 +52,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					.execute();
 				if (change.affected !== 1) throw new ApiError(meta.errors.conflict);
 			}
-			return history(db.manager, me.id, undefined, ps.untilId);
+			return history(db.manager, me.id, undefined, ps.untilId, false, ps.action === 'list' ? ps.recordId : undefined);
 		});
 	}
 }

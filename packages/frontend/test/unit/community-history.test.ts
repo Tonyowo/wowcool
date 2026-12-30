@@ -4,8 +4,9 @@
  */
 
 import { afterEach, expect, test } from 'vitest';
+import { shallowRef } from 'vue';
 import type { entities } from 'misskey-js';
-import { canRemember, dependsOnRelationship, localHistory, normalizeQuery } from '@/utility/community-history.js';
+import { canRemember, dependsOnRelationship, localHistory, needsAccessRefresh, normalizeQuery } from '@/utility/community-history.js';
 import { topicName } from '@/utility/community-topics.js';
 
 afterEach(() => window.localStorage.clear());
@@ -109,4 +110,24 @@ test('legacy searches keep the newest spelling and session, excluding blank term
 	] }));
 	expect(history.read().items).toEqual([recent]);
 	expect(history.remove('Blue Sky').items).toEqual([]);
+});
+
+test('refreshes pending, queued and embedded restricted posts while preserving public pages', () => {
+	const post = { id: 'a', visibility: 'public' } as entities.Note;
+	const privatePost = { ...post, id: 'b', privateAudience: 'friends' as const };
+	const list = {
+		items: shallowRef([post]),
+		fetching: shallowRef(false),
+		fetchingOlder: shallowRef(false),
+		fetchingNewer: shallowRef(false),
+	};
+	expect(needsAccessRefresh(list)).toBe(false);
+	expect(needsAccessRefresh({ ...list, countQueued: matches => [privatePost].filter(matches).length })).toBe(true);
+	for (const flag of [list.fetching, list.fetchingOlder, list.fetchingNewer]) {
+		flag.value = true;
+		expect(needsAccessRefresh(list)).toBe(true);
+		flag.value = false;
+	}
+	list.items.value = [{ ...post, reply: privatePost }];
+	expect(needsAccessRefresh(list)).toBe(true);
 });

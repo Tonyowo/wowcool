@@ -170,6 +170,7 @@ describe('FileServerService', () => {
 			videoProcessingService,
 			internalStorageService,
 			loggerService,
+			{ register: () => {}, legacy: async () => false } as any,
 		);
 
 		fastify = Fastify();
@@ -194,6 +195,7 @@ describe('FileServerService', () => {
 			videoProcessingService,
 			internalStorageService,
 			loggerService,
+			{ register: () => {}, legacy: async () => false } as any,
 		);
 		externalFastify = Fastify();
 		await externalFastify.register(fastifyStatic, {

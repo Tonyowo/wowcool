@@ -42,6 +42,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<strong v-if="reportId && item.reportId === reportId">{{ t.linked }}</strong>
 		<small><MkTime :time="item.createdAt" mode="detail"/></small>
+		<details v-if="queue && item.reportId" :key="generation" @toggle="showReport($event, item.reportId)">
+			<summary>{{ t.originalReport }}</summary>
+			<MkLoading v-if="!evidence.has(item.reportId)"/>
+			<template v-else-if="evidence.get(item.reportId)">
+				<small v-if="evidence.get(item.reportId)?.chat">{{ i18n.ts._communitySafety.chatEvidence }}</small>
+				<p dir="auto">{{ evidence.get(item.reportId)?.comment }}</p>
+				<small v-if="evidence.get(item.reportId)?.resolutionReason">{{ t.internal }}</small>
+				<p dir="auto">{{ evidence.get(item.reportId)?.resolutionReason }}</p>
+			</template>
+			<MkButton v-else rounded @click="loadReport(item.reportId)">{{ i18n.ts.retry }}</MkButton>
+		</details>
 		<p>{{ item.reason }}</p>
 		<small v-if="item.expiresAt && !item.revokedAt">{{ t.ends }} · <MkTime :time="item.expiresAt" mode="detail"/></small>
 		<template v-if="item.appeal">
@@ -49,7 +60,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<p>{{ item.appeal }}</p>
 			<small v-if="!item.decision && !item.revokedAt">{{ t.waiting }}</small>
 			<template v-if="item.reply">
-				<strong>{{ item.decision === 'accept' ? t.accept : t.uphold }}</strong>
+				<strong>{{ item.decision === 'accept' ? t.accepted : t.upheld }}</strong>
 				<small v-if="item.reviewedAt"><MkTime :time="item.reviewedAt" mode="detail"/></small>
 				<p>{{ item.reply }}</p>
 			</template>
@@ -63,7 +74,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</template>
 			<MkButton v-else-if="item.canRevoke" rounded :disabled="busy" @click="select(item, 'revoke')">{{ t.revoke }}</MkButton>
 		</div>
-		<div v-if="selected === item.id && !item.revokedAt && (item.canReview || item.canRevoke || (personal && !item.appeal))" class="_gaps_s">
+		<div v-if="selected === item.id && canPerform(item, action)" class="_gaps_s">
 			<label class="_gaps_s">{{ action === 'appeal' ? t.appealText : t.reason }}
 				<textarea v-model="response" rows="4" maxlength="500" :disabled="busy" :placeholder="action === 'appeal' ? t.appealHint : t.hint"></textarea>
 			</label>
@@ -84,9 +95,12 @@ import MkInfo from '@/components/MkInfo.vue';
 import MkButton from '@/components/MkButton.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
+import { url } from '@@/js/config.js';
+import { reportText, reportedChat } from '@/utility/report-form.js';
+import { useGlobalEvent } from '@/events.js';
 import * as os from '@/os.js';
 
-const props = defineProps<{ userId?: string; reportId?: string; account?: string; queue?: boolean }>();
+const props = defineProps<{ userId?: string; reportId?: string; recordId?: string; account?: string; queue?: boolean }>();
 const personal = computed(() => !props.userId && !props.queue);
 type RecordItem = entities.IDisciplineResponse[number];
 type Action = 'appeal' | 'revoke' | 'accept' | 'uphold';
@@ -113,6 +127,43 @@ const emit = defineEmits<{ status: [active: boolean, linked: boolean] }>();
 let request: { key: string; id: string } | undefined;
 let timer: number | undefined;
 let inactive = false;
+let refreshPending = false;
+type Evidence = Pick<entities.AdminAbuseUserReportsResponse[number], 'comment' | 'resolutionReason'> & { chat: boolean };
+const evidence = ref(new Map<string, Evidence | null>());
+const generation = ref(0);
+const loadingReports = new Set<string>();
+
+function showReport(event: Event, id: string) {
+	if ((event.currentTarget as HTMLDetailsElement).open && !evidence.value.has(id)) void loadReport(id);
+}
+
+async function loadReport(id: string) {
+	const current = generation.value;
+	const key = current + ':' + id;
+	if (loadingReports.has(key)) return;
+	loadingReports.add(key);
+	evidence.value.delete(id);
+	try {
+		const [report] = await misskeyApi('admin/abuse-user-reports', { reportId: id });
+		if (current === generation.value && records.value.some(row => row.reportId === id)) {
+			evidence.value.set(id, report?.id === id ? {
+				comment: reportText(report.comment, url, i18n.ts._communitySafety.chatReference),
+				chat: reportedChat(report.comment, url) != null,
+				resolutionReason: report.resolutionReason,
+			} : null);
+		}
+	} catch {
+		if (current === generation.value) evidence.value.set(id, null);
+	} finally {
+		loadingReports.delete(key);
+	}
+}
+
+useGlobalEvent('disciplineUpdated', id => {
+	if (inactive || !personal.value || (props.recordId && id !== props.recordId)) return;
+	if (busy.value) refreshPending = true;
+	else void load();
+});
 
 function label(k: string) {
 	return k === 'mute' ? t.mute : k === 'freeze' ? t.freeze : t.warn;
@@ -121,10 +172,19 @@ function label(k: string) {
 async function load(append = false) {
 	if (busy.value) return;
 	busy.value = true;
+	refreshPending = false;
 	try {
 		const untilId = append ? records.value.at(-1)?.id : undefined;
-		const rows = personal.value ? await misskeyApi('i/discipline', { action: 'list', untilId })
+		const rows = personal.value ? await misskeyApi('i/discipline', { action: 'list', untilId, recordId: props.recordId })
 			: await misskeyApi('admin/discipline', { action: props.queue ? 'pending' : 'list', userId: props.userId, untilId });
+		if (!append) {
+			generation.value++;
+			evidence.value.clear();
+			if (selected.value && !rows.some(item => item.id === selected.value && canPerform(item, action.value))) {
+				selected.value = null;
+				response.value = '';
+			}
+		}
 		records.value = append ? [...records.value, ...rows] : rows;
 		more.value = rows.length === 20;
 		ready.value = true;
@@ -133,10 +193,17 @@ async function load(append = false) {
 		window.clearTimeout(timer);
 		scheduleExpiry();
 	} catch {
+		if (!append && !personal.value) {
+			generation.value++;
+			records.value = [];
+			evidence.value.clear();
+			ready.value = false;
+		}
 		retryAppend.value = append;
 		failed.value = true;
 	} finally {
 		busy.value = false;
+		if (refreshPending && !inactive) void load();
 	}
 }
 
@@ -145,6 +212,13 @@ function scheduleExpiry() {
 	if (props.reportId) emit('status', active.value, records.value.some(r => r.reportId === props.reportId && !r.revokedAt));
 	const expiry = Math.min(...records.value.map(r => !r.revokedAt && r.expiresAt ? Date.parse(r.expiresAt) : 0).filter(n => n > now.value));
 	if (Number.isFinite(expiry)) timer = window.setTimeout(scheduleExpiry, expiry - now.value + 100);
+}
+
+function canPerform(item: RecordItem, next: Action) {
+	if (item.revokedAt) return false;
+	if (next === 'appeal') return personal.value && !item.appeal;
+	if (next === 'revoke') return item.canRevoke;
+	return item.canReview;
 }
 
 async function select(item: RecordItem, next: Action) {
@@ -164,14 +238,17 @@ async function save(title: string, detail: string, execute: () => Promise<unknow
 	try {
 		if ((await os.confirm({ type: 'warning', title, text: detail, plainText: true })).canceled) return;
 		await execute();
+		refreshPending = true;
 		os.success();
-	} catch {
-		await os.alert({ type: 'error', text: t.error });
+	} catch (err) {
+		const conflict = (err as { code?: string } | null)?.code === 'DISCIPLINE_CONFLICT';
+		if (conflict) refreshPending = true;
+		await os.alert({ type: 'error', text: conflict ? t.changed : t.error });
 		return;
 	} finally {
 		busy.value = false;
+		if (refreshPending && !inactive) void load();
 	}
-	await load();
 }
 
 function issue() {
@@ -191,6 +268,7 @@ function issue() {
 
 function submit(item: RecordItem) {
 	const next = action.value;
+	if (!canPerform(item, next)) return;
 	const data = { reason: response.value.trim(), recordId: item.id };
 	return save(t[next] + ' · ' + label(item.kind), data.reason, async () => {
 		if (next === 'appeal') await misskeyApi('i/discipline', { ...data, action: next });
@@ -220,6 +298,15 @@ onUnmounted(() => window.clearTimeout(timer));
 		padding: 16px;
 		border: 1px solid var(--MI_THEME-divider);
 		border-radius: var(--MI-radius);
+	}
+
+	details {
+		padding: 10px 12px;
+		background: var(--MI_THEME-bg);
+		border-radius: 12px;
+
+		summary { cursor: pointer; color: var(--MI_THEME-accent); }
+		p { margin-block: 8px; }
 	}
 
 	p { margin: 0; white-space: pre-wrap; }

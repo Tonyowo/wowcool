@@ -94,7 +94,8 @@ import { getNoteSummary } from '@/utility/get-note-summary.js';
 import { plazaBreak } from '@/utility/discussion-picks.js';
 import { provideDiscovery } from '@/composables/use-discovery-exposure.js';
 import { useEventVisibility } from '@/composables/use-event-visibility.js';
-import { canRemember, viewedPosts } from '@/utility/community-history.js';
+import { useRelationshipRefresh } from '@/pages/user/relationship-cache.js';
+import { canRemember, needsAccessRefresh, viewedPosts } from '@/utility/community-history.js';
 import { catchUp } from '@/utility/discussion-picks.js';
 import { discussionPreferences } from '@/utility/discussion-selection.js';
 import { parseEpisode } from '@/utility/watchlist.js';
@@ -339,6 +340,14 @@ function resumeReading() {
 }
 
 if (props.homeCard && props.src === 'local' && $i && !props.visitorPreview) provideDiscovery(() => 'plaza');
+
+if ($i && ['home', 'social', 'list', 'mentions', 'directs', 'antenna'].includes(props.src)) {
+	// An unfollow by the author can revoke a friends-only post without changing
+	// the viewer's subscriptions. Discard queued rows and stale pages together.
+	useRelationshipRefresh(() => {
+		if (needsAccessRefresh(paginator)) void reloadTimeline();
+	}, true, true);
+}
 
 if (props.src === 'home') {
 	if ($i && props.homeCard) {

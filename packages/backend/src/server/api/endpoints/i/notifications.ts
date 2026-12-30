@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { appNotification } from '@/misc/discipline.js';
 import { In } from 'typeorm';
 import * as Redis from 'ioredis';
 import { Inject, Injectable } from '@nestjs/common';
@@ -65,7 +66,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private notificationEntityService: NotificationEntityService,
 		private notificationService: NotificationService,
 	) {
-		super(meta, paramDef, async (ps, me) => {
+		super(meta, paramDef, async (ps, me, token) => {
 			const untilId = ps.untilId ?? (ps.untilDate ? this.idService.gen(ps.untilDate!) : undefined);
 			const sinceId = ps.sinceId ?? (ps.sinceDate ? this.idService.gen(ps.sinceDate!) : undefined);
 
@@ -95,7 +96,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				for (const notification of notifications) notification.isRead = true;
 			}
 
-			return await this.notificationEntityService.packMany(notifications, me.id);
+			const packed = await this.notificationEntityService.packMany(notifications, me.id);
+			return token ? packed.map(appNotification) : packed;
 		});
 	}
 }

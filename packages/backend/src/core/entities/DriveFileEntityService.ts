@@ -112,6 +112,12 @@ export class DriveFileEntityService {
 		return file.thumbnailUrl ?? (isMimeImage(file.type, 'sharp-convertible-image') ? url : null);
 	}
 
+	// Never mutate a packed file shared by multiple parents in the same batch.
+	public forAttachment(file: Packed<'DriveFile'>, context: 'chat' | 'note', id: string): Packed<'DriveFile'> {
+		const base = this.config.url + '/media/attachment/' + context + '/' + id + '/' + file.id;
+		return { ...file, url: base + '/view', thumbnailUrl: file.thumbnailUrl ? base + '/thumb' : null };
+	}
+
 	@bindThis
 	public getPublicUrl(file: MiDriveFile, mode?: 'avatar'): string { // static = thumbnail
 		// リモートかつメディアプロキシ

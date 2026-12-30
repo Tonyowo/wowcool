@@ -4,6 +4,7 @@
  */
 
 import { Inject, Injectable, Scope } from '@nestjs/common';
+import { appNotification } from '@/misc/discipline.js';
 import { isInstanceMuted, isUserFromMutedInstance } from '@/misc/is-instance-muted.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { bindThis } from '@/decorators.js';
@@ -66,6 +67,10 @@ export class MainChannel extends Channel {
 			}
 		}
 
+		if (this.connection.token && (data.type === 'notification' || data.type === 'unreadNotification')) {
+			this.send(data.type, appNotification(data.body));
+			return;
+		}
 		this.send(data.type, data.body);
 	}
 

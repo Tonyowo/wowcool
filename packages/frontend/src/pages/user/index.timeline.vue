@@ -33,6 +33,7 @@ import MkTab from '@/components/MkTab.vue';
 import { useReadingPosition } from '@/composables/use-reading-position.js';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
+import { dependsOnRelationship, needsAccessRefresh } from '@/utility/community-history.js';
 import { Paginator } from '@/utility/paginator.js';
 
 const props = defineProps<{
@@ -80,6 +81,14 @@ useReadingPosition(useTemplateRef('rootEl'), () => {
 });
 
 defineExpose({
+	refreshRestrictedReplies() {
+		// A reply can inherit a third user's audience, independently of this profile.
+		if (props.view !== 'replies' || !needsAccessRefresh(notesPaginator)) return;
+		// Drop private rows before the request, keeping other pages in place even offline.
+		const rows = notesPaginator.items.value;
+		for (const row of rows.filter(dependsOnRelationship)) notesPaginator.removeItem(row.id);
+		void notesPaginator.init({ keepUntilSuccess: true, preservePages: rows.length <= 100 });
+	},
 	reload: () => paginator.value.reload(),
 });
 </script>

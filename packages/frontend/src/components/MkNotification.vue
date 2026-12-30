@@ -6,7 +6,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div :class="[$style.root, { [$style.inbox]: inbox, [$style.contentVisibilityAuto]: contentVisibilityAuto }]">
 	<div :class="$style.head">
-		<MkAvatar v-if="['pollEnded', 'note'].includes(notification.type) && 'note' in notification" :class="$style.icon" :user="notification.note.user" link preview/>
+		<div v-if="decision" :class="[$style.icon, $style.decisionIcon]"><i class="ti ti-checklist" aria-hidden="true"></i></div>
+		<MkAvatar v-else-if="['pollEnded', 'note'].includes(notification.type) && 'note' in notification" :class="$style.icon" :user="notification.note.user" link preview/>
 		<MkAvatar v-else-if="['roleAssigned', 'achievementEarned', 'exportCompleted', 'login', 'createToken', 'scheduledNotePosted', 'scheduledNotePostFailed', 'abuseReportResolved'].includes(notification.type)" :class="$style.icon" :user="$i" link preview/>
 		<div v-else-if="notification.type === 'reaction:grouped' && notification.note.reactionAcceptance === 'likeOnly'" :class="[$style.icon, $style.icon_reactionGroupHeart]"><i class="ti ti-heart" style="line-height: 1;"></i></div>
 		<div v-else-if="notification.type === 'reaction:grouped'" :class="[$style.icon, $style.icon_reactionGroup]"><i class="ti ti-mood-plus" style="line-height: 1;"></i></div>
@@ -86,6 +87,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span v-else-if="notification.type === 'reaction:grouped' && notification.note.reactionAcceptance === 'likeOnly'">{{ i18n.tsx._notification.likedBySomeUsers({ n: getActualReactedUsersCount(notification) }) }}</span>
 			<span v-else-if="notification.type === 'reaction:grouped'">{{ i18n.tsx._notification.reactedBySomeUsers({ n: getActualReactedUsersCount(notification) }) }}</span>
 			<span v-else-if="notification.type === 'renote:grouped'">{{ i18n.tsx._notification.renotedBySomeUsers({ n: notification.users.length }) }}</span>
+			<span v-else-if="decision">{{ decision.title }}</span>
 			<span v-else-if="notification.type === 'app'">{{ notification.header }}</span>
 			<MkA v-if="activity && summary" :class="$style.activity" :to="destination(summary)">{{ activity }}</MkA>
 			<MkA v-else-if="inbox && notification.type === 'follow'" :class="$style.activity" :to="userPage(notification.user)">{{ activity }}</MkA>
@@ -145,6 +147,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</template>
 			<span v-else-if="notification.type === 'test'" :class="$style.text">{{ i18n.ts._notification.notificationWillBeDisplayedLikeThis }}</span>
 			<MkA v-else-if="'workPath' in notification" class="_link" :class="$style.text" :to="notification.workPath">{{ notification.type === 'workReply' ? i18n.ts._kuping.replyNotice : i18n.ts._kuping.likeNotice }}</MkA>
+			<MkA v-else-if="decision" class="_link" :to="decision.to">{{ i18n.ts._discipline.viewRecord }}</MkA>
 			<span v-else-if="notification.type === 'app'" :class="$style.text">
 				<Mfm :text="notification.body" :nowrap="false"/>
 			</span>
@@ -201,6 +204,14 @@ const props = withDefaults(defineProps<{
 	withTime: false,
 	full: false,
 	contentVisibilityAuto: true,
+});
+
+const decision = computed(() => {
+	const item = props.notification;
+	if (item.type !== 'app' || !item.disciplineId || !item.disciplineAction) return null;
+	const t = i18n.ts._discipline;
+	const titles = { warn: t.warningIssued, mute: t.muted, freeze: t.frozen, accept: t.accepted, uphold: t.upheld, revoke: t.withdrawn };
+	return { title: titles[item.disciplineAction], to: '/my/discipline?record=' + encodeURIComponent(item.disciplineId) };
 });
 
 const summary = computed(() => {
@@ -336,6 +347,15 @@ function getActualReactedUsersCount(notification: Misskey.entities.Notification)
 	font-size: 15px;
 	border-radius: 100%;
 	color: var(--MI_THEME-fgOnAccent);
+}
+
+.decisionIcon {
+	display: grid;
+	place-items: center;
+	color: var(--MI_THEME-accent);
+	background: var(--MI_THEME-accentedBg);
+	border-radius: 50%;
+	font-size: 1.45em;
 }
 
 .icon_app {

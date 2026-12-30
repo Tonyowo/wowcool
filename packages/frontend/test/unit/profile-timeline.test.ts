@@ -5,6 +5,7 @@
 
 import { afterEach, expect, test, vi } from 'vitest';
 import { cleanup, render, within } from '@testing-library/vue';
+import { defineComponent, h, ref } from 'vue';
 import type { entities } from 'misskey-js';
 import Timeline from '@/pages/user/index.timeline.vue';
 import { useReadingPosition } from '@/composables/use-reading-position.js';
@@ -61,5 +62,23 @@ test('restoring a reply loads the next reply page and stops on a failed request'
 		userId: 'alice', profileView: 'replies', untilId: '42',
 	}), undefined, expect.any(AbortSignal));
 	expect(more?.(1)).toBeUndefined();
+	expect(api).toHaveBeenCalledTimes(2);
+});
+
+test('removes a third-party restricted reply before retrying offline without clearing public replies', async () => {
+	api.mockResolvedValueOnce([
+		{ id: '40', createdAt: '2026-03-02T00:00:00Z', privateAudience: 'friends' },
+		{ id: '39', createdAt: '2026-03-01T00:00:00Z', visibility: 'public' },
+	]);
+	const timeline = ref<InstanceType<typeof Timeline>>();
+	const rendered = render(defineComponent({
+		setup: () => () => h(Timeline, { ref: timeline, user: { id: 'alice', host: null } as entities.UserDetailed, view: 'replies' }),
+	}), { global: { stubs: { MkStickyContainer: { template: '<slot/>' } } } });
+	await rendered.findByText('2');
+	api.mockRejectedValueOnce(new Error('offline'));
+	timeline.value!.refreshRestrictedReplies();
+	await rendered.findByText('1');
+	expect(api).toHaveBeenCalledTimes(2);
+	timeline.value!.refreshRestrictedReplies();
 	expect(api).toHaveBeenCalledTimes(2);
 });

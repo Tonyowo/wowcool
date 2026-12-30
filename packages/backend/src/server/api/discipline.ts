@@ -33,10 +33,11 @@ export const disciplineResponse = {
 	},
 } as const;
 
-export async function history(manager: EntityManager, userId: string | null, actorId?: string, untilId?: string, admin = false) {
+export async function history(manager: EntityManager, userId: string | null, actorId?: string, untilId?: string, admin = false, recordId?: string) {
 	const query = manager.createQueryBuilder(MiDiscipline, 'd');
 	if (userId) {
 		query.where('d.userId = :userId', { userId });
+		if (recordId) query.andWhere('d.id = :recordId', { recordId });
 	} else {
 		query.where('d.appealedAt IS NOT NULL AND d.reviewedAt IS NULL AND d.revokedAt IS NULL')
 			.andWhere('d.userId <> :actorId AND d.actorId <> :actorId', { actorId });
@@ -51,7 +52,7 @@ export async function history(manager: EntityManager, userId: string | null, act
 	return rows.map(d => ({
 		...(actorId ? { reportId: d.reportId } : {}),
 		id: d.id, userId: d.userId, kind: d.kind, reason: d.reason, createdAt: d.createdAt.toISOString(),
-		canRevoke: !!userId && (admin || actorId === d.actorId) && !d.revokedAt,
+		canRevoke: !!userId && (admin || actorId === d.actorId) && !d.revokedAt && (!d.appealedAt || !!d.reviewedAt),
 		canReview: !!actorId && actorId !== d.actorId && actorId !== d.userId && !!d.appealedAt && !d.reviewedAt && !d.revokedAt,
 		active: !d.revokedAt && !!d.expiresAt && d.expiresAt.getTime() > Date.now(),
 		expiresAt: d.expiresAt?.toISOString() ?? null, appeal: d.appeal, appealedAt: d.appealedAt?.toISOString() ?? null,

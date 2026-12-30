@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import type { Packed } from '@/misc/json-schema.js';
 import type { EntityManager } from 'typeorm';
 import { MiDiscipline } from '@/models/Discipline.js';
 
@@ -29,4 +30,13 @@ export function restricted(manager: EntityManager, userId: string, scope: 'publi
 		.andWhere('d.revokedAt IS NULL AND d.expiresAt > CURRENT_TIMESTAMP');
 	if (scope === 'interact') query.andWhere('d.kind = :kind', { kind: 'freeze' });
 	return query.getExists();
+}
+
+// Delegated readers retain the generic account link, never the private decision or its identifier.
+export function appNotification(item: Packed<'Notification'>): Packed<'Notification'> {
+	if (item.type !== 'app' || !item.disciplineId) return item;
+	const copy = { ...item };
+	delete copy.disciplineId;
+	delete copy.disciplineAction;
+	return copy;
 }

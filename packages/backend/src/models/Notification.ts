@@ -127,6 +127,8 @@ export type MiNotification = { isRead?: boolean } & ({
 	workPath: string;
 } | {
 	type: 'app';
+	disciplineId?: string;
+	disciplineAction?: 'warn' | 'mute' | 'freeze' | 'accept' | 'uphold' | 'revoke';
 	id: string;
 	createdAt: string;
 

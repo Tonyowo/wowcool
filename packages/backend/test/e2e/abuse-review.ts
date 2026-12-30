@@ -14,7 +14,7 @@ import { monday, shanghaiDay, dayMs } from '@/misc/community-pulse.js';
 import { communityPeriods } from '@/misc/community-periods.js';
 import { MiUser } from '@/models/User.js';
 import { MiModerationLog } from '@/models/ModerationLog.js';
-import { api, initTestDb, post, role, signup } from '../utils.js';
+import { api, createAppToken, initTestDb, post, role, signup } from '../utils.js';
 
 describe('community moderation', () => {
 	let db: DataSource;
@@ -369,6 +369,22 @@ describe('community moderation', () => {
 		expect((await api('admin/roles/unassign', params, reviewer)).status).toBe(204);
 	});
 
+	test('internal notes compare under lock and log only committed edits', async () => {
+		const reportId = await createReport('concurrent internal notes');
+		const save = (moderationNote: string, previousNote?: string) =>
+			api('admin/update-abuse-user-report', { reportId, previousNote, moderationNote }, reviewer);
+		const results = await Promise.all([save('first', ''), save('second', '')]);
+		expect(results.map(r => r.status).sort()).toEqual([204, 409]);
+		const winner = results[0].status === 204 ? 'first' : 'second';
+		expect((await save(winner, '')).status).toBe(204);
+		expect((await save('merged', winner)).status).toBe(204);
+		expect((await save('legacy')).status).toBe(204);
+		const logs = (await actions(reportId)).filter(row => row.type === 'updateAbuseReportNote');
+		expect(logs).toHaveLength(3);
+		expect(logs.map(log => log.info)).toContainEqual(expect.objectContaining({ before: winner, after: 'merged' }));
+		expect((await api('i/abuse-reports', { reportId }, reporter)).body[0]).not.toHaveProperty('moderationNote');
+	});
+
 	test('timed restrictions, appeals and independent review preserve account access', async () => {
 		const user = await signup();
 		const issue = { action: 'mute', hours: 24, userId: user.id, reason: 'repeated ads', requestId: randomUUID() } as const;
@@ -390,10 +406,28 @@ describe('community moderation', () => {
 		expect((await api('admin/discipline', { action: 'pending' }, reviewer)).body).toEqual([]);
 		expect((await api('admin/discipline', { action: 'pending' }, root)).body[0].id).toBe(recordId);
 		const review = { action: 'accept', recordId, userId: user.id, reason: 'confirmed' } as const;
+		for (const staff of [reviewer, root]) {
+			expect((await api('admin/discipline', { ...review, action: 'revoke' }, staff)).status).toBe(409);
+			expect((await api('admin/discipline', { action: 'list', userId: user.id }, staff)).body[0].canRevoke).toBe(false);
+		}
 		expect((await api('admin/discipline', review, reviewer)).status).toBe(409);
 		expect((await api('admin/discipline', review, root)).body[0].active).toBe(false);
 		expect((await api('admin/discipline', review, root)).status).toBe(409);
 		expect((await api('notes/create', { text: 'restored' }, user)).status).toBe(200);
+		const query = { action: 'list', recordId } as const;
+		expect((await api('i/discipline', query, reporter)).body).toEqual([]);
+		expect((await api('i/discipline', query, user)).body).toMatchObject([{ id: recordId, decision: 'accept' }]);
+		const reader = { token: await createAppToken(user, ['read:notifications']) };
+		for (const endpoint of ['i/notifications', 'i/notifications-grouped'] as const) {
+			const params = { markAsRead: false, includeTypes: ['app' as const] };
+			await expect.poll(async () => (await api(endpoint, params, user)).body.map(item =>
+				item.type === 'app' && item.disciplineId === recordId ? item.disciplineAction : null).sort()).toEqual(['accept', 'mute']);
+			const delegated = await api(endpoint, params, reader);
+			expect(delegated.status).toBe(200);
+			expect(delegated.body).toHaveLength(2);
+			expect(JSON.stringify(delegated.body)).not.toContain(recordId);
+			expect(JSON.stringify(delegated.body)).not.toContain('disciplineAction');
+		}
 	});
 
 	test('warnings allow posting and interaction restrictions expire without a worker', async () => {

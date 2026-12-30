@@ -348,7 +348,11 @@ export async function mainBoot() {
 			main.on('meUpdated', applyAccountStreamUpdate);
 
 			const signals = unreadSignals();
-			main.on('notification', item => signals.delivered(item.id));
+			main.on('notification', item => {
+				signals.delivered(item.id);
+				if (item.type === 'abuseReportResolved' && item.reportId) globalEvents.emit('abuseReportUpdated', item.reportId);
+				if (item.type === 'app' && item.disciplineId) globalEvents.emit('disciplineUpdated', item.disciplineId);
+			});
 			const firstMessage = recentEventIds();
 			main.on('notificationsRead', ({ notificationIds, unreadCount }) => {
 				signals.receipt(notificationIds);

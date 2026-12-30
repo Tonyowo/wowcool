@@ -4,6 +4,7 @@
  */
 
 import type { entities } from 'misskey-js';
+import type { IPaginator } from '@/utility/paginator.js';
 import { randomId } from '@/utility/random-id.js';
 import { miLocalStorage } from '@/local-storage.js';
 
@@ -16,6 +17,12 @@ const limits = { views: 100, searches: 20 };
 export function dependsOnRelationship(note: entities.Note): boolean {
 	return !!note.isHidden || !!note.privateAudience || note.visibility === 'followers' ||
 		!!note.reply && dependsOnRelationship(note.reply) || !!note.renote && dependsOnRelationship(note.renote);
+}
+
+// A pending request may contain posts from before the audience changed.
+export function needsAccessRefresh(list: Pick<IPaginator<entities.Note>, 'items' | 'countQueued' | 'fetching' | 'fetchingOlder' | 'fetchingNewer'>): boolean {
+	return list.fetching.value || list.fetchingOlder.value || list.fetchingNewer.value ||
+		list.items.value.some(dependsOnRelationship) || !!list.countQueued?.(dependsOnRelationship);
 }
 
 export function canRemember(note: entities.Note): boolean {
