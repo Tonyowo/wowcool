@@ -4579,6 +4579,7 @@ _subtitles:
   share: "コミュニティで共有"
   rights: "公開権限があり、リンク先は字幕ファイルのみです。"
   conflict: "同じ版が存在するか更新されました。字幕管理から開き直してください。"
+  invalidLink: "ユーザー名やパスワードを含まない完全な HTTPS リンクを入力してください。"
   invalid: "作品、話数、HTTPS リンクを確認してください。"
   denied: "字幕を公開する権限がありません"
   choose: "作品とシーズンを選択"
@@ -5067,7 +5068,14 @@ _communityAccount:
   quote: "引用されたとき"
   follow: "フォローされたとき"
   request: "フォローリクエスト"
-  immediate: "変更はすぐに反映されます。"
+  immediate: "過去の投稿の公開範囲は「保存」で確定します。その他の設定は自動保存されます。"
+  approvalDefault: "コミュニティの設定に従う"
+  historyVisibility: "過去の投稿の公開範囲"
+  historyDateRequired: "日付を選択してください。解除する場合はオフを選び、保存してください。"
+  historyDateError: "1970年1月2日から2038年1月18日までの日付を選択してください。"
+  historyMonthsError: "1～828 の整数を入力してください。"
+  historyConflict: "別の端末で変更されました。キャンセルして最新の設定を確認してください。"
+  historyMonths: "月数（1か月は30日）"
 
 _communityProtection:
   verify: "確認待ち"

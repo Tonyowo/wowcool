@@ -67,6 +67,13 @@ async function mount(step: 'topics' | 'people' | 'explore' = 'topics') {
 	return view;
 }
 
+test('a full-width hash prompts for the topic name without searching', async () => {
+	const view = await mount();
+	await fireEvent.update(view.getByRole('searchbox'), '＃');
+	expect(view.getByRole('status').textContent).toContain(i18n.ts._community.topicInput);
+	expect(findTags).not.toHaveBeenCalled();
+});
+
 test('leaving local users during a slow save still submits all queued interests in order', async () => {
 	const first = Promise.withResolvers<void>();
 	write.mockReturnValueOnce(first.promise);

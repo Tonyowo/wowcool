@@ -12,7 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<template #prefix><i class="ti ti-key" aria-hidden="true"></i></template>
 				<template #caption>{{ i18n.ts.invitationRequiredToRegister }}</template>
 			</MkInput>
-			<MkInput v-model="username" :disabled="submitting" large :ariaLabel="i18n.ts.username" type="text" pattern="^[a-zA-Z0-9_]{1,20}$" :spellcheck="false" autocapitalize="none" autocomplete="username" required data-testid="signup-username" @update:modelValue="onChangeUsername">
+			<MkInput v-model="username" :disabled="submitting" large :ariaLabel="i18n.ts.username" type="text" pattern="^[a-zA-Z0-9_]{1,20}$" :spellcheck="false" autocapitalize="none" autocomplete="username" required data-testid="signup-username" @input.capture="normalizeUsernameInput" @update:modelValue="onChangeUsername">
 				<template #label>{{ i18n.ts.username }}</template>
 				<template #caption>
 					<div>{{ i18n.ts._communityLayout.setupUsername }}</div>
@@ -87,7 +87,7 @@ import { ref, computed, onBeforeUnmount } from 'vue';
 import * as Misskey from 'misskey-js';
 import * as config from '@@/js/config.js';
 import MkButton from './MkButton.vue';
-import { signupIssue } from '@/utility/first-steps.js';
+import { normalizeUsernameWidth, signupIssue } from '@/utility/first-steps.js';
 import MkInput from './MkInput.vue';
 import type { Captcha } from '@/components/MkCaptcha.vue';
 import MkCaptcha from '@/components/MkCaptcha.vue';
@@ -182,6 +182,17 @@ onBeforeUnmount(() => {
 	usernameAbortController?.abort();
 	emailAbortController?.abort();
 });
+
+// Normalize before MkInput reads the value, leaving composition and the caret intact.
+function normalizeUsernameInput(event: Event): void {
+	const field = event.target;
+	if (!(field instanceof HTMLInputElement) || (event instanceof InputEvent && event.isComposing)) return;
+	const normalized = normalizeUsernameWidth(field.value);
+	if (normalized === field.value) return;
+	const { selectionStart, selectionEnd, selectionDirection } = field;
+	field.value = normalized;
+	field.setSelectionRange(selectionStart, selectionEnd, selectionDirection ?? undefined);
+}
 
 function onChangeUsername(): void {
 	window.clearTimeout(usernameTimer);

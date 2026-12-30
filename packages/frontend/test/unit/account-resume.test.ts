@@ -4,10 +4,10 @@
  */
 
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { refreshCurrentAccount, updateCurrentAccount } from '@/accounts.js';
+import { applyAccountStreamUpdate, refreshCurrentAccount, updateCurrentAccount } from '@/accounts.js';
 
 const { me, getSession, persist, alert } = vi.hoisted(() => ({
-	me: { id: 'alice', token: 'local-session', name: 'Alice', hideOnlineStatus: false },
+	me: { id: 'alice', token: 'local-session', makeNotesHiddenBefore: null, makeNotesFollowersOnlyBefore: null, requireSigninToViewContents: false, name: 'Alice', hideOnlineStatus: false },
 	getSession: vi.fn(), persist: vi.fn(), alert: vi.fn(),
 }));
 vi.mock('@/i.js', () => ({ $i: me }));
@@ -21,7 +21,7 @@ vi.mock('@/utility/show-suspended-dialog.js', () => ({}));
 vi.mock('@/utility/note-return.js', () => ({}));
 
 beforeEach(() => {
-	Object.assign(me, { name: 'Alice', hideOnlineStatus: false });
+	Object.assign(me, { name: 'Alice', hideOnlineStatus: false, makeNotesHiddenBefore: null, makeNotesFollowersOnlyBefore: null, requireSigninToViewContents: false });
 	getSession.mockReturnValue({ id: me.id, token: me.token });
 });
 afterEach(() => {
@@ -63,4 +63,20 @@ test('temporary background errors keep the local account without a modal', async
 	await refreshCurrentAccount(true);
 	expect(alert).not.toHaveBeenCalled();
 	expect(me.name).toBe('Alice');
+});
+
+test('only a matching account snapshot clears omitted privacy rules, including during a pending refresh', async () => {
+	const rules = { makeNotesHiddenBefore: 1700000000, makeNotesFollowersOnlyBefore: -3600, requireSigninToViewContents: true };
+	Object.assign(me, rules);
+	const read = Promise.withResolvers<Response>();
+	vi.spyOn(window, 'fetch').mockReturnValue(read.promise);
+	const task = refreshCurrentAccount(true);
+	updateCurrentAccount({ hideOnlineStatus: true });
+	type Snapshot = Parameters<typeof applyAccountStreamUpdate>[0];
+	applyAccountStreamUpdate({ id: 'bob' } as Snapshot);
+	expect(me).toMatchObject(rules);
+	applyAccountStreamUpdate({ id: me.id, makeNotesFollowersOnlyBefore: -86400 } as Snapshot);
+	read.resolve(Response.json({ id: me.id, ...rules }));
+	await task;
+	expect(me).toMatchObject({ id: 'alice', makeNotesHiddenBefore: null, makeNotesFollowersOnlyBefore: -86400, requireSigninToViewContents: false, hideOnlineStatus: true });
 });

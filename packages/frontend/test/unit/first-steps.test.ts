@@ -14,6 +14,10 @@ describe('first visit', () => {
 
 	it('accepts pasted local handles without rewriting email addresses or remote handles', () => {
 		expect(normalizeSigninIdentifier(' @A_b12 ')).toBe('A_b12');
+		expect(normalizeSigninIdentifier(' ＠Ａ＿ｂ１２ ')).toBe('A_b12');
+		expect(normalizeSigninIdentifier('Ａlice')).toBe('Alice');
+		expect(normalizeSigninIdentifier('Ａlice@example.org')).toBe('Ａlice@example.org');
+		expect(normalizeSigninIdentifier('＠①')).toBe('＠①');
 		expect(normalizeSigninIdentifier(' a+b@example.org ')).toBe('a+b@example.org');
 		expect(normalizeSigninIdentifier('@a@example.org')).toBe('@a@example.org');
 	});

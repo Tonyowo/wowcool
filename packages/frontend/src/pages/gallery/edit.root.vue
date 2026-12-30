@@ -88,6 +88,7 @@ import { computed, ref } from 'vue';
 import * as Misskey from 'misskey-js';
 import { moveItem, useCreatorSession } from '../creator-session.js';
 import { $i } from '@/i.js';
+import { settingsSession } from '@/pages/settings/session.js';
 import ui from '../creator.module.scss';
 import MkDriveFileThumbnail from '@/components/MkDriveFileThumbnail.vue';
 import { canEditImage, editDriveImage } from '@/utility/edit-drive-image.js';
@@ -102,6 +103,7 @@ import { workTags } from '@/utility/interest-directory.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 
 const router = useRouter();
+const checkSession = $i && settingsSession($i);
 
 const props = defineProps<{
 	post: Misskey.entities.GalleryPost | null;
@@ -132,7 +134,7 @@ const coverId = ref(initial?.coverId);
 const cover = computed(() => files.value.some(file => file.id === coverId.value) ? coverId.value : files.value[0]?.id);
 const spoiler = ref(initial?.spoiler ?? false);
 const { status, clear } = useCreatorSession(props.post ? undefined : $i?.id, 'gallery', () => {
-	if (!title.value && !description.value && !files.value.length && !rights.value && !credit.value && !series.value && !work.value && !spoiler.value && !isSensitive.value && kind.value === 'art') return null;
+	if (!title.value && !description.value && !files.value.length && !rights.value && !credit.value && !series.value && !work.value && !spoiler.value && !isSensitive.value && !pinned.value && !showcase.value && kind.value === 'art') return null;
 	return {
 		title: title.value, description: description.value, kind: kind.value, rights: rights.value, files: files.value,
 		credit: credit.value, series: series.value, work: work.value, character: character.value,
@@ -180,7 +182,7 @@ function edit(file: Asset) {
 
 async function move(file: Asset) {
 	const { canceled, folders } = await selectDriveFolder(null);
-	if (canceled) return;
+	if (canceled || !checkSession?.()) return;
 	const updated = await os.apiWithDialog('drive/files/update', { fileId: file.id, folderId: folders[0]?.id ?? null });
 	const index = files.value.findIndex(f => f.id === updated.id);
 	if (index !== -1) files.value.splice(index, 1, updated);
@@ -236,7 +238,7 @@ function remove(file: NonNullable<Misskey.entities.GalleryPost['files']>[number]
 }
 
 async function save() {
-	if (!ready.value) return;
+	if (!ready.value || !checkSession?.()) return;
 	saving.value = true;
 	try {
 		for (let offset = 0; offset < files.value.length; offset += 4) {
@@ -252,13 +254,15 @@ async function save() {
 			}
 		}
 		await persist();
+	} catch {
+		// apiWithDialog reports the error. Retain the form for retry.
 	} finally {
 		saving.value = false;
 	}
 }
 
 async function persist() {
-	if (!rights.value) return;
+	if (!rights.value || !checkSession?.()) return;
 	const creation = {
 		coverId: cover.value, pinned: pinned.value, showcase: showcase.value,
 		seriesOrder: series.value.trim() && seriesOrder.value ? seriesOrder.value : undefined,
@@ -298,6 +302,10 @@ async function persist() {
 		work.value = '';
 		character.value = '';
 		series.value = '';
+		seriesOrder.value = '';
+		pinned.value = false;
+		showcase.value = false;
+		coverId.value = undefined;
 		isSensitive.value = false;
 		spoiler.value = false;
 		router.push('/gallery/:postId', {
@@ -316,25 +324,29 @@ async function del() {
 		okText: i18n.ts.delete,
 		text: i18n.ts.deleteConfirm,
 	});
-	if (canceled) return;
-	await os.apiWithDialog('gallery/posts/delete', {
-		postId: props.post.id,
-	});
-	globalEvents.emit('galleryDeleted', props.post.userId);
-	router.push('/gallery');
+	if (canceled || saving.value || !checkSession?.()) return;
+	saving.value = true;
+	try {
+		await os.apiWithDialog('gallery/posts/delete', { postId: props.post.id });
+	} catch {
+		return; // apiWithDialog already reported the error.
+	} finally {
+		saving.value = false;
+	}
+	globalEvents.emit('galleryDeleted', props.post.userId, props.post.id);
+	router.replace('/gallery');
 }
 
-const headerActions = computed(() => [{
+const headerActions = computed(() => props.post ? [{
 	icon: 'ti ti-dots',
 	text: i18n.ts.more,
 	disabled: saving.value,
 	handler: (ev: PointerEvent) => {
 		os.popupMenu([
-			{ text: i18n.ts.attachFile, icon: 'ti ti-plus', action: () => chooseFile(ev.target) },
-			props.post ? { text: i18n.ts.delete, icon: 'ti ti-trash', danger: true, action: del } : null,
+			{ text: i18n.ts.delete, icon: 'ti ti-trash', danger: true, action: del },
 		], ev.currentTarget);
 	},
-}]);
+}] : []);
 </script>
 
 <style lang="scss" module>

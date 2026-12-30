@@ -50,7 +50,7 @@ function openPanel() {
 	return render(defineComponent({ setup: () => () => h('main', [h(Suspense, null, { default: () => h(Profiles) })]) }), {
 		global: { stubs: {
 			SearchMarker: { template: '<div><slot/></div>' },
-			MkLoading: true, MkResult: true,
+			MkLoading: true, MkResult: { template: '<div><slot/></div>' },
 		} },
 	});
 }
@@ -392,6 +392,23 @@ test('automatic backup disabled during a pending read cannot write the deleted s
 	await expect(pending).resolves.toBe(false);
 	await expect(deletion).resolves.toBe(true);
 	expect(api.mock.calls.map(args => args[0])).toEqual(['i/registry/get-detail', 'i/registry/get-detail', 'i/registry/remove']);
+});
+
+test('a failed refresh cannot leave restore or delete active for stale cloud backups', async () => {
+	const request = Promise.withResolvers<string[]>();
+	api.mockResolvedValueOnce(['desktop']).mockReturnValueOnce(request.promise).mockResolvedValueOnce(['mobile']);
+	const page = openPanel();
+	const restore = await page.findByRole('button', { name: i18n.ts.restore + ' desktop' });
+	const remove = page.getByRole('button', { name: i18n.ts.delete + ' desktop' });
+	window.dispatchEvent(new Event('online'));
+	await waitFor(() => expect(restore.hasAttribute('disabled')).toBe(true));
+	expect(remove.hasAttribute('disabled')).toBe(true);
+	request.reject(new Error('offline'));
+	const retry = await page.findByText(i18n.ts.retry);
+	expect(page.queryByText('desktop')).toBeNull();
+	await fireEvent.click(retry);
+	expect(await page.findByRole('button', { name: i18n.ts.restore + ' mobile' })).toBeTruthy();
+	expect(page.queryByText('desktop')).toBeNull();
 });
 
 test('the switch and restore button stay disabled until turning off automatic backup finishes', async () => {

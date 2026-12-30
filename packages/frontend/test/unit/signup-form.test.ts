@@ -46,6 +46,23 @@ function setup() {
 	return { ...view, fetch, fill, input, submit: view.getByTestId('signup-submit') as HTMLButtonElement };
 }
 
+test('only local usernames fold full-width characters after composition and retain the caret', async () => {
+	const page = setup();
+	const field = page.input('username');
+	field.value = 'Ａｏｉ＿１２';
+	field.setSelectionRange(2, 2);
+	await fireEvent.compositionStart(field);
+	await fireEvent.input(field, { isComposing: true });
+	expect(field.value).toBe('Ａｏｉ＿１２');
+	await fireEvent.compositionEnd(field);
+	await vi.advanceTimersByTimeAsync(500);
+	expect(field.value).toBe('Aoi_12');
+	expect(field.selectionStart).toBe(2);
+	expect(api.mock.calls.filter(([path]) => path === 'username/available').map(([, data]) => data.username)).toEqual(['Aoi_12']);
+	await fireEvent.update(page.input('nickname'), 'Ａｏｉ');
+	expect(page.input('nickname').value).toBe('Ａｏｉ');
+});
+
 test('a replaced email invalidates the previous check immediately and recovers from a timeout', async () => {
 	const page = setup();
 	await page.fill();

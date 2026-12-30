@@ -27,7 +27,7 @@ function makeAccount() {
 		name: null, description: null, location: null, birthday: null,
 		isLocked: true, hideOnlineStatus: false,
 		noCrawle: false, preventAiLearning: false, followApprovalLocalSeconds: 86400,
-		makeNotesFollowersOnlyBefore: null as number | null,
+		makeNotesFollowersOnlyBefore: null as number | null, makeNotesHiddenBefore: null as number | null,
 		fields: [], followedMessage: 'previous', lang: 'en', isCat: false, isBot: false,
 		followingVisibility: 'public', followersVisibility: 'private',
 		policies: { chatAvailability: 'unavailable' },
@@ -142,6 +142,81 @@ test('a profile toggle submits only its key and serializes rapid edits after a r
 	await waitFor(() => expect(save).toHaveBeenLastCalledWith('i/update', { isBot: true }));
 	expect(account.followedMessage).toBe('remote');
 	expect(account.isBot).toBe(true);
+});
+
+function renderHistory() {
+	return render(Privacy, { global: { stubs: {
+		...controls,
+		FormSlot: { template: '<div><slot/></div>' },
+		FormSection: { template: '<div><slot/></div>' },
+		MkDisableSection: { template: '<div><slot/></div>' },
+		MkSelect: {
+			props: ['modelValue', 'ariaLabel', 'items'],
+			template: `<select :aria-label="ariaLabel" :value="modelValue" @change="$emit('update:modelValue', $event.target.value)"><option v-for="item in items" :value="item.value">{{ item.label }}</option></select>`,
+		},
+	} } });
+}
+
+test.each(['makeNotesHiddenBefore', 'makeNotesFollowersOnlyBefore'] as const)('clearing %s never removes the saved limit, even on another setting change', async key => {
+	account[key] = 1700000000;
+	const view = renderHistory();
+	const date = view.container.querySelector('input[type=date]')!;
+	await fireEvent.update(date, '');
+	expect(view.getByText(i18n.ts._communityAccount.historyDateRequired)).toBeTruthy();
+	expect(view.getByText(i18n.ts.save).hasAttribute('disabled')).toBe(true);
+	await fireEvent.click(view.getByText(i18n.ts.preventAiLearning).closest('button')!);
+	expect(misskeyApi).toHaveBeenCalledExactlyOnceWith('i/update', { preventAiLearning: true });
+	expect(save).not.toHaveBeenCalled();
+	expect(account[key]).toBe(1700000000);
+	await fireEvent.update(view.getByRole('combobox', { name: i18n.ts._accountSettings[key] }), 'off');
+	await fireEvent.click(view.getByText(i18n.ts.save));
+	expect(save).toHaveBeenCalledExactlyOnceWith('i/update', { [key]: null });
+	expect(account[key]).toBeNull();
+});
+
+test('a failed date edit can retry once and saves only the local midnight cutoff', async () => {
+	account.makeNotesHiddenBefore = 1700000000;
+	const view = renderHistory();
+	const date = view.container.querySelector('input[type=date]')!;
+	for (const value of ['1969-12-31', '2039-01-01']) {
+		await fireEvent.update(date, value);
+		expect(view.getByText(i18n.ts.save).hasAttribute('disabled')).toBe(true);
+	}
+	await fireEvent.update(date, '2025-05-10');
+	save.mockRejectedValueOnce(new Error('offline'));
+	await fireEvent.click(view.getByText(i18n.ts.save));
+	expect(account.makeNotesHiddenBefore).toBe(1700000000);
+	const pending = Promise.withResolvers<void>();
+	save.mockReturnValueOnce(pending.promise);
+	await fireEvent.click(view.getByText(i18n.ts.save));
+	await fireEvent.click(view.getByText(i18n.ts.save));
+	expect(save).toHaveBeenCalledTimes(2);
+	expect(save).toHaveBeenLastCalledWith('i/update', { makeNotesHiddenBefore: new Date(2025, 4, 10).getTime() / 1000 });
+	pending.resolve();
+	await waitFor(() => expect(view.queryByText(i18n.ts.save)).toBeNull());
+});
+
+test('custom periods reject fractional and out-of-range months and respect a competing device edit', async () => {
+	account.makeNotesHiddenBefore = -5184000;
+	const view = renderHistory();
+	const input = view.container.querySelector('input[type=number]')!;
+	for (const value of ['0.5', '0', '-3', '829', '']) {
+		await fireEvent.update(input, value);
+		expect(view.getByText(i18n.ts.save).hasAttribute('disabled')).toBe(true);
+	}
+	await fireEvent.update(input, '5');
+	account.makeNotesHiddenBefore = -86400;
+	await nextTick();
+	expect(view.getByText(i18n.ts._communityAccount.historyConflict)).toBeTruthy();
+	expect(view.getByText(i18n.ts.save).hasAttribute('disabled')).toBe(true);
+	await fireEvent.update(input, '2');
+	expect(view.container.querySelector('input[type=number]')).toBeNull();
+	expect(save).not.toHaveBeenCalled();
+	account.makeNotesHiddenBefore = -5184000;
+	await nextTick();
+	await fireEvent.update(view.container.querySelector('input[type=number]')!, '4');
+	await fireEvent.click(view.getByText(i18n.ts.save));
+	expect(save).toHaveBeenCalledExactlyOnceWith('i/update', { makeNotesHiddenBefore: -10368000 });
 });
 
 test('advanced privacy and approval periods follow remote changes without writing them back', async () => {

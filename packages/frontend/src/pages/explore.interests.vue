@@ -16,7 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkInput v-if="searchable" ref="search" v-model="input" type="search" :placeholder="searchLabel" :ariaLabel="searchLabel" @enter="search?.blur()">
 			<template #prefix><i class="ti ti-search" aria-hidden="true"></i></template>
 		</MkInput>
-		<small v-if="prompt" role="status">{{ searchLabel }}</small>
+		<small v-if="prompt" role="status">{{ prompt === 'topic' ? i18n.ts._community.topicInput : searchLabel }}</small>
 		<MkLoading v-else-if="searching"/>
 		<template v-else>
 			<small v-if="searchError" role="status">

@@ -80,6 +80,16 @@ test('only confirms settings with the endpoint-specific response', async () => {
 	await expect(misskeyApi('i/update', { hideOnlineStatus: false })).resolves.toMatchObject({ hideOnlineStatus: false });
 });
 
+test.each(['makeNotesHiddenBefore', 'makeNotesFollowersOnlyBefore'] as const)('verifies %s before confirming a visibility change', async key => {
+	const fetch = vi.fn().mockImplementation(() => Promise.resolve(Response.json({ id: 'me' })));
+	vi.stubGlobal('fetch', fetch);
+	await expect(misskeyApi('i/update', { [key]: -3600 })).rejects.toThrow('Unconfirmed privacy');
+	await expect(misskeyApi('i/update', { [key]: null })).resolves.toMatchObject({ id: 'me' });
+	fetch.mockImplementation(() => Promise.resolve(Response.json({ id: 'me', [key]: -3600 })));
+	await expect(misskeyApi('i/update', { [key]: null })).rejects.toThrow('Unconfirmed privacy');
+	await expect(misskeyApi('i/update', { [key]: -3600 })).resolves.toMatchObject({ [key]: -3600 });
+});
+
 test('rejects partial chat acknowledgements and malformed timeline entries before rendering', async () => {
 	const message = { id: 'one', type: 'message', fromUserId: 'alice', createdAt: new Date().toISOString(), reactions: [] };
 	const fetch = vi.fn().mockResolvedValueOnce(Response.json({ id: 'one' }))

@@ -71,11 +71,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</section>
 		<template v-if="showBrowse">
 			<section v-if="$i && !typing" class="_panel _gaps_s" :class="$style.panel">
-				<div :class="$style.historyRow">
-					<strong v-if="enabled && items.length" :class="$style.grow"><i class="ti ti-clock-search" aria-hidden="true"></i> {{ labels.recent }}</strong>
-					<MkSwitch :class="$style.grow" trailing :modelValue="enabled" :ariaLabel="labels.saveSearches" :helpText="labels.recentHint" @update:modelValue="toggle">{{ labels.saveSearches }}</MkSwitch>
-					<button v-if="items.length || failed" class="_textButton" @click="clear(labels.clearSearches)">{{ i18n.ts.clear }}</button>
+				<div v-if="items.length || failed" :class="$style.row">
+					<strong :class="$style.grow"><i class="ti ti-clock-search" aria-hidden="true"></i> {{ labels.recent }}</strong>
+					<button class="_textButton" :class="$style.clearHistory" :aria-label="labels.clearSearches" @click="clear(labels.clearSearches)">{{ i18n.ts.clear }}</button>
 				</div>
+				<MkSwitch trailing :modelValue="enabled" :ariaLabel="labels.saveSearches" :helpText="labels.recentHint" @update:modelValue="toggle">{{ labels.saveSearches }}</MkSwitch>
 				<div v-if="enabled && !failed && items.length" :class="$style.chips">
 					<span v-for="item in expanded ? items : items.slice(0, 6)" :key="item.value" :class="$style.row">
 						<button class="_button _nowrap" @click="submit(item.value)">{{ item.value }}</button>
@@ -423,14 +423,8 @@ onMounted(() => {
 	}
 }
 
-.historyRow {
-	display: flex;
-	align-items: center;
-	flex-wrap: wrap;
-	gap: 8px;
-	min-height: 44px;
-	> .grow { flex: 1 0 auto; max-width: 100%; }
-	> button { min-height: 44px; }
+.clearHistory {
+	min-width: var(--MI-touchTarget);
 }
 
 .advanced {

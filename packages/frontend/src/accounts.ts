@@ -180,6 +180,18 @@ export function replaceCurrentAccountData(accountData: Misskey.entities.MeDetail
 	if (changed) persistCurrentAccount($i);
 }
 
+// meUpdated carries a packed user. The server omits disabled visibility
+// rules, but other local account patches deliberately contain only edits.
+export function applyAccountStreamUpdate(user: Misskey.entities.UserDetailed) {
+	if (!$i || user.id !== $i.id) return;
+	updateCurrentAccount({
+		...user,
+		makeNotesHiddenBefore: user.makeNotesHiddenBefore ?? null,
+		makeNotesFollowersOnlyBefore: user.makeNotesFollowersOnlyBefore ?? null,
+		requireSigninToViewContents: user.requireSigninToViewContents ?? false,
+	});
+}
+
 export function updateCurrentAccount(accountData: Partial<Misskey.entities.MeDetailed>) {
 	if (!$i) return;
 	if (updatesDuringRefresh) Object.assign(updatesDuringRefresh, accountData);

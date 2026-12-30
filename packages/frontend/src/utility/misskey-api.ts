@@ -72,6 +72,10 @@ export function misskeyApi<
 					for (const key of ['hideOnlineStatus', 'publicReactions', 'isLocked', 'autoAcceptFollowed', 'isExplorable', 'followingVisibility', 'followersVisibility', 'chatScope'] as const) {
 						if (key in data && body[key] !== Reflect.get(data, key)) throw new Error('Unconfirmed privacy setting');
 					}
+					// Packed users omit both cutoffs when the corresponding rule is off.
+					for (const key of ['makeNotesHiddenBefore', 'makeNotesFollowersOnlyBefore'] as const) {
+						if (key in data && (body[key] ?? null) !== Reflect.get(data, key)) throw new Error('Unconfirmed privacy setting');
+					}
 					for (const key of ['name', 'description', 'location', 'birthday', 'followedMessage']) {
 						if (key in data && body[key] !== null && typeof body[key] !== 'string') throw new Error('Incomplete profile response');
 					}

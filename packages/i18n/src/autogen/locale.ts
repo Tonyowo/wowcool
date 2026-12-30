@@ -17259,6 +17259,10 @@ export interface Locale extends ILocale {
          */
         "conflict": string;
         /**
+         * ユーザー名やパスワードを含まない完全な HTTPS リンクを入力してください。
+         */
+        "invalidLink": string;
+        /**
          * 作品、話数、HTTPS リンクを確認してください。
          */
         "invalid": string;
@@ -19169,9 +19173,37 @@ export interface Locale extends ILocale {
          */
         "request": string;
         /**
-         * 変更はすぐに反映されます。
+         * 過去の投稿の公開範囲は「保存」で確定します。その他の設定は自動保存されます。
          */
         "immediate": string;
+        /**
+         * コミュニティの設定に従う
+         */
+        "approvalDefault": string;
+        /**
+         * 過去の投稿の公開範囲
+         */
+        "historyVisibility": string;
+        /**
+         * 日付を選択してください。解除する場合はオフを選び、保存してください。
+         */
+        "historyDateRequired": string;
+        /**
+         * 1970年1月2日から2038年1月18日までの日付を選択してください。
+         */
+        "historyDateError": string;
+        /**
+         * 1～828 の整数を入力してください。
+         */
+        "historyMonthsError": string;
+        /**
+         * 別の端末で変更されました。キャンセルして最新の設定を確認してください。
+         */
+        "historyConflict": string;
+        /**
+         * 月数（1か月は30日）
+         */
+        "historyMonths": string;
     };
     "_communityProtection": {
         /**

@@ -21,7 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkResult v-if="failed" type="error">
 			<MkButton rounded style="margin: auto;" @click="load">{{ i18n.ts.retry }}</MkButton>
 		</MkResult>
-		<template v-if="!loading && (!failed || backups.length)">
+		<template v-if="!loading && !failed">
 			<MkButton primary rounded full :disabled="saving" @click="backup()">
 				<i class="ti ti-cloud-upload" aria-hidden="true"></i> {{ labels.backupNow }}
 			</MkButton>
@@ -30,8 +30,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<p v-if="!backups.length" class="_caption">{{ i18n.ts._preferencesBackup.noBackupsFoundTitle }}</p>
 				<div v-for="item in backups" :key="item.name" :class="$style.backup">
 					<span>{{ item.name }}</span>
-					<button type="button" class="_textButton" :disabled="saving" :aria-label="i18n.ts.restore + ' ' + item.name" @click="restore(item.name)">{{ i18n.ts.restore }}</button>
-					<button type="button" class="_button" :disabled="saving" :aria-label="i18n.ts.delete + ' ' + item.name" :title="i18n.ts.delete" @click="del(item.name)"><i class="ti ti-trash" aria-hidden="true"></i></button>
+					<button type="button" class="_textButton" :disabled="saving || refreshing" :aria-label="i18n.ts.restore + ' ' + item.name" @click="restore(item.name)">{{ i18n.ts.restore }}</button>
+					<button type="button" class="_button" :disabled="saving || refreshing" :aria-label="i18n.ts.delete + ' ' + item.name" :title="i18n.ts.delete" @click="del(item.name)"><i class="ti ti-trash" aria-hidden="true"></i></button>
 				</div>
 			</section>
 		</template>
@@ -66,7 +66,8 @@ const storagePersisted = await getStoragePersistenceStatusRef();
 const showStorage = computed(() => storagePersistenceSupported && !storagePersisted.value);
 const backups = ref<Awaited<ReturnType<typeof listCloudBackups>>>([]);
 const failed = ref(false);
-const loading = ref(true);
+const refreshing = ref(true);
+const loading = computed(() => refreshing.value && !backups.value.length);
 const saving = ref(false);
 
 function profileMenu(ev: MouseEvent) {
@@ -100,7 +101,7 @@ async function backup(enableAuto = false) {
 }
 
 async function restore(name: string) {
-	if (saving.value || !checkSession()) return;
+	if (saving.value || refreshing.value || failed.value || !checkSession()) return;
 	saving.value = true;
 	try {
 		await restoreFromCloudBackup(name);
@@ -113,7 +114,8 @@ let request = 0;
 
 async function load() {
 	const ticket = ++request;
-	loading.value = !backups.value.length;
+	refreshing.value = true;
+	if (failed.value) backups.value = [];
 	failed.value = false;
 	try {
 		const rows = await listCloudBackups();
@@ -122,12 +124,12 @@ async function load() {
 	} catch {
 		if (ticket === request) failed.value = true;
 	} finally {
-		if (ticket === request) loading.value = false;
+		if (ticket === request) refreshing.value = false;
 	}
 }
 
 async function del(name: string) {
-	if (saving.value || !checkSession()) return;
+	if (saving.value || refreshing.value || failed.value || !checkSession()) return;
 	saving.value = true;
 	try {
 		if (!await deleteCloudBackup(name)) return;
@@ -141,7 +143,7 @@ async function del(name: string) {
 }
 
 onUnmounted(onAppResume(() => {
-	if (!saving.value && !loading.value && checkSession()) void load();
+	if (!saving.value && !refreshing.value && checkSession()) void load();
 }));
 void load();
 

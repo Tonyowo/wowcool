@@ -38,7 +38,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<h2 :class="$style.title">{{ i18n.ts._community.topicFeed }}</h2>
 					<MkA v-if="selected" class="_link _nowrap" :to="topicPath(selected)">{{ i18n.ts._community.topicTitle }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 				</header>
-				<MkNotesTimeline :key="JSON.stringify(feedTags)" :homeCard="communityHome" :dateSeparators="false" :paginator="feed" :withControl="false" :discussionLinks="discussionLinks"/>
+				<MkNotesTimeline :key="JSON.stringify(feedTags)" :homeCard="communityHome" :dateSeparators="false" :paginator="feed" :withControl="false" :discussionLinks="discussionLinks">
+					<template #empty>
+						<MkResult type="empty" emptyIcon="ti-messages" :text="i18n.ts.noNotes">
+							<MkButton v-if="$i && activeTopic" rounded small :aria-disabled="writing" @click="write">
+								<i class="_publishIcon" aria-hidden="true"></i> {{ i18n.ts._community.topicPost }}
+							</MkButton>
+							<button v-else type="button" class="_button _link" @click="emit('browse')">{{ i18n.ts._community.findTopics }} <i class="ti ti-chevron-right" aria-hidden="true"></i></button>
+						</MkResult>
+					</template>
+				</MkNotesTimeline>
 			</template>
 		</template>
 	</template>
@@ -96,7 +105,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import XInterestRooms from './interest-room-links.vue';
 import { useInterestRooms } from '@/composables/use-interest-rooms.js';
 import XDiscoveryCover from './discovery-cover.vue';
-import { discussionLabel } from '@/utility/discussion-post.js';
+import { discussionLabel, starterDiscussionPost } from '@/utility/discussion-post.js';
 import XPicks from './explore.picks.vue';
 import XUpdates from './discussion-updates.vue';
 import styles from './community-feed.module.scss';
@@ -112,7 +121,9 @@ import { rememberDiscoverySearch, returningDiscoverySearch, topicSearchName } fr
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { useRouter } from '@/router.js';
-import { confirm } from '@/os.js';
+import { confirm, post } from '@/os.js';
+import { useGlobalEvent } from '@/events.js';
+import { getScrollPosition } from '@@/js/scroll.js';
 import { watchlist, progressLoading, refreshProgress } from '@/composables/use-watchlist.js';
 import { instance } from '@/instance.js';
 import { workTags } from '@/utility/interest-directory.js';
@@ -196,10 +207,34 @@ const feedTags = computed<string[]>(previous => {
 const updateTags = computed(() => feedTags.value.filter(tag => tag.length <= 128).slice(0, 100));
 const feed = computed(() => feedTags.value.length ? new Paginator('notes/search-by-tag', {
 	limit: 15,
+	canFetchDetection: 'limit',
 	params: { query: topicQuery(feedTags.value) },
 }) : null);
 
-useReadingPosition(useTemplateRef('rootEl'), () => {
+const activeTopic = computed(() => selected.value ?? (topics.value.length === 1 ? topics.value[0] : null));
+const writing = ref(false);
+
+async function write() {
+	if (!$i || !activeTopic.value || writing.value) return;
+	writing.value = true;
+	try {
+		await post(starterDiscussionPost(activeTopic.value, $i.id, instance.interestCategories ?? []));
+	} finally {
+		writing.value = false;
+	}
+}
+
+const rootEl = useTemplateRef('rootEl');
+useGlobalEvent('notePosted', note => {
+	if (!props.subscriptions || managing.value || !rootEl.value?.isConnected || !$i || note?.userId !== $i.id) return;
+	if (note.replyId || note.channelId || !['public', 'home'].includes(note.visibility) || !note.tags?.some(tag => feedTags.value.includes(tag))) return;
+	// Respect server filtering and leave an in-progress reading session in place.
+	const list = feed.value;
+	if (!list || (list.items.value.length && getScrollPosition(rootEl.value) > 2)) return;
+	void list.init({ keepUntilSuccess: true });
+});
+
+useReadingPosition(rootEl, () => {
 	if (props.subscriptions) return managing.value ? undefined : JSON.stringify(['subscriptions', selected.value]);
 	return props.discover ? 'topics' : undefined;
 }, () => {

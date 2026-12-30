@@ -6,6 +6,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/vue';
 import { defineComponent, h, KeepAlive, nextTick, ref } from 'vue';
+import { globalEvents } from '@/events.js';
 import { i18n } from '@/i18n.js';
 import Catalogue from '@/pages/kuping.vue';
 import Topics from '@/pages/explore.topics.vue';
@@ -14,6 +15,8 @@ import { useTopicSubscriptions } from '@/composables/use-topic-subscriptions.js'
 import { recentShelf } from '@/composables/use-work-interest.js';
 import { readingScope, useReadingPosition } from '@/composables/use-reading-position.js';
 
+const refreshFeed = vi.hoisted(() => vi.fn());
+const compose = vi.hoisted(() => vi.fn());
 const api = vi.hoisted(() => vi.fn());
 const replace = vi.hoisted(() => vi.fn());
 const route = vi.hoisted(() => ({ path: '/works', tag: '' }));
@@ -37,8 +40,9 @@ vi.mock('@/page.js', () => ({ definePage: vi.fn() }));
 vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: api }));
 vi.mock('@/utility/paginator.js', () => ({ Paginator: class {
 	items = { value: [] };
+	init = refreshFeed;
 } }));
-vi.mock('@/os.js', () => ({ confirm: vi.fn() }));
+vi.mock('@/os.js', () => ({ confirm: vi.fn(), post: compose }));
 vi.mock('@/composables/use-reading-position.js', () => ({ useReadingPosition: vi.fn(), readingScope: vi.fn() }));
 vi.mock('@/composables/use-topic-covers.js', () => ({ useTopicCovers: () => ref(new Map()) }));
 vi.mock('@/composables/use-topic-subscriptions.js', () => ({ useTopicSubscriptions: vi.fn(() => ({ topics: ref([]) })) }));
@@ -47,7 +51,7 @@ vi.mock('@/components/MkButton.vue', () => ({ default: { template: '<button><slo
 vi.mock('@/components/MkWorkInterest.vue', () => ({ default: { template: '<span/>' } }));
 vi.mock('@/components/MkInfo.vue', () => ({ default: { template: '<span><slot/></span>' } }));
 vi.mock('@/components/MkInput.vue', () => ({ default: { template: '<input/>' } }));
-vi.mock('@/components/MkNotesTimeline.vue', () => ({ default: { template: '<div data-testid="timeline"/>' } }));
+vi.mock('@/components/MkNotesTimeline.vue', () => ({ default: { template: '<div data-testid="timeline"><slot name="empty"/></div>' } }));
 vi.mock('@/pages/discussion-updates.vue', () => ({ default: { template: '<div/>' } }));
 vi.mock('@/pages/explore.picks.vue', () => ({ default: {} }));
 vi.mock('@/pages/discovery-cover.vue', () => ({ default: { template: '<span/>' } }));
@@ -126,6 +130,22 @@ test.each(['电影', '已取消'])('subscription return waits for the registry a
 	sharedSubscriptions.topics.value = ['电影', '摄影', '已取消'];
 	await nextTick();
 	expect(scope()).toBe(JSON.stringify(['subscriptions', '摄影']));
+});
+
+test('a single subscription reuses the topic draft and only refreshes for our matching public post', async () => {
+	const sharedSubscriptions = {
+		topics: ref(['摄影']), failed: ref(false), loading: ref(false), saving: ref(false), refresh: vi.fn(), toggle: vi.fn(),
+	};
+	const view = render(Topics, { props: { subscriptions: true, sharedSubscriptions }, global });
+	await fireEvent.click(view.getByRole('button', { name: i18n.ts._community.topicPost }));
+	expect(compose).toHaveBeenCalledWith(expect.objectContaining({ initialHashtags: '#摄影', localDraftKey: 'topic:' + encodeURIComponent('摄影') + ':alice' }));
+	const note = { userId: 'alice', visibility: 'public', tags: ['摄影'] };
+	for (const changes of [{ userId: 'other' }, { visibility: 'specified' }, { tags: ['电影'] }, { replyId: 'comment' }]) {
+		globalEvents.emit('notePosted', { ...note, ...changes } as never);
+	}
+	expect(refreshFeed).not.toHaveBeenCalled();
+	globalEvents.emit('notePosted', note as never);
+	expect(refreshFeed).toHaveBeenCalledExactlyOnceWith({ keepUntilSuccess: true });
 });
 
 test('a late alias lookup never redirects another topic and applies on back only to the original page', async () => {

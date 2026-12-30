@@ -47,6 +47,7 @@ import type { entities } from 'misskey-js';
 import { subtitleFormatLabel } from '@/utility/subtitle-format.js';
 import { i18n } from '@/i18n.js';
 import { $i } from '@/i.js';
+import { settingsSession } from '@/pages/settings/session.js';
 import { useRouter } from '@/router.js';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -55,6 +56,7 @@ import feed from './community-feed.module.scss';
 
 const props = defineProps<{ workId?: string; selectedEpisode?: number; drafts?: boolean }>();
 const router = useRouter();
+const checkSession = $i && settingsSession($i);
 const emit = defineEmits<{ ready: [] }>();
 const base = '/works/subtitles/';
 const l = i18n.ts._subtitles;
@@ -93,6 +95,7 @@ async function load() {
 		more.value = result.length === 20;
 		const seen = new Set(rows.value.map(row => row.id));
 		const matches = result.filter(item => {
+			if (!props.workId && (!$i?.canPublishSubtitles || item.user.id !== $i.id)) return false;
 			if (seen.has(item.id) || item.state !== state.value || (props.workId && item.work.id !== props.workId)) return false;
 			seen.add(item.id);
 			return true;
@@ -119,11 +122,11 @@ function reload() {
 }
 
 async function hide(row: entities.WorksSubtitlesResponse[number]) {
-	if (hiding.value.has(row.id)) return;
+	if (props.workId || !$i?.canPublishSubtitles || row.user.id !== $i.id || row.state !== 'public' || hiding.value.has(row.id) || !checkSession?.()) return;
 	hiding.value.add(row.id);
 	try {
 		if ((await os.confirm({ type: 'warning', text: l.confirmHide })).canceled) return;
-		if (returning || !rows.value.includes(row)) return;
+		if (returning || !$i.canPublishSubtitles || row.user.id !== $i.id || !rows.value.includes(row) || !checkSession?.()) return;
 		await os.apiWithDialog('works/save-subtitle', { workId: row.work.id, id: row.id, revision: row.revision, state: 'hidden' });
 		if (!returning && !props.workId && state.value !== 'draft') reload();
 	} catch { /* shown by apiWithDialog */ } finally {
@@ -132,7 +135,10 @@ async function hide(row: entities.WorksSubtitlesResponse[number]) {
 }
 
 function start() {
-	if (props.workId) return router.push('/works/subtitles/new/:workId', { params: { workId: props.workId } });
+	if (props.workId) return router.push('/works/subtitles/new/:workId', {
+		params: { workId: props.workId },
+		query: props.selectedEpisode == null ? {} : { episode: String(props.selectedEpisode) },
+	});
 	const { dispose } = os.popup(defineAsyncComponent(() => import('@/components/MkPostWorkPicker.vue')), { title: l.choose, forSubtitles: true }, {
 		selected: work => router.push('/works/subtitles/new/:workId', { params: { workId: work.id } }),
 		closed: () => dispose(),

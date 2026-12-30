@@ -14,11 +14,16 @@ import Subtitles from '@/pages/kuping-subtitles.vue';
 const { api, post, write, replace, confirm } = vi.hoisted(() => ({
 	api: vi.fn(), post: vi.fn(), write: vi.fn(), replace: vi.fn(), confirm: vi.fn(),
 }));
-const account = vi.hoisted(() => ({ id: 'group', canPublishSubtitles: true }));
+const account = vi.hoisted(() => ({ id: 'group', token: 'session', canPublishSubtitles: true }));
+const stored = vi.hoisted(() => ({ ...account }));
+vi.mock('@/local-storage.js', async importOriginal => {
+	const { miLocalStorage } = await importOriginal<typeof import('@/local-storage.js')>();
+	return { miLocalStorage: { ...miLocalStorage, getItemAsJson: (key: string) => key === 'account' ? stored : undefined } };
+});
 vi.mock('@/i.js', () => ({ $i: account }));
 vi.mock('@/router.js', () => ({ mainRouter: {}, useRouter: () => ({ replace }) }));
 vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: api }));
-vi.mock('@/os.js', () => ({ post, apiWithDialog: write, confirm }));
+vi.mock('@/os.js', () => ({ post, apiWithDialog: write, confirm, alert: vi.fn() }));
 vi.mock('@/page.js', () => ({ definePage: vi.fn() }));
 vi.mock('@/pages/kuping-cover.vue', () => ({ default: { template: '<span/>' } }));
 vi.mock('@/components/MkSwitch.vue', () => ({ default: {
@@ -48,6 +53,7 @@ function openPage(props: { workId?: string; subtitleId?: string; editionId?: str
 
 afterEach(() => {
 	account.canPublishSubtitles = true;
+	Object.assign(stored, account);
 	cleanup();
 	vi.resetAllMocks();
 });
@@ -418,4 +424,86 @@ test('a full page of unrelated editions does not block later matching subtitles'
 	await fireEvent.click(await view.findByText(i18n.ts.loadMore));
 	expect((await view.findByRole('link')).getAttribute('href')).toBe('/works/subtitles/edition?episode=0');
 	expect(api.mock.calls[1][1].offset).toBe(20);
+});
+
+test.each(['draft', 'hidden', 'public'])('management ignores a foreign %s edition even if it is returned by mine', async state => {
+	const view = openPage({ editionId: row.id, selected: '1' }, { ...row, state, user: { id: 'someone-else' } });
+	expect(await view.findByText(labels.missing)).toBeTruthy();
+	expect(view.container.querySelector('form')).toBeNull();
+	expect(write).not.toHaveBeenCalled();
+});
+
+test('the subtitle manager filters other publishers while public details remain readable', async () => {
+	const other = { ...row, id: 'foreign', user: { id: 'other' } };
+	api.mockResolvedValue([other, row]);
+	const view = render(SubtitleList, { global: { components: { MkResult }, stubs: {
+		MkA: { props: ['to'], template: '<a :href="to"><slot/></a>' }, MkTime: true, MkLoading: true, MkError: true,
+	} } });
+	await view.findByText(labels.hide);
+	expect(view.getAllByRole('link').map(a => a.getAttribute('href'))).toEqual([
+		'/works/subtitles/edition?episode=0', '/works/subtitles/edit/edition?episode=0',
+	]);
+	view.unmount();
+	const detail = openPage({ subtitleId: other.id }, other);
+	expect(await detail.findByText(labels.get)).toBeTruthy();
+	expect(detail.queryByText(i18n.ts.edit)).toBeNull();
+});
+
+test('new releases retain the requested episode and reject invalid links before both writes', async () => {
+	const view = openPage({ workId: row.work.id, selected: '3' });
+	await fireEvent.update(await view.findByPlaceholderText('ZH / JA'), 'ZH');
+	const episodes = view.getByRole('combobox') as HTMLSelectElement;
+	expect(episodes.value).toBe('3');
+	const input = view.getByPlaceholderText('https://');
+	const rights = view.getByRole('checkbox') as HTMLInputElement;
+	const draft = view.getByText(labels.save) as HTMLButtonElement;
+	expect(draft.disabled).toBe(false);
+	for (const link of ['http://example.org', 'https://localhost', 'https://u:p@example.org', 'https://']) {
+		await fireEvent.update(input, link);
+		expect(view.getByText(labels.invalidLink)).toBeTruthy();
+		expect(draft.disabled).toBe(true);
+		await fireEvent.click(rights);
+		await fireEvent.submit(view.container.querySelector('form')!);
+	}
+	expect(write).not.toHaveBeenCalled();
+	await fireEvent.update(input, 'https://example.org/3.ass');
+	expect(rights.checked).toBe(false);
+	expect(draft.disabled).toBe(false);
+	await fireEvent.click(rights);
+	await fireEvent.update(episodes, '4');
+	expect(rights.checked).toBe(false);
+});
+
+test('unknown totals allow episode 101 without mapping it to the first episode', async () => {
+	const view = openPage({ workId: row.work.id, selected: '101' }, { ...row, work: { ...row.work, total: 0 } });
+	expect((await view.findByRole('combobox') as HTMLSelectElement).value).toBe('101');
+});
+
+test.each(['5', '-1', '3.1', ''])('a bad release episode %s never opens an editor at episode one', async selected => {
+	const view = openPage({ workId: row.work.id, selected });
+	expect(await view.findByText(labels.missing)).toBeTruthy();
+	expect(view.container.querySelector('form')).toBeNull();
+});
+
+test('a different active publisher cannot submit an open edition or its draft', async () => {
+	const view = openPage({ editionId: row.id, selected: '3' }, { ...row, state: 'draft' });
+	await fireEvent.click(await view.findByRole('checkbox'));
+	stored.id = 'another';
+	await fireEvent.submit(view.container.querySelector('form')!);
+	await fireEvent.click(view.getByText(labels.save));
+	expect(write).not.toHaveBeenCalled();
+});
+
+test('changing sessions during a hide confirmation cancels the write', async () => {
+	api.mockResolvedValue([row]);
+	const view = render(SubtitleList, { global: { components: { MkResult }, stubs: {
+		MkA: { props: ['to'], template: '<a :href="to"><slot/></a>' }, MkTime: true, MkLoading: true, MkError: true,
+	} } });
+	confirm.mockImplementationOnce(async () => {
+		stored.token = 'new-session';
+		return { canceled: false };
+	});
+	await fireEvent.click(await view.findByText(labels.hide));
+	expect(confirm).toHaveBeenCalledOnce();
+	expect(write).not.toHaveBeenCalled();
 });

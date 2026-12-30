@@ -102,7 +102,7 @@ if (account) {
 		.then(items => { candidates.value = items; }).catch(() => { /* Optional content. */ });
 }
 onUnmounted(() => controller.abort());
-useGlobalEvent('galleryDeleted', author => { candidates.value = candidates.value.filter(post => post.userId !== author); });
+useGlobalEvent('galleryDeleted', (_, id) => { candidates.value = candidates.value.filter(post => post.id !== id); });
 useGlobalEvent('galleryUpdated', updated => { candidates.value = candidates.value.filter(post => post.id !== updated.id); });
 </script>
 

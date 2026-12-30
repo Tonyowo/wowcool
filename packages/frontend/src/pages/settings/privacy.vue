@@ -140,104 +140,47 @@ SPDX-License-Identifier: AGPL-3.0-only
 									</MkSwitch>
 								</SearchMarker>
 
-								<SearchMarker :keywords="['follower']">
-									<FormSlot>
-										<template #label><SearchLabel>{{ i18n.ts._accountSettings.makeNotesFollowersOnlyBefore }}</SearchLabel></template>
-
-										<div class="_gaps_s">
-											<MkSelect
-												v-model="makeNotesFollowersOnlyBefore_type"
-												:items="[
-													{ label: i18n.ts.none, value: null },
-													{ label: i18n.ts._accountSettings.notesHavePassedSpecifiedPeriod, value: 'relative' },
-													{ label: i18n.ts._accountSettings.notesOlderThanSpecifiedDateAndTime, value: 'absolute' },
-												]"
-											>
-											</MkSelect>
-
-											<MkSelect
-												v-if="makeNotesFollowersOnlyBefore_type === 'relative'"
-												v-model="makeNotesFollowersOnlyBefore_selection"
-												:items="[
-													...makeNotesFollowersOnlyBefore_presets,
-													{ label: i18n.ts.custom, value: 'custom' },
-												]"
-											>
-											</MkSelect>
-
-											<MkInput
-												v-if="makeNotesFollowersOnlyBefore_type === 'relative' && makeNotesFollowersOnlyBefore_isCustomMode"
-												v-model="makeNotesFollowersOnlyBefore_customMonths"
-												type="number"
-												:min="1"
-											>
-												<template #suffix>{{ i18n.ts._time.month }}</template>
-											</MkInput>
-
-											<MkInput
-												v-if="makeNotesFollowersOnlyBefore_type === 'absolute' && makeNotesFollowersOnlyBefore != null"
-												:modelValue="formatDateTimeString(new Date(makeNotesFollowersOnlyBefore * 1000), 'yyyy-MM-dd')"
-												type="date"
-												:manualSave="true"
-												@update:modelValue="makeNotesFollowersOnlyBefore = Math.floor(new Date($event).getTime() / 1000)"
-											>
-											</MkInput>
-										</div>
-
-										<template #caption>
-											<div><SearchText>{{ i18n.ts._accountSettings.makeNotesFollowersOnlyBeforeDescription }}</SearchText></div>
-										</template>
-									</FormSlot>
-								</SearchMarker>
-
-								<SearchMarker :keywords="['hidden']">
-									<FormSlot>
-										<template #label><SearchLabel>{{ i18n.ts._accountSettings.makeNotesHiddenBefore }}</SearchLabel></template>
-
-										<div class="_gaps_s">
-											<MkSelect
-												v-model="makeNotesHiddenBefore_type"
-												:items="[
-													{ label: i18n.ts.none, value: null },
-													{ label: i18n.ts._accountSettings.notesHavePassedSpecifiedPeriod, value: 'relative' },
-													{ label: i18n.ts._accountSettings.notesOlderThanSpecifiedDateAndTime, value: 'absolute' },
-												]"
-											>
-											</MkSelect>
-
-											<MkSelect
-												v-if="makeNotesHiddenBefore_type === 'relative'"
-												v-model="makeNotesHiddenBefore_selection"
-												:items="[
-													...makeNotesHiddenBefore_presets,
-													{ label: i18n.ts.custom, value: 'custom' },
-												]"
-											>
-											</MkSelect>
-
-											<MkInput
-												v-if="makeNotesHiddenBefore_type === 'relative' && makeNotesHiddenBefore_isCustomMode"
-												v-model="makeNotesHiddenBefore_customMonths"
-												type="number"
-												:min="1"
-											>
-												<template #suffix>{{ i18n.ts._time.month }}</template>
-											</MkInput>
-
-											<MkInput
-												v-if="makeNotesHiddenBefore_type === 'absolute' && makeNotesHiddenBefore != null"
-												:modelValue="formatDateTimeString(new Date(makeNotesHiddenBefore * 1000), 'yyyy-MM-dd')"
-												type="date"
-												:manualSave="true"
-												@update:modelValue="makeNotesHiddenBefore = Math.floor(new Date($event).getTime() / 1000)"
-											>
-											</MkInput>
-										</div>
-
-										<template #caption>
-											<div><SearchText>{{ i18n.ts._accountSettings.makeNotesHiddenBeforeDescription }}</SearchText></div>
-										</template>
-									</FormSlot>
+								<SearchMarker
+									:label="i18n.ts._communityAccount.historyVisibility"
+									:keywords="['history', 'follower', 'hide', i18n.ts._accountSettings.makeNotesFollowersOnlyBefore, i18n.ts._accountSettings.makeNotesHiddenBefore]"
+									:texts="[i18n.ts._accountSettings.makeNotesFollowersOnlyBeforeDescription, i18n.ts._accountSettings.makeNotesHiddenBeforeDescription]"
+								>
+									<div class="_gaps_m">
+										<FormSlot v-for="rule in historyRules" :key="rule.key">
+											<template #label>{{ rule.label }}</template>
+											<div class="_gaps_s" role="group" :aria-label="rule.label">
+												<MkSelect v-model="rule.draft.mode" :items="historyModes" :ariaLabel="rule.label" :disabled="rule.busy"/>
+												<template v-if="rule.draft.mode === 'relative'">
+													<MkSelect
+														v-model="rule.draft.period"
+														:items="historyPeriods"
+														:ariaLabel="rule.label + ' · ' + i18n.ts._accountSettings.notesHavePassedSpecifiedPeriod"
+														:disabled="rule.busy"
+													/>
+													<label v-if="rule.draft.period === 'custom'" :class="ui.field">
+														{{ accountLabels.historyMonths }}
+														<input
+															v-model="rule.draft.months" type="number" inputmode="numeric" min="1" max="828" step="1"
+															:aria-invalid="historyValue(rule) === undefined" :aria-describedby="rule.id" :disabled="rule.busy"
+														/>
+													</label>
+												</template>
+												<div v-else-if="rule.draft.mode === 'date'" :class="ui.field">
+													<input
+														v-model="rule.draft.date" type="date" min="1970-01-02" max="2038-01-18"
+														:aria-label="rule.label + ' · ' + i18n.ts._accountSettings.notesOlderThanSpecifiedDateAndTime"
+														:aria-invalid="historyValue(rule) === undefined" :aria-describedby="rule.id" :disabled="rule.busy"
+													/>
+												</div>
+												<span v-show="historyError(rule)" :id="rule.id" role="status" class="_caption">{{ historyError(rule) }}</span>
+												<div v-if="historyChanged(rule)" :class="$style.historyActions">
+													<button type="button" class="_buttonPrimary" :disabled="offline || rule.busy || !!historyError(rule)" @click="saveHistory(rule)">{{ i18n.ts.save }}</button>
+													<button type="button" class="_textButton" :disabled="rule.busy" @click="resetHistory(rule)">{{ i18n.ts.cancel }}</button>
+												</div>
+											</div>
+											<template #caption>{{ rule.description }}</template>
+										</FormSlot>
+									</div>
 								</SearchMarker>
 
 								<MkInfo warn>{{ i18n.ts._accountSettings.mayNotEffectSomeSituations }}</MkInfo>
@@ -252,11 +195,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref, reactive, computed, watch, onBeforeUnmount } from 'vue';
+import { ref, useId, reactive, computed, watch, onBeforeUnmount } from 'vue';
 import AccountPanel from './account-panel.vue';
 import ui from './account.module.scss';
 import { useRevealSearch } from './reveal-search.js';
-import type { MkSelectItem } from '@/components/MkSelect.vue';
 import type { FollowApprovalPeriodUnit } from '@/utility/follow-approval.js';
 import MkSwitch from '@/components/MkSwitch.vue';
 import MkSelect from '@/components/MkSelect.vue';
@@ -285,6 +227,7 @@ const checkSession = settingsSession($i);
 const vRevealSearch = useRevealSearch();
 const labels = i18n.ts._communityPreferences;
 
+const accountLabels = i18n.ts._communityAccount;
 const isLocked = ref($i.isLocked);
 const autoAcceptFollowed = ref($i.autoAcceptFollowed);
 
@@ -318,7 +261,7 @@ const visibleFollowApprovalSettings = computed(() => followApprovalSettings.valu
 	instance.federation !== 'none' || setting.key === 'followApprovalLocalSeconds'));
 
 const followApprovalModes = [
-	{ label: i18n.ts._followApproval.useDefault, value: 'default' },
+	{ label: accountLabels.approvalDefault, value: 'default' },
 	{ label: i18n.ts.disabled, value: 'disabled' },
 	{ label: i18n.ts._followApproval.custom, value: 'custom' },
 ];
@@ -394,8 +337,6 @@ const allowSearch = computed({
 const preventAiLearning = ref($i.preventAiLearning);
 const isExplorable = ref($i.isExplorable);
 const requireSigninToViewContents = ref($i.requireSigninToViewContents ?? false);
-const makeNotesFollowersOnlyBefore = ref($i.makeNotesFollowersOnlyBefore ?? null);
-const makeNotesHiddenBefore = ref($i.makeNotesHiddenBefore ?? null);
 const hideOnlineStatus = ref($i.hideOnlineStatus);
 const publicReactions = ref($i.publicReactions);
 const followingVisibility = ref($i.followingVisibility);
@@ -419,28 +360,7 @@ const {
 	initialValue: $i.chatScope,
 });
 
-const makeNotesFollowersOnlyBefore_type = computed({
-	get: () => {
-		if (makeNotesFollowersOnlyBefore.value == null) {
-			return null;
-		} else if (makeNotesFollowersOnlyBefore.value >= 0) {
-			return 'absolute';
-		} else {
-			return 'relative';
-		}
-	},
-	set(value) {
-		if (value === 'relative') {
-			makeNotesFollowersOnlyBefore.value = -604800;
-		} else if (value === 'absolute') {
-			makeNotesFollowersOnlyBefore.value = Math.floor(Date.now() / 1000);
-		} else {
-			makeNotesFollowersOnlyBefore.value = null;
-		}
-	},
-});
-
-const makeNotesFollowersOnlyBefore_presets = [
+const historyPresets = [
 	{ label: i18n.ts.oneHour, value: -3600 },
 	{ label: i18n.ts.oneDay, value: -86400 },
 	{ label: i18n.ts.threeDays, value: -259200 },
@@ -448,80 +368,97 @@ const makeNotesFollowersOnlyBefore_presets = [
 	{ label: i18n.ts.oneMonth, value: -2592000 },
 	{ label: i18n.ts.threeMonths, value: -7776000 },
 	{ label: i18n.ts.oneYear, value: -31104000 },
-] satisfies MkSelectItem[];
+];
 
-function isCustomPeriod(seconds: number | null, presets: { value: number }[]) {
-	return seconds != null && seconds < 0 && !presets.some(preset => preset.value === seconds);
+const historyModes = [
+	{ label: i18n.ts.off, value: 'off' },
+	{ label: i18n.ts._accountSettings.notesHavePassedSpecifiedPeriod, value: 'relative' },
+	{ label: i18n.ts._accountSettings.notesOlderThanSpecifiedDateAndTime, value: 'date' },
+];
+const historyPeriods = [...historyPresets, { label: i18n.ts.custom, value: 'custom' }];
+
+type HistoryKey = 'makeNotesFollowersOnlyBefore' | 'makeNotesHiddenBefore';
+const monthSeconds = 30 * 86400;
+
+function historyDraft(value: number | null) {
+	const relative = value != null && value <= 0;
+	const custom = relative && !historyPresets.some(preset => preset.value === value);
+	return {
+		mode: value == null ? 'off' : relative ? 'relative' : 'date',
+		date: value != null && value > 0 ? formatDateTimeString(new Date(value * 1000), 'yyyy-MM-dd') : '',
+		period: custom ? 'custom' : relative ? value : -604800,
+		months: custom ? -value / monthSeconds : '',
+	};
 }
 
-const makeNotesFollowersOnlyBefore_isCustomMode = ref(isCustomPeriod(makeNotesFollowersOnlyBefore.value, makeNotesFollowersOnlyBefore_presets));
+function historyRule(key: HistoryKey, description: string) {
+	const saved = $i[key] ?? null;
+	return reactive({ key, id: useId(), label: i18n.ts._accountSettings[key], description, saved, draft: historyDraft(saved), busy: false });
+}
 
-const makeNotesFollowersOnlyBefore_selection = computed({
-	get: () => makeNotesFollowersOnlyBefore_isCustomMode.value ? 'custom' : makeNotesFollowersOnlyBefore.value,
-	set(value) {
-		makeNotesFollowersOnlyBefore_isCustomMode.value = value === 'custom';
-		if (value !== 'custom') makeNotesFollowersOnlyBefore.value = value;
-	},
-});
+type HistoryRule = ReturnType<typeof historyRule>;
+const historyRules = [
+	historyRule('makeNotesFollowersOnlyBefore', i18n.ts._accountSettings.makeNotesFollowersOnlyBeforeDescription),
+	historyRule('makeNotesHiddenBefore', i18n.ts._accountSettings.makeNotesHiddenBeforeDescription),
+];
 
-const makeNotesFollowersOnlyBefore_customMonths = computed({
-	get: () => makeNotesFollowersOnlyBefore.value ? Math.abs(makeNotesFollowersOnlyBefore.value) / (30 * 24 * 60 * 60) : null,
-	set(value) {
-		if (value != null && value > 0) makeNotesFollowersOnlyBefore.value = -Math.abs(Math.floor(Number(value))) * 30 * 24 * 60 * 60;
-	},
-});
+function historyChanged({ saved, draft }: HistoryRule) {
+	const original = historyDraft(saved);
+	if (draft.mode !== original.mode) return true;
+	if (draft.mode === 'date') return draft.date !== original.date;
+	return draft.mode === 'relative' && (draft.period !== original.period || (draft.period === 'custom' && draft.months !== original.months));
+}
 
-const makeNotesHiddenBefore_type = computed({
-	get: () => {
-		if (makeNotesHiddenBefore.value == null) {
-			return null;
-		} else if (makeNotesHiddenBefore.value >= 0) {
-			return 'absolute';
-		} else {
-			return 'relative';
-		}
-	},
-	set(value) {
-		if (value === 'relative') {
-			makeNotesHiddenBefore.value = -604800;
-		} else if (value === 'absolute') {
-			makeNotesHiddenBefore.value = Math.floor(Date.now() / 1000);
-		} else {
-			makeNotesHiddenBefore.value = null;
-		}
-	},
-});
+// Only an explicit "off" may send null. The API stores signed 32-bit seconds,
+// where zero and negative values are elapsed time, not calendar dates.
+function historyValue({ draft }: HistoryRule): number | null | undefined {
+	if (draft.mode === 'off') return null;
+	if (draft.mode === 'date') {
+		const date = new Date(draft.date + 'T00:00:00');
+		if (!Number.isFinite(date.getTime()) || draft.date < '1970-01-02' || draft.date > '2038-01-18' ||
+			formatDateTimeString(date, 'yyyy-MM-dd') !== draft.date) return undefined;
+		return date.getTime() / 1000;
+	}
+	if (draft.period !== 'custom') return historyPresets.find(preset => preset.value === draft.period)?.value;
+	const months = Number(draft.months);
+	return Number.isInteger(months) && months >= 1 && months <= 828 ? -months * monthSeconds : undefined;
+}
 
-const makeNotesHiddenBefore_presets = [
-	{ label: i18n.ts.oneHour, value: -3600 },
-	{ label: i18n.ts.oneDay, value: -86400 },
-	{ label: i18n.ts.threeDays, value: -259200 },
-	{ label: i18n.ts.oneWeek, value: -604800 },
-	{ label: i18n.ts.oneMonth, value: -2592000 },
-	{ label: i18n.ts.threeMonths, value: -7776000 },
-	{ label: i18n.ts.oneYear, value: -31104000 },
-] satisfies MkSelectItem[];
+function historyError(rule: HistoryRule) {
+	if (($i[rule.key] ?? null) !== rule.saved) return accountLabels.historyConflict;
+	if (rule.draft.mode === 'date' && !rule.draft.date) return accountLabels.historyDateRequired;
+	if (historyValue(rule) === undefined) return rule.draft.mode === 'date' ? accountLabels.historyDateError : accountLabels.historyMonthsError;
+	return '';
+}
 
-const makeNotesHiddenBefore_isCustomMode = ref(isCustomPeriod(makeNotesHiddenBefore.value, makeNotesHiddenBefore_presets));
+function resetHistory(rule: HistoryRule) {
+	rule.saved = $i[rule.key] ?? null;
+	rule.draft = historyDraft(rule.saved);
+}
 
-const makeNotesHiddenBefore_selection = computed({
-	get: () => makeNotesHiddenBefore_isCustomMode.value ? 'custom' : makeNotesHiddenBefore.value,
-	set(value) {
-		makeNotesHiddenBefore_isCustomMode.value = value === 'custom';
-		if (value !== 'custom') makeNotesHiddenBefore.value = value;
-	},
-});
+for (const rule of historyRules) {
+	watch([() => $i[rule.key], () => historyChanged(rule)], () => {
+		if (!historyChanged(rule) && ($i[rule.key] ?? null) !== rule.saved) resetHistory(rule);
+	});
+}
 
-const makeNotesHiddenBefore_customMonths = computed({
-	get: () => makeNotesHiddenBefore.value ? Math.abs(makeNotesHiddenBefore.value) / (30 * 24 * 60 * 60) : null,
-	set(value) {
-		if (value != null && value > 0) makeNotesHiddenBefore.value = -Math.abs(Math.floor(Number(value))) * 30 * 24 * 60 * 60;
-	},
-});
-
-watch([makeNotesFollowersOnlyBefore, makeNotesHiddenBefore], () => {
-	save();
-});
+async function saveHistory(rule: HistoryRule) {
+	const value = historyValue(rule);
+	if (rule.busy || offline.value || !historyChanged(rule) || value === undefined || historyError(rule) || !checkSession()) return;
+	rule.busy = true;
+	try {
+		const patch = { [rule.key]: value };
+		await os.apiWithDialog('i/update', patch);
+		if (!checkSession()) return;
+		if (($i[rule.key] ?? null) !== rule.saved && ($i[rule.key] ?? null) !== value) return;
+		updateCurrentAccount(patch);
+		resetHistory(rule);
+	} catch {
+		// The dialog shows the error. Keep the draft for retry.
+	} finally {
+		rule.busy = false;
+	}
+}
 
 async function update_requireSigninToViewContents(value: boolean) {
 	if (value === true && instance.federation !== 'none') {
@@ -583,7 +520,6 @@ async function saveMain() {
 
 const advanced = reactive({
 	noCrawle, preventAiLearning, requireSigninToViewContents,
-	makeNotesFollowersOnlyBefore, makeNotesHiddenBefore,
 });
 const savedAdvanced = { ...advanced };
 let pendingAdvanced: Partial<typeof advanced> = {};
@@ -594,11 +530,6 @@ for (const key of Object.keys(advanced) as (keyof typeof advanced)[]) {
 		if (key in pendingAdvanced) return;
 		if (advanced[key] === savedAdvanced[key]) {
 			Object.assign(advanced, { [key]: value });
-			if (key === 'makeNotesFollowersOnlyBefore') {
-				makeNotesFollowersOnlyBefore_isCustomMode.value = isCustomPeriod(makeNotesFollowersOnlyBefore.value, makeNotesFollowersOnlyBefore_presets);
-			} else if (key === 'makeNotesHiddenBefore') {
-				makeNotesHiddenBefore_isCustomMode.value = isCustomPeriod(makeNotesHiddenBefore.value, makeNotesHiddenBefore_presets);
-			}
 		}
 		Object.assign(savedAdvanced, { [key]: value });
 	});
@@ -637,3 +568,19 @@ definePage(() => ({
 	icon: 'ti ti-lock-access',
 }));
 </script>
+
+<style lang="scss" module>
+.historyActions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px;
+
+	> button {
+		min-height: 44px;
+		padding-inline: 20px;
+		border-radius: 99px;
+		font-weight: 600;
+		&:disabled { opacity: .5; }
+	}
+}
+</style>

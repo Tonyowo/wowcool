@@ -29,7 +29,7 @@ import { makeHotkey } from '@/utility/hotkey.js';
 import { addCustomEmoji, removeCustomEmojis, updateCustomEmojis } from '@/custom-emojis.js';
 import { prefer } from '@/preferences.js';
 import { globalEvents } from '@/events.js';
-import { refreshCurrentAccount, updateCurrentAccount } from '@/accounts.js';
+import { applyAccountStreamUpdate, refreshCurrentAccount, updateCurrentAccount } from '@/accounts.js';
 import { unisonReload } from '@/utility/unison-reload.js';
 import { isBirthday } from '@/utility/is-birthday.js';
 import { retryPublishedDrafts } from '@/utility/published-drafts.js';
@@ -345,9 +345,7 @@ export async function mainBoot() {
 			const main = markRaw(stream.useChannel('main', null, 'System'));
 
 			// 自分の情報が更新されたとき
-			main.on('meUpdated', i => {
-				updateCurrentAccount(i);
-			});
+			main.on('meUpdated', applyAccountStreamUpdate);
 
 			const signals = unreadSignals();
 			main.on('notification', item => signals.delivered(item.id));

@@ -68,7 +68,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { onActivated, onDeactivated, onUnmounted, ref } from 'vue';
+import { onActivated, onDeactivated, onUnmounted, ref, watch } from 'vue';
 import type { Endpoints } from 'misskey-js';
 import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
@@ -106,6 +106,10 @@ function search() {
 	void loadRooms(false);
 }
 
+watch(query, value => {
+	if (filter.value && !value.trim()) search();
+});
+
 async function loadRooms(append: boolean) {
 	if (busy.value || !iAmModerator || inactive) return;
 	const current = session;
@@ -115,6 +119,7 @@ async function loadRooms(append: boolean) {
 		active.value = null;
 		messages.value = [];
 		rows.value = [];
+		more.value = false;
 	}
 	try {
 		const page = await misskeyApi('admin/chat-rooms', { query: filter.value, untilId: rows.value.at(-1)?.room.id, limit: 20 });
@@ -130,6 +135,8 @@ async function loadRooms(append: boolean) {
 }
 
 function toggle(row: Row) {
+	moreMessages.value = false;
+	reviewFailed.value = false;
 	messages.value = [];
 	active.value = active.value === row.room.id ? null : row.room.id;
 	if (active.value) void review(row);

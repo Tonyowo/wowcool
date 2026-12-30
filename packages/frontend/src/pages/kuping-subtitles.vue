@@ -17,7 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div v-else-if="!subtitleId && !$i?.canPublishSubtitles" class="_panel" :class="$style.panel">{{ l.denied }}</div>
 		<XList v-else-if="manage" :key="initialState" :drafts="initialState === 'draft'"/>
 		<template v-else-if="work">
-			<MkA class="_panel" :class="[$style.panel, $style.row]" :to="'/works/' + work.id + (subtitleId ? '?section=subtitles' : '')">
+			<MkA class="_panel" :class="[$style.panel, $style.row]" :to="'/works/' + work.id + '?section=subtitles'">
 				<XCover :work="work" :class="$style.cover"/>
 				<div class="_gaps_s">
 					<strong>{{ editionTitle(work) }}</strong>
@@ -88,12 +88,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<template v-else>
 									<option :value="0">{{ l.batch }}</option>
 									<option v-for="n in choices" :key="n" :value="n">{{ label(n) }}</option>
+									<option v-if="extraEpisode" :value="extraEpisode">{{ label(extraEpisode) }}</option>
 								</template>
 							</select>
 						</label>
 						<label>{{ l.version }}<input v-model="resource.version" maxlength="32" placeholder="v1"></label>
 					</div>
-					<label>{{ video ? l.videoLink : l.link }}<input v-model="resource.link" :required="confirmed" type="url" maxlength="2048" pattern="https://.+" placeholder="https://"></label>
+					<label>
+						{{ video ? l.videoLink : l.link }}
+						<input v-model="resource.link" :required="confirmed" type="url" maxlength="2048" placeholder="https://" :aria-invalid="invalidLink"/>
+						<small v-if="invalidLink" role="status" :class="$style.error">{{ l.invalidLink }}</small>
+					</label>
 					<label>{{ l.note }}<textarea v-model="resource.note" rows="3" maxlength="500"></textarea></label>
 					<MkSwitch v-model="confirmed" :ariaLabel="rights">{{ rights }}</MkSwitch>
 					<div :class="$style.actions">
@@ -117,6 +122,7 @@ import { topicNames } from '@/utility/community-topics.js';
 import { isVideoFormat, subtitleFormatLabel, videoFormats } from '@/utility/subtitle-format.js';
 import { i18n } from '@/i18n.js';
 import { $i } from '@/i.js';
+import { settingsSession } from '@/pages/settings/session.js';
 import { definePage } from '@/page.js';
 import { mainRouter, useRouter } from '@/router.js';
 import { catalogueCategory } from '@/utility/interest-directory.js';
@@ -131,12 +137,15 @@ type Edition = entities.WorksSubtitlesResponse[number];
 const props = defineProps<{ workId?: string; editionId?: string; subtitleId?: string; initialState?: string; selected?: string }>();
 const l = i18n.ts._subtitles;
 const router = useRouter();
+const checkSession = $i && settingsSession($i);
 const manage = computed(() => !props.workId && !props.editionId && !props.subtitleId);
-const heading = computed(() => manage.value ? l.manage : props.subtitleId ? l.detail : props.editionId ? l.edit : l.publish);
+const heading = computed(() => manage.value ? l.manage : props.subtitleId ? l.detail : props.editionId && row.value?.state !== 'draft' ? l.edit : l.publish);
 const work = shallowRef<Edition['work']>();
 const row = shallowRef<Edition>();
 const sorted = computed(() => [...row.value?.entries ?? []].sort((a, b) => a.episode - b.episode));
 const choices = computed(() => Math.min(99999, work.value?.total || Math.max(100, (sorted.value.at(-1)?.episode ?? 0) + 1)));
+// Unknown-length series can have a late selected episode. Avoid rendering thousands of options.
+const extraEpisode = computed(() => !work.value?.total && Number(props.selected) > choices.value ? Number(props.selected) : undefined);
 const hostname = computed(() => entry.value?.url ? new URL(entry.value.url).hostname : '');
 const available = computed(() => {
 	const used = new Set(sorted.value.map(item => item.episode));
@@ -161,11 +170,25 @@ const entryChanged = computed(() => resource.value.link !== (entry.value?.url ??
 	resource.value.note !== (entry.value?.note ?? '') || resource.value.version !== (entry.value?.version ?? 'v1'));
 const rights = computed(() => video.value ? l.videoRights : l.rights);
 const editionTags = computed(() => row.value ? [row.value.language, subtitleFormatLabel(row.value.format), row.value.source] : []);
+const invalidLink = computed(() => {
+	const raw = resource.value.link.trim();
+	if (!raw) return false; // Drafts may have no download link yet.
+	try {
+		const link = new URL(raw);
+		return !/^https:\/\//i.test(raw) || !!link.username || !!link.password || !link.hostname.includes('.');
+	} catch {
+		return true;
+	}
+});
 const validEdition = computed(() => {
+	if (invalidLink.value) return false;
 	const format = resource.value.format.trim();
 	return !!resource.value.language.trim() && !!resource.value.source.trim() && !!format && video.value === isVideoFormat(format);
 });
 const confirmed = ref(false);
+watch([episode, () => resource.value.link], () => {
+	confirmed.value = false;
+});
 const failed = ref(false);
 const loading = ref(false);
 const saving = ref(false);
@@ -258,11 +281,14 @@ async function load() {
 				router.replace('/works/:workId', { params: { workId: result.id } });
 				return;
 			}
+			const n = props.selected == null ? 1 : Number(props.selected);
+			if (props.selected != null && (String(n) !== props.selected || !Number.isInteger(n) || n < 0 || n > Math.min(result.total || 99999, 99999))) return;
 			work.value = result;
-			select(1);
+			select(n);
 		} else {
 			const [result] = await misskeyApi('works/subtitles', { id: props.subtitleId ?? props.editionId, mine: !!props.editionId }, undefined, current.signal);
 			if (!result || current.signal.aborted || result.id !== (props.subtitleId ?? props.editionId) || !result.entries.length) return;
+			if (props.editionId && result.user.id !== $i?.id) return;
 			if (props.subtitleId && result.state !== 'public') return;
 			const selected = result.entries.find(item => String(item.episode) === props.selected);
 			if (props.selected != null && !selected) return;
@@ -282,14 +308,16 @@ async function load() {
 }
 
 async function save(state: 'public' | 'draft') {
-	if (!work.value || saving.value || !validEdition.value || (state === 'public' && !confirmed.value)) return;
+	if (!$i?.canPublishSubtitles || props.subtitleId || (props.editionId && (row.value?.id !== props.editionId || row.value.user.id !== $i.id))) return;
+	if (!work.value || saving.value || !validEdition.value || (state === 'public' && (!confirmed.value || !resource.value.link.trim()))) return;
+	if (!checkSession?.()) return;
 	saving.value = true;
 	const current = request;
 	try {
 		const result = await os.apiWithDialog('works/save-subtitle', {
 			workId: work.value.id, id: row.value?.id, revision: row.value?.revision,
 			language: resource.value.language, format: resource.value.format, source: resource.value.source,
-			state, episode: episode.value, note: resource.value.note, version: resource.value.version, url: resource.value.link, confirmed: confirmed.value,
+			state, episode: episode.value, note: resource.value.note, version: resource.value.version, url: resource.value.link.trim(), confirmed: confirmed.value,
 		}, undefined, {
 			SUBTITLE_CONFLICT: { text: l.conflict }, SUBTITLE_DENIED: { text: l.denied }, INVALID_SUBTITLE: { text: l.invalid },
 		});
@@ -317,7 +345,7 @@ async function share() {
 			if (!active || request?.signal.aborted || row.value !== r || $i?.id !== userId) return;
 			if (item?.id === r.work.id) shareTag = topicNames([item.tag])[0];
 		}
-		if (episode.value !== n) return;
+		if (episode.value !== n || !checkSession?.()) return;
 		const caption = ['《' + editionTitle(r.work) + '》' + l.title, label(n), ...editionTags.value].join(' · ');
 		await os.post({
 			initialText: caption + '\n' + url + '/works/subtitles/' + r.id + '?episode=' + n,
@@ -331,7 +359,7 @@ async function share() {
 
 function back() {
 	if (router === mainRouter && window.history.state?.fromApp) window.history.back();
-	else if (work.value) router.replace('/works/:workId', { params: { workId: work.value.id }, query: props.subtitleId ? { section: 'subtitles' } : {} });
+	else if (work.value) router.replace('/works/:workId', { params: { workId: work.value.id }, query: { section: 'subtitles' } });
 	else router.replace('/works');
 }
 
@@ -373,6 +401,7 @@ definePage(() => ({ title: heading.value, icon: 'ti ti-badge-cc' }));
 	padding: clamp(16px, 4vw, 26px);
 	overflow-wrap: anywhere;
 	small { font-size: var(--MI-captionSize); line-height: 1.55; color: var(--MI_THEME-muted); overflow-wrap: anywhere; }
+	small.error { color: var(--MI_THEME-error); }
 	fieldset {
 		border: 0;
 		margin: 0;

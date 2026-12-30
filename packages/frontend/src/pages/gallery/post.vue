@@ -49,15 +49,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 					<div class="actions">
 						<div class="like">
-							<MkButton v-if="post.isLiked" v-tooltip="i18n.ts._gallery.unlike" :aria-label="i18n.ts._gallery.unlike" class="button" asLike primary :disabled="liking" @click="toggleLike"><i class="ti ti-heart-off" aria-hidden="true"></i><span v-if="post.likedCount > 0" class="count">{{ post.likedCount }}</span></MkButton>
+							<MkButton v-if="post.isLiked" v-tooltip="i18n.ts._gallery.unlike" :aria-label="i18n.ts._gallery.unlike" class="button" asLike primary :disabled="liking" @click="toggleLike"><i class="ti ti-heart-filled" aria-hidden="true"></i><span v-if="post.likedCount > 0" class="count">{{ post.likedCount }}</span></MkButton>
 							<MkButton v-else v-tooltip="i18n.ts._gallery.like" :aria-label="i18n.ts._gallery.like" class="button" asLike :disabled="liking" @click="toggleLike"><i class="ti ti-heart" aria-hidden="true"></i><span v-if="post.likedCount > 0" class="count">{{ post.likedCount }}</span></MkButton>
 						</div>
 						<div class="other">
-							<button v-if="$i && $i.id === post.user.id" v-tooltip="i18n.ts.edit" v-click-anime class="_button" @click="edit"><i class="ti ti-edit ti-fw"></i></button>
-							<button v-tooltip="i18n.ts.shareWithNote" v-click-anime class="_button" @click="shareWithNote"><i class="ti ti-repeat ti-fw"></i></button>
-							<button v-tooltip="i18n.ts.copyLink" v-click-anime class="_button" @click="copyLink"><i class="ti ti-link ti-fw"></i></button>
-							<button v-if="isSupportShare()" v-tooltip="i18n.ts.share" v-click-anime class="_button" @click="share"><i class="ti ti-share ti-fw"></i></button>
-							<button v-if="$i && $i.id !== post.user.id" v-click-anime class="_button" @click="showMenu"><i class="ti ti-dots ti-fw"></i></button>
+							<button v-if="$i && $i.id === post.user.id" v-tooltip="i18n.ts.edit" v-click-anime class="_button" :aria-label="i18n.ts.edit" @click="edit"><i class="ti ti-edit ti-fw"></i></button>
+							<button v-tooltip="i18n.ts.shareWithNote" v-click-anime class="_button" :aria-label="i18n.ts.shareWithNote" @click="shareWithNote"><i class="ti ti-repeat ti-fw"></i></button>
+							<button v-tooltip="i18n.ts.copyLink" v-click-anime class="_button" :aria-label="i18n.ts.copyLink" @click="copyLink"><i class="ti ti-link ti-fw"></i></button>
+							<button v-if="isSupportShare()" v-tooltip="i18n.ts.share" v-click-anime class="_button" :aria-label="i18n.ts.share" @click="share"><i class="ti ti-share ti-fw"></i></button>
+							<button v-if="$i && $i.id !== post.user.id" v-click-anime class="_button" :aria-label="i18n.ts.more" @click="showMenu"><i class="ti ti-dots ti-fw"></i></button>
 						</div>
 					</div>
 
@@ -97,6 +97,7 @@ import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { prefer } from '@/preferences.js';
 import { $i } from '@/i.js';
+import { settingsSession } from '@/pages/settings/session.js';
 import { isSupportShare } from '@/utility/navigator.js';
 import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
 import { useRouter } from '@/router.js';
@@ -111,6 +112,7 @@ const revealed = ref(false);
 const protectedContent = computed(() => post.value?.creation?.spoiler || post.value?.isSensitive || post.value?.files?.some(file => file.isSensitive));
 const hidden = computed(() => !revealed.value && protectedContent.value);
 const router = useRouter();
+const checkSession = $i && settingsSession($i);
 
 const props = defineProps<{
 	postId: string;
@@ -130,6 +132,13 @@ useGlobalEvent('galleryUpdated', updated => {
 	if (props.postId !== updated.id) return;
 	revealed.value = false;
 	post.value = updated;
+});
+
+useGlobalEvent('galleryDeleted', (_, id) => {
+	if (props.postId !== id) return;
+	post.value = null;
+	error.value = true;
+	if (router.currentRoute.value.path === '/gallery/:postId' && router.current.props.get('postId') === id) router.replace('/gallery');
 });
 
 function fetchPost() {
@@ -230,9 +239,12 @@ async function toggleLike() {
 	liking.value = true;
 	try {
 		if (item.isLiked && (await os.confirm({ type: 'warning', text: i18n.ts.unlikeConfirm })).canceled) return;
+		if (!checkSession?.() || post.value !== item) return;
 		await os.apiWithDialog(item.isLiked ? 'gallery/posts/unlike' : 'gallery/posts/like', { postId: item.id });
 		item.isLiked = !item.isLiked;
 		item.likedCount = Math.max(0, item.likedCount + (item.isLiked ? 1 : -1));
+	} catch {
+		// Keep the confirmed state when apiWithDialog reports a failure.
 	} finally {
 		liking.value = false;
 	}
@@ -262,6 +274,7 @@ async function reportAbuse() {
 function showMenu(ev: PointerEvent) {
 	if (!post.value) return;
 
+	const item = post.value;
 	const menuItems: MenuItem[] = [];
 
 	if ($i && $i.id !== post.value.userId) {
@@ -283,10 +296,14 @@ function showMenu(ev: PointerEvent) {
 					danger: true,
 					okText: i18n.ts.delete,
 					text: i18n.ts.deleteConfirm,
-				}).then(({ canceled }) => {
-					if (canceled || !post.value) return;
-
-					os.apiWithDialog('gallery/posts/delete', { postId: post.value.id });
+				}).then(async ({ canceled }) => {
+					if (canceled || post.value !== item || !checkSession?.()) return;
+					try {
+						await os.apiWithDialog('gallery/posts/delete', { postId: item.id });
+					} catch {
+						return; // apiWithDialog reports the error.
+					}
+					globalEvents.emit('galleryDeleted', item.userId, item.id);
 				}),
 			});
 		}
@@ -362,8 +379,8 @@ definePage(() => ({
 				margin-left: auto;
 
 				> button {
-					padding: 8px;
-					margin: 0 2px;
+					min-width: var(--MI-touchTarget);
+					min-height: var(--MI-touchTarget);
 
 					&:hover {
 						color: var(--MI_THEME-fgHighlighted);
