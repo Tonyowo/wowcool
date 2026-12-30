@@ -311,6 +311,65 @@ class Retention(unittest.TestCase):
         self.assertTrue((self.v / self.old).exists())
         self.assertTrue(all((d / 'upload.tar').exists() for d in self.releases[1:]))
 
+    def test_modern_upload(self):
+        d = self.releases[0]
+        (d / 'candidate/old.json').write_text('{}')
+        (d / 'tools').mkdir()
+        (d / 'tools/example.py').write_text('example')
+        names = (r.UPLOAD_FILES - {'runtime.tgz'}) | {'tools/example.py'}
+        index = d / 'CONTROL'
+        index.write_text(''.join(f'{r.digest((d / k).read_bytes())}  {k}\n' for k in sorted(names)))
+        with tarfile.open(d / 'upload.tar', 'w') as tar:
+            tar.add(d / 'tools', './tools', recursive=False)
+            for k in names | {'CONTROL'}:
+                tar.add(d / k, './' + k)
+        self.assertTrue(r.redundant_upload(d, 'upload.tar'))
+        (d / 'tools/example.py').write_text('changed')
+        self.assertFalse(r.redundant_upload(d, 'upload.tar'))
+        (d / 'tools/example.py').write_text('example')
+        index.write_text(index.read_text().replace('tools/example.py', '../example.py'))
+        self.assertFalse(r.redundant_upload(d, 'upload.tar'))
+
+    def test_probe_requires_three_identical_copies(self):
+        import shutil
+        d = self.p / '0123456789'
+        (d / 'before/ops').mkdir(parents=True)
+        probe = d / 'restore-probe'
+        (d / 'before/manifest.json').write_bytes(b'old version')
+        (d / 'before.sha256').write_text('receipt')
+        shutil.copytree(d / 'before', probe / 'before')
+        shutil.copyfile(d / 'before.sha256', probe / 'before.sha256')
+        archive = self.p / 'rollback-0123456789.tgz'
+        with tarfile.open(archive, 'w:gz') as tar:
+            tar.add(d / 'before', 'before')
+            tar.add(d / 'before.sha256', 'before.sha256')
+        def clean(apply=True):
+            r.clean_probe(d, self.p, self.now, lambda: None, apply)
+        clean()
+        self.assertTrue(probe.exists())
+        (d / 'rollback.sha256').write_text(f'{r.digest(archive.read_bytes())}  {archive}\n')
+        extra = probe / 'not-managed'
+        extra.touch()
+        clean()
+        extra.unlink()
+        (d / 'before.sha256').write_text('different')
+        clean()
+        self.assertTrue(probe.exists())
+        (d / 'before.sha256').write_text('receipt')
+        self.assertEqual(r.probe_files(d, self.p, time.time() - 3600), {})
+        with patch.object(r, 'open_files', return_value={str(probe / 'before.sha256')}):
+            clean()
+        (d / '.keep').touch()
+        clean()
+        (d / '.keep').unlink()
+        clean(False)
+        self.assertTrue(probe.exists())
+        clean()
+        self.assertFalse(probe.exists())
+        self.assertTrue(archive.is_file())
+        self.assertTrue((d / 'before/manifest.json').is_file())
+        clean()
+
     def test_parts_require_equal_archive(self):
         for d in self.releases[1:3]:
             data = (d / 'new.xz').read_bytes()

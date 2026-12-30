@@ -19,7 +19,8 @@ GRACE = 7 * DAY
 ANCHOR = '73b50769a408aa3ca6981c74f5dba933791896418eaccd2818e708557c61974c'
 P = Path.home() / 'wowcool-prep/rc2'
 V = Path.home() / 'wowcool-releases/home-local-20261219T204318Z/built/_frontend_vite_'
-BATCH = 10000
+BATCH = 30000
+TEMP_GRACE = 6 * 3600
 COMPRESSED_GRACE = 2 * DAY
 BASE_INVENTORY = 'c804ece12df1e238cddd85c7dcf2687d3544d22a83771a7d746541d5baffa188'
 # Fixed snapshot of the previous release root, never collect or compact these.
@@ -185,6 +186,16 @@ CONTROL_FILES = {'common', 'switch.sh', 'exchange.py', 'policies', 'RELEASE_SHA'
                  'files', 'newpolicies', 'backup-id', 'stage-measured.mjs'}
 
 
+def control_member(name):
+    # New deployments use one CONTROL index, including tools and localized assets.
+    return (name in UPLOAD_FILES | CONTROL_FILES or
+            name in {'documents.sha', 'guard', 'release.bundle', 'runtime-files', 'static-files',
+                     'standby', 'verify.sh', 'bin.tgz', 'static/built/_sw_dist_/sw.js'} or
+            re.fullmatch(r'tools/[a-z][a-z0-9_.-]*\.(?:py|sh|mjs)', name) or
+            re.fullmatch(r'static/built/_frontend_dist_/locales/(?:zh-CN|zh-TW|ja-JP|en-US)\.[0-9.]+\.json', name) or
+            re.fullmatch(r'static/packages/i18n/built/(?:locales/ja-JP\.yml|(?:autogen/locale|custom-locale-overrides)\.(?:d\.ts|js|js\.map))', name))
+
+
 def redundant_upload(directory, filename='package.tar'):
     """Verify the full envelope, including deployment controls, without extraction."""
     if filename not in TRANSPORT:
@@ -193,13 +204,13 @@ def redundant_upload(directory, filename='package.tar'):
     expected = {}
     for index in ('CHECKSUMS', 'CONTROL'):
         if not (directory / index).exists():
-            if index == 'CONTROL':
+            if index == 'CONTROL' or (filename == 'upload.tar' and (directory / 'CONTROL').is_file()):
                 continue
             return False
         data = read(directory / index)
         for line in data.decode().splitlines():
             sha, sep, name = line.partition('  ')
-            if (not sep or name not in UPLOAD_FILES | CONTROL_FILES or name in expected
+            if (not sep or not control_member(name) or name in expected
                     or not re.fullmatch('[0-9a-f]{64}', sha)):
                 return False
             expected[name] = sha
@@ -208,11 +219,12 @@ def redundant_upload(directory, filename='package.tar'):
         return False
     # Some older Mac uploads include a separately extracted AppleDouble file.
     extras = {str(Path(k).with_name('._' + Path(k).name)) for k in expected}
+    folders = {str(parent) for k in expected for parent in Path(k).parents}
     check(path)
     with tarfile.open(path, 'r:') as archive:
         for member in archive:
             name = member.name.removeprefix('./')
-            if member.isdir() and name in ('.', 'candidate') and not member.size:
+            if member.isdir() and name in folders and not member.size:
                 continue
             if name in extras:
                 extra = directory / name
@@ -239,6 +251,78 @@ def redundant_upload(directory, filename='package.tar'):
             if any(any(chunk) for chunk in iter(lambda: data.read(65536), b'')):
                 return False
     return not expected
+
+
+def probe_files(directory, backups, cutoff):
+    """Only a verified, redundant trial extraction. Never touch the actual rollback tree."""
+    probe = directory / 'restore-probe'
+    receipt = directory / 'rollback.sha256'
+    if not probe.is_dir() or probe.is_symlink() or not receipt.is_file():
+        return {}
+    if not re.fullmatch('[a-f0-9]{10}', directory.name) or probe.stat().st_mtime > cutoff:
+        return {}
+    archive = backups / f'rollback-{directory.name}.tgz'
+    if not archive.is_file() or read(receipt) != f'{digest(read(archive))}  {archive}\n'.encode():
+        return {}
+    files = {}
+    folders = set()
+    # Compare every member with both the rollback bundle and the independent
+    # retained file. Do not follow links or remove unexpected probe contents.
+    with tarfile.open(archive, 'r:gz') as tar:
+        for member in tar:
+            name = member.name
+            rel = Path(name)
+            if (not rel.parts or rel.is_absolute() or '..' in rel.parts or str(rel) != name or
+                    rel.parts[0] not in {'before', 'before.sha256', 'old-runtime.sha256',
+                                         'previous-manifest.json', 'runtime-files', 'static-files',
+                                         'candidate', 'compiled'}):
+                return {}
+            if member.isdir():
+                folders.add(probe / rel)
+                continue
+            path = probe / rel
+            original = directory / rel
+            if (not member.isfile() or member.issparse() or path in files or
+                    not path.is_file() or not original.is_file() or path.is_symlink() or
+                    original.is_symlink() or path.resolve() != path or original.resolve() != original):
+                return {}
+            st = stamp(path)
+            if st[4] != 1 or st[3] > cutoff * 1e9 or st[2] != member.size:
+                return {}
+            data = read(path)
+            if data != read(original) or data != tar.extractfile(member).read():
+                return {}
+            files[path] = st
+    if probe / 'before.sha256' not in files or not any(probe / 'before' in f.parents for f in files):
+        return {}
+    for path in probe.rglob('*'):
+        if path.is_symlink() or (path not in files and (not path.is_dir() or
+                (path not in folders and not any(path in f.parents for f in files)))):
+            return {}
+    return files
+
+
+def clean_probe(directory, backups, cutoff, guard, apply):
+    files = probe_files(directory, backups, cutoff)
+    if not files:
+        return
+    size = sum(check(p).st_blocks for p in files) * 512
+    if apply:
+        guard()
+        busy = open_files()
+        if (os.path.lexists(directory / '.keep') or any(str(p) in busy for p in files)
+                or files != probe_files(directory, backups, cutoff)):
+            return
+        guard()
+        probe = directory / 'restore-probe'
+        dirs = [p for p in probe.rglob('*') if p.is_dir() and not p.is_symlink()]
+        for p, st in files.items():
+            require(not os.path.lexists(directory / '.keep') and stamp(p) == st, 'changed probe')
+            p.unlink()
+        for path in sorted(dirs, key=lambda d: -len(d.parts)):
+            path.rmdir()
+        probe.rmdir()
+    print('removed probe' if apply else 'redundant probe', directory.name, 'bytes', size, flush=True)
 
 
 def trim_copies(vite, cold, hot, guard, apply):
@@ -453,13 +537,17 @@ def run(root, vite, live, anchor, apply=False, now=None, *,
     # three releases intact, plus all rollback payloads and public assets.
     for key in order[3:]:
         d, _, activated, _ = records[key]
-        if d.name not in known or activated > now - 2 * DAY or os.path.lexists(d / '.keep'):
+        if d.name not in known or activated > now - TEMP_GRACE or os.path.lexists(d / '.keep'):
             continue
+        clean_probe(d, root.parent.parent / 'misskey-backups', now - TEMP_GRACE, guard, apply)
         for filename in TRANSPORT:
             upload = d / filename
-            if upload.exists():
+            modern = filename == 'upload.tar' and (d / 'CONTROL').is_file() and not (d / 'CHECKSUMS').exists()
+            cutoff = now - (TEMP_GRACE if modern else 2 * DAY)
+            if activated <= cutoff and upload.exists():
                 st = stamp(upload)
-                if st[4] == 1 and st[3] <= (now - 2 * DAY) * 1e9 and redundant_upload(d, filename):
+                if st[4] == 1 and st[3] <= cutoff * 1e9 and redundant_upload(d, filename):
+                    print('redundant transfer:', d.name, filename, st[2], flush=True)
                     plans.append((None, [(upload, st)]))
 
     # Only redundant sequential parts of a complete byte-identical archive.
@@ -485,10 +573,12 @@ def run(root, vite, live, anchor, apply=False, now=None, *,
             plans.append((None, stamps))
 
     guard()
+    full = sum(name is not None for name, _ in plans) >= BATCH
     print('planned groups:', len(plans), flush=True)
     if not apply:
         return len(plans)
     deleted = 0
+    reclaimed = 0
     removed_links = {}
     for start in range(0, len(plans), 250):
         guard()
@@ -508,11 +598,17 @@ def run(root, vite, live, anchor, apply=False, now=None, *,
             if name is not None:
                 require(name not in protected, 'protected asset')
             for p, st in group:
+                info = p.lstat()
                 p.unlink()
+                if info.st_nlink == 1:
+                    reclaimed += info.st_blocks * 512
                 removed_links[st[:2]] = removed_links.get(st[:2], 0) + 1
             deleted += 1
         time.sleep(0.1)
     guard()
+    print('released bytes:', reclaimed, flush=True)
+    if full:
+        print('batch full', flush=True)
     print('removed groups:', deleted, flush=True)
     return deleted
 

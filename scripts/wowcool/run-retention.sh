@@ -16,10 +16,12 @@ date -u
 drain() {
     for pass in 1 2 3 4; do
         [ ! -e PAUSE ] || return 0
-        timeout 12m nice -n 19 ionice -c 3 python3 -B retention.py --apply || return "$?"
-        tail -n 1 "$log" | grep -Eq '^removed groups: [1-9][0-9]{4,}$' || return 0
-        if [ "$pass" = 4 ]; then
+        timeout 7m nice -n 19 ionice -c 3 python3 -B retention.py --apply || return "$?"
+        tail -n 2 "$log" | grep -qx 'batch full' || return 0
+        if [ "$pass" = 4 ] || tail -n 1 "$log" | grep -qx 'removed groups: 0'; then
+            echo "backlog: check remaining expired resources"
             logger -t wowcool-retention "Full cleanup batches, check backlog in $log"
+            return 0
         fi
     done
 }

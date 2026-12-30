@@ -14,6 +14,7 @@ class WatchTests(unittest.TestCase):
                                         dict(time=24 * HOUR, free=9600)]),
                          ['growth-1h', 'growth-24h'])
         self.assertEqual(warnings(dict(row, free=6600), []), ['deployment-headroom'])
+        self.assertEqual(warnings(dict(row, backlog=True), []), ['cleanup-backlog'])
         row.update(free=5000, inode_pct=10, guard=False, backup=False, cleanup=False, limited=False)
         self.assertEqual(warnings(row, [dict(time=20 * HOUR, free=20000)]),
                          ['low-space', 'low-inodes', 'guard', 'backup', 'cleanup', 'limited'])

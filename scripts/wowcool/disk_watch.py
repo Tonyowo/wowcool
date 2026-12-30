@@ -28,6 +28,8 @@ def warnings(row, history):
     for key in ('guard', 'backup', 'cleanup', 'limited'):
         if not row[key]:
             alerts.append(key)
+    if row.get('backlog'):
+        alerts.append('cleanup-backlog')
     for hours, limit in [(1, 512), (24, 1536)]:
         prior = [p for p in history if abs(row['time'] - p['time'] - hours * HOUR) <= 900]
         if prior and prior[-1]['free'] - row['free'] >= limit:
@@ -43,6 +45,8 @@ def sample(now):
     stamp = dt.datetime.strptime(latest, '%Y%m%dT%H%M%SZ').replace(tzinfo=dt.timezone.utc).timestamp() if latest else 0
     logs = list(STATE.glob('run-[1-7].log'))
     log = max(logs, key=lambda p: p.stat().st_mtime) if logs else None
+    recent = bool(log and 0 <= now - log.stat().st_mtime < 30 * HOUR)
+    result = log.read_text() if recent else ''
     guard = Path('/run/wowcool-disk-guard/check')
     pid = int(subprocess.check_output(['systemctl', 'show', 'misskey', '-p', 'MainPID', '--value'], timeout=5))
     env = Path(f'/proc/{pid}/environ').read_bytes().split(b'\0') if pid else []
@@ -51,8 +55,8 @@ def sample(now):
                 limited=b'WOWCOOL_LIMITED_FEDERATION=1' in env,
                 guard=guard.exists() and now - guard.stat().st_mtime < 900,
                 backup=0 <= now - stamp < 30 * HOUR,
-                cleanup=bool(log and now - log.stat().st_mtime < 30 * HOUR
-                             and log.read_text().rstrip().endswith('OK')))
+                cleanup=result.rstrip().endswith('OK'),
+                backlog='\nbacklog:' in result)
 
 
 def main():
