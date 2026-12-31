@@ -5,8 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div :class="$style.bg" aria-hidden="true">
-	<MkFeaturedPhotos v-if="instance.backgroundImageUrl" :class="$style.wallpaper"/>
-	<img v-else :class="$style.wallpaper" src="/client-assets/wowcool-cover.jpg" alt="" fetchpriority="high"/>
+	<MkFeaturedPhotos :class="$style.wallpaper"/>
 </div>
 <div :class="$style.powered">
 	<span>{{ i18n.ts._communityLayout.poweredBy }}</span>
@@ -17,7 +16,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import MkFeaturedPhotos from '@/components/MkFeaturedPhotos.vue';
 import { i18n } from '@/i18n.js';
-import { instance } from '@/instance.js';
 </script>
 
 <style lang="scss" module>
@@ -56,18 +54,6 @@ import { instance } from '@/instance.js';
 		background-position: 53% center;
 		filter: saturate(.89);
 		opacity: .93;
-	}
-}
-
-img.wallpaper {
-	width: 100%;
-	height: 100%;
-	object-fit: cover;
-	object-position: center top;
-
-	@media (min-width: 961px) {
-		width: 106%;
-		object-position: 53% center;
 	}
 }
 

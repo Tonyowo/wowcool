@@ -1,3 +1,4 @@
+import { coverAssets } from './lib/cover-assets.js';
 import { communityPages } from './lib/community-documents.js';
 import { communityLanguages } from './src/utility/community-languages.js';
 import path from 'path';
@@ -146,12 +147,13 @@ export function getConfig(): UserConfig {
 		},
 
 		plugins: [
+			coverAssets(),
 			{
 				// Vite injects preload paths after hashing. Give lazy importers a
 				// distinct namespace when their shared dependency graph changes.
 				name: 'wowcool-preload-revision',
 				augmentChunkHash(chunk) {
-					return chunk.dynamicImports.length ? 'preload-63' : undefined;
+					return chunk.dynamicImports.length ? 'preload-64' : undefined;
 				},
 			},
 			{

@@ -56,6 +56,7 @@ export type Channels = {
 			newChatMessage: (payload: ChatMessage) => void;
 			chatHistoryChanged: () => void;
 			chatRead: (payload: { hasUnread: boolean }) => void;
+			chatApprovalChanged: (payload: { roomId: string }) => void;
 			chatJoinRequestResolved: (payload: { roomId: string; accepted: boolean }) => void;
 			readAllAnnouncements: () => void;
 			myTokenRegenerated: () => void;

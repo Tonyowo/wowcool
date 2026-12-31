@@ -4,7 +4,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { resolve } from 'node:path';
+import { relative, resolve, sep } from 'node:path';
 import { Inject, Injectable } from '@nestjs/common';
 import ms from 'ms';
 import sharp from 'sharp';
@@ -61,6 +61,18 @@ import { FlushPage } from './views/flush.js';
 import { ErrorPage } from './views/error.js';
 
 import type { FastifyError, FastifyInstance, FastifyPluginOptions, FastifyReply } from 'fastify';
+
+// Only content-addressed build outputs can be reused across releases. Never
+// apply this policy to application HTML, attachments or the media proxy.
+function clientAssetCacheControl(name: string): string {
+	const file = name.replace(/\.(br|gz)$/, '');
+	if (/^(?:scripts|[a-z]{2,3}-[A-Z]{2})\/(?:[a-zA-Z0-9]+-[\w-]{8}|(?:wc|dictionary)-[a-f0-9]{20})\.js$/.test(file) ||
+		/^assets\/wc-[\w-]{12}\.\w+$/.test(file) ||
+		/^(?:test-webgl2|draw-blurhash)-[\w-]{8}\.js$/.test(file)) {
+		return 'public, max-age=31536000, immutable';
+	}
+	return file === 'wowcool.png' ? 'public, max-age=86400' : 'public, no-cache';
+}
 
 @Injectable()
 export class ClientServerService {
@@ -218,8 +230,9 @@ export class ClientServerService {
 					instance.register(fastifyStatic, {
 						root,
 						prefix: prefix + '/',
-						maxAge: ms('30 days'),
-						immutable: true,
+						setHeaders(reply, path) {
+							reply.header('Cache-Control', clientAssetCacheControl(relative(root, path).split(sep).join('/')));
+						},
 						preCompressed: true,
 						decorateReply: false,
 					});

@@ -70,8 +70,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</button>
 		<button v-if="summaryFailed && !tasks.some(task => task.target === 'approvals') && approvalRooms.length" type="button" class="_button" :class="$style.filterChip" @click="emit('focus', 'approvals')">{{ i18n.ts._community.approvals }}</button>
 	</div>
-	<MkLoading v-if="focusTarget && fetching && !hasTasks"/>
-	<MkResult v-else-if="focusTarget && !fetchError && !hasTasks && !hasMore" type="empty" emptyIcon="ti-list-check" :text="labels.noTasks"/>
+	<MkLoading v-if="focusTarget && fetching && !hasTasks && !loaded"/>
+	<MkResult v-else-if="focusTarget && !fetchError && !hasTasks && !hasMore && loaded" type="empty" emptyIcon="ti-list-check" :text="labels.noTasks"/>
 
 	<section v-if="focusTarget === 'invitations' && invitations.length > 0" class="_gaps_s">
 		<h2 :class="$style.sectionTitle">{{ i18n.ts._community.invitations }}</h2>
@@ -102,7 +102,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<h2 :class="$style.sectionTitle">{{ i18n.ts._community.groupReview }}</h2>
 		<MkFolder
 			v-for="(approvalRoom, index) in approvalRooms"
-			:key="approvalRoom.id + (index === 0 ? '-first' : '')"
+			:key="approvalRoom.id"
 			:defaultOpen="index === 0"
 			:canPage="false"
 			@opened="fetchApprovalRequests(approvalRoom)"
@@ -114,19 +114,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div class="_gaps_s">
 				<MkInfo v-if="approvalRoom.isPaused" warn>{{ i18n.ts._roomModeration.paused }}</MkInfo>
 				<MkInfo v-else-if="approvalRoom.memberCount >= approvalRoom.maxMembers" warn>{{ daily.full }}</MkInfo>
-				<div v-if="approvalLoadingRoomIds.includes(approvalRoom.id)">
-					<MkLoading/>
-				</div>
-
-				<div v-else-if="approvalErrors[approvalRoom.id]" class="_gaps_s">
-					<MkInfo warn>{{ labels.queueError }}</MkInfo>
-					<div class="_buttons">
-						<MkButton rounded @click="fetchApprovalRequests(approvalRoom, true)"><i class="ti ti-refresh"></i> {{ i18n.ts.retry }}</MkButton>
-					</div>
-				</div>
-
-				<div v-else-if="approvalRequestsByRoom[approvalRoom.id]?.length" class="_gaps_s">
-					<div v-for="request in approvalRequestsByRoom[approvalRoom.id]" :key="request.id" :class="$style.requestCard">
+				<div v-if="approvalRequestsByRoom[approvalRoom.id]?.length" class="_gaps_s">
+					<div v-for="request in approvalRequestsByRoom[approvalRoom.id]" :key="request.id" :aria-busy="busy.has(request.id) || undefined" :class="$style.requestCard">
 						<MkA :class="$style.requestUser" :to="userPage(request.user)">
 							<MkUserCardMini :user="request.user" :withChart="false"/>
 						</MkA>
@@ -137,10 +126,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<MkButton rounded danger :disabled="busy.has(request.id)" @click="act(request.id, () => decide(approvalRoom, request, false))"><i class="ti ti-x" aria-hidden="true"></i> {{ labels.decline }}</MkButton>
 						</div>
 					</div>
-					<MkButton v-if="moreRequests.has(approvalRoom.id)" rounded @click="fetchApprovalRequests(approvalRoom, true, true)">{{ i18n.ts.loadMore }}</MkButton>
+					<MkButton v-if="moreRequests.has(approvalRoom.id) && !approvalErrors[approvalRoom.id]" rounded :wait="approvalLoading.has(approvalRoom.id)" @click="fetchApprovalRequests(approvalRoom, true, true)">{{ i18n.ts.loadMore }}</MkButton>
+				</div>
+				<div v-else-if="approvalLoading.has(approvalRoom.id)">
+					<MkLoading/>
 				</div>
 
-				<MkResult v-else type="empty" emptyIcon="ti-list-check" :text="labels.noTasks"/>
+				<div v-if="approvalErrors[approvalRoom.id]" class="_gaps_s">
+					<MkInfo warn>{{ labels.queueError }}</MkInfo>
+					<div class="_buttons">
+						<MkButton rounded @click="fetchApprovalRequests(approvalRoom, true, approvalErrors[approvalRoom.id] === 'append')"><i class="ti ti-refresh"></i> {{ i18n.ts.retry }}</MkButton>
+					</div>
+				</div>
+
+				<MkResult v-else-if="!approvalRequestsByRoom[approvalRoom.id]?.length && !approvalLoading.has(approvalRoom.id)" type="empty" emptyIcon="ti-list-check" :text="labels.noTasks"/>
 			</div>
 		</MkFolder>
 	</section>
@@ -175,6 +174,7 @@ import { computed, onActivated, onDeactivated, onMounted, onBeforeUnmount, ref, 
 import * as Misskey from 'misskey-js';
 import { url } from '@@/js/config.js';
 import XRoom from './XRoom.vue';
+import { loadJoinRequests, lostReviewAccess, reviewJoinRequest } from './join-request-action.js';
 import { directoryRooms } from './history-items.js';
 import type { ChatHomeFocusTarget } from './home.route.js';
 import {
@@ -220,6 +220,7 @@ const props = defineProps<{
 const emit = defineEmits<{ focus: [target: ChatHomeFocusTarget | null]; back: [] }>();
 
 const fetching = ref(true);
+const loaded = ref(false);
 const fetchError = ref(false);
 const hasMore = ref(false);
 const moreRequests = ref(new Set<string>());
@@ -246,8 +247,9 @@ let discoverRevision = 0;
 const discoverUntilId = ref<string | null>(null);
 const discoverHasMore = ref(false);
 const approvalRequestsByRoom = ref<Partial<Record<string, Misskey.entities.ChatRoomJoinRequest[]>>>({});
-const approvalErrors = ref<Partial<Record<string, boolean>>>({});
-const approvalLoadingRoomIds = ref<string[]>([]);
+const approvalErrors = ref<Partial<Record<string, 'initial' | 'append'>>>({});
+const approvalLoading = ref(new Set<string>());
+const approvalReads = new Map<string, symbol>();
 const filterItems: { value: GroupFilter; label: string }[] = [{
 	value: 'all',
 	label: i18n.ts._groupChat.all,
@@ -299,7 +301,24 @@ const filteredRooms = computed(() => roomFilter.value === 'all'
 	? allRooms.value
 	: allRooms.value.filter(room => isManaged(room) === (roomFilter.value === 'managed')));
 
-const approvalRooms = computed(() => allRooms.value.filter(room => room.canManageJoinRequests && (room.pendingRequestCount ?? 0) > 0));
+// Keep existing groups in place as their pending counts change.
+const approvalRooms = computed<Misskey.entities.ChatRoom[]>((previous) => {
+	const rooms = allRooms.value.filter(room => room.canManageJoinRequests && (room.pendingRequestCount ?? 0) > 0);
+	const order = new Map(previous?.map((room, index) => [room.id, index]));
+	return rooms.sort((a, b) => (order.get(a.id) ?? order.size) - (order.get(b.id) ?? order.size));
+});
+
+watch(approvalRooms, rooms => {
+	const retained = new Set(rooms.map(room => room.id));
+	for (const id of new Set([...approvalReads.keys(), ...Object.keys(approvalRequestsByRoom.value), ...Object.keys(approvalErrors.value)])) {
+		if (retained.has(id)) continue;
+		approvalReads.delete(id);
+		approvalLoading.value.delete(id);
+		moreRequests.value.delete(id);
+		delete approvalRequestsByRoom.value[id];
+		delete approvalErrors.value[id];
+	}
+});
 const hasTasks = computed(() => invitations.value.length || requests.value.length || approvalRooms.value.length);
 
 let recommendationVersion = 0;
@@ -351,15 +370,15 @@ async function fetchDiscoverRooms(options?: {
 
 let active = false;
 let revision = 0;
-let refreshQueued = false;
+let refreshTimer: number | undefined;
 
 function refresh() {
-	if (!active || refreshQueued) return;
-	refreshQueued = true;
-	queueMicrotask(() => {
-		refreshQueued = false;
+	if (!active || refreshTimer != null) return;
+	// The live event, the HTTP receipt and the summary may all arrive together.
+	refreshTimer = window.setTimeout(() => {
+		refreshTimer = undefined;
 		if (active) void fetchAll();
-	});
+	}, loaded.value && props.focusTarget === 'approvals' ? 80 : 0);
 }
 
 async function fetchAll(append = false) {
@@ -389,14 +408,17 @@ async function fetchAll(append = false) {
 			moreJoined = joined.length === 100;
 			hasMore.value = moreOwned || moreJoined;
 			if (props.focusTarget === 'approvals') {
-				const openRooms = approvalRooms.value.filter((room, index) => index === 0 || approvalRequestsByRoom.value[room.id]);
+				const openRooms = approvalRooms.value.filter((room, index) => index === 0 || approvalRequestsByRoom.value[room.id] || approvalLoading.value.has(room.id));
 				for (const room of openRooms) void fetchApprovalRequests(room, true);
 			}
 		}
 	} catch {
 		if (id === revision) fetchError.value = true;
 	} finally {
-		if (id === revision) fetching.value = false;
+		if (id === revision) {
+			loaded.value = true;
+			fetching.value = false;
+		}
 	}
 }
 
@@ -488,32 +510,34 @@ function patchRoomCollections(roomId: string, patch: Partial<Misskey.entities.Ch
 }
 
 async function fetchApprovalRequests(room: Misskey.entities.ChatRoom, force = false, append = false) {
-	if (!force && approvalRequestsByRoom.value[room.id] != null) return;
-	if (approvalLoadingRoomIds.value.includes(room.id)) return;
+	const id = room.id;
+	if (!active || !approvalRooms.value.some(item => item.id === id)) return;
+	if (!force && approvalRequestsByRoom.value[id] != null) return;
+	if (approvalLoading.value.has(id) && (!force || append)) return;
 
-	approvalLoadingRoomIds.value = [...approvalLoadingRoomIds.value, room.id];
-	approvalErrors.value = {
-		...approvalErrors.value,
-		[room.id]: false,
-	};
-
+	const read = Symbol();
+	approvalReads.set(id, read);
+	approvalLoading.value.add(id);
+	delete approvalErrors.value[id];
 	try {
-		const previous = append ? approvalRequestsByRoom.value[room.id] ?? [] : [];
-		const result = await misskeyApi('chat/rooms/requests/list', {
-			roomId: room.id,
-			limit: 30,
-			untilId: previous.at(-1)?.id,
-		});
-		approvalRequestsByRoom.value[room.id] = [...previous, ...result];
-		if (result.length === 30) moreRequests.value.add(room.id);
-		else moreRequests.value.delete(room.id);
-	} catch {
-		approvalErrors.value = {
-			...approvalErrors.value,
-			[room.id]: true,
-		};
+		const { items, more } = await loadJoinRequests(id, approvalRequestsByRoom.value[id] ?? [], 30, append);
+		if (approvalReads.get(id) !== read) return;
+		approvalRequestsByRoom.value[id] = items;
+		if (!more && !items.length) patchRoomCollections(id, { pendingRequestCount: 0 });
+		if (more) moreRequests.value.add(id);
+		else moreRequests.value.delete(id);
+	} catch (error) {
+		if (approvalReads.get(id) !== read) return;
+		if (lostReviewAccess(error)) {
+			patchRoomCollections(id, { canManageJoinRequests: false });
+			return;
+		}
+		approvalErrors.value[id] = append ? 'append' : 'initial';
 	} finally {
-		approvalLoadingRoomIds.value = approvalLoadingRoomIds.value.filter(id => id !== room.id);
+		if (approvalReads.get(id) === read) {
+			approvalLoading.value.delete(id);
+			approvalReads.delete(id);
+		}
 	}
 }
 
@@ -523,7 +547,7 @@ async function act(id: string, action: () => Promise<void>) {
 	try {
 		await action();
 	} catch {
-		// apiWithDialog shows the error. Reconcile decisions by other admins.
+		// Reconcile changes made by other moderators, without replaying a write.
 		emitChatHomeInvalidated({ reason: 'room-task-failed' });
 		refresh();
 	} finally {
@@ -532,25 +556,31 @@ async function act(id: string, action: () => Promise<void>) {
 }
 
 async function decide(room: Misskey.entities.ChatRoom, request: Misskey.entities.ChatRoomJoinRequest, accept: boolean) {
-	const params = { roomId: room.id, userId: request.userId, requestId: request.id };
-	if (accept) {
-		await os.apiWithDialog('chat/rooms/requests/accept', params, undefined, {
-			'a8844dab-b854-4c8c-ba88-f8eb4a93a71b': { title: room.name, text: labels.roomFull },
-			'f5648269-cf9d-4e13-9075-b9fba45f81e7': { title: room.name, text: labels.banned },
-		});
-	} else {
-		const { canceled } = await os.confirm({ type: 'warning', title: daily.decline, text: room.name + ' · @' + request.user.username, plainText: true });
-		if (canceled) return;
-		await os.apiWithDialog('chat/rooms/requests/reject', params);
-	}
-	approvalRequestsByRoom.value[room.id] = (approvalRequestsByRoom.value[room.id] ?? []).filter(item => item.id !== request.id);
-	emitChatRoomUpdated(room.id, {
-		pendingRequestCount: Math.max((room.pendingRequestCount ?? 1) - 1, 0),
-		...(accept ? { memberCount: room.memberCount + 1 } : {}),
+	const current = () => approvalRooms.value.find(item => item.id === room.id);
+	const pending = () => approvalRequestsByRoom.value[room.id]?.some(item => item.id === request.id);
+	const decision = await reviewJoinRequest(room, request, accept, () => {
+		const latest = current();
+		return !!(active && canManageGroups.value && latest && pending() &&
+			(!accept || (!latest.isPaused && latest.memberCount < latest.maxMembers)));
+	}).catch(error => {
+		if (lostReviewAccess(error)) patchRoomCollections(room.id, { canManageJoinRequests: false });
+		throw error;
 	});
+	if (!decision) return;
+	const latest = current();
+	if (latest && pending()) {
+		approvalReads.delete(room.id);
+		approvalLoading.value.delete(room.id);
+		const remaining = removeById(approvalRequestsByRoom.value[room.id] ?? [], request.id);
+		approvalRequestsByRoom.value[room.id] = remaining;
+		emitChatRoomUpdated(room.id, {
+			pendingRequestCount: Math.max((latest.pendingRequestCount ?? 1) - 1, remaining.length),
+			...(decision.membership ? { memberCount: latest.memberCount + 1 } : {}),
+		});
+	}
 	emitChatRoomCollectionsInvalidated(room.id, ['requests', 'counts', 'joiningRooms', 'ownedRooms']);
 	emitChatHomeInvalidated({
-		reason: accept ? 'room-join-request-accepted-from-groups' : 'room-join-request-rejected-from-groups',
+		reason: decision.expired ? 'join-request-resolved' : accept ? 'room-join-request-accepted-from-groups' : 'room-join-request-rejected-from-groups',
 		roomId: room.id,
 		scopes: ['requests', 'counts', 'joiningRooms', 'ownedRooms'],
 	});
@@ -626,6 +656,10 @@ function activate() {
 
 function deactivate() {
 	active = false;
+	window.clearTimeout(refreshTimer);
+	refreshTimer = undefined;
+	approvalReads.clear();
+	approvalLoading.value.clear();
 	revision++;
 	recommendationVersion++;
 	recommending.value = false;
@@ -635,6 +669,8 @@ function deactivate() {
 
 // The last task disappears from the summary when another moderator resolves it.
 watch(() => props.tasks.find(task => task.target === props.focusTarget)?.count ?? 0, (count) => {
+	if (props.focusTarget === 'approvals' && !hasMore.value && !fetchError.value &&
+		approvalRooms.value.reduce((sum, room) => sum + (room.pendingRequestCount ?? 0), 0) === count) return;
 	if (props.focusTarget && (!fetching.value || count === 0)) refresh();
 });
 
@@ -662,7 +698,7 @@ useGlobalEvent('chatRoomUpdated', ({ roomId, patch }) => {
 });
 
 useGlobalEvent('chatRoomCollectionsInvalidated', (payload) => {
-	if (!shouldRefreshChatCollections(payload, ['joiningRooms', 'ownedRooms', 'myInvitations', 'myRequests', 'counts'])) return;
+	if (!shouldRefreshChatCollections(payload, ['requests', 'joiningRooms', 'ownedRooms', 'myInvitations', 'myRequests', 'counts'])) return;
 	refresh();
 	if (active && showDiscover.value) {
 		void fetchDiscoverRooms();

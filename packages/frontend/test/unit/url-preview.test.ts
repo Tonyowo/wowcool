@@ -169,6 +169,40 @@ describe('MkUrlPreview', () => {
 		cleanup();
 	});
 
+	test('feed previews wait for proximity and an active tab, and start once', async () => {
+		const url = 'https://example.org/feed/near';
+		const fetch = vi.spyOn(window, 'fetch').mockResolvedValue(Response.json({ url, title: 'Nearby' }));
+		let intersect!: (entries: { isIntersecting: boolean }[]) => void;
+		const disconnect = vi.fn();
+		vi.stubGlobal('IntersectionObserver', class {
+			constructor(callback: typeof intersect) {
+				intersect = callback;
+			}
+			observe() {}
+			disconnect = disconnect;
+		});
+		try {
+			const view = render(MkUrlPreview, { props: { url, defer: true, inactive: true }, global: { directives, components } });
+			assert.equal(view.container.querySelector('a')?.getAttribute('href'), url);
+			intersect([{ isIntersecting: true }]);
+			assert.lengthOf(fetch.mock.calls, 0);
+			intersect([{ isIntersecting: true }, { isIntersecting: false }]);
+			await view.rerender({ inactive: false });
+			assert.lengthOf(fetch.mock.calls, 0);
+			intersect([{ isIntersecting: true }]);
+			intersect([{ isIntersecting: true }]);
+			await vi.waitFor(() => assert.include(view.container.textContent, 'Nearby'));
+			assert.lengthOf(fetch.mock.calls, 1);
+			assert.isTrue(disconnect.mock.calls.length > 0);
+			view.unmount();
+			intersect([{ isIntersecting: true }]);
+			assert.lengthOf(fetch.mock.calls, 1);
+		} finally {
+			vi.unstubAllGlobals();
+			fetch.mockRestore();
+		}
+	});
+
 	test('a QR scan sends no preview request while previews are disabled', async () => {
 		const url = 'https://example.org/qr';
 		const original = instance.enableUrlPreview;

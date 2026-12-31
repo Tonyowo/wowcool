@@ -150,7 +150,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div v-if="previews.length && (!hasCw || showContent)" data-inline-previews>
 						<template v-for="{ link, path, leadImage } in previews" :key="link">
 							<MkWorkCard v-if="path && !visitorPreview" :path="path" :data-preview-url="link" @available="previewReady(link, $event)"/>
-							<MkUrlPreview v-else-if="!path" :inactive="compact && commentsActive === false" :url="link" :leadImage="leadImage" compact :class="$style.urlPreview"/>
+							<MkUrlPreview v-else-if="!path" defer :inactive="compact && commentsActive === false" :url="link" :leadImage="leadImage" compact :class="$style.urlPreview"/>
 						</template>
 					</div>
 					<div v-if="appearNote.renoteId && (!hasCw || showContent)" :class="$style.quote" data-note-click-ignore><MkNoteSimple :key="appearNote.renoteId" :note="appearNote.renote ?? null" quote/></div>

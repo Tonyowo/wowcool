@@ -146,6 +146,14 @@ class Retention(unittest.TestCase):
         os.link(self.v / self.old, self.p / 'extra')
         self.assertEqual(self.collect(), 0)
 
+    def test_older_inventory_cannot_collect_later_sidecar(self):
+        side = self.v / (self.old + '.br')
+        side.write_bytes(b'added after original release')
+        self.assertEqual(self.collect(), 0)
+        self.assertTrue(side.exists())
+        self.assertTrue((self.v / self.old).samefile(self.p / '0/candidate' / self.old))
+        self.assertTrue((self.v / (self.old + '.gz')).exists())
+
     @unittest.skipUnless(Path('/proc/self/fd').exists(), 'Linux procfs')
     def test_real_open_file(self):
         with (self.v / self.old).open('rb') as active:

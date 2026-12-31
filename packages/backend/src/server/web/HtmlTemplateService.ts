@@ -92,11 +92,36 @@ export class HtmlTemplateService {
 			collectImports(entryFile.imports);
 		}
 
+		// The boot module always waits for this stylesheet before it starts.
+		const icons = manifest['../icons-subsetter/built/tabler-icons-frontend.css']?.file;
+		if (icons) cssFiles.add(icons);
+
+		// Browsers need several round trips to discover nested imports. Start
+		// the deepest static modules early, without preloading the whole graph.
+		const depths = new Map<string, number>();
+		const queue = (entryFile.imports ?? []).map(id => ({ id, depth: 1 }));
+		for (const { id, depth } of queue) {
+			if (depths.has(id) || !manifest[id]) continue;
+			depths.set(id, depth);
+			for (const child of manifest[id].imports ?? []) queue.push({ id: child, depth: depth + 1 });
+		}
+		const scripts = (ids: string[]) => ids.map(id => manifest[id]?.file)
+			.filter(file => file && /^scripts\/[\w-]+\.js$/.test(file));
+		const nested = Array.from(depths.keys()).filter(id => depths.get(id)! >= 3);
+		const guest = new Set(['src/ui/visitor.vue', 'src/pages/welcome.vue']);
+		for (const id of guest) {
+			for (const child of manifest[id]?.imports ?? []) {
+				if (!seenChunkIds.has(child)) guest.add(child);
+			}
+		}
+
 		return {
 			entryJs: entryFile.file,
 			importMap: 'wowcoolImports' in entryFile ? htmlSafeJsonStringify({ imports: entryFile.wowcoolImports }) : undefined,
 			css: Array.from(cssFiles),
 			modulePreloads: Array.from(modulePreloads),
+			nestedEntries: scripts(nested).slice(0, 6),
+			guestEntries: scripts(Array.from(guest)).slice(0, 12),
 		};
 	}
 
@@ -186,7 +211,8 @@ export class HtmlTemplateService {
 			config: this.config,
 			langs: [...languages],
 			instanceName: this.meta.name ?? 'Misskey',
-			icon: this.meta.iconUrl,
+			// Match the small navigation mark without changing the API, manifest or custom branding.
+			icon: this.meta.iconUrl === 'https://cdn.wowcool.moe/17ef5b5a-3e39-4dd5-a195-8371876ac176.png' ? '/vite/wowcool.png' : this.meta.iconUrl,
 			appleTouchIcon: this.meta.app512IconUrl,
 			themeColor: this.meta.themeColor,
 			serverErrorImageUrl: this.meta.serverErrorImageUrl ?? 'https://xn--931a.moe/assets/error.jpg',

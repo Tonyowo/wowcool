@@ -29,6 +29,8 @@ export type ViteFiles = {
 	importMap?: string;
 	css: string[];
 	modulePreloads: string[];
+	guestEntries?: string[];
+	nestedEntries?: string[];
 };
 
 export type CommonData = MinimumCommonData & {

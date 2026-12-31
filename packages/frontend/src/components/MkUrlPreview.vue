@@ -48,7 +48,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</MkButton>
 	</div>
 </template>
-<div v-else-if="!disabled" :data-preview-url="url">
+<div v-else-if="!disabled" ref="previewRoot" :data-preview-url="url">
 	<component :is="self ? 'MkA' : 'a'" :class="[$style.link, { [$style.compact]: compact }]" :[attr]="maybeRelativeUrl" rel="nofollow noopener" :target="target" :title="url">
 		<div :class="$style.thumbnail" aria-hidden="true">
 			<img v-if="cover" :key="cover" :src="cover" :class="$style.cover" alt="" loading="lazy" @error="rejectCover" @load="checkCover"/>
@@ -89,7 +89,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, defineAsyncComponent, onActivated, onDeactivated, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
+import { computed, defineAsyncComponent, onActivated, onDeactivated, onMounted, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
 import { url as local } from '@@/js/config.js';
 import { versatileLang } from '@@/js/intl-const.js';
 import { maybeMakeRelative } from '@@/js/url.js';
@@ -106,6 +106,7 @@ import { prefer } from '@/preferences.js';
 const props = withDefaults(defineProps<{
 	url: string;
 	detail?: boolean;
+	defer?: boolean;
 	leadImage?: boolean;
 	compact?: boolean;
 	showActions?: boolean;
@@ -148,12 +149,14 @@ watch(() => props.inactive, inactive => {
 		playerEnabled.value = false;
 		tweetExpanded.value = false;
 	} else {
+		startPreview();
 		recoverPreview();
 	}
 });
 
 onActivated(() => {
 	isDeactivated = false;
+	startPreview();
 	recoverPreview();
 });
 
@@ -326,7 +329,29 @@ async function loadPreview(retry: boolean) {
 	}
 }
 
-void loadPreview(false);
+// Keep the destination and the fixed-size card in the layout. Only feed
+// cards defer the summary request; detail and explicit previews start now.
+const previewRoot = useTemplateRef('previewRoot');
+let inRange = !props.defer || props.detail || typeof IntersectionObserver === 'undefined';
+let started = false;
+let observer: IntersectionObserver | undefined;
+
+function startPreview() {
+	if (started || disposed || !inRange || isDeactivated || (props.defer && props.inactive)) return;
+	started = true;
+	observer?.disconnect();
+	void loadPreview(false);
+}
+
+startPreview();
+onMounted(() => {
+	if (inRange || !previewRoot.value) return;
+	observer = new IntersectionObserver(entries => {
+		inRange = entries.at(-1)?.isIntersecting ?? false;
+		startPreview();
+	}, { rootMargin: '480px 0px' });
+	observer.observe(previewRoot.value);
+});
 
 function setTweetExpanded(expanded: boolean) {
 	tweetExpandedByUser = true;
@@ -369,6 +394,7 @@ if (tweetId.value) {
 
 onBeforeUnmount(() => {
 	disposed = true;
+	observer?.disconnect();
 	window.removeEventListener('online', onReconnect);
 	requestController?.abort();
 	emit('available', false);

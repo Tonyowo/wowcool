@@ -172,7 +172,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkButton from '@/components/MkButton.vue';
 import { i18n } from '@/i18n.js';
@@ -180,11 +180,14 @@ import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import MkUserCardMini from '@/components/MkUserCardMini.vue';
 import MkTime from '@/components/global/MkTime.vue';
+import { useGlobalEvent } from '@/events.js';
 import type { ChatCollectionScope } from '@/events.js';
+import { loadJoinRequests, lostReviewAccess, reviewJoinRequest } from './join-request-action.js';
 import {
 	emitChatHomeInvalidated,
 	emitChatRoomCollectionsInvalidated,
 	emitChatRoomUpdated,
+	shouldRefreshChatCollections,
 	removeById,
 	updateById,
 	upsertById,
@@ -250,10 +253,25 @@ function patchRoom(patch: Partial<Misskey.entities.ChatRoom>) {
 	emitChatRoomUpdated(props.room.id, patch);
 }
 
+let reviewTimer: number | undefined;
+let roomRead = 0;
+let requestRead = 0;
+let memberRead = 0;
+let disposed = false;
+onBeforeUnmount(() => {
+	disposed = true;
+	window.clearTimeout(reviewTimer);
+	roomRead++;
+	requestRead++;
+	memberRead++;
+});
+
 async function refreshRoomState() {
-	const updated = await misskeyApi('chat/rooms/show', {
-		roomId: props.room.id,
-	});
+	const read = ++roomRead;
+	const roomId = props.room.id;
+	const updated = await misskeyApi('chat/rooms/show', { roomId }, undefined, AbortSignal.timeout?.(15000));
+	if (read !== roomRead || roomId !== props.room.id) return;
+	if (!updated.canManageJoinRequests || updated.pendingRequestCount === 0) clearJoinRequests();
 	emit('updated', updated);
 }
 
@@ -262,11 +280,13 @@ function getLastId<T extends { id: string }>(items: T[]) {
 }
 
 async function fetchMemberships(options?: { append?: boolean }) {
+	const read = ++memberRead;
 	const result = await misskeyApi('chat/rooms/members', {
 		roomId: props.room.id,
 		limit: PAGE_LIMIT,
 		untilId: options?.append ? getLastId(memberships.value) : undefined,
 	});
+	if (read !== memberRead) return;
 	memberships.value = options?.append ? [...memberships.value, ...result] : result;
 	membershipsHasMore.value = result.length === PAGE_LIMIT;
 }
@@ -287,20 +307,29 @@ async function fetchInvitations(options?: { append?: boolean }) {
 	invitationsHasMore.value = result.length === PAGE_LIMIT;
 }
 
-async function fetchJoinRequests(options?: { append?: boolean }) {
-	if (!canManageJoinRequests.value) {
-		joinRequests.value = [];
-		joinRequestsHasMore.value = false;
-		return;
-	}
+function clearJoinRequests() {
+	requestRead++;
+	joinRequests.value = [];
+	joinRequestsHasMore.value = false;
+}
 
-	const result = await misskeyApi('chat/rooms/requests/list', {
-		roomId: props.room.id,
-		limit: PAGE_LIMIT,
-		untilId: options?.append ? getLastId(joinRequests.value) : undefined,
-	});
-	joinRequests.value = options?.append ? [...joinRequests.value, ...result] : result;
-	joinRequestsHasMore.value = result.length === PAGE_LIMIT;
+async function fetchJoinRequests(options?: { append?: boolean }) {
+	if (!canManageJoinRequests.value) return clearJoinRequests();
+	const read = ++requestRead;
+	try {
+		const { items, more } = await loadJoinRequests(props.room.id, joinRequests.value, PAGE_LIMIT, !!options?.append);
+		if (read !== requestRead || !canManageJoinRequests.value) return;
+		joinRequests.value = items;
+		joinRequestsHasMore.value = more;
+	} catch (error) {
+		if (read !== requestRead) return;
+		if (lostReviewAccess(error)) {
+			clearJoinRequests();
+			patchRoom({ canManageJoinRequests: false, pendingRequestCount: 0 });
+			return;
+		}
+		throw error;
+	}
 }
 
 async function fetchBans(options?: { append?: boolean }) {
@@ -357,6 +386,8 @@ async function loadMoreJoinRequests() {
 	joinRequestsFetchingMore.value = true;
 	try {
 		await fetchJoinRequests({ append: true });
+	} catch {
+		os.toast(i18n.ts._messageCenter.queueError);
 	} finally {
 		joinRequestsFetchingMore.value = false;
 	}
@@ -390,55 +421,71 @@ function syncAfterMutation(scopes: ChatCollectionScope[], reason: string, tasks:
 	});
 }
 
-watch(() => [props.room.id, canInvite.value, canManageJoinRequests.value, canBanMembers.value] as const, async () => {
-	await fetchAll();
-}, {
-	immediate: true,
+watch([() => props.room.id, canInvite, canManageJoinRequests, canBanMembers], ([id], [previous]) => {
+	if (id !== previous) {
+		roomRead++;
+		clearJoinRequests();
+	}
+	void fetchAll();
+}, { immediate: true });
+
+function reconcileReviews() {
+	if (reviewTimer != null || disposed) return;
+	reviewTimer = window.setTimeout(() => {
+		reviewTimer = undefined;
+		if (disposed) return;
+		const roomId = props.room.id;
+		void Promise.all([refreshRoomState(), fetchJoinRequests(), fetchMemberships()]).catch(error => {
+			if (disposed || props.room.id !== roomId) return;
+			if (lostReviewAccess(error)) clearJoinRequests();
+			else loadFailed.value = true;
+		});
+	}, 80);
+}
+
+useGlobalEvent('chatRoomCollectionsInvalidated', payload => {
+	if (shouldRefreshChatCollections(payload, ['requests'], props.room.id)) reconcileReviews();
 });
 
 const deciding = ref(new Set<string>());
 
 async function decide(request: Misskey.entities.ChatRoomJoinRequest, accept: boolean) {
 	if (deciding.value.has(request.id)) return;
+	const pending = () => !disposed && canManageJoinRequests.value && request.roomId === props.room.id &&
+		joinRequests.value.some(item => item.id === request.id);
 	deciding.value.add(request.id);
 	try {
-		if (accept) {
-			await acceptJoinRequest(request);
-		} else {
-			const { canceled } = await os.confirm({ type: 'warning', title: i18n.ts._roomDaily.decline, text: props.room.name + ' · @' + request.user.username, plainText: true });
-			if (!canceled && props.room.id === request.roomId) await rejectJoinRequest(request);
+		const decision = await reviewJoinRequest(props.room, request, accept, () =>
+			pending() && canWrite.value && (!accept || (!props.room.isPaused && props.room.memberCount < props.room.maxMembers)));
+		if (!decision) return;
+		if (pending()) {
+			roomRead++;
+			requestRead++;
+			joinRequests.value = removeById(joinRequests.value, request.id);
+			if (decision.membership) {
+				memberRead++;
+				memberships.value = upsertById(memberships.value, decision.membership);
+			}
+			patchRoom({
+				...(decision.membership ? { memberCount: props.room.memberCount + 1 } : {}),
+				pendingRequestCount: Math.max((props.room.pendingRequestCount ?? 1) - 1, joinRequests.value.length),
+			});
 		}
-	} catch {
-		// The dialog already reported the failure. Reconcile decisions from other moderators.
-		await fetchJoinRequests();
+		const scopes: ChatCollectionScope[] = ['requests', 'counts', 'ownedRooms'];
+		if (accept) scopes.push('members', 'joiningRooms');
+		emitChatRoomCollectionsInvalidated(request.roomId, scopes);
+		emitChatHomeInvalidated({
+			reason: decision.expired ? 'join-request-resolved' : accept ? 'join-request-accepted' : 'join-request-rejected',
+			roomId: request.roomId,
+			scopes,
+		});
+	} catch (error) {
+		if (disposed || props.room.id !== request.roomId) return;
+		if (lostReviewAccess(error)) clearJoinRequests();
+		reconcileReviews();
 	} finally {
 		deciding.value.delete(request.id);
 	}
-}
-
-async function acceptJoinRequest(joinRequest: Misskey.entities.ChatRoomJoinRequest) {
-	const membership = await os.apiWithDialog('chat/rooms/requests/accept', {
-		roomId: props.room.id,
-		userId: joinRequest.userId,
-		requestId: joinRequest.id,
-	}, undefined, {
-		'a8844dab-b854-4c8c-ba88-f8eb4a93a71b': {
-			title: i18n.ts._groupChat.requests,
-			text: i18n.ts._groupChat.full,
-		},
-	});
-
-	joinRequests.value = removeById(joinRequests.value, joinRequest.id);
-	memberships.value = upsertById(memberships.value, membership);
-	patchRoom({
-		memberCount: props.room.memberCount + 1,
-		pendingRequestCount: Math.max((props.room.pendingRequestCount ?? joinRequests.value.length + 1) - 1, 0),
-	});
-
-	syncAfterMutation(['members', 'requests', 'counts', 'joiningRooms', 'ownedRooms'], 'join-request-accepted', [
-		fetchMemberships,
-		fetchJoinRequests,
-	]);
 }
 
 function inviteUser() {
@@ -447,23 +494,6 @@ function inviteUser() {
 		void fetchInvitations().catch(() => {
 		});
 	});
-}
-
-async function rejectJoinRequest(joinRequest: Misskey.entities.ChatRoomJoinRequest) {
-	await os.apiWithDialog('chat/rooms/requests/reject', {
-		roomId: props.room.id,
-		userId: joinRequest.userId,
-		requestId: joinRequest.id,
-	});
-
-	joinRequests.value = removeById(joinRequests.value, joinRequest.id);
-	patchRoom({
-		pendingRequestCount: Math.max((props.room.pendingRequestCount ?? joinRequests.value.length + 1) - 1, 0),
-	});
-
-	syncAfterMutation(['requests', 'counts', 'ownedRooms'], 'join-request-rejected', [
-		fetchJoinRequests,
-	]);
 }
 
 async function revokeInvitation(invitation: Misskey.entities.ChatRoomInvitation) {

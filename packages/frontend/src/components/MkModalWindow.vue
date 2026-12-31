@@ -16,7 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="$style.header">
 			<button v-if="withCloseButton && closeButtonPosition === 'left'" :class="$style.headerButton" type="button" class="_button" :aria-label="i18n.ts.close" data-testid="modal-window-close" @click="emit('close')"><i class="ti ti-x"></i></button>
 			<span :id="titleId" :class="[$style.title, withCloseButton && closeButtonPosition === 'left' ? $style.titleWithLeadingButton : null]">
-				<img v-if="branded" :src="instance.iconUrl || '/vite/wowcool.png'" :alt="instanceName"/>
+				<img v-if="branded" :src="communityIcon(instance.iconUrl)" :alt="instanceName"/>
 				<slot name="header"></slot>
 			</span>
 			<button v-if="withCloseButton && closeButtonPosition === 'right'" :class="$style.headerButton" type="button" class="_button" :aria-label="i18n.ts.close" data-testid="modal-window-close" @click="emit('close')"><i class="ti ti-x"></i></button>
@@ -38,6 +38,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { nextTick, onMounted, useId, useTemplateRef } from 'vue';
 import { instanceName } from '@@/js/config.js';
 import { instance } from '@/instance.js';
+import { communityIcon } from '@/utility/community-brand.js';
 import MkModal from '@/components/MkModal.vue';
 import MkButton from '@/components/MkButton.vue';
 import { i18n } from '@/i18n';

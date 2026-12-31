@@ -65,6 +65,7 @@ async function buildAllLocale() {
 		logger,
 		scriptsDir: 'scripts',
 		i18nFile: 'src/i18n.ts',
+		startupEntries: ['src/_boot_.ts', 'src/ui/universal.vue', 'src/ui/visitor.vue', 'src/pages/welcome.vue'],
 	});
 
 	await inliner.loadFiles();

@@ -27,9 +27,9 @@ import XEntranceClassic from './welcome.entrance.classic.vue';
 import XEntranceSimple from './welcome.entrance.simple.vue';
 import MkGuestBackground from '@/components/MkGuestBackground.vue';
 import { definePage } from '@/page.js';
-import { fetchInstance } from '@/instance.js';
+import { fetchInstance, freshEntranceMeta } from '@/instance.js';
 
-const instance = ref<Misskey.entities.MetaDetailed | null>(null);
+const instance = ref<Misskey.entities.MetaDetailed | null>(freshEntranceMeta());
 
 const failed = ref(false);
 let pending: AbortController | undefined;
@@ -50,7 +50,7 @@ async function load() {
 	}
 }
 
-void load();
+if (!instance.value) void load();
 onBeforeUnmount(() => pending?.abort());
 
 definePage(() => ({

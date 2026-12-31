@@ -1095,11 +1095,7 @@ export class ChatService implements OnApplicationShutdown {
 
 	@bindThis
 	public async deleteRoom(room: MiChatRoom, deleter?: MiUser) {
-		const memberships = (await this.chatRoomMembershipsRepository.findBy({ roomId: room.id })).map(m => ({
-			userId: m.userId,
-		})).concat({ // ownerはmembershipレコードを作らないため
-			userId: room.ownerId,
-		});
+		const memberships = await this.chatRoomMembershipsRepository.findBy({ roomId: room.id });
 
 		const moderator = deleter && await this.roleService.isModerator(deleter);
 		const deleted = await this.chatRoomsRepository.manager.transaction(async manager => {
@@ -1115,7 +1111,10 @@ export class ChatService implements OnApplicationShutdown {
 		});
 		if (!deleted) return false;
 
-		await this.endRoomMemberships(room.id, memberships.map(member => member.userId), true);
+		// Owners have no membership row. Capture the reviewers before the cascade.
+		this.signalApprovalChange(room.id, [room.ownerId, ...memberships
+			.filter(m => this.hasRoomPermissionByRole(room, m.role, 'approve')).map(m => m.userId)]);
+		await this.endRoomMemberships(room.id, [room.ownerId, ...memberships.map(member => member.userId)], true);
 		return true;
 	}
 
@@ -1174,6 +1173,35 @@ export class ChatService implements OnApplicationShutdown {
 	@bindThis
 	public async canManageRoomJoinRequests(room: MiChatRoom, userId: MiUser['id']) {
 		return await this.hasRoomPermission(room, userId, 'approve');
+	}
+
+	// Only invalidate the reviewer's own queue. The authenticated list/count
+	// endpoints resolve current permissions and never trust a streamed count.
+	private signalApprovalChange(roomId: string, reviewers: string[]) {
+		for (const userId of new Set(reviewers)) {
+			try {
+				this.globalEventService.publishMainStream(userId, 'chatApprovalChanged', { roomId });
+			} catch {
+				logger.warn('Unable to signal room approval change');
+			}
+		}
+	}
+
+	private async refreshRoomApprovals(roomId: string, permissionsChanged = false) {
+		// Resolve recipients after commit. When approve is removed, invalidate
+		// the former admins' views once, then stop sending them queue changes.
+		try {
+			const rows = await this.chatRoomsRepository.createQueryBuilder('room')
+				.select('room.ownerId', 'ownerId')
+				.addSelect('member.userId', 'adminId')
+				.leftJoin('chat_room_membership', 'member', 'member.roomId = room.id AND member.role = :role AND (:changed OR :permission = ANY(room."adminPermissions"))',
+					{ role: 'admin', changed: permissionsChanged, permission: 'approve' })
+				.where('room.id = :roomId', { roomId })
+				.getRawMany<{ ownerId: string; adminId: string | null }>();
+			if (rows.length) this.signalApprovalChange(roomId, [rows[0].ownerId, ...rows.flatMap(r => r.adminId ? [r.adminId] : [])]);
+		} catch {
+			logger.warn('Unable to refresh room approval queue');
+		}
 	}
 
 	@bindThis
@@ -1397,7 +1425,8 @@ export class ChatService implements OnApplicationShutdown {
 		} satisfies Partial<MiChatRoomInvitation>;
 
 		const created = await this.chatRoomInvitationsRepository.insertOne(invitation);
-		await this.chatRoomJoinRequestsRepository.delete({ roomId, userId: inviteeId });
+		const removed = await this.chatRoomJoinRequestsRepository.delete({ roomId, userId: inviteeId });
+		if (removed.affected) await this.refreshRoomApprovals(roomId);
 
 		this.notificationService.createNotification(inviteeId, 'chatRoomInvitationReceived', {
 			invitationId: invitation.id,
@@ -1562,7 +1591,9 @@ export class ChatService implements OnApplicationShutdown {
 		} satisfies Partial<MiChatRoomJoinRequest>;
 
 		try {
-			return await this.chatRoomJoinRequestsRepository.insertOne(request);
+			const created = await this.chatRoomJoinRequestsRepository.insertOne(request);
+			await this.refreshRoomApprovals(roomId);
+			return created;
 		} catch (err) {
 			if (err instanceof QueryFailedError && err.driverError.code === '23505') throw new Error('already requested');
 			throw err;
@@ -1572,7 +1603,8 @@ export class ChatService implements OnApplicationShutdown {
 	@bindThis
 	public async cancelRoomJoinRequest(userId: MiUser['id'], roomId: MiChatRoom['id']) {
 		const request = await this.chatRoomJoinRequestsRepository.findOneByOrFail({ roomId, userId });
-		await this.chatRoomJoinRequestsRepository.delete(request.id);
+		const removed = await this.chatRoomJoinRequestsRepository.delete(request.id);
+		if (removed.affected) await this.refreshRoomApprovals(roomId);
 	}
 
 	@bindThis
@@ -1648,6 +1680,7 @@ export class ChatService implements OnApplicationShutdown {
 			return createdMembership;
 		});
 
+		await this.refreshRoomApprovals(roomId);
 		this.globalEventService.publishMainStream(userId, 'chatJoinRequestResolved', { roomId, accepted: true });
 		await this.createRoomSystemMessage(actorId, roomId, {
 			type: 'join_request_accepted',
@@ -1667,14 +1700,13 @@ export class ChatService implements OnApplicationShutdown {
 		const criteria = { roomId, userId, ...(requestId ? { id: requestId } : {}) };
 		const deleted = await this.chatRoomJoinRequestsRepository.delete(criteria);
 		if (!deleted.affected) throw new EntityNotFoundError(this.chatRoomJoinRequestsRepository.target, criteria);
+		await this.refreshRoomApprovals(roomId);
 		this.globalEventService.publishMainStream(userId, 'chatJoinRequestResolved', { roomId, accepted: false });
 	}
 
 	@bindThis
 	public async joinToRoom(userId: MiUser['id'], roomId: MiChatRoom['id']) {
-		const room = await this.chatRoomsRepository.findOneByOrFail({ id: roomId });
-
-		await this.chatRoomsRepository.manager.transaction(async (manager) => {
+		const removed = await this.chatRoomsRepository.manager.transaction(async (manager) => {
 			const managedRoom = await this.lockRoomForMembershipMutation(manager, roomId);
 
 			if (await this.isRoomBanned(managedRoom.id, userId)) {
@@ -1701,9 +1733,10 @@ export class ChatService implements OnApplicationShutdown {
 			});
 
 			await manager.getRepository(this.chatRoomInvitationsRepository.target).delete(invitation.id);
-			await manager.getRepository(this.chatRoomJoinRequestsRepository.target).delete({ roomId, userId });
+			return await manager.getRepository(this.chatRoomJoinRequestsRepository.target).delete({ roomId, userId });
 		});
 
+		if (removed.affected) await this.refreshRoomApprovals(roomId);
 		await this.createRoomSystemMessage(userId, roomId, {
 			type: 'member_joined',
 		});
@@ -1822,13 +1855,15 @@ export class ChatService implements OnApplicationShutdown {
 
 	@bindThis
 	public async leaveRoom(userId: MiUser['id'], roomId: MiChatRoom['id']) {
-		await this.chatRoomsRepository.manager.transaction(async manager => {
-			await this.lockRoomForMembershipMutation(manager, roomId);
+		const wasReviewer = await this.chatRoomsRepository.manager.transaction(async manager => {
+			const room = await this.lockRoomForMembershipMutation(manager, roomId);
 			const memberships = manager.getRepository(this.chatRoomMembershipsRepository.target);
 			const membership = await memberships.findOneByOrFail({ roomId, userId });
 			await memberships.delete(membership.id);
+			return this.hasRoomPermissionByRole(room, membership.role, 'approve');
 		});
 
+		if (wasReviewer) this.signalApprovalChange(roomId, [userId]);
 		await this.endRoomMemberships(roomId, [userId]);
 
 		await this.createRoomSystemMessage(userId, roomId, {
@@ -1870,6 +1905,9 @@ export class ChatService implements OnApplicationShutdown {
 				return response.raw[0];
 			});
 
+		if (params.adminPermissions != null && room.adminPermissions.includes('approve') !== params.adminPermissions.includes('approve')) {
+			await this.refreshRoomApprovals(room.id, true);
+		}
 		if (actorId != null && params.adminPermissions != null && !this.hasSameAdminPermissions(room.adminPermissions, params.adminPermissions)) {
 			await this.createRoomSystemMessage(actorId, room.id, {
 				type: 'admin_permissions_updated',
@@ -1986,7 +2024,7 @@ export class ChatService implements OnApplicationShutdown {
 
 	@bindThis
 	public async kickRoomMember(actorId: MiUser['id'], roomId: MiChatRoom['id'], userId: MiUser['id']) {
-		await this.chatRoomsRepository.manager.transaction(async manager => {
+		const wasReviewer = await this.chatRoomsRepository.manager.transaction(async manager => {
 			const room = await this.lockRoomForMembershipMutation(manager, roomId);
 			const actorRole = await this.getRoomActorRole(room, actorId, manager);
 			if (!this.hasRoomPermissionByRole(room, actorRole, 'kick')) throw new Error('forbidden');
@@ -1995,8 +2033,10 @@ export class ChatService implements OnApplicationShutdown {
 			const targetMembership = await memberships.findOneByOrFail({ roomId, userId });
 			if (actorRole === 'admin' && targetMembership.role === 'admin') throw new Error('forbidden');
 			await memberships.delete(targetMembership.id);
+			return this.hasRoomPermissionByRole(room, targetMembership.role, 'approve');
 		});
 
+		if (wasReviewer) this.signalApprovalChange(roomId, [userId]);
 		await this.endRoomMemberships(roomId, [userId]);
 
 		await this.createRoomSystemMessage(actorId, roomId, {
@@ -2011,7 +2051,7 @@ export class ChatService implements OnApplicationShutdown {
 			throw new Error('invalid expires at');
 		}
 
-		await this.chatRoomsRepository.manager.transaction(async (manager) => {
+		const { wasReviewer, removed } = await this.chatRoomsRepository.manager.transaction(async (manager) => {
 			const room = await this.lockRoomForMembershipMutation(manager, roomId);
 			const actorRole = await this.getRoomActorRole(room, actorId, manager);
 			if (!this.hasRoomPermissionByRole(room, actorRole, 'ban')) throw new Error('forbidden');
@@ -2028,9 +2068,12 @@ export class ChatService implements OnApplicationShutdown {
 			}, ['roomId', 'userId']);
 			await manager.getRepository(this.chatRoomMembershipsRepository.target).delete({ roomId, userId });
 			await manager.getRepository(this.chatRoomInvitationsRepository.target).delete({ roomId, userId });
-			await manager.getRepository(this.chatRoomJoinRequestsRepository.target).delete({ roomId, userId });
+			const requests = await manager.getRepository(this.chatRoomJoinRequestsRepository.target).delete({ roomId, userId });
+			return { wasReviewer: this.hasRoomPermissionByRole(room, targetMembership?.role ?? null, 'approve'), removed: requests.affected };
 		});
 
+		if (wasReviewer) this.signalApprovalChange(roomId, [userId]);
+		if (removed) await this.refreshRoomApprovals(roomId);
 		await this.endRoomMemberships(roomId, [userId]);
 
 		await this.createRoomSystemMessage(actorId, roomId, {
@@ -2137,6 +2180,7 @@ export class ChatService implements OnApplicationShutdown {
 		if (room.ownerId === userId) return;
 		const targetMembership = await this.chatRoomMembershipsRepository.findOneByOrFail({ roomId, userId });
 		await this.chatRoomMembershipsRepository.update(targetMembership.id, { role: 'admin' });
+		if (targetMembership.role !== 'admin' && room.adminPermissions.includes('approve')) this.signalApprovalChange(roomId, [userId]);
 
 		await this.createRoomSystemMessage(ownerId, roomId, {
 			type: 'member_promoted',
@@ -2146,9 +2190,10 @@ export class ChatService implements OnApplicationShutdown {
 
 	@bindThis
 	public async removeRoomAdmin(ownerId: MiUser['id'], roomId: MiChatRoom['id'], userId: MiUser['id']) {
-		await this.chatRoomsRepository.findOneByOrFail({ id: roomId, ownerId });
+		const room = await this.chatRoomsRepository.findOneByOrFail({ id: roomId, ownerId });
 		const targetMembership = await this.chatRoomMembershipsRepository.findOneByOrFail({ roomId, userId });
 		await this.chatRoomMembershipsRepository.update(targetMembership.id, { role: 'member' });
+		if (this.hasRoomPermissionByRole(room, targetMembership.role, 'approve')) this.signalApprovalChange(roomId, [userId]);
 
 		await this.createRoomSystemMessage(ownerId, roomId, {
 			type: 'member_demoted',
@@ -2183,6 +2228,7 @@ export class ChatService implements OnApplicationShutdown {
 		});
 		if (newOwnerId === ownerId) return await this.chatRoomsRepository.findOneByOrFail({ id: roomId });
 
+		this.signalApprovalChange(roomId, [ownerId, newOwnerId]);
 		await this.createRoomSystemMessage(ownerId, roomId, {
 			type: 'owner_transferred',
 			targetUserId: newOwnerId,

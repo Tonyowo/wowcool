@@ -68,6 +68,7 @@ import { prefer } from '@/preferences.js';
 import * as os from '@/os.js';
 import { getFileMenu } from '@/utility/get-file-menu.js';
 import { shouldHideFileByDefault, canRevealFile } from '@/utility/sensitive-file.js';
+import { useThumbnailRetry } from '@/composables/use-thumbnail-retry.js';
 
 const props = defineProps<{
 	video: Misskey.entities.DriveFile;
@@ -80,14 +81,15 @@ const emit = defineEmits<{
 	(event: 'mediaClick', ev: PointerEvent | KeyboardEvent): void;
 }>();
 
-// eslint-disable-next-line vue/no-setup-props-reactivity-loss
-const hide = ref(shouldHideFileByDefault(props.video));
+const hide = ref(true);
+let videoRevision = 0;
+watch([() => props.video.id, () => props.video.isSensitive], () => {
+	videoRevision++;
+	hide.value = shouldHideFileByDefault(props.video);
+}, { immediate: true });
 
 // A metadata request can download much of a video when the source lacks range support.
-const posterFailed = ref(false);
-watch(() => props.video.thumbnailUrl, () => {
-	posterFailed.value = false;
-});
+const posterFailed = useThumbnailRetry(() => props.video, hide, () => props.video.thumbnailUrl);
 
 const playerEl = useTemplateRef('playerEl');
 const playButton = useTemplateRef('playButton');
@@ -119,7 +121,8 @@ function measurePoster(event: Event) {
 
 async function reveal(event: MouseEvent) {
 	const trigger = event.currentTarget;
-	if (!(await canRevealFile(props.video))) {
+	const revision = videoRevision;
+	if (!(await canRevealFile(props.video)) || revision !== videoRevision) {
 		return;
 	}
 

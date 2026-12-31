@@ -13,3 +13,8 @@ declare const _PERF_PREFIX_: string;
 
 // for dev-mode
 declare const _LANGS_FULL_: string[][];
+
+declare module 'virtual:wowcool-cover' {
+	export const small: string;
+	export const large: string;
+}

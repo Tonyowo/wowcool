@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div :class="$style.root">
 	<div v-if="!narrow && !isRoot && !isAuthLink" :class="$style.side">
-		<div :class="$style.sideBanner" :style="{ backgroundImage: instance.backgroundImageUrl ? `url(${ instance.backgroundImageUrl })` : 'none' }"></div>
+		<div :class="$style.sideBanner" :style="{ backgroundImage: instance.backgroundImageUrl ? `url(${ instance.backgroundImageUrl === originalCover ? small : instance.backgroundImageUrl })` : 'none' }"></div>
 		<div :class="$style.sideDashboard">
 			<MkVisitorDashboard/>
 		</div>
@@ -15,7 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div :class="$style.main">
 		<div v-if="narrow && !isRoot && !isAuthLink" :class="$style.header">
 			<span :class="$style.headerTitle">
-				<img :src="instance.iconUrl || '/vite/wowcool.png'" :alt="instanceName" draggable="false" :class="$style.headerIcon"/>
+				<img :src="communityIcon(instance.iconUrl)" :alt="instanceName" draggable="false" :class="$style.headerIcon"/>
 			</span>
 			<MkButton rounded :class="$style.signin" data-testid="signin" @click="signin">{{ i18n.ts.login }}</MkButton>
 			<MkButton primary rounded data-testid="signup" @click="signup">{{ i18n.ts._communityLayout.newAccount }}</MkButton>
@@ -29,11 +29,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import { small } from 'virtual:wowcool-cover';
 import { onBeforeUnmount, provide, ref, computed, defineAsyncComponent, watch } from 'vue';
 import { instanceName } from '@@/js/config.js';
 import XCommon from './_common_/common.vue';
 import type { PageMetadata } from '@/page.js';
 import { instance } from '@/instance.js';
+import { communityIcon, originalCover } from '@/utility/community-brand.js';
 import { provideMetadataReceiver, provideReactiveMetadata } from '@/page.js';
 import { i18n } from '@/i18n.js';
 import { mainRouter } from '@/router.js';

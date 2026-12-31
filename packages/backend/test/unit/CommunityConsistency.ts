@@ -272,6 +272,89 @@ describe('community consistency with PostgreSQL transactions', () => {
 		expect((await users.findOneByOrFail({ id: author.id })).notesCount).toBe(17);
 	});
 
+	test('only reviewers receive room-only queue signals, separately from chat unread and applicant decisions', async () => {
+		const { owner, b, c, room } = await createRoom();
+		const applicant = await createUser();
+		const roomId = room.id;
+		await chat.updateRoom(room, { joinPolicy: 'request_required' });
+		await chat.addRoomAdmin(owner.id, roomId, b.id);
+		const stream = vi.spyOn(app.get(GlobalEventService), 'publishMainStream');
+		const check = (...reviewers: string[]) => {
+			const events = stream.mock.calls.filter(([, type]) => type === 'chatApprovalChanged');
+			expect(events).toHaveLength(reviewers.length);
+			for (const id of reviewers) expect(events).toContainEqual([id, 'chatApprovalChanged', { roomId }]);
+			stream.mockClear();
+		};
+		const first = await chat.createRoomJoinRequest(applicant.id, roomId, 'private note');
+		check(owner.id, b.id);
+		expect(await chat.getPendingRoomJoinRequestCount(b.id)).toBe(1);
+		expect(await chat.getPendingRoomJoinRequestCount(c.id)).toBe(0);
+		expect(await chat.hasUnreadMessages(owner.id)).toBe(false);
+		await expect(chat.createRoomJoinRequest(applicant.id, roomId)).rejects.toThrow('already requested');
+		await expect(chat.rejectRoomJoinRequest(c.id, roomId, applicant.id)).rejects.toThrow('forbidden');
+		check();
+		await chat.cancelRoomJoinRequest(applicant.id, roomId);
+		check(owner.id, b.id);
+		const next = await chat.createRoomJoinRequest(applicant.id, roomId);
+		check(owner.id, b.id);
+		await expect(chat.rejectRoomJoinRequest(owner.id, roomId, applicant.id, first.id)).rejects.toThrow();
+		check();
+		await chat.rejectRoomJoinRequest(b.id, roomId, applicant.id, next.id);
+		expect(stream).toHaveBeenCalledWith(applicant.id, 'chatJoinRequestResolved', { roomId, accepted: false });
+		check(owner.id, b.id);
+		const last = await chat.createRoomJoinRequest(applicant.id, roomId);
+		check(owner.id, b.id);
+		await chat.approveRoomJoinRequest(owner.id, roomId, applicant.id, last.id);
+		expect(stream).toHaveBeenCalledWith(applicant.id, 'chatJoinRequestResolved', { roomId, accepted: true });
+		check(owner.id, b.id);
+		expect(await chat.getPendingRoomJoinRequestCount(b.id)).toBe(0);
+	});
+
+	test('approval signal delivery failure does not roll back a committed application', async () => {
+		const { owner, room } = await createRoom();
+		const applicant = await createUser();
+		await chat.updateRoom(room, { joinPolicy: 'request_required' });
+		const redis = app.get<{ publish: (channel: string, payload: string) => Promise<number> }>(DI.redisForPub);
+		const publish = vi.spyOn(redis, 'publish').mockRejectedValueOnce(new Error('offline'));
+		await chat.createRoomJoinRequest(applicant.id, room.id);
+		expect(publish).toHaveBeenCalled();
+		expect(await chat.getPendingRoomJoinRequestCount(owner.id)).toBe(1);
+	});
+
+	test('review access changes clear former reviewers and do not leak later queue activity', async () => {
+		const { owner, b, c, room } = await createRoom();
+		const applicant = await createUser();
+		const roomId = room.id;
+		const listed = await chat.updateRoom(room, { joinPolicy: 'request_required' });
+		await chat.createRoomJoinRequest(applicant.id, roomId);
+		const stream = vi.spyOn(app.get(GlobalEventService), 'publishMainStream');
+		const recipients = () => {
+			const ids = stream.mock.calls.filter(([, type]) => type === 'chatApprovalChanged').map(([id]) => id);
+			stream.mockClear();
+			return ids.sort();
+		};
+		await chat.addRoomAdmin(owner.id, roomId, b.id);
+		expect(recipients()).toEqual([b.id]);
+		const locked = await chat.updateRoom(listed, { adminPermissions: [] }, owner.id);
+		expect(recipients()).toEqual([owner.id, b.id].sort());
+		expect(await chat.getPendingRoomJoinRequestCount(b.id)).toBe(0);
+		await chat.cancelRoomJoinRequest(applicant.id, roomId);
+		expect(recipients()).toEqual([owner.id]);
+		await chat.updateRoom(locked, { adminPermissions: ['approve'] }, owner.id);
+		expect(recipients()).toEqual([owner.id, b.id].sort());
+		await chat.removeRoomAdmin(owner.id, roomId, b.id);
+		expect(recipients()).toEqual([b.id]);
+		await chat.createRoomJoinRequest(applicant.id, roomId);
+		expect(recipients()).toEqual([owner.id]);
+		const transferred = await chat.transferRoomOwner(owner.id, roomId, c.id);
+		expect(recipients()).toEqual([owner.id, c.id].sort());
+		await chat.leaveRoom(owner.id, roomId);
+		expect(recipients()).toEqual([owner.id]);
+		await chat.deleteRoom(transferred);
+		expect(recipients()).toEqual([c.id]);
+		expect(await chat.getPendingRoomJoinRequestCount(c.id)).toBe(0);
+	});
+
 	test('only one concurrent ownership transfer succeeds and all users retain membership', async () => {
 		const { owner, b, c, room } = await createRoom();
 		const results = await Promise.allSettled([

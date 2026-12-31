@@ -14,6 +14,7 @@ import * as os from '@/os.js';
 import { emitChatHomeInvalidated } from '@/pages/chat/state.js';
 import { updateCurrentAccount } from '@/accounts.js';
 import { useRouter } from '@/router.js';
+import { beginApprovalCount } from '@/utility/chat-approvals.js';
 
 vi.mock('@/i.js', async () => {
 	const { reactive } = await import('vue');
@@ -46,7 +47,7 @@ const options = { global: { stubs: {
 	XSeriesUpdates: true, XWorkAlerts: true, PageWithHeader: PageHeader, MkInfo: true, MkA: true,
 	MkResult: { props: ['text', 'emptyIcon'], template: '<span :data-icon="emptyIcon">{{ text }}</span>' },
 } } };
-afterEach(() => { cleanup(); vi.clearAllMocks(); $i!.hasUnreadNotification = false; $i!.policies.chatAvailability = 'available'; });
+afterEach(() => { cleanup(); beginApprovalCount()(0); vi.clearAllMocks(); $i!.hasUnreadNotification = false; $i!.policies.chatAvailability = 'available'; });
 
 describe('message destination', () => {
 	test('uses a full directory for groups and preserves it beside an opened room', async () => {
@@ -274,6 +275,17 @@ describe('message destination', () => {
 		expect(view.queryByTestId('conversations')).toBeNull();
 		expect(view.queryByTestId('groups')).toBeNull();
 		expect(misskeyApi).not.toHaveBeenCalled();
+	});
+
+	test('keeps approvals separate from mark all as read, including while viewing another tab', async () => {
+		vi.mocked(misskeyApi).mockResolvedValueOnce({ unreadConversations: 0, pendingRequests: 2, invitations: 0, myRequests: 0 } as never);
+		const view = render(ChatHome, options);
+		await view.findByText(i18n.ts._community.approvals);
+		expect(view.queryByRole('button', { name: i18n.ts._community.readChats })).toBeNull();
+		await fireEvent.click(view.getByText(i18n.ts._community.interactions));
+		expect(view.getByRole('img', { name: i18n.ts._community.approvals })).toBeTruthy();
+		beginApprovalCount()(0);
+		await vi.waitFor(() => expect(view.queryByRole('img', { name: i18n.ts._community.approvals })).toBeNull());
 	});
 
 	test('links directly to a real pending queue and returns without losing the conversation filter', async () => {

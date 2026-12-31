@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div v-if="!hide && (failed || !url)" :class="$style.failed" data-media-failed data-note-click-ignore>
+<div v-if="!hide && (failed || !url)" ref="failedPanel" :class="$style.failed" data-media-failed data-note-click-ignore>
 	<span role="status"><i class="ti ti-photo-off" aria-hidden="true"></i> {{ i18n.ts._communityViewing.imageUnavailable }} <b v-if="overflowCount">+{{ overflowCount }}</b></span>
 	<div v-if="controls" :class="$style.failedActions">
 		<button v-if="url" class="_button" type="button" :title="i18n.ts.retry" @click.stop.prevent="failed = false"><i class="ti ti-refresh" aria-hidden="true"></i> {{ i18n.ts.retry }}</button>
@@ -85,7 +85,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { watch, ref, computed, inject } from 'vue';
+import { watch, ref, computed, inject, useTemplateRef } from 'vue';
 import * as Misskey from 'misskey-js';
 import type { MediaComponentExposes } from '@/types/media-component.js';
 import { getStaticImageUrl } from '@/utility/media-proxy.js';
@@ -97,6 +97,7 @@ import * as os from '@/os.js';
 import { prefer } from '@/preferences.js';
 import { shouldHideFileByDefault, canRevealFile } from '@/utility/sensitive-file.js';
 import { timelineMediaState } from '@/composables/timeline-window.js';
+import { useThumbnailRetry } from '@/composables/use-thumbnail-retry.js';
 import { getFileMenu } from '@/utility/get-file-menu.js';
 
 const props = withDefaults(defineProps<{
@@ -138,10 +139,9 @@ const url = computed(() => (props.raw || prefer.s.loadRawImages)
 		: props.image.thumbnailUrl || props.image.url,
 );
 
-const failed = ref(false);
-watch([url, hide, () => props.image.id], () => {
-	failed.value = false;
-});
+const failedPanel = useTemplateRef('failedPanel');
+const failed = useThumbnailRetry(() => props.image, hide, () => url.value, failedPanel);
+let imageRevision = 0;
 
 async function onClick(ev: PointerEvent | KeyboardEvent) {
 	if (!props.controls) {
@@ -151,7 +151,8 @@ async function onClick(ev: PointerEvent | KeyboardEvent) {
 
 	if (hide.value) {
 		ev.stopPropagation();
-		if (!(await canRevealFile(props.image))) {
+		const revision = imageRevision;
+		if (!(await canRevealFile(props.image)) || revision !== imageRevision) {
 			return;
 		}
 
@@ -164,6 +165,7 @@ async function onClick(ev: PointerEvent | KeyboardEvent) {
 
 // Plugin:register_note_view_interruptor を使って書き換えられる可能性があるためwatchする
 watch(() => props.image, (newImage) => {
+	imageRevision++;
 	hide.value = shouldHideFileByDefault(newImage);
 }, {
 	deep: true,

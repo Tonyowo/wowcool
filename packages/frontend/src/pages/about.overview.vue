@@ -6,8 +6,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div class="_gaps_m" :class="tools.fields">
 	<header :class="$style.identity">
-		<div :class="$style.banner" :style="{ backgroundImage: instance.bannerUrl ? `url(${ instance.bannerUrl })` : undefined }">
-			<img :src="instance.iconUrl || '/vite/wowcool.png'" alt="" :class="$style.bannerIcon"/>
+		<div :class="$style.banner" :style="{ backgroundImage: `url(${ !instance.bannerUrl || instance.bannerUrl === originalCover ? small : instance.bannerUrl })` }">
+			<img :src="communityIcon(instance.iconUrl)" alt="" :class="$style.bannerIcon"/>
 			<h2 :class="$style.bannerName">{{ siteName }}</h2>
 		</div>
 		<div :class="$style.description">{{ i18n.ts._communityLayout.tagline }}</div>
@@ -74,11 +74,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import { small } from 'virtual:wowcool-cover';
 import { computed, ref, useId, watch } from 'vue';
 import { host, version as upstreamVersion } from '@@/js/config.js';
 import { i18n } from '@/i18n.js';
 import { localizedRules, policyUrl } from '@/utility/community-copy.js';
 import { instance } from '@/instance.js';
+import { communityIcon, originalCover } from '@/utility/community-brand.js';
 import { version as wowcoolVersion } from '../../../../wowcool.json';
 import tools from './tools.module.scss';
 import FormLink from '@/components/form/link.vue';
@@ -105,7 +107,7 @@ const sourceUrl = computed(() => instance.repositoryUrl || (instance.providesTar
 .banner {
 	padding: 20px 16px 16px;
 	border-radius: 14px;
-	background: var(--MI_THEME-accentedBg) url("/client-assets/wowcool-cover.jpg") center / cover;
+	background: var(--MI_THEME-accentedBg) center / cover;
 	position: relative;
 	isolation: isolate;
 

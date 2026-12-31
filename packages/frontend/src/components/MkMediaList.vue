@@ -73,6 +73,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 // A chat timeline remounts after search. Reuse the measured poster ratio until
 // the corresponding file object is released, without retaining chat history.
 const posterRatios = new WeakMap<object, number>();
+
+// Warm only the shared viewer code, never a file URL or a private thumbnail.
+let viewer: Promise<typeof import('@/components/MkLightbox.vue')> | undefined;
+
+function loadViewer() {
+	return viewer ??= import('@/components/MkLightbox.vue').catch(error => {
+		viewer = undefined;
+		throw error;
+	});
+}
 </script>
 
 <script lang="ts" setup>
@@ -89,6 +99,7 @@ import { prefer } from '@/preferences.js';
 import { isPreviewable, getType } from '@/utility/lightbox.js';
 import { isTallImage } from '@/utility/community-content.js';
 import { genId } from '@/utility/id.js';
+import { shouldHideFileByDefault } from '@/utility/sensitive-file.js';
 
 const props = defineProps<{
 	mediaList: Misskey.entities.DriveFile[];
@@ -171,13 +182,34 @@ async function calcAspectRatio() {
 	}
 }
 
+let observer: IntersectionObserver | undefined;
+let warmup: number | undefined;
+
+function canWarmViewer() {
+	const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+	return !viewer && navigator.onLine !== false && !prefer.s.imageNewTab && !prefer.s.dataSaver.media && !connection?.saveData &&
+		!['slow-2g', '2g'].includes(connection?.effectiveType ?? '') &&
+		visibleMediaList.value.some(file => !shouldHideFileByDefault(file));
+}
+
 onMounted(() => {
 	calcAspectRatio();
-
-	if (gallery.value == null) return; // TSを黙らすため
+	if (!gallery.value || typeof IntersectionObserver === 'undefined' || !canWarmViewer()) return;
+	observer = new IntersectionObserver(entries => {
+		window.clearTimeout(warmup);
+		if (!entries.at(-1)?.isIntersecting) return;
+		// Let the first thumbnails start and skip cards the reader scrolls past.
+		warmup = window.setTimeout(() => {
+			observer?.disconnect();
+			if (gallery.value?.isConnected && !window.document.hidden && canWarmViewer()) void loadViewer().catch(() => undefined);
+		}, 350);
+	});
+	observer.observe(gallery.value);
 });
 
 onUnmounted(() => {
+	observer?.disconnect();
+	window.clearTimeout(warmup);
 	mediaComponents.clear();
 });
 
@@ -220,7 +252,7 @@ async function openGallery(id?: string, returnFocusTo?: HTMLElement | null) {
 		.filter(content => mediaComponents.get(content.id)?.isRevealed() === true)
 		.map(content => content.id);
 
-	const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkLightbox.vue').then(x => x.default), {
+	const { dispose } = await os.popupAsyncWithDialog(loadViewer().then(x => x.default), {
 		returnFocusTo: returnFocusTo ?? (window.document.activeElement instanceof HTMLElement ? window.document.activeElement : null),
 		defaultIndex: contents.findIndex(conten => conten.id === id),
 		contents: contents,

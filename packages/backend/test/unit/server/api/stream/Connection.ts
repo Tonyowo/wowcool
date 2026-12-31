@@ -115,6 +115,25 @@ describe('management stream permissions', () => {
 		expect(await connect('chatUser', 'member', ['read:account', 'read:chat'], params)).toEqual([connected]);
 		expect(await connect('chatUser', 'member', ['read:account'], params)).toEqual([]);
 	});
+
+	test.each([
+		{ scopes: undefined, expected: true },
+		{ scopes: ['read:account'], expected: false },
+		{ scopes: ['read:account', 'read:chat'], expected: true },
+	])('main stream respects chat scope for approval changes ($scopes)', async ({ scopes, expected }) => {
+		const { connection, ws, events } = await session('member', scopes);
+		try {
+			await connection.connectChannel('a', undefined, 'main');
+			expect(events.listenerCount('mainStream:member')).toBe(1);
+			const event = { type: 'chatApprovalChanged', body: { roomId: 'room' } };
+			events.emit('mainStream:member', event);
+			expect(ws.send.mock.calls.map(([data]) => JSON.parse(data.toString()))).toEqual(expected
+				? [{ type: 'channel', body: { id: 'a', ...event } }]
+				: []);
+		} finally {
+			connection.dispose();
+		}
+	});
 });
 
 describe('Connection credential revalidation', () => {

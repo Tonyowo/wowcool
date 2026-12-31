@@ -71,7 +71,6 @@ def pack(build, candidate, previous, output):
     if 'src/i18n.ts' in manifest:
         check_locales(build, new, entry, old)
     paths = sorted(k for k in new if k != 'manifest.json')
-    unchanged = True
     members = []
     for name in paths:
         value = new[name]
@@ -81,16 +80,19 @@ def pack(build, candidate, previous, output):
             r.require(r.digest(r.read(build / name)) == value, 'build digest mismatch')
         if name in old:
             r.require(old[name] == value, 'immutable URL collision')
-        else:
-            unchanged = False
-            if value is not True:
-                members.append(name)
-            else:
-                r.require(r.base(name) not in old, 'missing compression for reused URL')
-    # Never switch manifests just to remove a precompressed representation.
+        elif r.base(name) in old:
+            # Stage regenerates sidecars from the verified live original.
+            # Never put the reused URL or its compressed bytes in the archive.
+            original = r.base(name)
+            r.require(value is True and original.endswith(('.js', '.css'))
+                      and isinstance(new[original], str) and new[original] == old[original],
+                      'invalid compression for reused URL')
+        elif value is not True:
+            members.append(name)
+    # Never switch manifests just to add or remove optional encodings.
     # A no-op keeps the running release's full inventory as the next base.
     omitted = old.keys() - new.keys()
-    if unchanged and json.loads(before) == json.loads(after) and all(
+    if not members and json.loads(before) == json.loads(after) and all(
             old[k] is True and r.base(k) != k and r.base(k) in new for k in omitted):
         print('no frontend change')
         return None

@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div :class="$style.body">
 		<div>
 			<span :class="$style.instance">
-				<img :src="instance.iconUrl || '/vite/wowcool.png'" :alt="instance.name ?? i18n.ts.instance" :class="$style.instanceIcon" draggable="false"/>
+				<img :src="communityIcon(instance.iconUrl)" :alt="instance.name ?? i18n.ts.instance" :class="$style.instanceIcon" draggable="false"/>
 			</span>
 			<MkA v-click-anime v-tooltip="(prefer.r.communityDesktopNavigation.value || prefer.r.menu.value.includes('messages') ? i18n.ts._community.home : i18n.ts.timeline)" :class="[$style.item, { [$style.active]: section === 'home' }]" :aria-label="i18n.ts._community.home" :aria-current="section === 'home' ? 'page' : undefined" to="/">
 				<i :class="$style.itemIcon" class="ti ti-home ti-fw"></i>
@@ -52,6 +52,7 @@ import * as os from '@/os.js';
 import { navbarItemDef } from '@/navbar.js';
 import MkButton from '@/components/MkButton.vue';
 import { instance } from '@/instance.js';
+import { communityIcon } from '@/utility/community-brand.js';
 import { i18n } from '@/i18n.js';
 import { prefer } from '@/preferences.js';
 import { getAccountMenu } from '@/accounts.js';

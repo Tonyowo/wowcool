@@ -11,6 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<button v-for="item in headerTabs" :key="item.key" type="button" class="_button" :class="$style.tab" :aria-pressed="primaryTab === item.key" :title="item.title" @click="primaryTab = item.key">
 					<span>{{ item.title }}</span>
 					<span v-if="item.count > 0" :class="$style.count">{{ item.count > 99 ? '99+' : item.count }}</span>
+					<span v-else-if="item.key === 'conversation' && primaryTab !== item.key && pendingApprovals > 0" class="_indicatorCircle" :class="$style.pending" role="img" :aria-label="i18n.ts._community.approvals"></span>
 				</button>
 				<button v-for="action in headerActions" :key="action.icon" class="_button" :disabled="reading" :class="$style.action" :aria-label="action.text" :title="action.text" @click="action.handler"><i :class="action.icon" aria-hidden="true"></i></button>
 			</div>
@@ -123,6 +124,7 @@ import { updateCurrentAccount } from '@/accounts.js';
 import * as os from '@/os.js';
 import { prefer } from '@/preferences.js';
 import { $i } from '@/i.js';
+import { beginApprovalCount, pendingApprovals } from '@/utility/chat-approvals.js';
 
 type GroupFocusTarget = ChatHomeFocusTarget | null;
 
@@ -178,7 +180,7 @@ const seriesCount = ref(0);
 const labels = i18n.ts._communityContent;
 const historyUnread = ref(0);
 const tasks = computed(() => [
-	{ target: 'approvals' as const, label: i18n.ts._community.approvals, count: summary.value.pendingRequests },
+	{ target: 'approvals' as const, label: i18n.ts._community.approvals, count: pendingApprovals.value },
 	{ target: 'invitations' as const, label: i18n.ts._community.invitations, count: summary.value.invitations },
 	{ target: 'requests' as const, label: i18n.ts._community.requests, count: summary.value.myRequests },
 ].filter(item => item.count > 0 || (summaryFailed.value && item.target !== 'approvals')));
@@ -411,11 +413,13 @@ let requestId = 0;
 async function fetchCounts() {
 	if (!chatAvailable.value || offline.value) return;
 	const id = ++requestId;
+	const applyApprovals = beginApprovalCount();
 	const counts = await misskeyApi('chat/summary', {}, undefined, AbortSignal.timeout?.(15000)).catch(() => null);
 	if (id !== requestId || !chatAvailable.value || offline.value) return;
 	summaryFailed.value = !counts;
 	if (!counts) return;
 	summary.value = counts;
+	applyApprovals(counts.pendingRequests);
 	const unread = counts.unreadConversations > 0;
 	if ($i?.hasUnreadChatMessages !== unread) updateCurrentAccount({ hasUnreadChatMessages: unread });
 }
@@ -614,6 +618,11 @@ if (!props.side && !props.embedded) definePage(() => ({
 			border-radius: 4px;
 		}
 	}
+}
+
+.pending {
+	color: var(--MI_THEME-indicator);
+	font-size: 8px;
 }
 
 .count {

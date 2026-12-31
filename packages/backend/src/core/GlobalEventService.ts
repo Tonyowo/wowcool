@@ -25,6 +25,7 @@ import type { MiMeta } from '@/models/Meta.js';
 import { MiAvatarDecoration, MiChatMessage, MiChatRoom, MiReversiGame, MiRole, MiRoleAssignment } from '@/models/_.js';
 import type { Packed } from '@/misc/json-schema.js';
 import { DI } from '@/di-symbols.js';
+import Logger from '@/logger.js';
 import type { Config } from '@/config.js';
 import { bindThis } from '@/decorators.js';
 import { Serialized } from '@/types.js';
@@ -77,6 +78,7 @@ export interface MainEventTypes {
 	newChatMessage: Packed<'ChatMessage'>;
 	chatHistoryChanged: undefined;
 	chatRead: { hasUnread: boolean };
+	chatApprovalChanged: { roomId: string };
 	chatJoinRequestResolved: { roomId: string; accepted: boolean };
 	readAllAnnouncements: undefined;
 	myTokenRegenerated: undefined;
@@ -379,10 +381,12 @@ export class GlobalEventService {
 			{ type: type, body: null } :
 			{ type: type, body: value };
 
-		this.redisForPub.publish(this.config.host, JSON.stringify({
+		const sent = this.redisForPub.publish(this.config.host, JSON.stringify({
 			channel: channel,
 			message: message,
 		}));
+		// This is a post-commit hint. The inbox can still recover its count.
+		if (type === 'chatApprovalChanged') sent.catch(() => new Logger('chat').warn('Unable to deliver room approval change'));
 	}
 
 	@bindThis

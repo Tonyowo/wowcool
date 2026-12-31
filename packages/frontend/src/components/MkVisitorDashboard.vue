@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div :class="$style.intro">
 		<h1 :class="$style.brand">
 			<span>
-				<img v-if="!iconFailed" draggable="false" :src="instance.iconUrl || '/vite/wowcool.png'" :alt="instanceName" :class="$style.icon" @error="iconFailed = true"/>
+				<img v-if="!iconFailed" draggable="false" :src="communityIcon(instance.iconUrl)" :alt="instanceName" :class="$style.icon" @error="iconFailed = true"/>
 				<span v-else :class="$style.name">{{ instanceName }}</span>
 			</span>
 		</h1>
@@ -77,6 +77,7 @@ import { signin, signup } from '@/utility/please-login.js';
 import { version as wowcoolVersion } from '../../../../wowcool.json';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
+import { communityIcon } from '@/utility/community-brand.js';
 
 defineProps<{ entrance?: boolean; split?: boolean }>();
 const labels = i18n.ts._communityLayout;

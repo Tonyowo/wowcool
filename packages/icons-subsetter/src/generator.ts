@@ -70,48 +70,20 @@ async function main() {
 
 	// 8. サブセット化したフォント・CSSを書き出し
 	await Promise.allSettled(Array.from(subsettedFonts.entries()).map(async ([key, buffer]) => {
-		const cssRules = [`@font-face {
-	font-family: "tabler-icons";
-	font-style: normal;
-	font-weight: 400;
-	font-display: swap;
-	src: url("./tabler-icons.woff2") format("woff2");
-}`];
+		// All emitted icon classes are included in this subset. Keep the full
+		// font as a network/decoding fallback, not a second face: WebKit can
+		// otherwise download both for the first icon.
+		const cssRules: string[] = [];
 
-		// サブセット化したフォントの中身がある（＝unicodeRangeValuesの配列が空ではない）場合のみ、サブセットしたものに関する情報を追記
 		if (unicodeRangeValues.get(key)!.length > 0) {
 			await fsp.writeFile(`./built/tabler-icons-${key}.woff2`, buffer);
-
-			const unicodeRangeString = (() => {
-				const values = unicodeRangeValues.get(key)!.sort((a, b) => a - b);
-				const ranges = [];
-
-				for (let i = 0; i < values.length; i++) {
-					const start = values[i];
-					let end = values[i];
-					while (values[i + 1] === end + 1) {
-						end = values[i + 1];
-						i++;
-					}
-					if (start === end) {
-						ranges.push(`U+${start.toString(16)}`);
-					} else if (start + 1 === end) {
-						ranges.push(`U+${start.toString(16)}`, `U+${end.toString(16)}`);
-					} else {
-						ranges.push(`U+${start.toString(16)}-${end.toString(16)}`);
-					}
-				}
-
-				return ranges.join(', ');
-			})();
 
 			cssRules.push(`@font-face {
 	font-family: "tabler-icons";
 	font-style: normal;
 	font-weight: 400;
 	font-display: swap;
-	src: url("./tabler-icons-${key}.woff2") format("woff2");
-	unicode-range: ${unicodeRangeString};
+	src: url("./tabler-icons-${key}.woff2") format("woff2"), url("./tabler-icons.woff2") format("woff2");
 }`);
 
 			cssRules.push(classTiBaseRule);

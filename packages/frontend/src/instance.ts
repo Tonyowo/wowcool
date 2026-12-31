@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { computed, reactive } from 'vue';
+import { reactive } from 'vue';
 import * as Misskey from 'misskey-js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { miLocalStorage } from '@/local-storage.js';
@@ -28,6 +28,16 @@ if (providedAt > cachedAt) {
 // TODO: instanceをリアクティブにするかは再考の余地あり
 
 export const instance: Misskey.entities.MetaDetailed = reactive(cachedMeta ?? {});
+
+// The server embeds packDetailed in the HTML. Reuse it only for a fresh
+// entrance, never extend the normal one-hour cache to registration or setup.
+export function freshEntranceMeta(): Misskey.entities.MetaDetailed | null {
+	const age = Date.now() - providedAt;
+	if (!(age >= 0 && age < 30000) || providedMeta !== cachedMeta || !providedMeta) return null;
+	if (instance.requireSetup !== false || typeof instance.disableRegistration !== 'boolean' ||
+		!instance.clientOptions || !instance.policies) return null;
+	return instance;
+}
 
 export async function fetchInstance(force = false, signal?: AbortSignal): Promise<Misskey.entities.MetaDetailed> {
 	if (!force) {

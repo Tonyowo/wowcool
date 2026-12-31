@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: syuilo and misskey-project
 # SPDX-License-Identifier: AGPL-3.0-only
 
+import gzip
 import json
 from pathlib import Path
 import tarfile
@@ -55,6 +56,56 @@ class Delta(unittest.TestCase):
         self.assertFalse(self.out.exists())
         with self.assertRaises(RuntimeError):
             self.pack({**self.new, 'en/missing.js': r.digest(b'other')})
+
+    def add_gzip(self, name):
+        side = name + '.gz'
+        (self.build / side).write_bytes(gzip.compress((self.build / name).read_bytes()))
+        self.new[side] = True
+        (self.c / 'new.json').write_text(json.dumps(self.new))
+
+    def test_add_only_optional_sidecars_is_noop(self):
+        self.prev.write_bytes((self.c / 'manifest.json').read_bytes())
+        base = self.new.copy()
+        self.add_gzip('scripts/a.js')
+        self.assertIsNone(self.pack(base))
+        self.assertIsNone(self.pack({**base, 'ja/a.js.br': True}))
+        self.assertFalse(self.out.exists())
+
+    def test_reused_js_and_css_only_pack_new_originals(self):
+        css = 'en/a.css'
+        (self.build / css).write_bytes(b'.a{}')
+        self.new[css] = r.digest(b'.a{}')
+        base = {name: self.new[name] for name in ('en/a.js', css)}
+        for name in base:
+            self.add_gzip(name)
+        self.assertEqual(self.pack(base), (2, 0))
+        with tarfile.open(self.out) as archive:
+            self.assertCountEqual(archive.getnames(), ['scripts/a.js', 'ja/a.js'])
+
+    def test_new_compression_still_checks_original_and_marker(self):
+        name = 'scripts/a.js'
+        base = self.new.copy()
+        self.add_gzip(name)
+        with self.assertRaisesRegex(RuntimeError, 'immutable URL collision'):
+            self.pack({**base, name: r.digest(b'changed')})
+        (self.build / name).write_bytes(b'tampered')
+        with self.assertRaisesRegex(RuntimeError, 'build digest mismatch'):
+            self.pack(base)
+        (self.build / name).write_bytes(b'common')
+        self.new[name + '.gz'] = r.digest((self.build / (name + '.gz')).read_bytes())
+        (self.c / 'new.json').write_text(json.dumps(self.new))
+        with self.assertRaisesRegex(RuntimeError, 'invalid compression'):
+            self.pack(base)
+        self.assertFalse(self.out.exists())
+
+    def test_no_new_compression_for_reused_non_bundle(self):
+        (self.build / 'logo.png').write_bytes(b'logo')
+        self.new['logo.png'] = r.digest(b'logo')
+        base = self.new.copy()
+        self.add_gzip('logo.png')
+        with self.assertRaisesRegex(RuntimeError, 'invalid compression'):
+            self.pack(base)
+        self.assertFalse(self.out.exists())
 
     def test_versioned_map(self):
         codes = ['scripts', 'zh-CN', 'zh-TW', 'ja-JP', 'en-US']

@@ -164,6 +164,18 @@ export async function common(createVue: () => Promise<App<Element>>) {
 	await store.ready;
 	await deckStore.ready;
 
+	// Warm only our own attachment host. Do not request a file or infer
+	// third-party hosts from a post. Skip touch-first devices, where the extra
+	// connection showed no consistent benefit in mobile tests.
+	if ($i?.token && window.location.origin === 'https://wowcool.moe' && window.location.pathname === '/' &&
+		window.matchMedia('(min-width: 960px) and (pointer: fine)').matches &&
+		!prefer.s.dataSaver.media && !(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) {
+		const link = window.document.createElement('link');
+		link.rel = 'preconnect';
+		link.href = 'https://cdn.wowcool.moe';
+		window.document.head.appendChild(link);
+	}
+
 	// The guest entrance has its own retry screen. A failed bootstrap refresh
 	// should neither reject in the background nor initialise analytics with incomplete metadata.
 	const fetchInstanceMetaPromise = fetchInstance().catch(() => null);
@@ -291,8 +303,9 @@ export async function common(createVue: () => Promise<App<Element>>) {
 		});
 	});
 
-	await mediaReady;
-	const app = await createVue();
+	// Download the UI while renewing the media session, but never mount
+	// components or start their attachment requests before renewal settles.
+	const [app] = await Promise.all([createVue(), mediaReady]);
 
 	if (_DEV_) {
 		app.config.performance = true;
@@ -378,17 +391,14 @@ function removeSplash() {
 		window.setTimeout(() => splash.remove(), 500);
 	}
 
-	// Only wait for the remaining rebound. Never hold up a slow boot or a note preview.
+	// Never hold a ready page behind the splash just to finish its animation.
+	// Keep the existing fade and allow a nearly complete rebound to settle.
 	const rebound = splash.querySelector('#splashIcon')?.getAnimations?.()
 		.find(animation => 'animationName' in animation && animation.animationName === 'splashSettle');
-	if (!rebound || splash.classList.contains('withNote')) {
+	const remaining = Number(rebound?.effect?.getComputedTiming().endTime) - Number(rebound?.currentTime);
+	if (!splash.classList.contains('withNote') && remaining > 0 && remaining <= 120) {
+		window.setTimeout(dismiss, remaining);
+	} else {
 		dismiss();
-		return;
 	}
-
-	const fallback = window.setTimeout(dismiss, 2000);
-	void rebound.finished.catch(() => {}).then(() => {
-		window.clearTimeout(fallback);
-		dismiss();
-	});
 }

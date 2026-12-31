@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div :class="$style.body">
 		<div :class="$style.top">
 			<span :class="$style.instance">
-				<img :src="instance.iconUrl || '/vite/wowcool.png'" :alt="instance.name ?? i18n.ts.instance" :class="$style.instanceIcon" draggable="false" style="view-transition-name: navbar-serverIcon;"/>
+				<img :src="communityIcon(instance.iconUrl)" :alt="instance.name ?? i18n.ts.instance" :class="$style.instanceIcon" draggable="false" style="view-transition-name: navbar-serverIcon;"/>
 			</span>
 			<button v-if="!community && !withFooter && !iconOnly && showWidgetButton" v-tooltip.noDelay.right="i18n.ts.widgets" :aria-label="i18n.ts.widgets" class="_button" :class="[$style.widget]" @click="() => emit('widgetButtonClick')">
 				<i class="ti ti-apps ti-fw"></i>
@@ -117,6 +117,7 @@ import { toggleDarkMode } from '@/utility/toggle-dark-mode.js';
 import { store } from '@/store.js';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
+import { communityIcon } from '@/utility/community-brand.js';
 import { useRouter } from '@/router.js';
 import { prefer } from '@/preferences.js';
 import { getAccountMenu } from '@/accounts.js';

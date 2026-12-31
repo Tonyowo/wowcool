@@ -30,6 +30,25 @@ export function Layout(props: PropsWithChildren<CommonProps<{
 	// 変数名をsafeで始めることでエラーをスキップ
 	const safeMetaJson = props.metaJson;
 	const safeClientCtxJson = props.clientCtxJson;
+	// Fetch the localized entry while CSS loads. Leave fallback locale selection
+	// and execution to the bootloader. Only preload guest chunks on the homepage.
+	const safePreload = props.frontendViteFiles?.entryJs ? `
+		{
+			const lang = localStorage.getItem('lang') || navigator.language;
+			if (${JSON.stringify(Object.keys(recoveryLocales))}.includes(lang)) {
+				const files = [CLIENT_ENTRY, ...${JSON.stringify(props.frontendViteFiles.nestedEntries ?? [])}];
+				if (location.pathname === '/' && !localStorage.getItem('account') && !new URLSearchParams(location.search).has('ui')) {
+					files.push(...${JSON.stringify(props.frontendViteFiles.guestEntries ?? [])});
+				}
+				for (const file of files) {
+					const link = document.createElement('link');
+					link.rel = 'modulepreload';
+					link.href = '/vite/' + file.replace('scripts/', lang + '/');
+					document.head.appendChild(link);
+				}
+			}
+		}
+	` : '';
 
 	return (
 		<>
@@ -53,6 +72,13 @@ export function Layout(props: PropsWithChildren<CommonProps<{
 
 					{props.frontendViteFiles?.importMap ? <script type="importmap">{props.frontendViteFiles.importMap}</script> : null}
 					{props.frontendViteFiles == null ? <script type="module" src="/vite/@vite/client"></script> : null}
+
+					<script>
+						const VERSION = '{props.version}';
+						const CLIENT_ENTRY = {JSON.stringify(props.frontendViteFiles?.entryJs ?? null)};
+						const LANGS = localStorage.getItem('account') ? {JSON.stringify(props.langs)} : {JSON.stringify(Object.keys(recoveryLocales))};
+						{safePreload}
+					</script>
 
 					{(props.frontendViteFiles?.css ?? []).map((href) => (
 						<link rel="stylesheet" href={`/vite/${href}`} />
@@ -81,12 +107,6 @@ export function Layout(props: PropsWithChildren<CommonProps<{
 							<link rel="stylesheet" href="/static-assets/misc/error.css" />
 						</>
 					)}
-
-					<script>
-						const VERSION = '{props.version}';
-						const CLIENT_ENTRY = {JSON.stringify(props.frontendViteFiles?.entryJs ?? null)};
-						const LANGS = localStorage.getItem('account') ? {JSON.stringify(props.langs)} : {JSON.stringify(Object.keys(recoveryLocales))};
-					</script>
 
 					{safeMetaJson != null ? <script type="application/json" id="misskey_meta" data-generated-at={now}>{safeMetaJson}</script> : null}
 					{safeClientCtxJson != null ? <script type="application/json" id="misskey_clientCtx" data-generated-at={now}>{safeClientCtxJson}</script> : null}

@@ -17,7 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					leaveActiveClass: $style.transition_toggle_leaveActive,
 					leaveToClass: $style.transition_toggle_leaveTo,
 				}"
-				:src="cover?.thumbnailUrl"
+				:src="show ? cover?.thumbnailUrl : null"
 				:cover="!compact"
 				:alt="cover?.comment ?? post.title"
 				:hash="cover?.blurhash"
@@ -66,7 +66,7 @@ const cover = computed(() => props.post.files?.find(file => file.id === props.po
 const concealed = computed(() => props.post.creation?.spoiler || props.post.isSensitive || props.post.files?.some(file => file.isSensitive));
 const hover = ref(false);
 const safe = computed(() => prefer.s.nsfw === 'ignore' || prefer.s.nsfw === 'respect' && !props.post.isSensitive);
-const show = computed(() => safe.value || hover.value);
+const show = computed(() => !prefer.s.dataSaver.media && (safe.value || hover.value));
 
 function enterHover(): void {
 	hover.value = true;

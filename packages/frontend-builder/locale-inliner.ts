@@ -24,11 +24,13 @@ export class LocaleInliner {
 	i18nSymbol: string;
 	logger: Logger;
 	chunks: ScriptChunk[];
+	private readonly startup = new Set<string>();
 
 	static async create(options: {
 		outputDir: string,
 		scriptsDir: string,
 		i18nFile: string,
+		startupEntries?: string[],
 		logger: Logger,
 	}): Promise<LocaleInliner> {
 		const manifest: ViteManifest = JSON.parse(await fs.readFile(`${options.outputDir}/manifest.json`, 'utf-8'));
@@ -39,9 +41,21 @@ export class LocaleInliner {
 		outputDir: string,
 		scriptsDir: string,
 		i18nFile: string,
+		startupEntries?: string[],
 		manifest: ViteManifest,
 		logger: Logger,
 	}) {
+		// Only lower the compression threshold for initial static dependencies.
+		// Lazy pages, embed builds and the legacy shared runtime keep the old budget.
+		const entries = new Set(options.startupEntries);
+		for (const id of entries) {
+			const chunk = options.manifest[id];
+			if (!chunk) continue;
+			this.startup.add(chunk.file);
+			for (const name of chunk.css ?? []) this.startup.add(name);
+			for (const child of chunk.imports ?? []) entries.add(child);
+		}
+
 		this.outputDir = options.outputDir;
 		this.scriptsDir = options.scriptsDir;
 		this.i18nFile = options.i18nFile;
@@ -117,8 +131,8 @@ export class LocaleInliner {
 		this.variants.set(key, file);
 	}
 
-	private async precompress(file: string, data: Buffer, hash: string, brotli: boolean) {
-		if (data.length < 4096) return;
+	private async precompress(file: string, data: Buffer, hash: string, brotli: boolean, startup = false) {
+		if (data.length < (startup ? 1024 : 4096)) return;
 		await this.saveVariant(file + '.gz', hash + '.gz', () => gzipSync(data));
 		if (brotli) {
 			await this.saveVariant(file + '.br', hash + '.br', () => brotliCompressSync(data, {
@@ -154,7 +168,7 @@ export class LocaleInliner {
 			if (!name.endsWith('.css')) continue;
 			const file = path.join(assets, name);
 			const data = await fs.readFile(file);
-			await this.precompress(file, data, createHash('sha256').update(data).digest('hex'), true);
+			await this.precompress(file, data, createHash('sha256').update(data).digest('hex'), true, this.startup.has('assets/' + name));
 		}
 		const localeNames = Object.keys(locales);
 		for (const localeName of localeNames) {
@@ -182,7 +196,7 @@ export class LocaleInliner {
 			const hash = createHash('sha256').update(data).digest('hex');
 			await Promise.all([
 				this.saveVariant(file, hash, () => data),
-				this.precompress(file, data, hash, brotli),
+				this.precompress(file, data, hash, brotli, this.startup.has(this.scriptsDir + '/' + chunk.fileName)),
 			]);
 		}
 	}

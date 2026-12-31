@@ -13,16 +13,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 >
 	<MkImgWithBlurhash
 		v-if="isThumbnailAvailable && prefer.s.enableHighQualityImagePlaceholders"
+		loading="lazy"
 		:hash="file.blurhash"
-		:src="file.thumbnailUrl"
-		:alt="file.name"
-		:title="file.name"
+		:src="forceBlurhash ? null : file.thumbnailUrl"
+		:alt="forceBlurhash ? '' : file.name"
+		:title="forceBlurhash ? '' : file.name"
 		:class="$style.thumbnail"
 		:cover="fit !== 'contain'"
 		:forceBlurhash="forceBlurhash"
 	/>
 	<img
-		v-else-if="isThumbnailAvailable && file.thumbnailUrl != null"
+		v-else-if="!forceBlurhash && isThumbnailAvailable && file.thumbnailUrl != null"
+		loading="lazy"
+		decoding="async"
 		:src="file.thumbnailUrl"
 		:alt="file.name"
 		:title="file.name"
@@ -38,7 +41,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<i v-else-if="is === 'archive'" class="ti ti-file-zip" :class="$style.icon"></i>
 	<i v-else class="ti ti-file" :class="$style.icon"></i>
 
-	<i v-if="isThumbnailAvailable && is === 'video'" class="ti ti-video" :class="$style.iconSub"></i>
+	<i v-if="!forceBlurhash && isThumbnailAvailable && is === 'video'" class="ti ti-video" :class="$style.iconSub"></i>
 </div>
 </template>
 

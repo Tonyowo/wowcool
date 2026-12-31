@@ -3,6 +3,10 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { brotliCompressSync, gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { mockDeep } from 'vitest-mock-extended';
 import Fastify from 'fastify';
@@ -15,7 +19,7 @@ import type { Config } from '@/config.js';
 import type { MiMeta } from '@/models/_.js';
 import type { ClientLoggerService } from '@/server/web/ClientLoggerService.js';
 
-function createClient(html: string | null) {
+function createClient(html: string | null, rootDir?: string) {
 	const meta = { description: html, name: 'Test', bannerUrl: null } as MiMeta;
 	const htmlTemplateService = mockDeep<HtmlTemplateService>();
 	const clientLoggerService = mockDeep<ClientLoggerService>();
@@ -29,7 +33,7 @@ function createClient(html: string | null) {
 		frontendEmbedViteFiles: null, frontendEmbedBootloaderJs: null, frontendEmbedBootloaderCss: null,
 	});
 	const service = new ClientServerService(
-		{ url: 'https://example.test', rootDir: process.cwd() } as Config,
+		{ url: 'https://example.test', rootDir: rootDir ?? process.cwd(), frontendManifestExists: !!rootDir } as Config,
 		meta,
 		mockDeep(), mockDeep(), mockDeep(), mockDeep(), mockDeep(),
 		mockDeep(), mockDeep(), mockDeep(), mockDeep(), mockDeep(),
@@ -42,6 +46,45 @@ function createClient(html: string | null) {
 	server.register(service.createServer);
 	return { server, htmlTemplateService, clientLoggerService };
 }
+
+describe('built client cache headers', () => {
+	it('keeps mutable documents revalidatable and immutable representations distinct', async () => {
+		const root = await mkdtemp(join(tmpdir(), 'client-cache-'));
+		const out = join(root, 'built/_frontend_vite_');
+		const { server } = createClient(null, root);
+		try {
+			const script = 'zh-CN/wc-123456789abcdef01234.js';
+			const body = 'export default true;';
+			for (const name of [script, 'scripts/abc-aB_12d-E.js', 'assets/wc-abcdefgh0123.webp', 'loader/boot.js', 'manifest.json', 'community/v1/rules.html', 'wowcool.png']) {
+				await mkdir(join(out, name, '..'), { recursive: true });
+				await writeFile(join(out, name), body);
+				const res = await server.inject('/vite/' + name);
+				expect(res.statusCode).toBe(200);
+				expect(res.headers['cache-control']).toBe(name === 'wowcool.png' ? 'public, max-age=86400'
+					: /\.(?:json|html)$|^loader/.test(name) ? 'public, no-cache' : 'public, max-age=31536000, immutable');
+			}
+			for (const [encoding, ext, content] of [['gzip', 'gz', gzipSync(body)], ['br', 'br', brotliCompressSync(body)]] as const) {
+				await writeFile(join(out, script + '.' + ext), content);
+				const url = '/vite/' + script;
+				const headers = { 'accept-encoding': encoding };
+				const res = await server.inject({ url, headers });
+				expect(res.rawPayload).toEqual(content);
+				expect(res.headers['content-encoding']).toBe(encoding);
+				expect(res.headers.vary).toMatch(/accept-encoding/i);
+				expect(res.headers['cache-control']).toContain('immutable');
+				const cached = await server.inject({ url, headers: { ...headers, 'if-none-match': String(res.headers.etag) } });
+				expect(cached.statusCode).toBe(304);
+				expect(cached.headers['cache-control']).toContain('immutable');
+			}
+			const missing = await server.inject('/vite/assets/wc-missing00000.css');
+			expect(missing.statusCode).toBe(404);
+			expect(missing.headers['cache-control'] ?? '').not.toContain('immutable');
+		} finally {
+			await server.close();
+			await rm(root, { recursive: true, force: true });
+		}
+	});
+});
 
 describe('HTML descriptions as plain text', () => {
 	it.each([

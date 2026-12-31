@@ -10,7 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div class="_gaps_m">
 				<section :class="$style.visitor">
 					<img v-if="previewUrl" :src="previewUrl" alt="" referrerpolicy="no-referrer" @error="failedPreview = previewUrl"/>
-					<img v-else src="/client-assets/wowcool-cover.jpg" alt=""/>
+					<img v-else :src="small" alt=""/>
 					<div>
 						<small>{{ i18n.ts._communityEditor.preview }}</small>
 						<strong>{{ instance.name || instanceName }}</strong>
@@ -145,6 +145,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { ref, computed } from 'vue';
+import { small } from 'virtual:wowcool-cover';
 import JSON5 from 'json5';
 import type * as Misskey from 'misskey-js';
 import { instanceName } from '@@/js/config.js';

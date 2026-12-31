@@ -17,6 +17,8 @@ import { alert, confirm, popup, popups, post } from '@/os.js';
 import { useStream } from '@/stream.js';
 import * as sound from '@/utility/sound.js';
 import { $i } from '@/i.js';
+import { refreshApprovals } from '@/utility/chat-approvals.js';
+import { onAppResume } from '@/utility/app-resume.js';
 import { store } from '@/store.js';
 import { canResumeSetup, retrySetup } from '@/utility/setup-progress.js';
 import { visibleModals } from '@/utility/feedback.js';
@@ -297,6 +299,12 @@ export async function mainBoot() {
 			}, 1000 * 60 * 60);
 		}
 
+		watch(() => $i?.policies.chatAvailability, refreshApprovals, { immediate: true });
+		onAppResume(refreshApprovals);
+		globalEvents.on('chatRoomCollectionsInvalidated', ({ scopes }) => {
+			if (scopes.includes('requests')) refreshApprovals();
+		});
+
 		if (store.s.realtimeMode) {
 			const stream = useStream();
 
@@ -304,6 +312,7 @@ export async function mainBoot() {
 			stream.on('_connected_', () => {
 				if (disconnected && !window.document.hidden) {
 					void refreshCurrentAccount(true);
+					globalEvents.emit('chatRoomCollectionsInvalidated', { scopes: ['requests', 'counts'] });
 					scheduleChatRefresh();
 				}
 				disconnected = false;
@@ -382,6 +391,10 @@ export async function mainBoot() {
 
 			main.on('follow', (user) => {
 				globalEvents.emit('followConfirmed', user.id);
+			});
+
+			main.on('chatApprovalChanged', ({ roomId }) => {
+				globalEvents.emit('chatRoomCollectionsInvalidated', { roomId, scopes: ['requests', 'counts', 'joiningRooms', 'ownedRooms'] });
 			});
 
 			main.on('chatJoinRequestResolved', (result) => {

@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { brotliDecompressSync, gzipSync, gunzipSync } from 'node:zlib';
 
 const script = fileURLToPath(new URL('./stage-delta.mjs', import.meta.url));
 const hash = text => createHash('sha256').update(text).digest('hex');
@@ -23,9 +24,11 @@ test('stage, resume, and refuse existing content changes without switching the l
 	fs.mkdirSync(c);
 	fs.mkdirSync(v);
 	fs.writeFileSync(path.join(v, 'manifest.json'), '{}');
-	fs.writeFileSync(path.join(c, 'old.json'), JSON.stringify({ 'manifest.json': hash('{}') }));
+	const reused = path.join(v, 'shared.css');
+	fs.writeFileSync(reused, 'same');
+	fs.writeFileSync(path.join(c, 'old.json'), JSON.stringify({ 'manifest.json': hash('{}'), 'shared.css': hash('same') }));
 	fs.writeFileSync(path.join(c, 'manifest.json'), '{"new":true}');
-	const inventory = { 'manifest.json': hash('{"new":true}') };
+	const inventory = { 'manifest.json': hash('{"new":true}'), 'shared.css': hash('same'), 'shared.css.gz': true, 'shared.css.br': true };
 	for (const name of ['a.js', 'b.js', 'c.js']) {
 		const text = name === 'c.js' ? 'different' : 'same';
 		fs.writeFileSync(path.join(c, name), text);
@@ -37,23 +40,30 @@ test('stage, resume, and refuse existing content changes without switching the l
 	const preview = run();
 	assert.equal(preview.status, 0);
 	assert.match(preview.stdout, /reusableSidecars: 2/);
+	fs.writeFileSync(reused + '.gz', gzipSync('wrong'));
+	assert.notEqual(run('--apply').status, 0);
+	assert.equal(gunzipSync(fs.readFileSync(reused + '.gz')).toString(), 'wrong');
+	fs.unlinkSync(reused + '.gz');
 	fs.writeFileSync(path.join(c, 'c.js'), 'corrupt');
 	assert.notEqual(run('--apply').status, 0);
 	fs.writeFileSync(path.join(c, 'c.js'), 'different');
-	assert.deepEqual(fs.readdirSync(v), ['manifest.json']);
+	assert.deepEqual(fs.readdirSync(v).sort(), ['manifest.json', 'shared.css']);
 	const staged = run('--apply');
 	if (fs.statfsSync(v).bavail * fs.statfsSync(v).bsize < 6200 * 1024 * 1024) {
 		assert.match(staged.stderr, /insufficient deployment headroom/);
-		assert.deepEqual(fs.readdirSync(v), ['manifest.json']);
+		assert.deepEqual(fs.readdirSync(v).sort(), ['manifest.json', 'shared.css']);
 		return;
 	}
 	assert.equal(staged.status, 0, staged.stderr);
+	assert.equal(gunzipSync(fs.readFileSync(reused + '.gz')).toString(), 'same');
+	assert.equal(brotliDecompressSync(fs.readFileSync(reused + '.br')).toString(), 'same');
 	fs.unlinkSync(path.join(v, 'b.js.gz'));
 	assert.equal(run('--apply').status, 0);
 	for (const ext of ['.gz', '.br']) {
 		const inode = name => fs.statSync(path.join(v, name + ext)).ino;
 		assert.equal(inode('a.js'), inode('b.js'));
 		assert.notEqual(inode('a.js'), inode('c.js'));
+		assert.notEqual(inode('a.js'), inode('shared.css'));
 	}
 	fs.unlinkSync(path.join(v, 'a.js'));
 	fs.writeFileSync(path.join(v, 'a.js'), 'collision');
