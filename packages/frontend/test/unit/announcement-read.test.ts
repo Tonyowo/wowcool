@@ -17,8 +17,10 @@ vi.mock('@/os.js', () => ({ confirm, toast }));
 vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: request }));
 
 const a = { id: 'a', title: '活动' } as entities.Announcement;
+let viewer = 0;
 beforeEach(() => {
 	vi.clearAllMocks();
+	user.id = 'viewer-' + (++viewer);
 	user.unreadAnnouncements = [{ id: 'a' }, { id: 'b' }];
 	user.hasUnreadAnnouncement = true;
 });
@@ -66,4 +68,22 @@ test('ordinary notices stay on home, urgent banners remain global and other surf
 	expect(noticePlacement({ ...notice, isRead: true })).toBeNull();
 	expect(noticePlacement({ ...notice, title: '【活动】摄影' })).toBeNull();
 	expect(noticePlacement({ ...notice, title: '【活动】摄影', forYou: true })).toBe('home');
+});
+
+test('a confirmed announcement cannot be marked again from a stale detail page', async () => {
+	expect(await acknowledgeAnnouncement(a)).toBe(true);
+	expect(await acknowledgeAnnouncement({ ...a })).toBe(false);
+	expect(request).toHaveBeenCalledOnce();
+});
+
+test('an offline attempt does not open confirmation or change unread counters', async () => {
+	const network = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
+	try {
+		expect(await acknowledgeAnnouncement({ ...a, needConfirmationToRead: true })).toBe(false);
+		expect(user.unreadAnnouncements).toHaveLength(2);
+		expect(confirm).not.toHaveBeenCalled();
+		expect(request).not.toHaveBeenCalled();
+	} finally {
+		network.mockRestore();
+	}
 });

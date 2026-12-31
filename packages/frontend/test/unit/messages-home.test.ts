@@ -33,7 +33,7 @@ vi.mock('@/components/MkStreamingNotificationsTimeline.vue', () => ({
 vi.mock('@/page.js', () => ({ definePage: vi.fn() }));
 vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: vi.fn().mockResolvedValue({ invitations: 0, myRequests: 0, pendingRequests: 0 }) }));
 vi.mock('@/utility/paginator.js', () => ({ Paginator: class { constructor(public endpoint: string, public options: unknown) {} } }));
-vi.mock('@/pages/chat/home.home.vue', () => ({ default: { template: '<div data-testid="conversations"><slot name="tools"/><slot/><button data-testid="discover" @click="$emit(\'discoverGroups\')"/></div>' } }));
+vi.mock('@/pages/chat/home.home.vue', () => ({ default: { props: ['query'], computed: { hasChoices(this: { query?: string }) { return !this.query; } }, template: '<div data-testid="conversations"><slot name="tools"/><slot/><button data-testid="discover" @click="$emit(\'discoverGroups\')"/></div>' } }));
 vi.mock('@/pages/chat/home.groups.vue', () => ({ default: { template: '<div data-testid="groups"/>' } }));
 vi.mock('@/pages/chat/room.vue', () => ({ default: { template: '<div data-testid="room"/>' } }));
 vi.mock('@/components/MkNotesTimeline.vue', () => ({ default: { props: ['paginator'], template: '<div data-testid="private-notes" :data-visibility="paginator.options.params.visibility"/>' } }));
@@ -61,6 +61,16 @@ describe('message destination', () => {
 		await view.rerender({ tab: 'conversation' });
 		expect(view.queryByTestId('groups')).toBeNull();
 		expect(view.getByText(i18n.ts._messageCenter.pickChat)).toBeTruthy();
+	});
+
+	test('a search with no selectable conversation hides the prompt and keeps the desktop rail', async () => {
+		const view = render(Messages, { ...options, props: { tab: 'conversation' } });
+		await view.findByText(i18n.ts._messageCenter.pickChat);
+		const frame = view.container.firstElementChild!;
+		const original = frame.className;
+		await view.rerender({ q: 'no matches' });
+		expect(view.queryByText(i18n.ts._messageCenter.pickChat)).toBeNull();
+		expect(frame.className).toBe(original);
 	});
 
 	test('refreshes the inbox on network recovery and cached page restoration only while mounted', async ({ onTestFinished }) => {

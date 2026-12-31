@@ -9,6 +9,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import * as Redis from 'ioredis';
 import * as WebSocket from 'ws';
 import { DI } from '@/di-symbols.js';
+import Logger from '@/logger.js';
 import type { MiAccessToken } from '@/models/_.js';
 import { bindThis } from '@/decorators.js';
 import type { MiLocalUser } from '@/models/User.js';
@@ -22,6 +23,7 @@ import { ContextIdFactory, ModuleRef } from '@nestjs/core';
 
 @Injectable()
 export class StreamingApiServerService {
+	readonly #logger = new Logger('streaming');
 	#stopListening: (() => void) | null = null;
 	#draining: Promise<void> | null = null;
 	#wss: WebSocket.WebSocketServer;
@@ -142,6 +144,13 @@ export class StreamingApiServerService {
 			app: MiAccessToken | null;
 		}) => {
 			const { stream, user, app } = ctx;
+
+			// A reverse proxy can interrupt a frame during an upstream switch.
+			// Keep ws validation intact and let the close handler own all cleanup.
+			connection.on('error', (error: NodeJS.ErrnoException) => {
+				connection.terminate();
+				this.#logger.warn('WebSocket connection terminated', { code: error.code });
+			});
 
 			const ev = new EventEmitter();
 

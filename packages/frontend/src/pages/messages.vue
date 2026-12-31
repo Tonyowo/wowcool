@@ -4,10 +4,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div :class="[$style.frame, { [$style.detail]: detail, [$style.chats]: chats }]">
+<div :class="[$style.frame, { [$style.detail]: detail, [$style.chats]: split }]">
 	<ChatHome ref="home" embedded :class="$style.inbox" :side="detail" :tab="list.tab" :filter="list.filter" :q="list.q" :focus="list.focus" :category="list.category"/>
 	<Room v-if="detail" :key="roomKey" :userId="userId" :roomId="roomId" :messageId="messageId" :inviteCode="inviteCode" @returnToInbox="home?.returnToInbox()"/>
-	<div v-else-if="chats" :class="$style.placeholder">
+	<div v-else-if="split && home?.hasChoices" :class="$style.placeholder">
 		<i class="ti ti-messages" aria-hidden="true"></i>
 		<span>{{ i18n.ts._messageCenter.pickChat }}</span>
 	</div>
@@ -42,12 +42,13 @@ const props = defineProps<Inbox & {
 
 // The list stays mounted as the route changes. Never reuse a draft or a stream
 // across peers, rooms, invitation links or jumps to a specific message.
-const home = useTemplateRef('home');
+const home = useTemplateRef<InstanceType<typeof ChatHome>>('home');
 const detail = computed(() => Boolean(props.userId || props.roomId));
 const roomKey = computed(() => JSON.stringify([props.userId, props.roomId, props.messageId, props.inviteCode]));
 const list = shallowRef<Inbox>({});
 const listTab = computed(() => availableChatHomeTab(list.value.tab, $i?.policies.chatAvailability !== 'unavailable'));
-const chats = computed(() => listTab.value === 'conversation');
+// Keep the inbox rail stable when a filter or a search has no matches.
+const split = computed(() => listTab.value === 'conversation' && !home.value?.emptyHistory);
 watchEffect(() => {
 	if (detail.value) {
 		// Groups use the full directory until a room opens, then stay in its side rail.

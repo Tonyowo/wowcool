@@ -64,6 +64,7 @@ import { mainRouter, useRouter } from '@/router.js';
 import { acct as getAcct, userPage } from '@@/js/user.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { definePage } from '@/page.js';
+import { useGlobalEvent } from '@/events.js';
 import { i18n } from '@/i18n.js';
 import { $i, iAmAdmin, iAmModerator } from '@/i.js';
 import { canKeepPanelOpen } from '@/utility/admin-access.js';
@@ -229,6 +230,9 @@ function refreshProfile() {
 
 const me = $i;
 if (me) {
+	useGlobalEvent('notePosted', note => {
+		if (active.value && own.value && note?.userId === me.id) void refreshUser(false).catch(() => undefined);
+	});
 	watch(() => [me.name, me.description, me.avatarUrl, me.bannerUrl, me.location, me.birthday, me.fields, me.followedMessage, me.isCat, me.isBot], () => {
 		if (own.value) refreshProfile();
 	});

@@ -207,11 +207,11 @@ export class NotificationService implements OnApplicationShutdown {
 		// テスト通知の場合は即時発行
 		const interval = notification.type === 'test' ? 0 : 2000;
 		trackPromise(setTimeout(interval, 'unread notification', { signal: this.#shutdownController.signal }).then(async () => {
-			const readState = await this.notificationReadService.getState(notifieeId, 'raw');
+			const readState = await this.notificationReadService.getState(notifieeId);
 			if (readState.states[notification.id] !== false) return;
-			if (notification.type === 'receiveFollowRequest' && (await this.notificationReadService.hiddenIds(notifieeId, [notification])).size) return;
 
-			this.globalEventService.publishMainStream(notifieeId, 'unreadNotification', packed);
+			// The client may already have counted this item in a reconnect snapshot.
+			this.globalEventService.publishMainStream(notifieeId, 'unreadNotification', { ...packed, unreadCount: readState.unreadCount });
 			// Keep account decisions off lock screens.
 			if (!inAppOnly.has(type) && !('disciplineId' in notification && notification.disciplineId)) {
 				this.pushNotificationService.pushNotification(notifieeId, 'notification', packed);

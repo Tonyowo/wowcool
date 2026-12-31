@@ -103,7 +103,10 @@ export class NotificationReadService {
 			mode, JSON.stringify(notificationIds));
 		const { targets, ...state } = JSON.parse(result as string) as ReadState & { targets: MiNotification[] };
 		if (Array.isArray(targets) && targets.length) {
-			state.unreadCount -= (await this.hiddenIds(userId, targets)).size;
+			const hidden = await this.hiddenIds(userId, targets);
+			state.unreadCount -= hidden.size;
+			// Omit unavailable items from this snapshot without marking them read.
+			for (const id of hidden) delete state.states[id];
 		}
 		return state;
 	}

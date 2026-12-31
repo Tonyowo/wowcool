@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: syuilo and misskey-project
 # SPDX-License-Identifier: AGPL-3.0-only
 import hashlib
+import os
 import tempfile
 from pathlib import Path
 import unittest
@@ -45,6 +46,43 @@ class MonitorTest(unittest.TestCase):
         self.assertEqual(self.record(301, restarts=58), '异常 app-restart')
         self.assertIsNone(self.record(601, restarts=58))
         self.assertEqual(self.record(2401, restarts=58), '已恢复 app-restart')
+
+    def test_confirmed_switch(self):
+        with tempfile.TemporaryDirectory() as temp, patch.object(watch, 'OPS', Path(temp)):
+            sha = 'a' * 40
+            folder = Path(temp) / sha[:10]
+            folder.mkdir()
+            (Path(temp) / 'RELEASE_SHA').write_text(sha)
+            log = folder / 'activation.log'
+            log.write_text(f'switched\nActiveState=active\nlive 55 {sha}\n')
+            os.utime(log, (211, 211))
+            info = (f'WorkingDirectory={temp}\nMainPID=55\nActiveEnterTimestamp=@201\n'
+                    'ActiveState=active\nNRestarts=58')
+            previous = dict(time=1, restarts=57)
+            current = dict(time=301, restarts=58)
+            with patch.object(watch, 'run', return_value=info):
+                self.assertTrue(watch.confirmed_switch(previous, current))
+                self.assertFalse(watch.confirmed_switch(dict(previous, restarts=56), current))
+                self.assertFalse(watch.confirmed_switch(dict(previous, time=220), current))
+                (folder / 'rollback.log').touch()
+                self.assertFalse(watch.confirmed_switch(previous, current))
+                (folder / 'rollback.log').unlink()
+                os.utime(log, (180, 180))
+                self.assertFalse(watch.confirmed_switch(previous, current))
+            os.utime(log, (211, 211))
+            with patch.object(watch, 'run', return_value=info.replace('PID=55', 'PID=56')):
+                self.assertFalse(watch.confirmed_switch(previous, current))
+            with patch.object(watch, 'run', side_effect=OSError):
+                self.assertFalse(watch.confirmed_switch(previous, current))
+
+    def test_only_the_planned_restart_is_excluded(self):
+        self.record(1, restarts=57)
+        self.assertIsNone(self.record(301, restarts=58, planned_restart=True))
+        self.assertIsNone(self.record(601, restarts=58))
+        self.assertEqual(self.record(901, restarts=59), '异常 app-restart')
+        self.assertIsNone(self.record(1201, restarts=60, planned_restart=True))
+        self.assertEqual(self.old['active'], ['app-restart'])
+        self.assertEqual(self.record(2401, restarts=60), '已恢复 app-restart')
 
     def test_capacity(self):
         self.assertEqual(self.record(1, 'free'), '异常 free')

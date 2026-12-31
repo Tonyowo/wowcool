@@ -51,7 +51,12 @@ const relativeTimeLocale = {
 };
 
 const actualNow = useLowresTime();
-const now = computed(() => (props.origin ? props.origin.getTime() : actualNow.value));
+const now = computed(() => {
+	if (props.origin) return props.origin.getTime();
+	// A live update can replace the timestamp between shared clock ticks.
+	const tick = actualNow.value;
+	return _time.value > tick ? Math.max(tick, Date.now()) : tick;
+});
 
 const ago = computed(() => (now.value - _time.value) / 1000/*ms*/);
 

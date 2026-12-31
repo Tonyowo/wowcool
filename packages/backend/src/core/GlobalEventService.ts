@@ -72,7 +72,7 @@ export interface MainEventTypes {
 	notificationsRead: { notificationIds: string[]; unreadCount: number };
 	readAllNotifications: undefined;
 	notificationFlushed: undefined;
-	unreadNotification: Packed<'Notification'>;
+	unreadNotification: Packed<'Notification'> & { unreadCount: number };
 	unreadAntenna: MiAntenna;
 	newChatMessage: Packed<'ChatMessage'>;
 	chatHistoryChanged: undefined;

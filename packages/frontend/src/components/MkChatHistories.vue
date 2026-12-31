@@ -115,16 +115,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<MkButton v-if="displayLimit < visibleHistory.length" rounded @click="displayLimit += 100">{{ i18n.ts.loadMore }}</MkButton>
 </div>
 <MkInfo v-if="offline && !inbox" role="status">{{ i18n.ts._communityRecovery.offline }}</MkInfo>
-<div v-else-if="!offline && fetchError && !initializing" class="_gaps_s">
-	<MkInfo warn>{{ i18n.ts._community.chatHistoryFailed }}</MkInfo>
-	<div class="_buttons">
-		<MkButton rounded @click="fetchHistory"><i class="ti ti-refresh"></i> {{ i18n.ts.retry }}</MkButton>
-	</div>
-</div>
-<MkResult v-else-if="!offline && !initializing && !query?.trim() && filteredHistory.length === 0" type="empty" emptyIcon="ti-messages" :text="emptyTitle">
+<MkInfo v-else-if="!offline && fetchError && !loadingEmpty" warn role="alert">
+	{{ i18n.ts._community.chatHistoryFailed }}
+	<button type="button" class="_textButton" :class="$style.retry" :disabled="fetching" @click="fetchHistory">{{ i18n.ts.retry }}</button>
+</MkInfo>
+<MkResult v-else-if="!offline && !loadingEmpty && !query?.trim() && filteredHistory.length === 0" type="empty" emptyIcon="ti-messages" :text="emptyTitle">
 	<button v-if="emptyActionLabel" type="button" class="_button _link" @click="emit('emptyAction')">{{ emptyActionLabel }} <i class="ti ti-chevron-right" aria-hidden="true"></i></button>
 </MkResult>
-<MkLoading v-if="initializing && !offline"/>
+<MkLoading v-if="!offline && loadingEmpty"/>
 </template>
 
 <script lang="ts" setup>
@@ -240,6 +238,8 @@ watch(() => visibleHistory.value.length > 0, matches => emit('matches', matches)
 const initializing = ref(true);
 const fetching = ref(false);
 const fetchError = ref(false);
+// Keep the empty action mounted during background polling.
+const loadingEmpty = computed(() => initializing.value || (fetching.value && fetchError.value && !conversationItems.value.length));
 
 function decorateItem(item: ChatHistoryItem): ChatHistoryViewItem {
 	return {
@@ -291,7 +291,6 @@ async function fetchHistory() {
 	refreshQueued = false;
 
 	fetching.value = true;
-	fetchError.value = false;
 
 	try {
 		const revision = deletionRevision;
@@ -314,10 +313,8 @@ async function fetchHistory() {
 				isMe: m.fromUserId === $i.id,
 			}));
 		applyFilter();
-		if (direct.status === 'rejected' || groups.status === 'rejected') {
-			fetchError.value = true;
-			emit('loadFailed');
-		}
+		fetchError.value = direct.status === 'rejected' || groups.status === 'rejected';
+		if (fetchError.value) emit('loadFailed');
 	} catch {
 		if (refreshQueued || !isActivated || offline.value) return;
 		fetchError.value = true;
@@ -474,6 +471,11 @@ watch(() => props.filter, () => {
 </script>
 
 <style lang="scss" module>
+.retry {
+	min-height: 36px;
+	padding-inline: 8px;
+}
+
 .groupMark {
 	color: var(--MI_THEME-accent);
 	font-size: .95em;

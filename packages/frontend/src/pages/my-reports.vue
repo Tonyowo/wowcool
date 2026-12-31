@@ -7,14 +7,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 <PageWithHeader>
 	<template #header>
 		<MkProfileHeader :class="frame.bar" :title="labels.reports" fallback="/my">
-			<button class="_button" :aria-label="i18n.ts.reload" :disabled="reports.fetching.value" @click="refresh()"><i class="ti ti-refresh" aria-hidden="true"></i></button>
+			<button class="_button" :aria-label="i18n.ts.reload" :disabled="locked" @click="refresh()"><i class="ti ti-refresh" aria-hidden="true"></i></button>
 		</MkProfileHeader>
 	</template>
 	<div :class="frame.body">
-		<div :class="$style.info"><i class="ti ti-report-search" aria-hidden="true"></i> {{ labels.reportHint }}</div>
+		<MkInfo v-if="offline" role="status">{{ i18n.ts._communityRecovery.offline }}</MkInfo>
+		<MkInfo v-else-if="reports.fetchNewerFailed.value" role="alert">
+			{{ i18n.ts._viewFeedback.failed }} <button class="_textButton" :disabled="locked" @click="refresh()">{{ i18n.ts.retry }}</button>
+		</MkInfo>
+		<div v-if="!reportId && reports.items.value.length" :class="$style.info"><i class="ti ti-report-search" aria-hidden="true"></i> {{ labels.reportHint }}</div>
 		<MkA v-if="reportId" class="_link" to="/my/reports">{{ i18n.ts._discipline.all }}</MkA>
-		<MkPagination :key="reportId" :paginator="reports">
-			<template #empty><MkResult type="empty" emptyIcon="ti-report-search" :text="labels.noReports"/></template>
+		<MkPagination :key="reportId" :paginator="reports" :refreshPage="refresh">
+			<template #empty>
+				<MkResult v-if="reportId" type="notFound" :text="guide.reportUnavailable"/>
+				<MkResult v-else type="empty" emptyIcon="ti-report-search" :text="labels.noReports"/>
+			</template>
 			<template #default="{ items }">
 				<div>
 					<details v-for="report in items" :key="report.id" :open="report.id === reportId" :class="$style.record">
@@ -38,15 +45,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<strong>{{ pulse.question }}</strong>
 								<small>{{ pulse.hint }}</small>
 								<div class="_buttons">
-									<MkButton v-for="value in [true, false]" :key="String(value)" rounded small :disabled="busy != null" :primary="selection(report) === value" :aria-pressed="selection(report) === value" @click="rate(report, value)">
+									<MkButton v-for="value in [true, false]" :key="String(value)" rounded small :disabled="locked" :primary="report.helpful === value" :aria-pressed="report.helpful === value" @click="rate(report, value)">
 										<i :class="value ? 'ti ti-check' : 'ti ti-message-circle'"></i> {{ value ? pulse.yes : pulse.no }}
 									</MkButton>
 								</div>
-								<div v-if="selection(report) != null" role="status">
+								<div v-if="report.helpful != null" role="status">
 									{{ pulse.thanks }}
-									<button class="_textButton" :disabled="busy != null" @click="rate(report, null)">{{ pulse.undo }}</button>
+									<button class="_textButton" :disabled="locked" @click="rate(report, null)">{{ pulse.undo }}</button>
 								</div>
-								<small v-if="failed === report.id" role="alert">{{ pulse.saveError }}</small>
+								<small v-if="!offline && failed === report.id" role="alert">
+									{{ guide.checkFeedback }} <button class="_textButton" :disabled="locked" @click="refresh()">{{ i18n.ts.reload }}</button>
+								</small>
 							</div>
 						</div>
 					</details>
@@ -58,8 +67,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, ref, markRaw, onActivated, onDeactivated } from 'vue';
+import { computed, ref, markRaw, onActivated, onDeactivated, onUnmounted, watch } from 'vue';
 import type { entities } from 'misskey-js';
+import MkInfo from '@/components/MkInfo.vue';
+import { useComposerOffline } from '@/composables/use-composer-offline.js';
+import { onAppResume } from '@/utility/app-resume.js';
 import MkButton from '@/components/MkButton.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import frame from './library/library.module.scss';
@@ -77,55 +89,98 @@ type Report = entities.IAbuseReportsResponse[number];
 const pulse = i18n.ts._communityPulse;
 const busy = ref<string | null>(null);
 const failed = ref('');
-const votes = ref(new Map<string, boolean | null>());
-
-function selection(report: Report) {
-	const key = report.id + ':' + report.reviewedAt;
-	return votes.value.has(key) ? votes.value.get(key) : report.helpful;
-}
+const offline = useComposerOffline();
+const guide = i18n.ts._communityGuide;
+const labels = i18n.ts._communityGrowth;
+const props = defineProps<{ reportId?: string }>();
+const reports = computed(() => markRaw(new Paginator('i/abuse-reports', {
+	limit: 10, params: { reportId: props.reportId }, canFetchDetection: 'limit', noPaging: !!props.reportId,
+})));
+const reading = computed(() => reports.value.fetching.value || reports.value.fetchingOlder.value);
+const locked = computed(() => offline.value || busy.value != null || reading.value);
+let inactive = false;
+let queued = false;
+watch(reports, () => { failed.value = ''; });
 
 async function rate(report: Report, helpful: boolean | null) {
-	if (busy.value || selection(report) === helpful) return;
+	if (locked.value || report.helpful === helpful) return;
+	const list = reports.value;
 	busy.value = report.id;
 	failed.value = '';
 	try {
 		await misskeyApi('i/report-feedback', { reportId: report.id, reviewedAt: report.reviewedAt, helpful }, undefined, AbortSignal.timeout?.(15000));
-		votes.value.set(report.id + ':' + report.reviewedAt, helpful);
+		list.updateItem(report.id, current => current.reviewedAt === report.reviewedAt ? { ...current, helpful } : current);
 	} catch {
-		failed.value = report.id;
+		// A lost acknowledgement may still mean the write succeeded. Never replay it.
+		const rows = offline.value ? null : await misskeyApi('i/abuse-reports', { reportId: report.id }).catch(() => null);
+		if (list !== reports.value) return;
+		const latest = rows?.find(row => row.id === report.id);
+		if (latest) list.updateItem(report.id, () => latest);
+		if (!latest || latest.helpful !== helpful || latest.reviewedAt !== report.reviewedAt) failed.value = report.id;
 	} finally {
 		busy.value = null;
+		if (queued) void refresh();
 	}
 }
 
-const labels = i18n.ts._communityGrowth;
-const props = defineProps<{ reportId?: string }>();
-const reports = computed(() => markRaw(new Paginator('i/abuse-reports', { limit: 10, params: { reportId: props.reportId } })));
-let inactive = false;
-
-function refresh() {
-	votes.value.clear();
-	failed.value = '';
-	void reports.value.reload();
+async function refresh() {
+	if (inactive || offline.value) return;
+	const list = reports.value;
+	if (busy.value || reading.value) {
+		queued = true;
+		return;
+	}
+	queued = false;
+	if (list.items.value.length <= 50) {
+		await list.init({ keepUntilSuccess: true, preservePages: true });
+	} else {
+		// The API caps pages at 50. Commit the batches together so failed reads
+		// never replace an open report with a partial first page.
+		const previous = list.items.value;
+		list.fetching.value = true;
+		try {
+			const rows: Report[] = [];
+			const oldest = previous.at(-1)!.id;
+			while (rows.length < previous.length + 50) {
+				const batch = await misskeyApi('i/abuse-reports', { untilId: rows.at(-1)?.id, limit: 50 });
+				if (list !== reports.value || inactive) return;
+				if (!Array.isArray(batch) || batch.some(row => !row?.id)) throw new Error('Invalid reports');
+				rows.push(...batch);
+				if (batch.length < 50 || rows.at(-1)!.id <= oldest) break;
+			}
+			const lastId = rows.at(-1)?.id;
+			if (lastId && lastId > oldest && rows.length >= previous.length + 50) throw new Error('Reports changed during refresh');
+			list.items.value = rows;
+			list.canFetchOlder.value = rows.length > 0 && rows.length % 50 === 0;
+			list.fetchNewerFailed.value = false;
+		} catch {
+			list.fetchNewerFailed.value = true;
+		} finally {
+			list.fetching.value = false;
+		}
+	}
+	if (reports.value === list && !list.error.value && !list.fetchNewerFailed.value) failed.value = '';
 }
 
+function resume() {
+	const list = reports.value;
+	if (!list.error.value) void refresh();
+}
+
+onUnmounted(onAppResume(resume));
 onDeactivated(() => { inactive = true; });
 onActivated(() => {
-	if (inactive) refresh();
+	if (!inactive) return;
 	inactive = false;
+	resume();
 });
-useGlobalEvent('abuseReportUpdated', async id => {
-	const list = reports.value;
-	if (inactive || !list.items.value.some(row => row.id === id)) return;
-	const rows = await misskeyApi('i/abuse-reports', { reportId: id }).catch(() => null);
-	const updated = rows?.[0];
-	if (!updated || updated.id !== id || list !== reports.value || inactive) return;
-	list.updateItem(id, current => current.reviewedAt && !updated.reviewedAt ? current : updated);
-	if (failed.value === id) failed.value = '';
+watch(reading, fetching => {
+	if (!fetching && queued) void refresh();
 });
-useGlobalEvent('abuseReportSubmitted', () => {
-	if (!inactive) refresh();
+useGlobalEvent('abuseReportUpdated', id => {
+	if (reports.value.items.value.some(row => row.id === id)) void refresh();
 });
+useGlobalEvent('abuseReportSubmitted', () => { void refresh(); });
 
 definePage(() => ({ title: labels.reports, icon: 'ti ti-report-search' }));
 </script>

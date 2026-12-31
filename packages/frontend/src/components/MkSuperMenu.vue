@@ -52,7 +52,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 	</template>
 	<template v-else>
-		<MkResult v-if="!searchResult.length" type="empty" :text="i18n.ts._communityPanel.none"/>
+		<MkResult v-if="!searchResult.length" type="empty" emptyIcon="ti-search" :text="i18n.ts._communityPanel.none"/>
 		<div v-for="item, index in searchResult" :key="resultPath(item)">
 			<MkA
 				:to="resultPath(item)"
@@ -61,7 +61,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			>
 				<span v-if="item.icon" class="icon"><i :class="item.icon" class="ti-fw"></i></span>
 				<span class="text">
-					<template v-if="item.isRoot">
+					<template v-if="!item.parentLabels.length">
 						{{ item.label }}
 					</template>
 					<template v-else>
@@ -132,7 +132,6 @@ type SearchResultItem = {
 	path: string;
 	label: string;
 	icon?: string;
-	isRoot: boolean;
 	parentLabels: string[];
 };
 
@@ -191,6 +190,7 @@ function resultPath(item: SearchResultItem): string {
 
 function execSearch(value: string) {
 	const newResult: SearchResultItem[] = [];
+	const shortcuts: SearchResultItem[] = [];
 
 	// Some control panel pages do not contain searchable fields.
 	const menuPaths = new Set<string>();
@@ -200,13 +200,14 @@ function execSearch(value: string) {
 			if (newResult.length >= maxSearchResult) break;
 			if (!('to' in item) || menuPaths.has(item.to) || !matchesMenuLabel(item.to, item.text, value)) continue;
 			menuPaths.add(item.to);
-			newResult.push({ path: item.to, label: item.text, icon: item.icon, parentLabels: [], isRoot: true });
+			const matches = compareStringIncludes(item.text, value) ? newResult : shortcuts;
+			matches.push({ path: item.to, label: item.text, icon: item.icon, parentLabels: [] });
 		}
 	}
 
 	const searchIndexItemById = searchIndexItemByIdComputed.value;
 	if (searchIndexItemById != null) {
-		const addSearchResult = (item: SearchIndexItem) => {
+		const addSearchResult = (item: SearchIndexItem, matches = newResult) => {
 			let path: string | undefined = item.path;
 			let icon: string | undefined = item.icon;
 			const parentLabels: string[] = [];
@@ -216,54 +217,51 @@ function execSearch(value: string) {
 				current = searchIndexItemById.get(current.parentId ?? '')) {
 				path ??= current.path;
 				icon ??= current.icon;
-				parentLabels.push(current.label);
+				if (current.label !== (parentLabels.at(-1) ?? item.label)) parentLabels.push(current.label);
 			}
 
 			if (!path || (item.parentId == null && menuPaths.has(path))) return;
 			const key = JSON.stringify([path, parentLabels, item.label]);
 			if (destinations.has(key)) return;
 			destinations.add(key);
-			newResult.push({
+			matches.push({
 				id: item.id,
 				path,
 				label: item.label,
 				parentLabels: parentLabels.toReversed(),
 				icon,
-				isRoot: item.parentId == null,
 			});
 		};
 
-		// label, keywords, texts の順に優先して表示
-
+		// Search visible labels before aliases. A nested field must not inherit all
+		// the aliases of its containing page.
 		const items = Array.from(searchIndexItemById.values());
-		const matchedIds = new Set<string>();
-
 		for (const item of items) {
 			if (newResult.length >= maxSearchResult) break;
-			if (matchedIds.has(item.id)) continue;
-			if (matchesMenuLabel(item.path, item.label, value)) {
+			if (compareStringIncludes(item.label, value)) {
 				addSearchResult(item);
-				matchedIds.add(item.id);
+			} else if (item.parentId == null && item.path && matchesMenuLabel(item.path, item.label, value)) {
+				addSearchResult(item, shortcuts);
 			}
 		}
 
-		for (const item of items) {
-			if (newResult.length >= maxSearchResult) break;
-			if (matchedIds.has(item.id)) continue;
-			if (item.keywords.some((x) => compareStringIncludes(x, value))) {
-				addSearchResult(item);
-				matchedIds.add(item.id);
+		if (!newResult.length && !shortcuts.length) {
+			for (const field of ['keywords', 'texts'] as const) {
+				for (const item of items) {
+					if (newResult.length >= maxSearchResult) break;
+					if (item[field].some(text => compareStringIncludes(text, value))) addSearchResult(item);
+				}
+				if (newResult.length) break;
 			}
 		}
+	}
 
-		for (const item of items) {
-			if (newResult.length >= maxSearchResult) break;
-			if (matchedIds.has(item.id)) continue;
-			if (item.texts.some((x) => compareStringIncludes(x, value))) {
-				addSearchResult(item);
-				matchedIds.add(item.id);
-			}
-		}
+	const paths = new Set(newResult.map(item => item.path));
+	for (const shortcut of shortcuts) {
+		if (newResult.length >= maxSearchResult) break;
+		if (paths.has(shortcut.path)) continue;
+		paths.add(shortcut.path);
+		newResult.push(shortcut);
 	}
 
 	return newResult;

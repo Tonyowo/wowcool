@@ -11986,6 +11986,30 @@ export interface Locale extends ILocale {
          */
         "publicTest": string;
         /**
+         * 不具合を報告する際は、ページ名、端末、操作手順をお知らせください。スクリーンショットの個人情報は隠してください。
+         */
+        "testHelp": string;
+        /**
+         * お困りのときは、お知らせや以下のよくある質問をご覧ください。画像を共有する前に個人情報を隠してください。
+         */
+        "testFallback": string;
+        /**
+         * 投稿できたか分からないときは？
+         */
+        "recoveryTitle": string;
+        /**
+         * 通信が戻ったら、まずプロフィールで投稿を確認してください。見つからなければ、同じ端末の下書きを確認してから再投稿してください。
+         */
+        "recoveryText": string;
+        /**
+         * この通報は表示できません。アカウントとリンクを確認してください。
+         */
+        "reportUnavailable": string;
+        /**
+         * 反映を確認できません。最新の結果を確認してから再度お試しください。
+         */
+        "checkFeedback": string;
+        /**
          * ライセンス
          */
         "openSourceLicense": string;
@@ -12030,7 +12054,7 @@ export interface Locale extends ILocale {
          */
         "safety": string;
         /**
-         * 投稿の「…」から通報できます。設定でアカウントやキーワードをミュートできます。
+         * 投稿の「…」から通報できます。通報履歴で結果を確認し、対応についてフィードバックできます。
          */
         "report": string;
     };

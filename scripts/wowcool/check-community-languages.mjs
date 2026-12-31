@@ -11,7 +11,7 @@ const read = file => readFileSync(file, 'utf8');
 const docs = JSON.parse(read('packages/frontend/src/utility/community-documents.json'));
 const direct = loadDirectLocales();
 const languages = ['zh-CN', 'zh-TW', 'en-US', 'ja-JP'];
-const keys = new Set(['_communityGuide.basedOnMisskey', '_communityGuide.publicTest', '_communityGuide.openSourceLicense']);
+const keys = new Set(Object.keys(direct['ja-JP']._communityGuide).map(key => '_communityGuide.' + key));
 const files = ['MkSignupDialog.rules', 'MkSignupDialog.form', 'MkSignin', 'MkSigninDialog', 'MkSignin.input', 'MkSignin.password', 'MkSignin.passkey', 'MkSignin.totp', 'MkForgotPassword.form', 'MkVisitorDashboard', '../pages/signup-complete', '../pages/verify-email', '../pages/reset-password'];
 for (const file of files) {
 	const source = read('packages/frontend/src/components/' + file + '.vue');

@@ -42,6 +42,31 @@ def run(*args, timeout=6):
                                    text=True, timeout=timeout).strip()
 
 
+def confirmed_switch(previous, row):
+    """Only discount one restart tied to this live PID and a completed deployment."""
+    if ('restarts' not in previous or row['restarts'] != previous['restarts'] + 1 or
+            not 0 < row['time'] - previous['time'] <= 600):
+        return False
+    try:
+        info = dict(x.split('=', 1) for x in run(
+            'systemctl', 'show', 'misskey', '--timestamp=unix',
+            '-p', 'MainPID,ActiveEnterTimestamp,WorkingDirectory,ActiveState,NRestarts').splitlines())
+        started = int(info['ActiveEnterTimestamp'].removeprefix('@'))
+        if (info['ActiveState'] != 'active' or int(info['MainPID']) <= 1 or
+                int(info['NRestarts']) != row['restarts'] or not previous['time'] < started <= row['time']):
+            return False
+        sha = (Path(info['WorkingDirectory']) / 'RELEASE_SHA').read_text().strip()
+        if not re.fullmatch('[0-9a-f]{40}', sha):
+            return False
+        release = OPS / sha[:10]
+        log = release / 'activation.log'
+        return (not (release / 'rollback.log').exists() and
+                started <= log.stat().st_mtime <= min(started + 120, row['time'] + 1) and
+                log.read_text().splitlines() == ['switched', 'ActiveState=active', f"live {info['MainPID']} {sha}"])
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+        return False
+
+
 def inspect_host(row, faults):
     now = row['time']
     disk = os.statvfs(HERE)
@@ -68,6 +93,9 @@ def inspect_host(row, faults):
                            if p.is_file() and not p.is_symlink()) // MIB
     path = HERE / 'health.json'
     prior = json.loads(path.read_bytes())['samples'] if path.exists() else []
+    if prior and confirmed_switch(prior[-1], row):
+        row['planned_restart'] = True
+
     def growth(start, end):
         def size(t):
             rows = [s for s in prior + [row] if abs(s['time'] - t) <= 330 and 'vault_mib' in s]
@@ -151,9 +179,13 @@ def receiver(host, row, faults):
 def advance(old, row, faults):
     samples = old['samples']
     now = row['time']
-    if 'restarts' in row and any(now - s['time'] < 1800 and
-            row['restarts'] > s.get('restarts', row['restarts']) for s in samples[-6:]):
-        faults.add('app-restart')
+    # Check each transition separately so a deployment cannot hide a nearby crash.
+    recent = [s for s in samples[-6:] + [row] if 'restarts' in s and now - s['time'] < 1800]
+    if 'restarts' in row:
+        for previous, current in zip(recent, recent[1:]):
+            if current['restarts'] - previous['restarts'] > int(current.get('planned_restart', False)):
+                faults.add('app-restart')
+                break
     # Remote check transitions are already debounced. Confirm network failures twice.
     pending = {k: old['pending'].get(k, 0) + 1 for k in sorted(faults)}
     active = sorted(k for k, n in pending.items() if n >= 2 or k not in

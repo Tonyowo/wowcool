@@ -73,14 +73,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkCreatorRow v-for="(item, index) in people" v-show="Math.floor(index / size) === page" :key="item.user.id + (item.note?.id ?? '')" :item="item"/>
 		</div>
 		<small v-else>{{ labels.noPeople }}</small>
-		<button v-if="step && people.length > size" type="button" class="_textButton" :class="$style.next" :aria-label="labels.next" :title="labels.next" @click="page = (page + 1) % Math.ceil(people.length / size)">
-			<i class="ti ti-refresh" aria-hidden="true"></i> {{ labels.next }}
-		</button>
-		<div v-if="step && $i?.notesCount === 0" :class="$style.first">
-			<small>{{ topics.length ? setup.firstTopicHint : setup.firstHint }}</small>
+		<div v-if="step && (people.length > size || $i?.notesCount === 0)" :class="$style.first">
+			<small v-if="$i?.notesCount === 0 && topics.length">{{ setup.firstTopicHint }}</small>
 			<div :class="$style.tags">
-				<button type="button" class="_button" data-testid="setup-first-post" @click="emit('compose')"><i class="_publishIcon" aria-hidden="true"></i> {{ setup.firstPost }}</button>
-				<button v-for="tag in postTopics" :key="tag" type="button" class="_button _nowrap" :aria-label="setup.firstPost + ' #' + discussionLabel(tag)" @click="emit('compose', tag)">#{{ discussionLabel(tag) }}</button>
+				<button v-if="people.length > size" type="button" class="_textButton" @click="page = (page + 1) % Math.ceil(people.length / size)">
+					<i class="ti ti-refresh" aria-hidden="true"></i> {{ labels.next }}
+				</button>
+				<template v-if="$i?.notesCount === 0">
+					<button type="button" class="_button" :class="$style.write" data-testid="setup-first-post" @click="emit('compose')"><i class="_publishIcon" aria-hidden="true"></i> {{ setup.firstPost }}</button>
+					<button v-for="tag in postTopics" :key="tag" type="button" class="_button _nowrap" :aria-label="setup.firstPost + ' #' + discussionLabel(tag)" @click="emit('compose', tag)">#{{ discussionLabel(tag) }}</button>
+				</template>
 			</div>
 		</div>
 	</div>
@@ -394,12 +396,6 @@ if (props.step === 'topics') {
 	position: relative;
 }
 
-.next {
-	display: block;
-	min-height: 36px;
-	margin: 0 auto;
-}
-
 .works {
 	display: grid;
 	grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -489,7 +485,7 @@ if (props.step === 'topics') {
 .first .tags {
 	justify-content: center;
 	padding-bottom: 0;
-	button:first-child {
+	button.write {
 		color: var(--MI_THEME-accent);
 		background: var(--MI_THEME-accentedBg);
 	}

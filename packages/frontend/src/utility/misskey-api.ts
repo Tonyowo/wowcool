@@ -39,6 +39,7 @@ export function misskeyApi<
 			endpoint.startsWith('notes/drafts/') || endpoint.startsWith('notes/favorites/') || endpoint === 'notes/state' ||
 			endpoint.startsWith('notes/reactions/') || endpoint === 'notes/create' || endpoint === 'notes/delete' ||
 			endpoint === 'notes/conversation' || endpoint === 'notes/replies' || endpoint === 'notes/replies-thread' ||
+			endpoint === 'announcements/show' || endpoint === 'i/abuse-reports' ||
 			endpoint === 'admin/meta' || endpoint === 'admin/update-meta' || endpoint === 'admin/captcha/current' ||
 			endpoint === 'i/update' || endpoint === 'i/webhooks/show' || endpoint === 'users/show' || endpoint === 'users/lists/list' ||
 			endpoint === 'chat/messages/user-timeline' || endpoint === 'chat/messages/room-timeline'
@@ -66,6 +67,9 @@ export function misskeyApi<
 					'unreadMentionConversations', 'invitations', 'myRequests', 'joiningRooms', 'ownedRooms', 'pendingRequests']
 					.every(key => Number.isSafeInteger(body?.[key]) && body[key] >= 0)) throw new Error('Invalid chat summary');
 				if (endpoint === 'notes/create' && !body?.createdNote?.id) throw new Error('Invalid post response');
+				if ((endpoint === 'i/report-feedback' || endpoint === 'users/report-abuse' || endpoint === 'i/read-announcement') && res.status !== 204) {
+					throw new Error('Missing confirmation');
+				}
 				if (endpoint === 'admin/update-meta' && res.status !== 204) throw new Error('Invalid settings confirmation');
 				if ((endpoint === 'chat/messages/create-to-user' || endpoint === 'chat/messages/create-to-room') && !validChatMessage(body)) {
 					throw new Error('Missing confirmation');

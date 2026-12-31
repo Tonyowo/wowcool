@@ -122,12 +122,17 @@ const emit = defineEmits<{
 const searchInput = ref<HTMLInputElement>();
 const searchQuery = ref(props.query);
 const hasConversations = ref(false);
+const historyStats = ref<ChatHistoryStats>();
 const searching = ref(false);
 const searchFailed = ref(false);
 const searchResults = ref<Misskey.entities.ChatMessage[]>([]);
 const groupSearchResults = ref<Misskey.entities.ChatRoom[]>([]);
 const currentFilter = ref<ChatConversationFilter>(props.filter);
 const searchMode = computed(() => searchQuery.value.trim().length > 0);
+defineExpose({
+	emptyHistory: computed(() => historyStats.value?.all === 0),
+	hasChoices: computed(() => hasConversations.value || (searchMode.value && (searchResults.value.length > 0 || groupSearchResults.value.length > 0))),
+});
 const filterItems: { value: ChatConversationFilter; label: string }[] = [{
 	value: 'all',
 	label: i18n.ts.all,
@@ -253,7 +258,6 @@ function triggerImmediateSearch() {
 	void runSearch();
 }
 
-const historyStats = ref<ChatHistoryStats>();
 const visibleFilters = computed(() => filterItems.filter(item => showChatFilter(item.value, currentFilter.value, historyStats.value)));
 
 function onEmptyAction() {

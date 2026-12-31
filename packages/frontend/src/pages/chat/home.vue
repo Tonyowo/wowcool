@@ -44,6 +44,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<KeepAlive>
 				<XHome
 					v-if="chatAvailable && tab === 'conversation'"
+					ref="conversations"
 					:filter="filter"
 					:query="q"
 					@unread="historyUnread = $event"
@@ -368,7 +369,12 @@ function returnToInbox() {
 	router.replace('/my/messages', { query: homeQuery(tab.value) });
 }
 
-defineExpose({ returnToInbox });
+const conversations = useTemplateRef('conversations');
+defineExpose({
+	returnToInbox,
+	emptyHistory: computed(() => conversations.value?.emptyHistory),
+	hasChoices: computed(() => conversations.value?.hasChoices),
+});
 
 function syncRoute() {
 	if (syncingRoute || !active) return;

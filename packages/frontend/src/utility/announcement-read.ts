@@ -28,7 +28,11 @@ export function noticePlacement(item: entities.Announcement) {
 
 export async function acknowledgeAnnouncement(target: entities.Announcement): Promise<boolean> {
 	const user = $i;
-	if (!user || pendingAnnouncementReads.has(target.id)) return false;
+	if (!user || pendingAnnouncementReads.has(target.id) || isAnnouncementRead(target)) return false;
+	if (window.navigator.onLine === false) {
+		os.toast(i18n.ts._communityRecovery.offline);
+		return false;
+	}
 	pendingAnnouncementReads.add(target.id);
 	try {
 		if (target.needConfirmationToRead) {

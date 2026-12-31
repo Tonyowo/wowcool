@@ -369,9 +369,9 @@ export async function mainBoot() {
 
 			main.on('unreadNotification', notification => {
 				if (!signals.unread(notification.id)) return;
-				const unreadNotificationsCount = ($i?.unreadNotificationsCount ?? 0) + 1;
+				const unreadNotificationsCount = notification.unreadCount ?? (($i?.unreadNotificationsCount ?? 0) + 1);
 				updateCurrentAccount({
-					hasUnreadNotification: true,
+					hasUnreadNotification: unreadNotificationsCount > 0,
 					unreadNotificationsCount,
 				});
 			});

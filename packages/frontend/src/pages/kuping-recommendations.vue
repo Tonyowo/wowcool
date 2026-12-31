@@ -4,14 +4,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<section v-if="failed || result?.categories.length" class="_panel _gaps_s" :class="$style.panel" :aria-busy="busy">
+<section v-if="failed || result?.categories.length" class="_panel _gaps_s" :class="[$style.panel, { [$style.compact]: !failed && !shown.length }]" :aria-busy="busy">
 	<header>
-		<h2><i class="ti ti-cards" aria-hidden="true"></i> {{ result?.cold ? kp.startHere : kp.forYou }}</h2>
+		<h2 v-if="failed || shown.length"><i class="ti ti-cards" aria-hidden="true"></i> {{ result?.cold ? kp.startHere : kp.forYou }}</h2>
 		<button v-if="!failed && result && distinct.length > size" class="_button" :disabled="busy" @click="next">
 			<i class="ti ti-arrows-shuffle" aria-hidden="true"></i> {{ kp.nextBatch }}
 		</button>
 		<button v-if="result && !failed" class="_button" :aria-label="kp.tune" :title="kp.tune" :aria-expanded="editing" @click="editing = !editing">
 			<i class="ti ti-adjustments" aria-hidden="true"></i> {{ kp.tune }}
+			<i v-if="!shown.length" class="ti" :class="editing ? 'ti-chevron-up' : 'ti-chevron-down'" aria-hidden="true"></i>
 		</button>
 	</header>
 	<div v-if="feedback" role="status" :class="$style.restore">
@@ -49,7 +50,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<button class="_button" :class="$style.feedback" :disabled="busy" :aria-label="fmt.pickFeedback({ title: item.title })" @click="menu($event, item)"><i class="ti ti-dots" aria-hidden="true"></i></button>
 			</div>
 		</div>
-		<small v-else>{{ kp.noPicks }}</small>
 	</template>
 </section>
 </template>
@@ -196,6 +196,11 @@ onActivated(() => {
 		gap: 6px;
 		> :first-child { margin-right: auto; }
 		button { flex: none; min-height: 38px; padding-inline: 5px; font-size: 14px; }
+	}
+	&.compact {
+		padding-block: 6px;
+		header button { width: 100%; }
+		header button i:last-child { margin-inline-start: auto; }
 	}
 	h2 { margin-block: 0; font-size: 1.14rem; }
 	header i { color: var(--MI_THEME-accent); }

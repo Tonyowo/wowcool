@@ -16,7 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			{{ labels.tagline }}
 			<small v-if="entrance">{{ labels.guestIntro }}</small>
 		</p>
-		<MkInfo :class="$style.registrationNotice">{{ instance.disableRegistration ? i18n.ts.invitationRequiredToRegister : i18n.ts._communityLayout.publicTestingNotice }}</MkInfo>
+		<MkInfo v-if="instance.disableRegistration || wowcoolVersion.includes('-')" :class="$style.registrationNotice">{{ instance.disableRegistration ? i18n.ts.invitationRequiredToRegister : i18n.ts._communityLayout.publicTestingNotice }}</MkInfo>
 		<div :class="$style.actions">
 			<MkButton primary full rounded data-testid="signup" @click="signup">{{ lang === 'en-US' ? i18n.ts.signup : labels.newAccount }}</MkButton>
 			<MkButton full rounded data-testid="signin" :class="$style.signin" @click="signin">{{ i18n.ts.login }}</MkButton>
@@ -74,6 +74,7 @@ import MkButton from '@/components/MkButton.vue';
 import MkStreamingNotesTimeline from '@/components/MkStreamingNotesTimeline.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import { signin, signup } from '@/utility/please-login.js';
+import { version as wowcoolVersion } from '../../../../wowcool.json';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
 

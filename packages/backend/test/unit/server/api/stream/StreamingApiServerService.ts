@@ -124,6 +124,25 @@ describe('StreamingApiServerService', () => {
 		await expectStillOpen(await connect('aliceToken'));
 	});
 
+	test('a proxy transport error disposes only the affected stream and allows resubscription', async () => {
+		credentials.set('aliceToken', [createUser('alice', 'aliceToken'), null]);
+		const listen = vi.fn((_events: EventEmitter, _connection: WebSocket.WebSocket) => {});
+		const dispose = vi.fn();
+		moduleRef.create.mockResolvedValueOnce({ init: vi.fn(), listen, dispose });
+		const first = await connect('aliceToken');
+		const other = await connect('aliceToken');
+		const closed = waitForClose(first);
+		const socket = listen.mock.calls[0][1];
+		socket.emit('error', Object.assign(new RangeError('proxy disconnected'), { code: 'WS_ERR_EXPECTED_MASK' }));
+		await closed;
+		await expectStillOpen(other);
+		expect(dispose).toHaveBeenCalledTimes(1);
+		const replacement = await connect('aliceToken');
+		const remaining = Promise.all([waitForClose(other), waitForClose(replacement)]);
+		publishInternalEvent('userChangeSuspendedState', { id: 'alice', isSuspended: true });
+		expect(await remaining).toEqual([1008, 1008]);
+	});
+
 	test('shutdown drains live sockets and detaches only its own listeners across restarts', async () => {
 		credentials.set('aliceToken', [createUser('alice', 'aliceToken'), null]);
 		const other = vi.fn();

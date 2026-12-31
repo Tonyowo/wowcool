@@ -774,7 +774,9 @@ export type Channels = {
                 unreadCount: number;
             }) => void;
             readAllNotifications: () => void;
-            unreadNotification: (payload: Notification_2) => void;
+            unreadNotification: (payload: Notification_2 & {
+                unreadCount?: number;
+            }) => void;
             notificationFlushed: () => void;
             unreadAntenna: (payload: Antenna) => void;
             newChatMessage: (payload: ChatMessage) => void;

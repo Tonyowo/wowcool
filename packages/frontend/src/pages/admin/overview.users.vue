@@ -33,11 +33,13 @@ const fetching = ref(true);
 const fetch = async () => {
 	if (!newUsers.value) fetching.value = true;
 	try {
-		newUsers.value = await misskeyApi('admin/show-users', {
-			limit: 6,
+		// Allow for the three reserved system accounts in the newest registrations.
+		const users = await misskeyApi('admin/show-users', {
+			limit: 9,
 			sort: '+createdAt',
 			origin: 'local',
 		});
+		newUsers.value = users.filter(user => !['system.actor', 'system.relay', 'system.proxy'].includes(user.username)).slice(0, 6);
 	} catch {
 		newUsers.value = null;
 	} finally {

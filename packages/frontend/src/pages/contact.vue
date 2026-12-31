@@ -8,6 +8,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div :class="tools.page">
 		<div class="_gaps_m">
 			<section :class="$style.guide">
+				<div :class="$style.resources">
+					<template v-if="wowcoolVersion.includes('-')">
+						<strong><i class="ti ti-info-circle" aria-hidden="true"></i> {{ guide.publicTest }}</strong>
+						<p>{{ contact.email || contact.feedback || contact.inquiry ? guide.testHelp : guide.testFallback }}</p>
+					</template>
+					<div :class="$style.links">
+						<MkA class="_link" to="/announcements">{{ guide.news }}</MkA>
+						<MkA v-if="instance.serverRules.length" class="_link" to="/about#rules">{{ i18n.ts.serverRules }}</MkA>
+					</div>
+				</div>
 				<details v-for="item in questions" :key="item.title">
 					<summary>{{ item.title }}<i class="ti ti-chevron-down" aria-hidden="true"></i></summary>
 					<p>{{ item.answer }}</p>
@@ -52,6 +62,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import tools from './tools.module.scss';
 import { computed, ref } from 'vue';
+import { version as wowcoolVersion } from '../../../../wowcool.json';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
 import { definePage } from '@/page.js';
@@ -84,6 +95,9 @@ const questions = [
 	] },
 	{ title: guide.find, answer: guide.records, links: [
 		{ title: i18n.ts._communityProfile.saved, to: '/my/favorites' },
+		{ title: i18n.ts._communityProfile.drafts, to: '/my/drafts' },
+	] },
+	{ title: guide.recoveryTitle, answer: guide.recoveryText, links: [
 		{ title: i18n.ts._communityProfile.drafts, to: '/my/drafts' },
 	] },
 	{ title: guide.safety, answer: guide.report, links: [
@@ -127,6 +141,14 @@ definePage(() => ({
 	summary::-webkit-details-marker { display: none; }
 	details[open] summary i { transform: rotate(180deg); }
 	p { margin: 0; padding-bottom: 12px; line-height: 1.75; }
+}
+
+.resources {
+	padding-top: 12px;
+	border-bottom: 1px solid var(--MI_THEME-divider);
+
+	strong { display: block; margin: 4px 0 8px; }
+	p { padding-bottom: 0; }
 }
 
 .links {

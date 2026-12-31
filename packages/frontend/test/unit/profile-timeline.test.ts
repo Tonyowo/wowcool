@@ -7,10 +7,13 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { cleanup, render, within } from '@testing-library/vue';
 import { defineComponent, h, ref } from 'vue';
 import type { entities } from 'misskey-js';
+import { globalEvents } from '@/events.js';
 import Timeline from '@/pages/user/index.timeline.vue';
 import { useReadingPosition } from '@/composables/use-reading-position.js';
 
 const api = vi.hoisted(() => vi.fn());
+vi.mock('@/i.js', () => ({ $i: { id: 'alice' } }));
+vi.mock('@/os.js', () => ({ post: vi.fn() }));
 vi.mock('@/instance.js', () => ({ instance: { federation: 'none' } }));
 vi.mock('@/components/MkTab.vue', () => ({ default: {} }));
 vi.mock('@/components/MkNotesTimeline.vue', () => ({ default: {
@@ -81,4 +84,20 @@ test('removes a third-party restricted reply before retrying offline without cle
 	expect(api).toHaveBeenCalledTimes(2);
 	timeline.value!.refreshRestrictedReplies();
 	expect(api).toHaveBeenCalledTimes(2);
+});
+
+test('publishing refreshes the current account timeline only for matching posts', async () => {
+	const { button, unmount } = await mount('alice');
+	const send = (userId: string, replyId?: string) => globalEvents.emit('notePosted', { userId, replyId } as entities.Note);
+	send('bob');
+	send('alice', 'reply');
+	expect(api).toHaveBeenCalledTimes(1);
+	api.mockResolvedValueOnce([{ id: '43' }, { id: '42' }]);
+	send('alice');
+	await vi.waitFor(() => expect(button.textContent).toBe('2'));
+	expect(api).toHaveBeenCalledTimes(2);
+	unmount();
+	await mount('bob');
+	send('alice');
+	expect(api).toHaveBeenCalledTimes(3);
 });

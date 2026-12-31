@@ -114,3 +114,24 @@ test('repeated anchors with the same path and breadcrumb get one menu result', a
 	await fireEvent.input(input, { target: { value: 'Mail host' } });
 	expect(page.getAllByText('Mail host', { exact: false }).filter(item => !item.closest('[role=status]'))).toHaveLength(1);
 });
+
+test('an exact field is reached before a page alias and duplicate nested labels collapse', async () => {
+	const def = [{ title: 'Settings', items: [
+		{ to: '/settings/other', text: '数据与备份', active: false },
+		{ to: '/settings/security', text: '账号安全', active: false },
+	] }];
+	const base = { keywords: [], texts: [] };
+	const page = render(MkSuperMenu, { global, props: { def, searchIndex: [
+		{ ...base, id: 'security', path: '/settings/security', label: '账号安全' },
+		{ ...base, id: 'password', parentId: 'security', label: '修改密码' },
+		{ ...base, id: 'repeat', parentId: 'password', label: '修改密码' },
+		{ ...base, id: 'profiles', path: '/settings/profiles', label: '设置备份与恢复' },
+	] } });
+	const input = page.getByRole('searchbox');
+	for (const [query, target] of [['密码', '/settings/security#password'], ['恢复设置', '/settings/profiles#profiles']]) {
+		await fireEvent.update(input, query);
+		expect(page.getAllByRole('link')).toHaveLength(1);
+		await fireEvent.keyDown(input, { key: 'Enter' });
+		expect(navigate).toHaveBeenLastCalledWith(target);
+	}
+});

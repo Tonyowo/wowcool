@@ -79,7 +79,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div class="_selectable" :class="$style.copy"><Mfm :text="announcement.text"/></div>
 			<small v-if="announcement.updatedAt">{{ i18n.ts.updatedAt }} · <MkTime :time="announcement.updatedAt" mode="absolute"/></small>
 			<footer>
-				<MkA to="/announcements#past"><i class="ti ti-archive" aria-hidden="true"></i> {{ i18n.ts.pastAnnouncements }}</MkA>
+				<MkA to="/contact"><i class="ti ti-help-circle" aria-hidden="true"></i> {{ i18n.ts._communityGuide.help }}</MkA>
 				<MkButton v-if="$i && !announcement.silence && !isAnnouncementRead(announcement)" primary rounded :disabled="pendingAnnouncementReads.has(announcement.id)" @click="read(announcement)"><i class="ti ti-check" aria-hidden="true"></i> {{ i18n.ts._communityGuide.markRead }}</MkButton>
 			</footer>
 		</article>
@@ -91,7 +91,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import XDiscoveryCover from './discovery-cover.vue';
-import { ref, computed, watch } from 'vue';
+import { ref, computed, watch, onActivated, onDeactivated, onUnmounted } from 'vue';
+import { onAppResume } from '@/utility/app-resume.js';
 import * as Misskey from 'misskey-js';
 import XAlbum from './event-album.vue';
 import XEventEpisode from './event-episode.vue';
@@ -211,6 +212,16 @@ async function read(target: Misskey.entities.Announcement) {
 	if (!await acknowledgeAnnouncement(target)) return;
 	target.isRead = true;
 }
+
+let isCurrentPage = true;
+onDeactivated(() => { isCurrentPage = false; });
+onActivated(() => {
+	if (!isCurrentPage && error.value && navigator.onLine !== false) _fetch_();
+	isCurrentPage = true;
+});
+onUnmounted(onAppResume(() => {
+	if (isCurrentPage && error.value) _fetch_();
+}));
 
 watch(() => path.value, _fetch_, { immediate: true });
 

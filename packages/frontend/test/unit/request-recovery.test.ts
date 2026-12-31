@@ -122,3 +122,13 @@ test('invalid inbox responses cannot mark chats read or replace cached history',
 	await expect(misskeyApi('chat/history', { room: true })).rejects.toThrow('Invalid chat timeline');
 	await expect(misskeyApi('chat/history', { room: false })).resolves.toEqual([]);
 });
+
+test.each(['i/read-announcement', 'i/report-feedback', 'users/report-abuse'] as const)('%s needs a real write confirmation', async endpoint => {
+	const fetch = vi.fn().mockResolvedValueOnce(Response.json({})).mockResolvedValueOnce(new Response(null, { status: 204 }));
+	vi.stubGlobal('fetch', fetch);
+	const payload = { announcementId: 'a', reportId: 'r', helpful: true, reviewedAt: null, userId: 'u', comment: 'test' };
+	await expect(misskeyApi(endpoint, payload)).rejects.toThrow('Missing confirmation');
+	expect(fetch).toHaveBeenCalledOnce();
+	await misskeyApi(endpoint, payload);
+	expect(fetch).toHaveBeenCalledTimes(2);
+});

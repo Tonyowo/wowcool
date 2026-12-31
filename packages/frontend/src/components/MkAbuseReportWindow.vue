@@ -57,7 +57,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<input v-model="alsoHide" type="checkbox" :disabled="sending"/>
 					<span>{{ i18n.ts._postTools.alsoHide }}<small>{{ labels.scope }}</small></span>
 				</label>
-				<MkButton primary full large rounded :disabled="!valid || sending" @click="send">{{ sending ? labels.sending : labels.submit }}</MkButton>
+				<small v-if="offline" role="status">{{ i18n.ts._communityRecovery.offline }}</small>
+				<MkButton primary full large rounded :disabled="!valid || sending || offline" @click="send">{{ sending ? labels.sending : labels.submit }}</MkButton>
 			</template>
 		</div>
 	</section>
@@ -82,6 +83,7 @@ import { hideTemporarily } from '@/utility/hide-actions.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { globalEvents } from '@/events.js';
 import { mainRouter } from '@/router.js';
+import { useComposerOffline } from '@/composables/use-composer-offline.js';
 import { i18n } from '@/i18n.js';
 
 const props = defineProps<{
@@ -133,6 +135,7 @@ const account = Misskey.acct.toString(props.user);
 const links = evidenceLinks(evidence, url, userPage(props.user));
 const details = ref('');
 const reason = ref<ReportReason>();
+const offline = useComposerOffline();
 const sending = ref(false);
 const alsoHide = ref(false);
 const sent = ref(false);
@@ -166,7 +169,7 @@ function showReports() {
 }
 
 async function send() {
-	if (confirming.value || sending.value || sent.value || !valid.value) return;
+	if (confirming.value || sending.value || sent.value || offline.value || !valid.value) return;
 	sending.value = true;
 	failed.value = false;
 	const controller = new AbortController();

@@ -61,7 +61,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<template #label>{{ labels.reporterSource }}</template>
 				</MkSelect>
 			</div>
-			<small :class="$style.hint">{{ labels.rules }}</small>
+			<small v-if="expanded || paginator.items.value.length" :class="$style.hint">{{ labels.rules }}</small>
 		</div>
 
 		<MkPagination :paginator="paginator">

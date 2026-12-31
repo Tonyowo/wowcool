@@ -117,3 +117,12 @@ test('an empty rules list has no disclosure button', () => {
 	site.serverRules = [];
 	expect(overview().queryByRole('button', { name: i18n.ts.serverRules })).toBeNull();
 });
+
+test('the help link opens rules and returning to overview closes them', async () => {
+	const view = overview();
+	await view.rerender({ showRules: true });
+	expect(view.getByRole('button', { name: i18n.ts.serverRules }).getAttribute('aria-expanded')).toBe('true');
+	expect(view.getAllByRole('listitem')).toHaveLength(2);
+	await view.rerender({ showRules: false });
+	expect(view.queryByRole('list')).toBeNull();
+});

@@ -23,7 +23,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			{{ i18n.ts._communityGuide.news }}
 		</FormLink>
 		<FormLink to="/contact">
-			<template #icon><i class="ti ti-mail" aria-hidden="true"></i></template>
+			<template #icon><i class="ti ti-help-circle" aria-hidden="true"></i></template>
 			{{ i18n.ts._communityGuide.help }}
 		</FormLink>
 
@@ -74,7 +74,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, ref, useId } from 'vue';
+import { computed, ref, useId, watch } from 'vue';
 import { host, version as upstreamVersion } from '@@/js/config.js';
 import { i18n } from '@/i18n.js';
 import { localizedRules, policyUrl } from '@/utility/community-copy.js';
@@ -85,7 +85,9 @@ import FormLink from '@/components/form/link.vue';
 import MkInfo from '@/components/MkInfo.vue';
 
 const rulesId = useId();
-const rulesOpen = ref(false);
+const props = defineProps<{ showRules?: boolean }>();
+const rulesOpen = ref(!!props.showRules);
+watch(() => props.showRules, open => { rulesOpen.value = !!open; });
 const siteName = computed(() => {
 	const name = instance.name ?? host;
 	if (/^哇酷\s*wowcool$/i.test(name)) return '哇酷 wowcool';

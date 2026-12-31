@@ -542,7 +542,8 @@ describe('community consistency with PostgreSQL transactions', () => {
 		await allSettled();
 		await allSettled();
 		expect(stream).toHaveBeenCalledWith(recipient.id, 'notification', expect.objectContaining({ type: 'follow' }));
-		expect(stream).toHaveBeenCalledWith(recipient.id, 'unreadNotification', expect.objectContaining({ type: 'follow' }));
+		expect(stream).toHaveBeenCalledWith(recipient.id, 'unreadNotification', expect.objectContaining({ type: 'follow', unreadCount: 2 }));
+		expect(stream).toHaveBeenCalledWith(recipient.id, 'unreadNotification', expect.objectContaining({ type: 'login', unreadCount: 2 }));
 		expect(push).toHaveBeenCalledOnce();
 		expect(push).toHaveBeenCalledWith(recipient.id, 'notification', expect.objectContaining({ type: 'login' }));
 		expect(send).not.toHaveBeenCalled();

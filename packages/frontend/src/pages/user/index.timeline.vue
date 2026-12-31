@@ -19,7 +19,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</MkTab>
 	</template>
 	<div ref="rootEl">
-		<MkNotesTimeline :key="tab === 'featured' ? 'featured' : 'notes'" :noGap="!local" :homeCard="local" :withControl="!local || withControl" :paginator="paginator" :pullToRefresh="false" :class="$style.tl"/>
+		<MkNotesTimeline :key="tab === 'featured' ? 'featured' : 'notes'" :noGap="!local" :homeCard="local" :withControl="!local || withControl" :paginator="paginator" :pullToRefresh="false" :class="$style.tl">
+			<template v-if="firstPost" #empty>
+				<MkResult type="empty" emptyIcon="ti-message-circle" :text="i18n.ts._communityLayout.firstHint">
+					<button type="button" class="_button _link" @click="os.post({}, $event.currentTarget)"><i class="_publishIcon" aria-hidden="true"></i> {{ i18n.ts._communityLayout.firstPost }}</button>
+				</MkResult>
+			</template>
+		</MkNotesTimeline>
 	</div>
 </MkStickyContainer>
 </template>
@@ -31,6 +37,9 @@ import { useLibraryFilters } from '../library/filters.js';
 import MkNotesTimeline from '@/components/MkNotesTimeline.vue';
 import MkTab from '@/components/MkTab.vue';
 import { useReadingPosition } from '@/composables/use-reading-position.js';
+import { useGlobalEvent } from '@/events.js';
+import { $i } from '@/i.js';
+import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
 import { dependsOnRelationship, needsAccessRefresh } from '@/utility/community-history.js';
@@ -69,8 +78,20 @@ const notesPaginator = markRaw(new Paginator('users/notes', {
 const paginator = computed(() => tab.value === 'featured' ? featuredPaginator : notesPaginator);
 useLibraryFilters(paginator, computed(() => !local.value || !!props.withControl));
 
+const rootEl = useTemplateRef('rootEl');
+const ownFeed = computed(() => $i?.id === userId.value && tab.value === 'all' && !props.withControl &&
+	notesPaginator.initialDate == null && !notesPaginator.searchQuery.value && notesPaginator.order.value === 'newest');
+const firstPost = computed(() => ownFeed.value && !props.view && props.user.notesCount === 0);
+
+useGlobalEvent('notePosted', note => {
+	if (!ownFeed.value || note?.userId !== userId.value || !rootEl.value?.isConnected) return;
+	if (local.value && !!note.replyId !== (props.view === 'replies')) return;
+	// Reapply server visibility and profile filters without replacing a longer reading session.
+	if (notesPaginator.items.value.length <= 10) void notesPaginator.init({ keepUntilSuccess: true });
+});
+
 // The profile can be recreated on back, before the async list has reached its old height.
-useReadingPosition(useTemplateRef('rootEl'), () => {
+useReadingPosition(rootEl, () => {
 	const list = paginator.value;
 	if (list.initialDate != null || list.order.value !== 'newest') return undefined;
 	return JSON.stringify([props.user.id, props.view ?? 'posts', tab.value]);
