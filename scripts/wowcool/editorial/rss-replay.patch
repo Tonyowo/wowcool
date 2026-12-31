@@ -1,0 +1,13 @@
+--- a/collect.py
++++ b/collect.py
+@@ -108,6 +108,10 @@
+     with db:
+         if rows is not None:
+             for link, title, published in rows:
++                # A feed usually repeats the same URLs. Skip the 48h title scan on replays.
++                # INSERT OR IGNORE below remains the arbiter for concurrent writers.
++                if initialized and db.execute("SELECT 1 FROM candidate WHERE url=?", (link,)).fetchone():
++                    continue
+                 values = (link, src["id"], src["desk"], src["trust"], title, published, now,
+                           classify(db,src,title,now) if initialized else "baseline")
+                 ins = db.execute("INSERT OR IGNORE INTO candidate VALUES (?,?,?,?,?,?,?,?)", values)

@@ -52,7 +52,7 @@ describe('StreamingApiServerService', () => {
 			registerRequestByContextId: vi.fn(),
 			create: vi.fn(async () => ({
 				init: async () => {},
-				listen: async () => {},
+				listen: () => {},
 				dispose: () => {},
 			})),
 		};
@@ -116,6 +116,29 @@ describe('StreamingApiServerService', () => {
 		await new Promise(resolve => setTimeout(resolve, 100));
 		expect(client.readyState).toBe(WebSocket.WebSocket.OPEN);
 	}
+
+	test('a failed initial cache fetch rejects the upgrade and permits a retry', async () => {
+		credentials.set('aliceToken', [createUser('alice', 'aliceToken'), null]);
+		moduleRef.create.mockResolvedValueOnce({ init: vi.fn().mockRejectedValue(new Error('unavailable')) });
+		await expect(connect('aliceToken')).rejects.toThrow('503');
+		await expectStillOpen(await connect('aliceToken'));
+	});
+
+	test('shutdown drains live sockets and detaches only its own listeners across restarts', async () => {
+		credentials.set('aliceToken', [createUser('alice', 'aliceToken'), null]);
+		const other = vi.fn();
+		redisForSub.on('message', other);
+		for (let i = 0; i < 2; i++) {
+			const client = await connect('aliceToken');
+			const closed = waitForClose(client);
+			expect(redisForSub.listenerCount('message')).toBe(2);
+			await Promise.all([service.detach(), service.detach()]);
+			expect(await closed).toBe(1001);
+			expect(redisForSub.listeners('message')).toEqual([other]);
+			expect(server.listenerCount('upgrade')).toBe(0);
+			if (i === 0) service.attach(server);
+		}
+	});
 
 	test('closes all connections of a user when the user is suspended', async () => {
 		const alice = createUser('alice', 'aliceToken');

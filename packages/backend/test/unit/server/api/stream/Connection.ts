@@ -131,7 +131,7 @@ describe('Connection credential revalidation', () => {
 		vi.useRealTimers();
 	});
 
-	async function connect(request: ConnectionRequest) {
+	async function prepare(request: ConnectionRequest) {
 		const cache = <T>(value: T) => ({ fetch: vi.fn(async () => value) });
 		const connection = new Connection(
 			mock<ModuleRef>(),
@@ -151,11 +151,48 @@ describe('Connection credential revalidation', () => {
 			request,
 		);
 		connections.push(connection);
-		const ws = mock<WebSocket>({ readyState: WebSocket.OPEN, bufferedAmount: 0 });
 		await connection.init();
+		return connection;
+	}
+
+	async function connect(request: ConnectionRequest) {
+		const connection = await prepare(request);
+		const ws = mock<WebSocket>({ readyState: WebSocket.OPEN, bufferedAmount: 0 });
 		await connection.listen(new EventEmitter(), ws);
 		return ws;
 	}
+
+	test('an abandoned upgrade leaves no periodic work', async () => {
+		const connection = await prepare({ user: mock<MiUser>({ id: 'alice' }), token: null, credential: 'aliceToken' });
+		const fetch = vi.spyOn(connection, 'fetch');
+		await vi.advanceTimersByTimeAsync(CREDENTIAL_REVALIDATION_DELAY * 2);
+		expect(fetch).not.toHaveBeenCalled();
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	test('slow visibility refreshes never overlap or resume after close', async () => {
+		const ws = await connect({ user: mock<MiUser>({ id: 'alice' }), token: null });
+		const connection = connections.at(-1)!;
+		let finish!: () => void;
+		const fetch = vi.spyOn(connection, 'fetch').mockImplementationOnce(() => new Promise<void>(resolve => {
+			finish = resolve;
+		}));
+		await vi.advanceTimersByTimeAsync(35000);
+		expect(fetch).toHaveBeenCalledOnce();
+		connection.dispose();
+		finish();
+		await vi.advanceTimersByTimeAsync(20000);
+		expect(fetch).toHaveBeenCalledOnce();
+		expect(ws.close).not.toHaveBeenCalled();
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	test('a visibility refresh failure closes the stale stream', async () => {
+		const ws = await connect({ user: mock<MiUser>({ id: 'alice' }), token: null });
+		vi.spyOn(connections.at(-1)!, 'fetch').mockRejectedValueOnce(new Error('unavailable'));
+		await vi.advanceTimersByTimeAsync(10000);
+		expect(ws.close).toHaveBeenCalledWith(1011);
+	});
 
 	test('closes the connection when the credential is no longer valid', async () => {
 		isCredentialValid.mockResolvedValue(false);

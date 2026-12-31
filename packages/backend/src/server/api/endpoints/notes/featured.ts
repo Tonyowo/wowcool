@@ -128,14 +128,14 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				AND prior.id < note.id AND prior.visibility = 'public' AND prior."channelId" IS NULL
 				AND prior."replyId" IS NULL AND prior."renoteId" IS NULL)`, 'first')
 			.where('note.id > :since AND note.userId <> :viewer', { since: this.idService.gen(now - 7 * 86400000), viewer: viewer.id })
-			.andWhere("note.visibility = 'public' AND note.userHost IS NULL AND note.channelId IS NULL")
+			.andWhere("note.visibility = 'public' AND note.channelId IS NULL")
 			.andWhere("note.replyId IS NULL AND note.renoteId IS NULL AND note.cw IS NULL AND note.replyVisibleContents = '[]'::jsonb")
 			.andWhere('user.isExplorable AND NOT user.isLocked AND NOT user.isBot AND NOT user.isSuspended AND NOT user.isDeleted')
 			.andWhere("\"user\".\"verification\"->>'kind' IS DISTINCT FROM 'official'")
 			.andWhere('user.makeNotesHiddenBefore IS NULL AND user.makeNotesFollowersOnlyBefore IS NULL')
 			.andWhere('NOT EXISTS (SELECT 1 FROM drive_file f WHERE f.id = ANY(note."fileIds") AND f."isSensitive")')
 			.orderBy('note.id', 'DESC').limit(200);
-		this.queryService.restrictDiscoveryNotes(query);
+		this.queryService.restrictDiscoveryNotes(query, { localOnly: true });
 		this.queryService.generateMutedUserQueryForNotes(query, viewer);
 		this.queryService.generateMutedNoteThreadQuery(query, viewer);
 		this.queryService.generateBlockedUserQueryForNotes(query, viewer);
@@ -238,11 +238,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				.leftJoinAndSelect('renote.user', 'renoteUser')
 				.leftJoinAndSelect('note.channel', 'channel');
 
-			this.queryService.restrictDiscoveryNotes(query);
+			this.queryService.restrictDiscoveryNotes(query, { localOnly: !ps.channelId, visitor: me == null });
 			this.queryService.generateVisibilityQuery(query, me);
 			query.andWhere('user.isDeleted = FALSE');
 			if (!ps.channelId) {
-				query.andWhere("note.visibility = 'public' AND note.channelId IS NULL AND note.replyId IS NULL AND note.userHost IS NULL");
+				query.andWhere("note.visibility = 'public' AND note.channelId IS NULL AND note.replyId IS NULL");
 				if (ps.period || ps.discussions) {
 					query.andWhere('note.renoteId IS NULL');
 					if (me) {
@@ -258,7 +258,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			this.queryService.generateBlockedHostQueryForNote(query);
 			this.queryService.generateSuspendedUserQueryForNote(query);
-			if (me == null) this.queryService.generateUgcVisibilityQueryForVisitor(query);
 
 			const notes = (await query.getMany()).filter(note => {
 				if (!ps.period && ps.community && !ps.channelId && !this.globalNotesRankingCache.includes(note.id)) {

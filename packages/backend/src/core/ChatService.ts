@@ -10,6 +10,7 @@ import * as mfm from 'mfm-js';
 import * as Redis from 'ioredis';
 import { Brackets, EntityManager, EntityNotFoundError, In, IsNull, MoreThan, QueryFailedError } from 'typeorm';
 import { DI } from '@/di-symbols.js';
+import Logger from '@/logger.js';
 import type { Config } from '@/config.js';
 import { QueueService } from '@/core/QueueService.js';
 import { IdService } from '@/core/IdService.js';
@@ -42,6 +43,7 @@ import { extractMentions } from '@/misc/extract-mentions.js';
 
 export class ChatMessageAccessError extends Error {}
 
+const logger = new Logger('chat');
 const DEFAULT_ROOM_MAX_MEMBERS = 50;
 const DEFAULT_INVITATION_EXPIRATION_MS = 1000 * 60 * 60 * 24 * 7;
 const ROOM_INVITE_LINK_CODE_LENGTH = 12;
@@ -57,15 +59,19 @@ const recordUnread = `
 		local previous = redis.call('GET', key)
 		if not previous then
 			redis.call('UNLINK', tail)
+			redis.call('ZADD', tail, 0, ARGV[2])
 		else
-			redis.call('ZADD', tail, 0, previous)
+			-- Include the previous marker even when upgrading from a marker-only key.
+			redis.call('ZADD', tail, 0, previous, 0, ARGV[2])
 		end
-		redis.call('ZADD', tail, 0, ARGV[2])
 		redis.call('SET', key, redis.call('ZREVRANGE', tail, 0, 0)[1])
 	end
-	track(KEYS[2], KEYS[3])
-	if KEYS[4] then track(KEYS[4], KEYS[5]) end
-	redis.call('SADD', KEYS[1], ARGV[1])
+	local stride = tonumber(ARGV[3]) or 3
+	for i = 1, #KEYS, stride do
+		track(KEYS[i+1], KEYS[i+2])
+		if stride == 5 then track(KEYS[i+3], KEYS[i+4]) end
+		redis.call('SADD', KEYS[i], ARGV[1])
+	end
 `;
 
 const forgetUnread = `
@@ -406,8 +412,8 @@ export class ChatService implements OnApplicationShutdown {
 
 				const packedMessageForTo = await this.chatEntityService.packMessageDetailed(inserted, toUser);
 				this.globalEventService.publishMainStream(toUser.id, 'newChatMessage', packedMessageForTo);
-				this.pushNotificationService.pushNotification(toUser.id, 'newChatMessage', packedMessageForTo);
-			}, () => { /* aborted, ignore it */ });
+				await this.pushNotificationService.pushNotification(toUser.id, 'newChatMessage', packedMessageForTo);
+			}, () => { /* aborted, ignore it */ }).catch(() => logger.warn('Unable to check delayed chat notification'));
 		}
 
 		return packedMessage;
@@ -455,6 +461,8 @@ export class ChatService implements OnApplicationShutdown {
 		clientMessageId?: string;
 		replyId?: string;
 	}): Promise<Packed<'ChatMessageLiteForRoom'>> {
+		const mentionAll = this.textMentionsAllMembers(params.text);
+		const lookupMentions = !mentionAll && !!params.text?.includes('@');
 		const memberships: {
 			userId: MiUser['id'];
 			user: MiUser | null;
@@ -463,7 +471,11 @@ export class ChatService implements OnApplicationShutdown {
 			isSpeakMuted: boolean;
 		}[] = (await this.chatRoomMembershipsRepository.find({
 			where: { roomId: toRoom.id },
-			relations: { user: true },
+			select: {
+				userId: true, role: true, isMuted: true, speakMutedUntil: true, speakMutedById: true,
+				...(lookupMentions ? { user: { id: true, username: true, host: true } } : {}),
+			},
+			relations: { user: lookupMentions },
 		})).map(m => ({
 			userId: m.userId,
 			user: m.user,
@@ -488,11 +500,10 @@ export class ChatService implements OnApplicationShutdown {
 		}
 
 		const membershipsOtherThanMe = memberships.filter(member => member.userId !== fromUser.id);
-		const mentionAll = this.textMentionsAllMembers(params.text);
 		if (mentionAll && !this.canMentionAll(memberships, fromUser.id)) {
 			throw new Error('mention all is forbidden');
 		}
-		const mentionIds = mentionAll ? [] : this.resolveRoomMentionIds(params.text, memberships, fromUser).filter(id => id !== fromUser.id);
+		const mentionIds = !lookupMentions ? [] : this.resolveRoomMentionIds(params.text, memberships, fromUser).filter(id => id !== fromUser.id);
 		const mentionTargetIds = new Set(mentionAll ? membershipsOtherThanMe.map(member => member.userId) : mentionIds);
 
 		const message = {
@@ -514,45 +525,53 @@ export class ChatService implements OnApplicationShutdown {
 		const packedMessage = await this.chatEntityService.packMessageLiteForRoom(inserted);
 
 		const redisPipeline = this.redisClient.pipeline();
-		for (const membership of membershipsOtherThanMe) {
-			const isMentionTarget = mentionTargetIds.has(membership.userId);
-			if (membership.isMuted && !isMentionTarget) continue;
-
-			const keys = this.unreadKeys(membership.userId, this.getRoomUnreadMarkerKey(membership.userId, toRoom.id),
-				isMentionTarget ? this.getRoomMentionUnreadMarkerKey(membership.userId, toRoom.id) : undefined);
-			redisPipeline.eval(recordUnread, keys.length, ...keys, `room:${toRoom.id}`, message.id);
+		// Bound each Lua invocation so a large room does not monopolize Redis.
+		const recipients: string[] = [];
+		const regular: string[] = [];
+		const mentions: string[] = [];
+		const enqueue = (keys: string[], stride: number) => {
+			if (!keys.length) return;
+			redisPipeline.eval(recordUnread, keys.length, ...keys, `room:${toRoom.id}`, message.id, stride);
+			keys.length = 0;
+		};
+		for (const { userId, isMuted } of membershipsOtherThanMe) {
+			const mentioned = mentionTargetIds.has(userId);
+			if (isMuted && !mentioned) continue;
+			recipients.push(userId);
+			const keys = this.unreadKeys(userId, this.getRoomUnreadMarkerKey(userId, toRoom.id),
+				mentioned ? this.getRoomMentionUnreadMarkerKey(userId, toRoom.id) : undefined);
+			const batch = mentioned ? mentions : regular;
+			batch.push(...keys);
+			if (batch.length >= 32 * keys.length) enqueue(batch, keys.length);
 		}
-		await redisPipeline.exec();
+		enqueue(regular, 3);
+		enqueue(mentions, 5);
+		const recorded = await redisPipeline.exec();
+		if (recorded == null || recorded.some(([error]) => error)) logger.warn('Unable to record some room unread markers');
 		this.globalEventService.publishChatRoomStream(toRoom.id, 'message', packedMessage);
 		// Refresh open lists on other devices without triggering a sound or changing mute state.
 		for (const { userId } of memberships) {
 			this.globalEventService.publishMainStream(userId, 'chatHistoryChanged');
 		}
 
-		// 3秒経っても既読にならなかったらイベント発行
-		setTimeout(3000, undefined, { signal: this.#shutdownController.signal }).then(async () => {
-			const redisPipeline = this.redisClient.pipeline();
-			for (const membership of membershipsOtherThanMe) {
-				redisPipeline.get(this.getRoomUnreadMarkerKey(membership.userId, toRoom.id));
-			}
-			const markers = await redisPipeline.exec();
-			if (markers == null) throw new Error('redis error');
-
-			if (!markers.some(marker => marker[1] === message.id)) return;
-			if (!await this.chatMessagesRepository.existsBy({ id: message.id })) return;
-
-			const packedMessageForTo = await this.chatEntityService.packMessageDetailed(inserted);
-
-			for (let i = 0; i < membershipsOtherThanMe.length; i++) {
-				const marker = markers[i][1];
-				if (marker !== message.id) continue;
-
-				this.globalEventService.publishMainStream(membershipsOtherThanMe[i].userId, 'newChatMessage', packedMessageForTo);
-				this.pushNotificationService.pushNotification(membershipsOtherThanMe[i].userId, 'newChatMessage', packedMessageForTo);
-			}
-		}, () => { /* aborted, ignore it */ });
-
+		// Keep only recipient IDs during the delay. A later message supersedes this alert.
+		if (recipients.length) this.notifyRoomUnread(recipients, inserted);
 		return packedMessage;
+	}
+
+	private notifyRoomUnread(recipients: string[], message: MiChatMessage) {
+		setTimeout(3000, undefined, { signal: this.#shutdownController.signal }).then(async () => {
+			const markers = await this.redisClient.mget(...recipients.map(id => this.getRoomUnreadMarkerKey(id, message.toRoomId!)));
+			if (!markers.includes(message.id) || !await this.chatMessagesRepository.existsBy({ id: message.id })) return;
+
+			const packed = await this.chatEntityService.packMessageDetailed(message);
+			for (const [i, userId] of recipients.entries()) {
+				if (markers[i] !== message.id) continue;
+				this.globalEventService.publishMainStream(userId, 'newChatMessage', packed);
+				this.pushNotificationService.pushNotification(userId, 'newChatMessage', packed)
+					.catch(() => logger.warn('Unable to dispatch room push notification'));
+			}
+		}, () => { /* aborted, ignore it */ }).catch(() => logger.warn('Unable to check delayed chat notification'));
 	}
 
 	// Capture before querying the latest page, including when the last unread message was deleted.

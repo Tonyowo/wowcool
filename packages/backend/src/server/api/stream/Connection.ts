@@ -153,20 +153,31 @@ export default class Connection {
 
 	@bindThis
 	public async init() {
-		if (this.user != null) {
-			await this.fetch();
-
-			if (!this.fetchIntervalId) {
-				this.fetchIntervalId = setInterval(this.fetch, 1000 * 10);
-			}
-		}
+		if (this.user != null) await this.fetch();
 	}
 
 	@bindThis
-	public async listen(subscriber: EventEmitter, wsConnection: WebSocket.WebSocket) {
+	public listen(subscriber: EventEmitter, wsConnection: WebSocket.WebSocket) {
 		this.subscriber = subscriber;
-
 		this.wsConnection = wsConnection;
+
+		// An abandoned HTTP upgrade never receives a WebSocket close event.
+		if (this.user && !this.fetchIntervalId) {
+			let refreshing = false;
+			this.fetchIntervalId = setInterval(async () => {
+				if (refreshing) return;
+				refreshing = true;
+				try {
+					await this.fetch();
+				} catch {
+					// Do not stream indefinitely with stale visibility or block lists.
+					wsConnection.close(1011);
+				} finally {
+					refreshing = false;
+				}
+			}, 1000 * 10);
+		}
+
 		this.wsConnection.on('message', data => this.messageQueue(() => this.onWsConnectionMessage(data)));
 
 		this.subscriber.on('broadcast', data => {
@@ -469,6 +480,7 @@ export default class Connection {
 	@bindThis
 	public dispose() {
 		if (this.fetchIntervalId) clearInterval(this.fetchIntervalId);
+		this.fetchIntervalId = null;
 
 		for (const c of this.channels.values()) {
 			if (c.dispose) c.dispose();

@@ -60,12 +60,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				.leftJoinAndSelect('reply.user', 'replyUser')
 				.leftJoinAndSelect('renote.user', 'renoteUser');
 
-			this.queryService.restrictDiscoveryNotes(query);
-			if (ps.local) {
-				query.andWhere('note.userHost IS NULL');
-			}
-
-			if (me == null) this.queryService.generateUgcVisibilityQueryForVisitor(query);
+			this.queryService.restrictDiscoveryNotes(query, { localOnly: ps.local, visitor: me == null });
 
 			if (ps.reply !== undefined) {
 				query.andWhere(ps.reply ? 'note.replyId IS NOT NULL' : 'note.replyId IS NULL');

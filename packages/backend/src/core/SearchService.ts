@@ -241,12 +241,8 @@ export class SearchService {
 			}
 		}
 
-		if (opts.host) {
-			if (opts.host === '.') {
-				query.andWhere('note.userHost IS NULL');
-			} else {
-				query.andWhere('note.userHost = :host', { host: opts.host });
-			}
+		if (opts.host && opts.host !== '.') {
+			query.andWhere('note.userHost = :host', { host: opts.host });
 		}
 
 		if (opts.rangeStartAt != null) {
@@ -260,9 +256,8 @@ export class SearchService {
 		}
 
 		query.andWhere("note.visibility IN ('public', 'home')");
-		this.queryService.restrictDiscoveryNotes(query);
+		this.queryService.restrictDiscoveryNotes(query, { localOnly: opts.host === '.', visitor: me == null });
 		this.queryService.generateVisibilityQuery(query, me);
-		if (me == null) this.queryService.generateUgcVisibilityQueryForVisitor(query);
 		this.queryService.generateBaseNoteFilteringQuery(query, me);
 
 		applyNoteSearchMode(query, opts, pagination.untilId);
@@ -329,9 +324,8 @@ export class SearchService {
 				.leftJoinAndSelect('renote.user', 'renoteUser')
 				.andWhere('note.id = ANY(:searchIds)');
 			filtered.andWhere("note.visibility IN ('public', 'home')");
-			this.queryService.restrictDiscoveryNotes(filtered);
+			this.queryService.restrictDiscoveryNotes(filtered, { visitor: me == null });
 			this.queryService.generateVisibilityQuery(filtered, me);
-			if (!me) this.queryService.generateUgcVisibilityQueryForVisitor(filtered);
 			this.queryService.generateBaseNoteFilteringQuery(filtered, me);
 			applyNoteSearchMode(filtered, opts, pagination.untilId);
 			// Ranking needs the full candidate set. For chronological views, widen

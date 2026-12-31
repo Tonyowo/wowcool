@@ -126,9 +126,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			.leftJoinAndSelect('renote.user', 'renoteUser')
 			.leftJoinAndSelect('note.channel', 'channel');
 
-		this.queryService.restrictDiscoveryNotes(query);
+		this.queryService.restrictDiscoveryNotes(query, { visitor: me == null });
 		this.queryService.generateBaseNoteFilteringQuery(query, me);
-		if (me == null) this.queryService.generateUgcVisibilityQueryForVisitor(query);
 
 		if (me) {
 			const mutingChannelIds = await this.channelMutingService

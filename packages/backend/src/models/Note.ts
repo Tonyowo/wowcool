@@ -25,6 +25,7 @@ export type IReplyVisibleContent = {
 // because it will always run CREATE INDEX in transaction based on decorators.
 // Not appending `{ concurrent: true }` to `@Index` will not cause any problem in production,
 
+@Index('IDX_note_local_id', ['id'], { where: '"userHost" IS NULL' })
 @Index(['userId', 'id']) // Note: this index is ("userId", "id" DESC) in production, but not in test.
 @Entity('note')
 export class MiNote {

@@ -615,7 +615,7 @@ export class WorkSyncService {
 		const shows = new Map<string, unknown>();
 		const candidates: string[] = [];
 		if (row.enabled) {
-			const meta = await this.db.manager.findOneOrFail(MiMeta, { where: {}, select: { interestCategories: true } });
+			const meta = await this.db.manager.findOneOrFail(MiMeta, { where: {}, select: { id: true, interestCategories: true } });
 			if (publicCategory(meta, feed.category)) {
 				await setTimeout(350);
 				const data = await this.json(feed.url).catch(() => null);
@@ -942,6 +942,16 @@ export class WorkSyncService {
 		const nextRun = LessThanOrEqual(new Date());
 		const due = await repo.findBy([{ enabled: true, nextRun }, { onDemand: true, nextRun }]);
 		const errors: unknown[] = [];
+		const reasons: string[] = [];
+
+		// BullMQ retains the outer message. Keep URLs, search terms and raw exception text out of it.
+		function recordFailure(source: Provider | 'news', err: unknown) {
+			const reason = err instanceof StatusError ? 'HTTP ' + err.statusCode
+				: err instanceof Error && ['TimeoutError', 'AbortError', 'QueryFailedError'].includes(err.name) ? err.name : 'other';
+			reasons.push(source + '/' + reason);
+			errors.push(err);
+		}
+
 		for (const row of due) {
 			const revision = randomUUID();
 			const claimed = await repo.update({ provider: row.provider, revision: row.revision, nextRun: LessThanOrEqual(new Date()) },
@@ -951,10 +961,10 @@ export class WorkSyncService {
 				await this.batch({ ...row, revision });
 			} catch (err) {
 				// Preserve the lease for retry but still run the other provider.
-				errors.push(err);
+				recordFailure(row.provider, err);
 			}
 		}
-		if (this.idService) await this.discoverNews(this.idService.gen(Date.now() - 7 * 86400000)).catch(err => errors.push(err));
-		if (errors.length) throw new AggregateError(errors, 'Work synchronization failed');
+		if (this.idService) await this.discoverNews(this.idService.gen(Date.now() - 7 * 86400000)).catch(err => recordFailure('news', err));
+		if (errors.length) throw new AggregateError(errors, 'Work synchronization failed (' + reasons.join(', ') + ')');
 	}
 }

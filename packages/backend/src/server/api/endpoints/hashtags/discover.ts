@@ -63,11 +63,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const posts = notes.createQueryBuilder('note')
 				.innerJoin('note.user', 'user')
 				.select(['note.id', 'note.tags', 'note.userId'])
-				.where("note.visibility = 'public' AND note.userHost IS NULL AND note.channelId IS NULL")
+				.where("note.visibility = 'public' AND note.channelId IS NULL")
 				.andWhere('note.replyId IS NULL AND note.renoteId IS NULL AND note.cw IS NULL')
 				.andWhere('user.isExplorable AND NOT user.isBot AND NOT user.isSuspended AND NOT user.isDeleted')
 				.andWhere("note.tags <> '{}'");
-			queryService.restrictDiscoveryNotes(posts);
+			queryService.restrictDiscoveryNotes(posts, { localOnly: true });
 			queryService.generateVisibilityQuery(posts, me);
 			queryService.generateMutedUserQueryForNotes(posts, me);
 			queryService.generateBlockedUserQueryForNotes(posts, me);

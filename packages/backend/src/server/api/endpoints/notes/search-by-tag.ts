@@ -111,9 +111,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			if (ps.mine && me) query.andWhere('note.userId = :topicAuthor', { topicAuthor: me.id });
 			query.andWhere("note.visibility IN ('public', 'home')");
-			this.queryService.restrictDiscoveryNotes(query);
+			this.queryService.restrictDiscoveryNotes(query, { localOnly: ps.discovery, visitor: me == null });
 			this.queryService.generateVisibilityQuery(query, me);
-			if (me == null) this.queryService.generateUgcVisibilityQueryForVisitor(query);
 			this.queryService.generateBaseNoteFilteringQuery(query, me);
 
 			const groups = ('tag' in ps ? [[ps.tag]] : ps.query).map(tags => tags.map(normalizeTag));
@@ -148,7 +147,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			}
 
 			if (ps.discovery) {
-				query.andWhere('note.userHost IS NULL AND note.replyId IS NULL AND note.renoteId IS NULL');
+				query.andWhere('note.replyId IS NULL AND note.renoteId IS NULL');
 				query.andWhere('user.isExplorable = TRUE AND user.isBot = FALSE AND user.isDeleted = FALSE');
 			}
 			if (ps.publicOnly || ps.discovery) {

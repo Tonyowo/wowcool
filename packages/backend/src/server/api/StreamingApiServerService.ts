@@ -4,6 +4,7 @@
  */
 
 import { EventEmitter } from 'events';
+import type { Duplex } from 'node:stream';
 import { Inject, Injectable } from '@nestjs/common';
 import * as Redis from 'ioredis';
 import * as WebSocket from 'ws';
@@ -21,6 +22,8 @@ import { ContextIdFactory, ModuleRef } from '@nestjs/core';
 
 @Injectable()
 export class StreamingApiServerService {
+	#stopListening: (() => void) | null = null;
+	#draining: Promise<void> | null = null;
 	#wss: WebSocket.WebSocketServer;
 	#connections = new Map<WebSocket.WebSocket, number>();
 	#cleanConnectionsIntervalId: NodeJS.Timeout | null = null;
@@ -39,13 +42,15 @@ export class StreamingApiServerService {
 
 	@bindThis
 	public attach(server: http.Server): void {
+		if (this.#stopListening || this.#draining) throw new Error('Streaming server already attached');
 		this.#wss = new WebSocket.WebSocketServer({
 			noServer: true,
 			maxPayload: 1024 * 1024, // 1MiB
 			perMessageDeflate: false,
 		});
 
-		server.on('upgrade', async (request, socket, head) => {
+		let stopping = false;
+		const upgrade = async (request: http.IncomingMessage, socket: Duplex, head: Buffer) => {
 			if (request.url == null) {
 				socket.write('HTTP/1.1 400 Bad Request\r\n\r\n');
 				socket.destroy();
@@ -95,28 +100,43 @@ export class StreamingApiServerService {
 				token: app,
 				credential: token,
 			}, contextId);
-			const stream = await this.moduleRef.create(MainStreamConnection, contextId);
-
-			await stream.init();
+			let stream: MainStreamConnection;
+			try {
+				stream = await this.moduleRef.create(MainStreamConnection, contextId);
+				await stream.init();
+			} catch {
+				if (!socket.destroyed) socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n');
+				return;
+			}
+			if (socket.destroyed || stopping) {
+				socket.destroy();
+				return;
+			}
 
 			this.#wss.handleUpgrade(request, socket, head, (ws) => {
 				this.#wss.emit('connection', ws, request, {
 					stream, user, app,
 				});
 			});
-		});
+		};
+		server.on('upgrade', upgrade);
 
 		const fanout = new StreamingChannelFanout();
-
-		this.redisForSub.on('message', (_: string, data: string) => {
+		const dispatch = (_: string, data: string) => {
 			const parsed = JSON.parse(data);
 			if (parsed.channel === 'internal') {
 				this.onInternalEvent(parsed.message);
 			}
 			fanout.dispatch(parsed.channel, parsed.message);
-		});
+		};
+		this.redisForSub.on('message', dispatch);
+		this.#stopListening = () => {
+			stopping = true;
+			server.off('upgrade', upgrade);
+			this.redisForSub.off('message', dispatch);
+		};
 
-		this.#wss.on('connection', async (connection: WebSocket.WebSocket, request: http.IncomingMessage, ctx: {
+		this.#wss.on('connection', (connection: WebSocket.WebSocket, request: http.IncomingMessage, ctx: {
 			stream: MainStreamConnection,
 			user: MiLocalUser | null;
 			app: MiAccessToken | null;
@@ -128,12 +148,6 @@ export class StreamingApiServerService {
 			// チャンネルの購読 (ev へのリスナー登録) を索引に反映するため、listen より前に登録する
 			const detachFromFanout = fanout.attach(ev);
 
-			await stream.listen(ev, connection);
-
-			this.#connections.set(connection, Date.now());
-
-			if (user) this.onUserConnected(user, connection, app);
-
 			connection.once('close', () => {
 				ev.removeAllListeners();
 				stream.dispose();
@@ -142,8 +156,12 @@ export class StreamingApiServerService {
 				if (user) this.onUserDisconnected(user, connection);
 			});
 
+			stream.listen(ev, connection);
+			this.#connections.set(connection, Date.now());
+			if (user) this.onUserConnected(user, connection, app);
+
 			connection.on('pong', () => {
-				this.#connections.set(connection, Date.now());
+				if (this.#connections.has(connection)) this.#connections.set(connection, Date.now());
 			});
 		});
 
@@ -254,8 +272,24 @@ export class StreamingApiServerService {
 			clearInterval(this.#cleanConnectionsIntervalId);
 			this.#cleanConnectionsIntervalId = null;
 		}
-		return new Promise((resolve) => {
-			this.#wss.close(() => resolve());
+		if (this.#draining) return this.#draining;
+		if (!this.#stopListening) return Promise.resolve();
+		this.#stopListening();
+		this.#stopListening = null;
+
+		// ws.close() alone waits indefinitely for clients of a noServer instance.
+		this.#draining = new Promise<void>((resolve) => {
+			const deadline = setTimeout(() => {
+				for (const client of this.#wss.clients) client.terminate();
+			}, 2000);
+			this.#wss.close(() => {
+				clearTimeout(deadline);
+				resolve();
+			});
+			for (const client of this.#wss.clients) client.close(1001);
+		}).finally(() => {
+			this.#draining = null;
 		});
+		return this.#draining;
 	}
 }

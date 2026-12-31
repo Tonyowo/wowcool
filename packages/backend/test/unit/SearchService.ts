@@ -9,6 +9,7 @@ import type { Index, Meilisearch } from 'meilisearch';
 import { type Config, loadConfig } from '@/config.js';
 import { GlobalModule } from '@/GlobalModule.js';
 import { CoreModule } from '@/core/CoreModule.js';
+import { QueryService } from '@/core/QueryService.js';
 import { SearchService } from '@/core/SearchService.js';
 import { CacheService } from '@/core/CacheService.js';
 import { IdService } from '@/core/IdService.js';
@@ -541,6 +542,33 @@ describe('SearchService', () => {
 
 		afterEach(async () => {
 			await cleanupContext(ctx);
+		});
+
+		test('discovery applies the local predicate once and preserves visitor and federation rules', () => {
+			const settings = ctx.app.get(DI.meta);
+			const filters = ctx.app.get(QueryService);
+			const { federation, ugcVisibilityForVisitor } = settings;
+			try {
+				for (const mode of ['all', 'specified', 'none'] as const) {
+					settings.federation = mode;
+					for (const policy of ['all', 'local', 'none'] as const) {
+						settings.ugcVisibilityForVisitor = policy;
+						for (const visitor of [true, false]) {
+							for (const localOnly of [true, false]) {
+								const query = ctx.notesRepository.createQueryBuilder('note').select('note.id');
+								filters.restrictDiscoveryNotes(query, { localOnly, visitor });
+								const sql = query.getSql();
+								const local = localOnly || mode === 'none' || (visitor && policy === 'local');
+								expect(sql.match(/"note"\."userHost" IS NULL/g) ?? []).toHaveLength(local ? 1 : 0);
+								expect(sql.includes('1=0')).toBe(visitor && policy === 'none');
+								expect(sql.includes('renoteUserHost')).toBe(mode === 'none');
+							}
+						}
+					}
+				}
+			} finally {
+				Object.assign(settings, { federation, ugcVisibilityForVisitor });
+			}
 		});
 
 		defineSearchNoteTests(() => ctx, { sinceIdOrder: 'asc' });

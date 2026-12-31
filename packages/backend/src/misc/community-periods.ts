@@ -21,6 +21,50 @@ const member = `${local} AND NOT u."isSuspended" AND u.verification->>'kind' IS 
 		AND (a."expiresAt" IS NULL OR a."expiresAt" > $3))`;
 const original = (alias: string) => `${alias}.visibility = 'public' AND ${alias}."privateAudience" IS NULL AND ${alias}."replyId" IS NULL AND ${alias}."renoteId" IS NULL AND ${alias}."channelId" IS NULL`;
 
+type PostFact = Fact & { first: boolean; response: string | null; feedback: string | null };
+const pendingFeedback = new WeakMap<DataSource, { week: number; result: Promise<PostFact[]> }>();
+
+// Share only overlapping aggregate reads for the same reporting week. Reviews
+// (including their edit revisions) and authorization are always read separately.
+async function postFeedback(db: DataSource, week: number, params: unknown[]) {
+	const current = pendingFeedback.get(db);
+	if (current?.week === week) return current.result;
+
+	// Only return IDs. Compare normalized text in SQL, never copy it to telemetry.
+	const result = db.query<PostFact[]>(`
+		WITH roots AS (
+			SELECT n.id, n."userId", NOT EXISTS (SELECT 1 FROM note prev WHERE prev."userId" = n."userId"
+				AND prev.id < n.id AND ${original('prev')}) AS first
+			FROM note n JOIN "user" u ON u.id = n."userId"
+			WHERE ${member} AND n.id >= $2 AND ${original('n')}
+		), replies AS (
+			SELECT r.id, r."replyId", r."userId", lower(regexp_replace(coalesce(r.text,''), '[[:space:][:punct:]]+', '', 'g')) AS body
+			FROM note r JOIN "user" u ON u.id = r."userId"
+			WHERE ${local} AND NOT u."isSuspended" AND r.id >= $2 AND r.visibility = 'public' AND r."privateAudience" IS NULL
+				AND r."channelId" IS NULL AND r."replyId" IS NOT NULL AND r."renoteId" IS NULL
+		), candidates AS (
+			SELECT *, row_number() OVER (PARTITION BY "userId", body ORDER BY id) AS seq FROM replies
+			WHERE length(body) >= 3 AND body !~ '^(解锁|看看|支持|路过|求资源|打卡|签到|回复可见|评论可见|[0-9]+|(.)(\\2)+)$'
+		), feedback AS (
+			SELECT r."replyId" AS root, r.id FROM replies r JOIN roots n ON n.id = r."replyId" AND n."userId" <> r."userId"
+			UNION ALL
+			SELECT r."noteId", r.id FROM note_reaction r JOIN roots n ON n.id = r."noteId" AND n."userId" <> r."userId"
+				JOIN "user" u ON u.id = r."userId" WHERE ${local} AND NOT u."isSuspended" AND r.id >= $2
+		), answers AS (
+			SELECT n.id, min(r.id) AS response FROM roots n JOIN candidates r
+				ON r."replyId" = n.id AND r."userId" <> n."userId" AND r.seq = 1 WHERE n.first GROUP BY n.id
+		)
+		SELECT n.id, n."userId" AS "user", n.first, a.response, f.feedback FROM roots n
+		LEFT JOIN answers a ON a.id = n.id
+		LEFT JOIN (SELECT root, min(id) AS feedback FROM feedback GROUP BY root) f ON f.root = n.id`, params);
+	pendingFeedback.set(db, { week, result });
+	try {
+		return await result;
+	} finally {
+		if (pendingFeedback.get(db)?.result === result) pendingFeedback.delete(db);
+	}
+}
+
 // Fixed windows, no caller-controlled filters or per-account drill-down.
 export async function communityPeriods(db: DataSource, ids: IdService, now: number) {
 	const thisWeek = monday(now);
@@ -45,33 +89,7 @@ export async function communityPeriods(db: DataSource, ids: IdService, now: numb
 					ELSE 'post' END
 				FROM cohort c JOIN note n ON n."userId" = c.id LEFT JOIN note p ON p.id = n."replyId"
 				WHERE n.visibility = 'public' AND n."privateAudience" IS NULL AND n."renoteId" IS NULL AND n."channelId" IS NULL`, params),
-		// Only return IDs. Compare normalized text in SQL, never copy it to telemetry.
-		db.query<(Fact & { first: boolean; response: string | null; feedback: string | null })[]>(`
-			WITH roots AS (
-				SELECT n.id, n."userId", NOT EXISTS (SELECT 1 FROM note prev WHERE prev."userId" = n."userId"
-					AND prev.id < n.id AND ${original('prev')}) AS first
-				FROM note n JOIN "user" u ON u.id = n."userId"
-				WHERE ${member} AND n.id >= $2 AND ${original('n')}
-			), replies AS (
-				SELECT r.id, r."replyId", r."userId", lower(regexp_replace(coalesce(r.text,''), '[[:space:][:punct:]]+', '', 'g')) AS body
-				FROM note r JOIN "user" u ON u.id = r."userId"
-				WHERE ${local} AND NOT u."isSuspended" AND r.id >= $2 AND r.visibility = 'public' AND r."privateAudience" IS NULL
-					AND r."channelId" IS NULL AND r."replyId" IS NOT NULL AND r."renoteId" IS NULL
-			), candidates AS (
-				SELECT *, row_number() OVER (PARTITION BY "userId", body ORDER BY id) AS seq FROM replies
-				WHERE length(body) >= 3 AND body !~ '^(解锁|看看|支持|路过|求资源|打卡|签到|回复可见|评论可见|[0-9]+|(.)(\\2)+)$'
-			), feedback AS (
-				SELECT r."replyId" AS root, r.id FROM replies r JOIN roots n ON n.id = r."replyId" AND n."userId" <> r."userId"
-				UNION ALL
-				SELECT r."noteId", r.id FROM note_reaction r JOIN roots n ON n.id = r."noteId" AND n."userId" <> r."userId"
-					JOIN "user" u ON u.id = r."userId" WHERE ${local} AND NOT u."isSuspended" AND r.id >= $2
-			), answers AS (
-				SELECT n.id, min(r.id) AS response FROM roots n JOIN candidates r
-					ON r."replyId" = n.id AND r."userId" <> n."userId" AND r.seq = 1 WHERE n.first GROUP BY n.id
-			)
-			SELECT n.id, n."userId" AS "user", n.first, a.response, f.feedback FROM roots n
-			LEFT JOIN answers a ON a.id = n.id
-			LEFT JOIN (SELECT root, min(id) AS feedback FROM feedback GROUP BY root) f ON f.root = n.id`, params),
+		postFeedback(db, thisWeek, params),
 		db.query<Pulse[]>(`SELECT u.id AS "user", day::text, read, impressions, "memberImpressions", "officialImpressions", "overlaps", hides, reports, batches, authors
 			FROM community_pulse p JOIN "user" u ON u.id = p."userId" WHERE ${member} AND day >= $2`, [excluded, shanghaiDay(since), new Date(now)]),
 		db.query<(Fact & { resolved: boolean; reviewed: boolean; changed: boolean; helpful: boolean | null })[]>(`

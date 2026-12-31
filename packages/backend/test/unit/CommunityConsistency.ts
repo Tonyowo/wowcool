@@ -111,6 +111,49 @@ describe('community consistency with PostgreSQL transactions', () => {
 		]);
 	});
 
+	test('the room fast path respects muted members, mentions and speaker restrictions', async () => {
+		const { owner, b, c, room } = await createRoom();
+		await members.update({ roomId: room.id, userId: b.id }, { isMuted: true });
+		const find = vi.spyOn(members, 'find');
+		const first = await chat.createMessageToRoom(owner, room, { text: '普通消息' });
+		expect(find).toHaveBeenCalledWith(expect.objectContaining({ relations: { user: false } }));
+		expect(await chat.getUnreadMarker(b.id, 'room', room.id)).toBeNull();
+		expect(await chat.getUnreadMarker(c.id, 'room', room.id)).toBe(first.id);
+		const next = await chat.createMessageToRoom(owner, room, { text: '@' + b.username + ' 你好' });
+		expect(await chat.getUnreadMarker(b.id, 'room', room.id)).toBe(next.id);
+		expect(await chat.getUnreadConversationBreakdown(b.id)).toMatchObject({ unreadMentionConversations: 1 });
+		expect(await chat.getUnreadConversationBreakdown(c.id)).toMatchObject({ unreadMentionConversations: 0 });
+		await expect(chat.createMessageToRoom(b, room, { text: '@全员 你好' })).rejects.toThrow('mention all is forbidden');
+		await members.update({ roomId: room.id, userId: b.id }, { speakMutedById: owner.id });
+		await expect(chat.createMessageToRoom(b, room, { text: 'test' })).rejects.toThrow('you are muted');
+		await members.update({ roomId: room.id, userId: b.id }, { speakMutedUntil: new Date(Date.now() - 1000) });
+		const withOwner = (await chat.findRoomById(room.id))!;
+		await chat.createMessageToRoom(b, withOwner, { text: '@' + owner.username + ' 你好' });
+		expect(await chat.getUnreadConversationBreakdown(owner.id)).toMatchObject({ unreadMentionConversations: 1 });
+	});
+
+	test('batched alerts cover full and partial groups, including the last mention', async () => {
+		const { owner, room } = await createRoom();
+		const people = [];
+		for (let i = 0; i < 34; i++) people.push(await createUser());
+		await members.save(people.map(user => ({ id: ids.gen(), roomId: room.id, userId: user.id, role: 'member' as const })));
+		const latest = await chat.createMessageToRoom(owner, room, { text: '@全员 开始' });
+		for (const user of people) {
+			expect(await chat.getUnreadMarker(user.id, 'room', room.id)).toBe(latest.id);
+			expect(await chat.getUnreadConversationBreakdown(user.id)).toMatchObject({ unreadMentionConversations: 1 });
+		}
+	});
+
+	test('only the latest outstanding room message produces a delayed notification', async () => {
+		const { owner, b, c, room } = await createRoom();
+		const push = vi.spyOn(app.get(PushNotificationService), 'pushNotification').mockResolvedValue(undefined);
+		await chat.createMessageToRoom(owner, room, { text: 'first' });
+		const last = await chat.createMessageToRoom(owner, room, { text: 'last' });
+		await chat.readRoomChatMessage(c.id, room.id, last.id);
+		await vi.waitFor(() => expect(push).toHaveBeenCalledWith(b.id, 'newChatMessage', expect.objectContaining({ id: last.id })), { timeout: 5500 });
+		expect(push.mock.calls.filter(([id]) => id === b.id || id === c.id)).toHaveLength(1);
+	}, 8000);
+
 	test('a delayed group read receipt cannot clear a newer unread message', async () => {
 		const { owner, b, c, room } = await createRoom();
 		const first = await chat.createMessageToRoom(owner, room, { text: 'first' });

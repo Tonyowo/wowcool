@@ -8,7 +8,7 @@ import { Brackets, ObjectLiteral } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import type { MiUser } from '@/models/User.js';
 import type { UserProfilesRepository, FollowingsRepository, ChannelFollowingsRepository, BlockingsRepository, NoteThreadMutingsRepository, MutingsRepository, RenoteMutingsRepository, MiMeta } from '@/models/_.js';
-import { keepProfileNote, localPeersOnly } from '@/misc/community-profile.js';
+import { keepHomeNote, keepProfileNote, localPeersOnly } from '@/misc/community-profile.js';
 import { bindThis } from '@/decorators.js';
 import { IdService } from '@/core/IdService.js';
 import type { SelectQueryBuilder } from 'typeorm';
@@ -80,9 +80,12 @@ export class QueryService {
 
 	// Opt in only on discovery feeds. Favorites, threads and note details retain their own visibility rules.
 	@bindThis
-	public restrictDiscoveryNotes(query: SelectQueryBuilder<any>): void {
-		if (this.meta.federation !== 'none') return;
-		query.andWhere('note.userHost IS NULL').andWhere(keepProfileNote);
+	public restrictDiscoveryNotes(query: SelectQueryBuilder<any>, { localOnly = false, visitor = false } = {}): void {
+		// Repeating IS NULL makes PostgreSQL underestimate local rows and sort the entire feed.
+		const local = localOnly || this.meta.federation === 'none';
+		if (local) query.andWhere('note.userHost IS NULL');
+		if (visitor) this.generateUgcVisibilityQueryForVisitor(query, local);
+		if (this.meta.federation === 'none') query.andWhere(keepHomeNote);
 	}
 
 	public restrictProfileNotes(query: SelectQueryBuilder<any>): void {
@@ -141,10 +144,10 @@ export class QueryService {
 	}
 
 	@bindThis
-	public generateUgcVisibilityQueryForVisitor(q: SelectQueryBuilder<any>): void {
+	public generateUgcVisibilityQueryForVisitor(q: SelectQueryBuilder<any>, alreadyLocal = false): void {
 		if (this.meta.ugcVisibilityForVisitor === 'none') {
 			q.andWhere('1=0');
-		} else if (this.meta.ugcVisibilityForVisitor === 'local') {
+		} else if (!alreadyLocal && this.meta.ugcVisibilityForVisitor === 'local') {
 			q.andWhere(`${q.alias}.userHost IS NULL`);
 		}
 	}
