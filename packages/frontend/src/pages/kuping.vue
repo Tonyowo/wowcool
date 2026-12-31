@@ -25,7 +25,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 	</template>
 	<div ref="rootEl" :class="feed.feed">
-		<div role="group" :aria-label="kp.all" :class="[feed.tabs, $style.categories]">
+		<div v-if="categories.length" role="group" :aria-label="kp.all" :class="[feed.tabs, $style.categories]">
 			<button class="_button" :aria-pressed="!category" @click="category = ''">{{ i18n.ts.all }}</button>
 			<button v-for="row in categories" :key="row.id" class="_button" :title="counts.has(row.id) ? row.name + ' · ' + counts.get(row.id) : row.name" :aria-pressed="category === row.id" @click="category = row.id">{{ row.name }}</button>
 		</div>
@@ -96,9 +96,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkA v-for="work in season" :key="work.id" :to="'/works/' + work.id" :class="$style.seasonLink">
 				<strong class="_nowrap">{{ [work.title, seasonLabel(work)].filter(Boolean).join(' · ') }}</strong><i class="ti ti-chevron-right" aria-hidden="true"></i>
 			</MkA>
-			<div :class="$style.stack">
-				<MkA v-for="work in season" :key="work.id" :to="'/works/' + work.id" :aria-label="work.title" tabindex="-1">
-					<XCover :work="work"/>
+			<div v-if="seasonCovers.length" :class="$style.stack">
+				<MkA v-for="work in seasonCovers" :key="work.id" :to="'/works/' + work.id" :aria-label="work.title" tabindex="-1">
+					<XCover :work="work" @unavailable="failedCovers.add(work.cover)"/>
 				</MkA>
 			</div>
 			<MkA v-if="!category && picks.length" to="/works?featured=1" class="_link" :class="$style.editorial">
@@ -312,6 +312,8 @@ const season = computed(() => {
 	const shown = new Set([...recent, ...spotlight.value, ...fresh.value].map(work => work.id));
 	return rows.filter(work => !shown.has(work.id));
 });
+const failedCovers = ref(new Set<string>());
+const seasonCovers = computed(() => season.value.filter(work => work.cover && !failedCovers.value.has(work.cover)));
 const shelfIds = computed(() => [...recentShelf.value, ...highlights.value, ...discovery.value?.season ?? [], ...discovery.value?.fresh ?? []].map(work => work.id));
 const spotlight = computed(() => {
 	if (tileRanks.value.size || (category.value && loading.value && !works.value.length)) return [];
@@ -649,6 +651,10 @@ definePage(() => ({ title: kp.name, icon: 'ti ti-star' }));
 	h2 { margin: 0; font-size: 1.21rem; }
 	small { margin-block: 3px 6px; font-size: 12px; }
 	h2, small { max-width: 50%; }
+}
+
+.hero:not(:has(.stack)) {
+	h2, small, .seasonLink { width: 100%; max-width: 100%; }
 }
 
 .seasonLink {

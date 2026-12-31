@@ -219,3 +219,17 @@ test('the same article can prompt different member reviews and a duplicate never
 	expect(recommendationFeed([copy, other, first], [], options)).toEqual([copy, other]);
 	expect(recommendationFeed([copy, other, first], [], { ...options, returnRank: new Map([[first.id, 0]]) })).toEqual([first, other]);
 });
+
+test('only collapse short standalone repeats from one author in recommendations', () => {
+	const a = { ...pool[0], text: '夏天的海边，想把日落画成一张明信片。🌅' };
+	const copy = { ...a, id: 'copy' };
+	const options = { hidden: [], reduced: new Set<string>(), viewed: new Set<string>(), interests: ['film'] };
+	expect(recommendationFeed([a, copy], [], options)).toEqual([a]);
+	expect(includeViewedCopies([a, copy], new Set([copy.id]))).toEqual(new Set([copy.id, a.id]));
+	for (const extra of [
+		{ fileIds: ['img'] }, { userId: 'other' }, { tags: ['film_ep2'] }, { poll: {} }, { channelId: 'other' },
+		{ replyId: 'parent' }, { renoteId: 'quote' }, { cw: 'spoiler' }, { hasReplyVisibleContent: true },
+	]) {
+		expect(includeViewedCopies([a, { ...copy, ...extra }], new Set([a.id]))).toEqual(new Set([a.id]));
+	}
+});

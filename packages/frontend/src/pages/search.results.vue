@@ -113,15 +113,11 @@ const emit = defineEmits<{ select: [tab: string]; filter: [filter: SearchFilter]
 const labels = i18n.ts._communitySearch;
 const mixed = props.tab === 'all';
 const limit = mixed ? 3 : 15;
-const { tag, text: query, workQuery, handle: explicitUser, hashtag: explicitTopic, quoted } = searchTerms(props.query);
+const { tag, text: query, workQuery, handle: explicitUser, hashtag: explicitTopic, scopes } = searchTerms(props.query);
 const subscriptions = useTopicSubscriptions(() => !!tag && (mixed || props.tab === 'topics'));
 const { topics, failed, saving, loading, refresh, toggle } = subscriptions;
 const roomsLoading = ref(false);
 const rooms = useInterestRooms(() => (mixed || props.tab === 'topics') && !props.topicFeed && $i?.policies?.chatAvailability === 'available' ? tag : null, roomsLoading);
-const scopes = explicitUser ? ['users', 'notes']
-	: explicitTopic ? ['topics', 'notes']
-		: quoted ? ['works', 'topics', 'notes']
-			: ['works', 'topics', 'users', 'notes'];
 const filters = [
 	{ key: 'latest', title: labels.latest },
 	{ key: 'popular', title: labels.popular },

@@ -18041,6 +18041,10 @@ export interface Locale extends ILocale {
     };
     "_creator": {
         /**
+         * 別の画面で作品が更新されたため、操作を中止しました。残したい変更をコピーしてから、このページを再読み込みしてください。
+         */
+        "workChanged": string;
+        /**
          * 長文を書く
          */
         "write": string;
@@ -19240,6 +19244,18 @@ export interface Locale extends ILocale {
          * 1～828 の整数を入力してください。
          */
         "historyMonthsError": string;
+        /**
+         * 別の端末で同じ設定が変更されました。ほかの編集内容は残ります。
+         */
+        "privacyConflict": string;
+        /**
+         * 最新の設定を使う
+         */
+        "useLatest": string;
+        /**
+         * 別の端末でプライバシー設定が変更されたため保存できませんでした。最新の設定を確認してください。
+         */
+        "privacySaveConflict": string;
         /**
          * 別の端末で変更されました。キャンセルして最新の設定を確認してください。
          */

@@ -75,6 +75,8 @@ test('matches book titles, full-width handles and balanced hashtag markers witho
 	expect(searchTerms('《Blade Runner 2049》')).toMatchObject({ workQuery: '《Blade Runner 2049》', text: 'Blade Runner 2049' });
 	expect(searchTerms('C++').text).toBe('C++');
 	expect(searchTerms('#').text).toBe('');
+	expect(searchTerms('＠＠').text).toBe('');
+	expect(searchTerms('＃ ＃').text).toBe('');
 });
 
 test('ranks prefixes above substring matches and omits the active term', () => {

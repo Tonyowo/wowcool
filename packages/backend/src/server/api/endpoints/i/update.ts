@@ -50,6 +50,12 @@ export const meta = {
 	},
 
 	errors: {
+		privacyChanged: {
+			message: 'Privacy settings changed on another device.',
+			code: 'PRIVACY_CHANGED',
+			id: 'da38e794-46c1-4918-844a-bdb769c9baba',
+			httpStatusCode: 409,
+		},
 		noSuchAvatar: {
 			message: 'No such avatar file.',
 			code: 'NO_SUCH_AVATAR',
@@ -178,6 +184,21 @@ const notificationSettings = {
 	},
 } as const;
 
+const userPrivacy = {
+	isLocked: { type: 'boolean' },
+	isExplorable: { type: 'boolean' },
+	hideOnlineStatus: { type: 'boolean' },
+	chatScope: { type: 'string', enum: ['everyone', 'followers', 'following', 'mutual', 'none'] },
+	makeNotesFollowersOnlyBefore: { type: 'integer', nullable: true },
+	makeNotesHiddenBefore: { type: 'integer', nullable: true },
+} as const;
+const profilePrivacy = {
+	publicReactions: { type: 'boolean' },
+	autoAcceptFollowed: { type: 'boolean' },
+	followingVisibility: { type: 'string', enum: ['public', 'followers', 'private'] },
+	followersVisibility: { type: 'string', enum: ['public', 'followers', 'private'] },
+} as const;
+
 export const paramDef = {
 	type: 'object',
 	properties: {
@@ -213,28 +234,26 @@ export const paramDef = {
 				required: ['name', 'value'],
 			},
 		},
-		isLocked: { type: 'boolean' },
-		isExplorable: { type: 'boolean' },
-		hideOnlineStatus: { type: 'boolean' },
-		publicReactions: { type: 'boolean' },
+		...userPrivacy,
+		...profilePrivacy,
+		expectedPrivacy: {
+			type: 'object',
+			properties: { ...userPrivacy, ...profilePrivacy },
+			additionalProperties: false,
+			required: [],
+		},
 		carefulBot: { type: 'boolean' },
-		autoAcceptFollowed: { type: 'boolean' },
 		followApprovalLocalSeconds: { type: 'integer', nullable: true, minimum: 0, maximum: FOLLOW_APPROVAL_MAX_SECONDS },
 		followApprovalRemoteSeconds: { type: 'integer', nullable: true, minimum: 0, maximum: FOLLOW_APPROVAL_MAX_SECONDS },
 		noCrawle: { type: 'boolean' },
 		preventAiLearning: { type: 'boolean' },
 		requireSigninToViewContents: { type: 'boolean' },
-		makeNotesFollowersOnlyBefore: { type: 'integer', nullable: true },
-		makeNotesHiddenBefore: { type: 'integer', nullable: true },
 		isBot: { type: 'boolean' },
 		isCat: { type: 'boolean' },
 		injectFeaturedNote: { type: 'boolean' },
 		receiveAnnouncementEmail: { type: 'boolean' },
 		alwaysMarkNsfw: { type: 'boolean' },
 		autoSensitive: { type: 'boolean' },
-		followingVisibility: { type: 'string', enum: ['public', 'followers', 'private'] },
-		followersVisibility: { type: 'string', enum: ['public', 'followers', 'private'] },
-		chatScope: { type: 'string', enum: ['everyone', 'followers', 'following', 'mutual', 'none'] },
 		pinnedPageId: { type: 'string', format: 'misskey:id', nullable: true },
 		mutedWords: muteWords,
 		hardMutedWords: muteWords,
@@ -548,27 +567,45 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			updates.emojis = [...new Set(emojis)].slice(0, MAX_USER_EMOJIS);
 			updates.tags = tags;
 
-			// ハッシュタグ更新
-			this.hashtagService.updateUsertags(user, tags);
 			//#endregion
 
-			if (Object.keys(updates).length > 0) {
-				await this.usersRepository.update(user.id, updates);
-				this.globalEventService.publishInternalEvent('localUserUpdated', { id: user.id });
-			}
-
-			// The legacy field replaces the whole map (including an explicit {} reset).
-			// Merge partial edits inside PostgreSQL so concurrent writes to other types survive.
+			// Compare only the fields being edited. A stale field in either table
+			// cancels the entire form, while unrelated changes can still merge.
+			const expected = ps.expectedPrivacy;
 			const patch = ps.notificationRecieveConfig === undefined ? ps.notificationConfigPatch : undefined;
-			const updateProfile = this.userProfilesRepository.createQueryBuilder().update()
-				.where('"userId" = :userId', { userId: user.id })
-				.set({
-					...profileUpdates,
-					verifiedLinks: [],
-					...(patch ? { notificationRecieveConfig: () => '"notificationRecieveConfig" || CAST(:notificationPatch AS jsonb)' } : {}),
-				});
-			if (patch) updateProfile.setParameter('notificationPatch', JSON.stringify(patch));
-			await updateProfile.execute();
+			await this.usersRepository.manager.transaction(async manager => {
+				const users = manager.getRepository(this.usersRepository.target);
+				const profiles = manager.getRepository(this.userProfilesRepository.target);
+				if (expected) {
+					const lock = { mode: 'pessimistic_write' } as const;
+					const current = await users.findOneOrFail({ where: { id: user.id }, lock });
+					const details = await profiles.findOneOrFail({ where: { userId: user.id }, lock });
+					for (const key of Object.keys(userPrivacy) as (keyof typeof userPrivacy)[]) {
+						if (expected[key] !== undefined && updates[key] !== undefined && current[key] !== expected[key] && current[key] !== updates[key]) {
+							throw new ApiError(meta.errors.privacyChanged);
+						}
+					}
+					for (const key of Object.keys(profilePrivacy) as (keyof typeof profilePrivacy)[]) {
+						if (expected[key] !== undefined && profileUpdates[key] !== undefined && details[key] !== expected[key] && details[key] !== profileUpdates[key]) {
+							throw new ApiError(meta.errors.privacyChanged);
+						}
+					}
+				}
+
+				await users.update(user.id, updates);
+				// The legacy field replaces the whole map. Merge partial edits in PostgreSQL.
+				const updateProfile = profiles.createQueryBuilder().update()
+					.where('"userId" = :userId', { userId: user.id })
+					.set({
+						...profileUpdates,
+						verifiedLinks: [],
+						...(patch ? { notificationRecieveConfig: () => '"notificationRecieveConfig" || CAST(:notificationPatch AS jsonb)' } : {}),
+					});
+				if (patch) updateProfile.setParameter('notificationPatch', JSON.stringify(patch));
+				await updateProfile.execute();
+			});
+			this.hashtagService.updateUsertags(user, tags);
+			this.globalEventService.publishInternalEvent('localUserUpdated', { id: user.id });
 
 			const iObj = await this.userEntityService.pack(user.id, user, {
 				schema: 'MeDetailed',

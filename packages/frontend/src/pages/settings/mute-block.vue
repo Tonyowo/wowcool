@@ -131,7 +131,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, onActivated, onDeactivated, ref } from 'vue';
+import { computed, onActivated, onDeactivated, onBeforeUnmount, ref } from 'vue';
 import { acct } from '@@/js/user.js';
 import { invalidateRelationships } from '../user/relationship-cache.js';
 import { useLibraryFilters } from '../library/filters.js';
@@ -148,6 +148,7 @@ import { Paginator } from '@/utility/paginator.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import * as os from '@/os.js';
+import { onAppResume } from '@/utility/app-resume.js';
 import { authorFilter } from '@/utility/author-filter.js';
 import { instance } from '@/instance.js';
 import type { HideRule } from '@/utility/temporary-hide.js';
@@ -220,6 +221,12 @@ async function remove(id: string, user: entities.UserLite) {
 }
 
 let stale = false;
+onBeforeUnmount(onAppResume(() => {
+	const current = list.value;
+	if (stale || !current || pending.value.size || current.fetching.value || current.fetchingOlder.value || current.fetchingNewer.value) return;
+	// A list request supports at most 100 entries. Do not truncate deeper pages.
+	if (current.items.value.length <= 100) void current.init({ keepUntilSuccess: true, preservePages: true });
+}));
 onDeactivated(() => { stale = true; });
 onActivated(() => {
 	if (stale) list.value?.reload();

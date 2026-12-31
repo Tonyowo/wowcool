@@ -58,7 +58,7 @@ afterEach(() => {
 	vi.resetAllMocks();
 });
 
-function subtitleTab() {
+function subtitleTab(retry = false) {
 	account.canPublishSubtitles = false;
 	return render(defineComponent({
 		components: { SubtitleList },
@@ -66,7 +66,8 @@ function subtitleTab() {
 		template: '<KeepAlive><SubtitleList v-if="active" :workId="workId" :selectedEpisode="selectedEpisode"/></KeepAlive>',
 	}), { props: { active: true, workId: row.work.id }, global: { components: { MkResult }, stubs: {
 		MkA: { props: ['to'], template: '<a :href="to"><slot/></a>' },
-		MkUserName: true, MkAvatar: true, MkTime: true, MkLoading: true, MkError: true,
+		MkUserName: true, MkAvatar: true, MkTime: true, MkLoading: true,
+		MkError: !retry || { template: '<button @click="$emit(\'retry\')">retry</button>' },
 	} } });
 }
 
@@ -506,4 +507,47 @@ test('changing sessions during a hide confirmation cancels the write', async () 
 	await fireEvent.click(await view.findByText(labels.hide));
 	expect(confirm).toHaveBeenCalledOnce();
 	expect(write).not.toHaveBeenCalled();
+});
+
+test('a resumed subtitle detail keeps the chosen batch and drops withdrawn links', async () => {
+	const view = openPage({ subtitleId: row.id, selected: '1' });
+	await fireEvent.click(await view.findByText(labels.batch));
+	api.mockResolvedValueOnce([{ ...row, entries: [{ episode: 0, url: 'https://example.org/batch', note: '', version: 'v2' }] }]);
+	window.dispatchEvent(new Event('online'));
+	await waitFor(() => expect(view.container.querySelector('a[href="https://example.org/batch"]')).toBeTruthy());
+	api.mockResolvedValueOnce([]);
+	window.dispatchEvent(new Event('online'));
+	await view.findByText(labels.missing);
+	expect(view.container.querySelector('a[href^="https://example.org/"]')).toBeNull();
+	expect(view.queryByText(labels.share)).toBeNull();
+});
+
+test('a reconnect does not reload or replace an open subtitle editor', async () => {
+	const view = openPage({ editionId: row.id, selected: '3' });
+	const input = await waitFor(() => {
+		const field = view.container.querySelector('textarea');
+		expect(field).toBeTruthy();
+		return field!;
+	});
+	await fireEvent.update(input, '正在校对');
+	vi.useFakeTimers();
+	try {
+		window.dispatchEvent(new Event('online'));
+		await vi.advanceTimersByTimeAsync(200);
+		expect(api).toHaveBeenCalledOnce();
+		expect(input.value).toBe('正在校对');
+	} finally {
+		vi.useRealTimers();
+	}
+});
+
+test('retry after a failed resume refresh replaces stale editions from the first page', async () => {
+	api.mockResolvedValueOnce([row]).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([]);
+	const view = subtitleTab(true);
+	await view.findByRole('link');
+	window.dispatchEvent(new Event('online'));
+	await fireEvent.click(await view.findByText('retry'));
+	await view.findByText(labels.empty);
+	expect(view.queryByRole('link')).toBeNull();
+	expect(api).toHaveBeenLastCalledWith('works/subtitles', expect.objectContaining({ offset: 0 }), undefined, expect.any(AbortSignal));
 });

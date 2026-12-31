@@ -4,12 +4,13 @@
  */
 
 import { afterEach, expect, test, vi } from 'vitest';
-import { rememberNoteReturn, setLoginNote, takeNoteReturn } from '@/utility/note-return.js';
+import { rememberNoteReturn, rememberSignupNote, setLoginNote, takeNoteReturn, takeSignupLanding } from '@/utility/note-return.js';
 
 afterEach(() => {
 	vi.restoreAllMocks();
 	setLoginNote();
 	sessionStorage.clear();
+	window.localStorage.removeItem('pendingSignupNote');
 	window.history.replaceState(null, '', '/');
 	window.document.body.replaceChildren();
 });
@@ -74,4 +75,40 @@ test('restores an expanded thread and its selected nested reply, only on the ori
 	rememberNoteReturn('alice');
 	window.history.replaceState(null, '', '/notes/post/replies?comment=another');
 	expect(takeNoteReturn('alice', 'post')).toBeNull();
+});
+
+test('email verification resumes only the same signup once and never replays an action', () => {
+	setLoginNote('post_1', 'like');
+	rememberSignupNote('Alice');
+	setLoginNote();
+	window.history.replaceState(null, '', '/signup-complete/test');
+	expect(takeSignupLanding('alice')).toBe('/notes/post_1');
+	expect(takeSignupLanding('Alice')).toBe('/');
+	expect(sessionStorage.getItem('visitorNoteReturn')).toBeNull();
+});
+
+test('pending signups cannot send another user, or a direct signup, back to a previous post', () => {
+	setLoginNote('post');
+	rememberSignupNote('alice');
+	expect(takeSignupLanding('other')).toBe('/');
+	expect(takeSignupLanding('alice')).toBe('/notes/post');
+	rememberSignupNote('alice');
+	setLoginNote();
+	rememberSignupNote('alice');
+	expect(takeSignupLanding('alice')).toBe('/');
+});
+
+test('expired and invalid signup destinations always fall back to home', () => {
+	const now = Date.now();
+	for (const [noteId, time] of [['post', now - 1800000], ['post', now + 60000], ['//other', now], ['../other', now], [null, now]]) {
+		window.localStorage.setItem('pendingSignupNote', JSON.stringify({ username: 'alice', noteId, time }));
+		expect(takeSignupLanding('alice')).toBe('/');
+	}
+});
+
+test('a signup from a direct post URL retains only the post, never a comment action or a query string', () => {
+	window.history.replaceState(null, '', '/notes/post/replies?comment=child');
+	setLoginNote('child', 'reply');
+	rememberSignupNote('alice');
+	expect(takeSignupLanding('alice')).toBe('/notes/post');
 });

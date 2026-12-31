@@ -43,11 +43,13 @@ export function genOpenapiSpec(config: Config, includeSelfRef = false) {
 	// 書き換えたりするのでディープコピーしておく。そのまま編集するとメモリ上の値が汚れて次回以降の出力に影響する
 	const copiedEndpoints = JSON.parse(JSON.stringify(endpoints)) as IEndpoint[];
 	for (const endpoint of copiedEndpoints) {
-		const errors = {} as any;
+		const errors: Record<string, unknown> = {};
+		const conflicts: Record<string, unknown> = {};
 
 		if (endpoint.meta.errors) {
 			for (const e of Object.values(endpoint.meta.errors)) {
-				errors[e.code] = {
+				const examples = 'httpStatusCode' in e && e.httpStatusCode === 409 ? conflicts : errors;
+				examples[e.code] = {
 					value: {
 						error: e,
 					},
@@ -171,6 +173,17 @@ export function genOpenapiSpec(config: Config, includeSelfRef = false) {
 						},
 					},
 				},
+				...(Object.keys(conflicts).length ? {
+					'409': {
+						description: 'Conflict',
+						content: {
+							'application/json': {
+								schema: { $ref: '#/components/schemas/Error' },
+								examples: conflicts,
+							},
+						},
+					},
+				} : {}),
 				'418': {
 					description: 'I\'m Ai',
 					content: {

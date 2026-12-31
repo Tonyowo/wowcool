@@ -66,8 +66,8 @@ export function topicSearchName(input: string) {
 
 export function searchPrompt(input: string) {
 	const raw = normalizeQuery(input);
-	if (raw === '@') return 'user';
-	if (raw === '#') return 'topic';
+	if (/^[@\s]+$/u.test(raw)) return 'user';
+	if (/^[#\s]+$/u.test(raw)) return 'topic';
 	return null;
 }
 
@@ -78,7 +78,11 @@ export function searchTerms(input: string) {
 	const title = raw.match(/^《([^《》]+)》$/u)?.[1].trim();
 	const tag = handle ? null : topicName(hashtag && !raw.endsWith('#') ? raw : (title || raw).replace(/\s+/gu, ''));
 	const text = hashtag && tag ? tag : title || raw;
-	return { tag, handle, hashtag, quoted: !!title, workQuery: title ? raw : text, text: text === '@' || text === '#' ? '' : text };
+	const scopes = handle ? ['users', 'notes']
+		: hashtag ? ['topics', 'notes']
+			: title ? ['works', 'topics', 'notes']
+				: ['works', 'topics', 'users', 'notes'];
+	return { scopes, tag, handle, hashtag, quoted: !!title, workQuery: title ? raw : text, text: searchPrompt(raw) ? '' : text };
 }
 
 export function matchingHistory(items: HistoryEntry[], input: string) {

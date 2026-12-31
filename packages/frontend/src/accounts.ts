@@ -237,7 +237,7 @@ export async function refreshCurrentAccount(background = false) {
 	});
 }
 
-export async function login(token: AccountWithToken['token'], redirect?: string, storedId?: string) {
+export async function login(token: AccountWithToken['token'], redirect?: string | ((username: string) => string), storedId?: string) {
 	const showing = ref(true);
 	const { dispose } = popup(defineAsyncComponent(() => import('@/components/MkWaitingDialog.vue')), {
 		success: false,
@@ -270,6 +270,7 @@ export async function login(token: AccountWithToken['token'], redirect?: string,
 		return false;
 	}
 
+	if (typeof redirect === 'function') redirect = redirect(me.username);
 	if (!redirect && !$i) redirect = rememberNoteReturn(me.id);
 	if (redirect) {
 		// 他のタブは再読み込みするだけ

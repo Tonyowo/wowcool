@@ -13,8 +13,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div v-if="step !== 'people'" :class="step ? $style.picker : '_gaps_s'">
 		<strong v-if="!step"><i class="ti ti-hash" aria-hidden="true"></i> {{ labels.choose }}</strong>
 		<small>{{ step ? setup.pickTopics : labels.intro }}</small>
-		<MkInput v-if="searchable" ref="search" v-model="input" type="search" :placeholder="searchLabel" :ariaLabel="searchLabel" @enter="search?.blur()">
+		<MkInput v-if="searchable" ref="search" v-model="input" :class="feed.searchInput" type="search" :placeholder="searchLabel" :ariaLabel="searchLabel" @enter="search?.blur()">
 			<template #prefix><i class="ti ti-search" aria-hidden="true"></i></template>
+			<template v-if="input" #suffix>
+				<button type="button" class="_button" :class="feed.clearSearch" :aria-label="i18n.ts._communitySearch.clearInput" @click="input = ''; search?.focus()"><i class="ti ti-x" aria-hidden="true"></i></button>
+			</template>
 		</MkInput>
 		<small v-if="prompt" role="status">{{ prompt === 'topic' ? i18n.ts._community.topicInput : searchLabel }}</small>
 		<MkLoading v-else-if="searching"/>
@@ -25,7 +28,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</small>
 			<small v-else-if="input.trim() && !choices.length && !visibleWorks.length" role="status">
 				{{ i18n.ts._communitySearch.empty }}
-				<button type="button" class="_textButton" :class="$style.retry" @click="input = ''; search?.focus()">{{ i18n.ts._communitySearch.clearInput }}</button>
 			</small>
 			<div v-if="choices.length" :class="[$style.tags, { [$style.categories]: step && !input.trim() }]">
 				<button v-for="{ id, tag, label } in choices" :key="id" type="button" class="_button _nowrap" :aria-pressed="topics.includes(tag)" v-bind="pickState(tag)" @click="toggle(tag)">
@@ -87,6 +89,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { computed, ref, useTemplateRef, watch } from 'vue';
+import feed from './community-feed.module.scss';
 import { $i } from '@/i.js';
 import { getProxiedImageUrl } from '@/utility/media-proxy.js';
 import MkCreatorRow from '@/components/MkCreatorRow.vue';

@@ -108,7 +108,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</fieldset>
 			</form>
 		</template>
-		<div v-else class="_panel"><MkResult type="notFound" :text="l.missing"/></div>
+		<div v-else class="_panel">
+			<MkResult type="notFound" :text="l.missing">
+				<MkA v-if="editionId && $i?.canPublishSubtitles" class="_link" to="/works/subtitles/manage">{{ l.manage }}</MkA>
+				<MkA v-else class="_link" to="/works">{{ i18n.ts._kuping.name }}</MkA>
+			</MkResult>
+		</div>
 	</div>
 </PageWithHeader>
 </template>
@@ -126,6 +131,7 @@ import { settingsSession } from '@/pages/settings/session.js';
 import { definePage } from '@/page.js';
 import { mainRouter, useRouter } from '@/router.js';
 import { catalogueCategory } from '@/utility/interest-directory.js';
+import { onAppResume } from '@/utility/app-resume.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import * as os from '@/os.js';
 import MkSwitch from '@/components/MkSwitch.vue';
@@ -256,18 +262,20 @@ function select(n: number) {
 	confirmed.value = false;
 }
 
-async function load() {
+async function load(background = false) {
 	request?.abort();
 	const current = request = new AbortController();
-	loading.value = true;
-	failed.value = false;
-	work.value = undefined;
-	row.value = undefined;
-	shareTag = undefined;
-	switchedType = false;
-	video.value = false;
-	Object.assign(file, initialResource(false));
-	Object.assign(movie, initialResource(true));
+	if (!background) {
+		loading.value = true;
+		failed.value = false;
+		work.value = undefined;
+		row.value = undefined;
+		shareTag = undefined;
+		switchedType = false;
+		video.value = false;
+		Object.assign(file, initialResource(false));
+		Object.assign(movie, initialResource(true));
+	}
 	try {
 		if (manage.value || (!props.subtitleId && !$i?.canPublishSubtitles)) return;
 		if (props.workId) {
@@ -287,11 +295,17 @@ async function load() {
 			select(n);
 		} else {
 			const [result] = await misskeyApi('works/subtitles', { id: props.subtitleId ?? props.editionId, mine: !!props.editionId }, undefined, current.signal);
-			if (!result || current.signal.aborted || result.id !== (props.subtitleId ?? props.editionId) || !result.entries.length) return;
+			if (current.signal.aborted) return;
+			const target = background && row.value && row.value.id === result?.id ? String(episode.value) : props.selected;
+			failed.value = false;
+			work.value = undefined;
+			row.value = undefined;
+			shareTag = undefined;
+			if (!result || result.id !== (props.subtitleId ?? props.editionId) || !result.entries.length) return;
 			if (props.editionId && result.user.id !== $i?.id) return;
 			if (props.subtitleId && result.state !== 'public') return;
-			const selected = result.entries.find(item => String(item.episode) === props.selected);
-			if (props.selected != null && !selected) return;
+			const selected = result.entries.find(item => String(item.episode) === target);
+			if (target != null && !selected) return;
 			row.value = result;
 			work.value = result.work;
 			video.value = isVideoFormat(result.format);
@@ -392,7 +406,14 @@ watch([() => props.workId, () => props.editionId, () => props.subtitleId, () => 
 	}
 	void load();
 }, { immediate: true });
-onBeforeUnmount(() => request?.abort());
+// Never replace an unfinished edit when another window receives focus.
+const stopResume = onAppResume(() => {
+	if (active && props.subtitleId && !loading.value) void load(true);
+});
+onBeforeUnmount(() => {
+	stopResume();
+	request?.abort();
+});
 definePage(() => ({ title: heading.value, icon: 'ti ti-badge-cc' }));
 </script>
 

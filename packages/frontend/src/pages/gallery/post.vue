@@ -81,12 +81,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, watch, ref, defineAsyncComponent, markRaw } from 'vue';
+import { computed, onActivated, onBeforeUnmount, onDeactivated, watch, ref, defineAsyncComponent, markRaw } from 'vue';
 import * as Misskey from 'misskey-js';
 import { url } from '@@/js/config.js';
 import type { MenuItem } from '@/types/menu.js';
 import MkButton from '@/components/MkButton.vue';
 import * as os from '@/os.js';
+import { onAppResume } from '@/utility/app-resume.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { userPage } from '@@/js/user.js';
 import { getType, isPreviewable } from '@/utility/lightbox.js';
@@ -128,32 +129,44 @@ const otherPostsPaginator = markRaw(new Paginator('users/gallery/posts', {
 	})),
 }));
 
+let detailRequest: AbortController | undefined;
 useGlobalEvent('galleryUpdated', updated => {
 	if (props.postId !== updated.id) return;
+	detailRequest?.abort();
 	revealed.value = false;
 	post.value = updated;
 });
 
 useGlobalEvent('galleryDeleted', (_, id) => {
 	if (props.postId !== id) return;
+	detailRequest?.abort();
 	post.value = null;
 	error.value = true;
 	if (router.currentRoute.value.path === '/gallery/:postId' && router.current.props.get('postId') === id) router.replace('/gallery');
 });
 
-function fetchPost() {
+async function fetchPost(background = false) {
 	const id = props.postId;
-	void checkSaved(id);
-	revealed.value = false;
-	error.value = null;
-	post.value = null;
-	misskeyApi('gallery/posts/show', {
-		postId: props.postId,
-	}).then(_post => {
-		if (props.postId === id) post.value = _post;
-	}).catch(_error => {
-		if (props.postId === id) error.value = _error;
-	});
+	detailRequest?.abort();
+	const current = detailRequest = new AbortController();
+	if (!background || !saving.value) void checkSaved(id, background);
+	if (!background) {
+		revealed.value = false;
+		error.value = null;
+		post.value = null;
+	}
+	try {
+		const result = await misskeyApi('gallery/posts/show', { postId: id }, undefined, current.signal);
+		if (current.signal.aborted || props.postId !== id || (background && liking.value)) return;
+		if (post.value?.updatedAt !== result.updatedAt) revealed.value = false;
+		error.value = null;
+		post.value = result;
+	} catch (err) {
+		if (current.signal.aborted || props.postId !== id) return;
+		if (background && post.value && (err as { code?: string }).code !== 'NO_SUCH_POST') return;
+		post.value = null;
+		error.value = err;
+	}
 }
 
 function copyLink() {
@@ -183,17 +196,19 @@ const saving = ref(false);
 const saveError = ref(false);
 let revision = 0;
 
-async function checkSaved(id: string) {
+async function checkSaved(id: string, background = false) {
 	if (!$i) return;
 	const request = ++revision;
 	saving.value = true;
-	saved.value = false;
+	if (!background) saved.value = false;
 	saveError.value = false;
 	try {
 		await misskeyApi('i/registry/get', { scope: bookmarkScope, key: id });
 		if (request === revision) saved.value = true;
 	} catch (err) {
-		if (request === revision) saveError.value = (err as { code?: string }).code !== 'NO_SUCH_KEY';
+		if (request !== revision) return;
+		if ((err as { code?: string }).code === 'NO_SUCH_KEY') saved.value = false;
+		else saveError.value = true;
 	} finally {
 		if (request === revision) saving.value = false;
 	}
@@ -236,6 +251,7 @@ const liking = ref(false);
 async function toggleLike() {
 	const item = post.value;
 	if (!item || liking.value) return;
+	detailRequest?.abort();
 	liking.value = true;
 	try {
 		if (item.isLiked && (await os.confirm({ type: 'warning', text: i18n.ts.unlikeConfirm })).canceled) return;
@@ -297,9 +313,11 @@ function showMenu(ev: PointerEvent) {
 					okText: i18n.ts.delete,
 					text: i18n.ts.deleteConfirm,
 				}).then(async ({ canceled }) => {
-					if (canceled || post.value !== item || !checkSession?.()) return;
+					// Resuming replaces the object even for an unchanged post. Keep
+					// the original revision so an intervening edit still blocks deletion.
+					if (canceled || !active || post.value?.id !== item.id || !checkSession?.()) return;
 					try {
-						await os.apiWithDialog('gallery/posts/delete', { postId: item.id });
+						await os.apiWithDialog('gallery/posts/delete', { postId: item.id, expectedUpdatedAt: item.updatedAt });
 					} catch {
 						return; // apiWithDialog reports the error.
 					}
@@ -312,7 +330,25 @@ function showMenu(ev: PointerEvent) {
 	os.popupMenu(menuItems, ev.currentTarget ?? ev.target);
 }
 
-watch(() => props.postId, fetchPost, { immediate: true });
+watch(() => props.postId, () => fetchPost(), { immediate: true });
+let active = true;
+const stopResume = onAppResume(() => {
+	if (active && !liking.value) void fetchPost(true);
+});
+onDeactivated(() => {
+	active = false;
+	detailRequest?.abort();
+});
+onActivated(() => {
+	if (active) return;
+	active = true;
+	if (!liking.value) void fetchPost(true);
+});
+onBeforeUnmount(() => {
+	active = false;
+	stopResume();
+	detailRequest?.abort();
+});
 
 const headerActions = computed(() => []);
 

@@ -27,3 +27,9 @@ export const invalidCreation = {
 	code: 'INVALID_CREATION',
 	id: 'cc89424b-e718-42bd-a4c8-23448b5111b7',
 } as const;
+
+export const postChanged = {
+	message: 'This gallery post has been updated.',
+	code: 'GALLERY_POST_CHANGED',
+	id: '9bfe4d8d-89e6-496c-a177-f48169cc45ca',
+} as const;

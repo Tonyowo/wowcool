@@ -37,6 +37,7 @@ import MkModalWindow from '@/components/MkModalWindow.vue';
 import { i18n } from '@/i18n.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { login } from '@/accounts.js';
+import { takeSignupLanding } from '@/utility/note-return.js';
 import { $i } from '@/i.js';
 import { mainRouter } from '@/router.js';
 import { signin, signup } from '@/utility/please-login.js';
@@ -95,7 +96,7 @@ async function submit() {
 		// A confirmed code is single-use, even when saving the login fails.
 		terminal.value = true;
 		confirmed.value = true;
-		if (await login(res.i, '/') === false && current === generation) {
+		if (await login(res.i, $i ? '/' : takeSignupLanding) === false && current === generation) {
 			failure.value = i18n.ts._communityLayout.signupLoginFailed;
 		}
 	} catch (error) {

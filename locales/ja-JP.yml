@@ -4781,6 +4781,7 @@ _communityEditor:
   missing: "ページが見つかりません"
 
 _creator:
+  workChanged: "別の画面で作品が更新されたため、操作を中止しました。残したい変更をコピーしてから、このページを再読み込みしてください。"
   write: "長文を書く"
   cover: "表紙"
   order: "タップで表紙を選択・並べ替え"
@@ -5085,6 +5086,9 @@ _communityAccount:
   historyDateRequired: "日付を選択してください。解除する場合はオフを選び、保存してください。"
   historyDateError: "1970年1月2日から2038年1月18日までの日付を選択してください。"
   historyMonthsError: "1～828 の整数を入力してください。"
+  privacyConflict: "別の端末で同じ設定が変更されました。ほかの編集内容は残ります。"
+  useLatest: "最新の設定を使う"
+  privacySaveConflict: "別の端末でプライバシー設定が変更されたため保存できませんでした。最新の設定を確認してください。"
   historyConflict: "別の端末で変更されました。キャンセルして最新の設定を確認してください。"
   historyMonths: "月数（1か月は30日）"
 

@@ -96,6 +96,7 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import { instance } from '@/instance.js';
 import { i18n } from '@/i18n.js';
 import { login } from '@/accounts.js';
+import { rememberSignupNote } from '@/utility/note-return.js';
 
 const props = withDefaults(defineProps<{
 	autoSet?: boolean;
@@ -329,6 +330,7 @@ async function onSubmit(): Promise<void> {
 		}).catch(() => null);
 
 		if (res?.status === 204) {
+			if (props.autoSet) rememberSignupNote(signupPayload.username);
 			os.alert({
 				type: 'success',
 				title: i18n.ts._signup.almostThere,

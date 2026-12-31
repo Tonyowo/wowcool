@@ -70,7 +70,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<p :class="ui.hint">{{ i18n.ts._communityRelations.scopeHint }}</p>
 			<div v-if="Object.keys(mainChanges).length" :class="ui.pendingSave">
 				<span v-if="offline" role="status">{{ i18n.ts._communityRecovery.offline }}</span>
-				<button type="submit" class="_buttonPrimary" :class="ui.save" :disabled="offline || busy">{{ i18n.ts._communityAccount.save }}</button>
+				<div v-else-if="conflicts.length" :class="$style.conflict">
+					<span role="status">
+						<strong v-for="item in conflictDetails" :key="item">{{ item }}</strong>
+						{{ accountLabels.privacyConflict }}
+					</span>
+					<button type="button" class="_textButton" :disabled="busy" @click="useLatest">{{ accountLabels.useLatest }}</button>
+				</div>
+				<button v-if="!conflicts.length" type="submit" class="_buttonPrimary" :class="ui.save" :disabled="offline || busy">{{ i18n.ts._communityAccount.save }}</button>
 			</div>
 		</form>
 		<SearchMarker :label="i18n.ts.advancedSettings" :keywords="['advanced']">
@@ -211,7 +218,7 @@ import { invalidateRelationships } from '../user/relationship-cache.js';
 import { instance } from '@/instance.js';
 import { settingsSession } from './session.js';
 import { ensureSignin } from '@/i.js';
-import { updateCurrentAccount } from '@/accounts.js';
+import { refreshCurrentAccount, updateCurrentAccount } from '@/accounts.js';
 import { definePage } from '@/page.js';
 import FormSlot from '@/components/form/slot.vue';
 import { formatDateTimeString } from '@/utility/format-time-string.js';
@@ -448,12 +455,17 @@ async function saveHistory(rule: HistoryRule) {
 	rule.busy = true;
 	try {
 		const patch = { [rule.key]: value };
-		await os.apiWithDialog('i/update', patch);
+		const expected = rule.saved;
+		await os.apiWithDialog('i/update', { ...patch, expectedPrivacy: { [rule.key]: expected } });
 		if (!checkSession()) return;
-		if (($i[rule.key] ?? null) !== rule.saved && ($i[rule.key] ?? null) !== value) return;
+		if (($i[rule.key] ?? null) !== value && (rule.saved !== expected || ($i[rule.key] ?? null) !== expected)) {
+			void refreshCurrentAccount(true);
+			return;
+		}
 		updateCurrentAccount(patch);
 		resetHistory(rule);
-	} catch {
+	} catch (err) {
+		if ((err as { code?: string })?.code === 'PRIVACY_CHANGED') void refreshCurrentAccount(true);
 		// The dialog shows the error. Keep the draft for retry.
 	} finally {
 		rule.busy = false;
@@ -481,37 +493,85 @@ const main = reactive({
 	isExplorable, followingVisibility, followersVisibility, chatScope,
 });
 const savedMain = reactive({ ...main });
+const mainKeys = Object.keys(main) as (keyof typeof main)[];
 const mainChanges = computed(() => {
 	const changes = changedSettings(savedMain, main);
 	if ($i.policies.chatAvailability === 'unavailable') delete changes.chatScope;
 	return changes;
 });
 
-// Another session can update the same account while this form is open.
-for (const key of Object.keys(main) as (keyof typeof main)[]) {
-	watch(() => $i[key], value => {
-		if (main[key] === savedMain[key]) Object.assign(main, { [key]: value });
+// Preserve the original value until the local edit is resolved. Rebasing it
+// here would let a disconnected form silently overwrite a newer restriction.
+const conflicts = computed(() => mainKeys.filter(key => key in mainChanges.value && $i[key] !== savedMain[key] && $i[key] !== main[key]));
+
+// Only multi-choice fields can have three distinct values. Show what the
+// user would adopt before asking them to discard the conflicting choice.
+const conflictDetails = computed(() => conflicts.value.flatMap(key => {
+	if (key === 'chatScope') {
+		const choice = chatScopeDef.find(item => item.value === $i.chatScope);
+		return choice ? [accountLabels.chat + ' · ' + choice.label] : [];
+	}
+	if (key === 'followingVisibility' || key === 'followersVisibility') {
+		const label = key === 'followingVisibility' ? accountLabels.following : i18n.ts.followersVisibility;
+		const choice = visibilityOptions.find(item => item.value === $i[key]);
+		return choice ? [label + ' · ' + choice.label] : [];
+	}
+	return [];
+}));
+
+function useLatest() {
+	for (const key of conflicts.value) {
+		Object.assign(main, { [key]: $i[key] });
+		Object.assign(savedMain, { [key]: $i[key] });
+	}
+}
+
+for (const key of mainKeys) {
+	watch([() => $i[key], () => main[key]], ([value, draft]) => {
+		if (draft !== savedMain[key] && draft !== value) return;
+		Object.assign(main, { [key]: value });
 		Object.assign(savedMain, { [key]: value });
 	});
 }
 
 async function saveMain() {
-	if (offline.value || busy.value) return;
+	if (offline.value || busy.value || conflicts.value.length) return;
 	const changes = mainChanges.value;
 	if (!Object.keys(changes).length) return;
+	const expectedPrivacy: Partial<typeof main> = {};
+	for (const key of mainKeys) {
+		if (key in changes) Object.assign(expectedPrivacy, { [key]: savedMain[key] });
+	}
 	busy.value = true;
 	try {
 		if (changes.isLocked === false) {
 			const { canceled } = await os.confirm({ type: 'warning', text: i18n.ts._communityAccount.unlock });
 			if (canceled) return;
 		}
-		if (offline.value || !checkSession()) return;
-		await os.apiWithDialog('i/update', changes);
+		if (offline.value || conflicts.value.length || !checkSession()) return;
+		// The form may have synced while the unlock confirmation was open.
+		if (mainKeys.some(key => changes[key] !== mainChanges.value[key] || (key in changes && expectedPrivacy[key] !== savedMain[key]))) return;
+		await os.apiWithDialog('i/update', { ...changes, expectedPrivacy });
 		if (!checkSession()) return;
-		Object.assign(savedMain, changes);
-		updateCurrentAccount(changes);
+		// A newer account event may arrive before the HTTP acknowledgement.
+		const accepted: Partial<typeof main> = {};
+		let outdated = false;
+		for (const key of mainKeys) {
+			if (!(key in changes) || $i[key] === changes[key]) continue;
+			if ($i[key] !== expectedPrivacy[key] || savedMain[key] !== expectedPrivacy[key] || main[key] !== changes[key]) {
+				outdated = true;
+				continue;
+			}
+			Object.assign(accepted, { [key]: changes[key] });
+		}
+		if (Object.keys(accepted).length) {
+			Object.assign(savedMain, accepted);
+			updateCurrentAccount(accepted);
+		}
+		if (outdated) void refreshCurrentAccount(true);
 		invalidateRelationships();
-	} catch {
+	} catch (err) {
+		if ((err as { code?: string })?.code === 'PRIVACY_CHANGED') void refreshCurrentAccount(true);
 		// apiWithDialog reports the error. Keep unsaved changes available for retry.
 	} finally {
 		busy.value = false;
@@ -570,6 +630,21 @@ definePage(() => ({
 </script>
 
 <style lang="scss" module>
+.conflict {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 12px;
+	align-items: center;
+	padding: 10px 16px;
+	background: var(--MI_THEME-accentedBg);
+	border-radius: var(--MI-radius);
+	line-height: 1.6;
+
+	> span { flex: 1 1 220px; }
+	strong { display: block; }
+	> button { min-height: 44px; margin-inline-start: auto; }
+}
+
 .historyActions {
 	display: flex;
 	flex-wrap: wrap;

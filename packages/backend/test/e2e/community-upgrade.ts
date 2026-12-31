@@ -24,7 +24,7 @@ import AwardVote from '@/server/api/endpoints/works/award-vote.js';
 import UpdateWork from '@/server/api/endpoints/admin/update-work.js';
 import type { DataSource } from 'typeorm';
 import type * as Misskey from 'misskey-js';
-import { api, createAppToken, castAsError, connectStream, initTestDb, post, role, signup, uploadFile, port } from '../utils.js';
+import { api, failedApiCall, createAppToken, castAsError, connectStream, initTestDb, post, role, signup, uploadFile, port } from '../utils.js';
 import { editorialGames } from '@/misc/work-source.js';
 import { measureObjects } from '@/misc/media-storage.js';
 import { claimMedia, leaseMediaJobs } from '@/misc/media-cleanup.js';
@@ -77,6 +77,26 @@ describe('community upgrade', () => {
 		} finally {
 			expect((await update({ clientOptions, enableEmail, email, smtpHost, smtpPort, emailRequiredForSignup })).status).toBe(204);
 		}
+	});
+
+	test('privacy changes from stale devices never relax a restriction or partially save the other table', async () => {
+		const owner = await signup();
+		const update = (patch: Misskey.entities.IUpdateRequest) => api('i/update', patch, owner);
+		const initial = { chatScope: 'everyone', followersVisibility: 'public', makeNotesHiddenBefore: null } as const;
+		expect((await update(initial)).status).toBe(200);
+		const writes = await Promise.all((['followers', 'none'] as const).map(chatScope =>
+			update({ chatScope, expectedPrivacy: { chatScope: initial.chatScope } })));
+		expect(writes.map(x => x.status).sort()).toEqual([200, 409]);
+		expect(castAsError(writes.find(x => x.status === 409)!.body).error.code).toBe('PRIVACY_CHANGED');
+		expect((await update({ chatScope: 'none', makeNotesHiddenBefore: -86400 })).status).toBe(200);
+		expect((await update({ chatScope: 'followers', followersVisibility: 'private', expectedPrivacy: initial })).status).toBe(409);
+		expect((await api('i', {}, owner)).body.followersVisibility).toBe('public');
+		expect((await update({ followersVisibility: 'private', expectedPrivacy: initial })).status).toBe(200);
+		expect((await update({ chatScope: 'everyone', followersVisibility: 'followers', expectedPrivacy: { followersVisibility: 'public' } })).status).toBe(409);
+		expect((await api('i', {}, owner)).body).toMatchObject({ chatScope: 'none', followersVisibility: 'private' });
+		expect((await update({ makeNotesHiddenBefore: null, expectedPrivacy: { makeNotesHiddenBefore: null } })).status).toBe(409);
+		expect((await update({ chatScope: 'none', expectedPrivacy: initial })).status).toBe(200);
+		expect((await api('i', {}, owner)).body).toMatchObject({ chatScope: 'none', followersVisibility: 'private', makeNotesHiddenBefore: -86400 });
 	});
 
 	test('independent notification edits merge atomically and legacy full replacement can still reset them', async () => {
@@ -803,7 +823,19 @@ describe('community upgrade', () => {
 		expect((await api('users/gallery/posts', series, observer)).body.map(p => p.id)).toEqual([last.id, first.id]);
 		expect((await api('users/gallery/posts', { ...series, sinceId: first.id }, observer)).body[0].id).toBe(last.id);
 		expect((await api('gallery/posts', { topic: '星海_澪' }, observer)).body).toHaveLength(3);
-		expect((await api('gallery/posts/update', { postId: first.id, title: '新标题' }, alice)).body.creation).toEqual(creation);
+		const opened = { postId: first.id, expectedUpdatedAt: first.updatedAt };
+		const edited = (await api('gallery/posts/update', { ...opened, title: '新标题' }, alice)).body;
+		expect(edited.creation).toEqual(creation);
+		expect(edited.updatedAt).not.toBe(first.updatedAt);
+		const stale = { status: 400, code: 'GALLERY_POST_CHANGED', id: '9bfe4d8d-89e6-496c-a177-f48169cc45ca' };
+		await failedApiCall({ endpoint: 'gallery/posts/update', parameters: { ...opened, title: '旧页面' }, user: alice }, stale);
+		await failedApiCall({ endpoint: 'gallery/posts/delete', parameters: opened, user: alice }, stale);
+		await failedApiCall({ endpoint: 'gallery/posts/delete', parameters: opened, user: bob }, {
+			status: 400, code: 'ACCESS_DENIED', id: 'c86e09de-1c48-43ac-a435-1c7e42ed4496',
+		});
+		expect((await api('gallery/posts/delete', { postId: last.id, expectedUpdatedAt: last.updatedAt }, alice)).status).toBe(204);
+		expect((await api('gallery/posts/show', { postId: first.id }, alice)).body.title).toBe('新标题');
+		expect((await api('gallery/posts/update', { postId: first.id, title: '兼容旧客户端' }, alice)).status).toBe(200);
 		expect((await api('gallery/posts/update', { postId: first.id, creation: { ...creation, credit: '' } }, alice)).status).toBe(400);
 	});
 

@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div :class="[$style.cover, { [$style.album]: work.category === 'music' }]">
 	<i v-if="src && !failed && !loaded" class="ti ti-photo" aria-hidden="true"></i>
-	<img v-if="src && !failed" :src="src" alt="" loading="lazy" referrerpolicy="no-referrer" @load="loaded = true" @error="failed = true"/>
+	<img v-if="src && !failed" :src="src" alt="" loading="lazy" referrerpolicy="no-referrer" @load="loaded = true" @error="failed = true; emit('unavailable')"/>
 	<i v-else class="ti ti-photo-off" aria-hidden="true"></i>
 </div>
 </template>
@@ -16,6 +16,7 @@ import { computed, ref, watch } from 'vue';
 import { getProxiedImageUrl } from '@/utility/media-proxy.js';
 
 const props = defineProps<{ work: { cover: string; category?: string } }>();
+const emit = defineEmits<{ unavailable: [] }>();
 const failed = ref(false);
 const loaded = ref(false);
 const src = computed(() => props.work.cover && getProxiedImageUrl(props.work.cover, 'preview'));

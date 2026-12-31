@@ -97,12 +97,12 @@ test('pressing Enter again during a request or adding trailing whitespace keeps 
 	expect(view.queryByText('post1')).not.toBeNull();
 });
 
-test.each(['＃', '＠'])('an incomplete %s prompts for input without replacing a search with empty results', async marker => {
+test.each(['＃', '＠', '＃ ＃', '＠＠'])('an incomplete %s prompts for input without replacing a search with empty results', async marker => {
 	const view = mount();
 	const field = view.getByRole('searchbox');
 	await fireEvent.update(field, marker);
 	await fireEvent.keyDown(field, { key: 'Enter' });
-	expect(view.getByRole('status').textContent).toBe(marker === '＃' ? i18n.ts._community.topicInput : i18n.ts.enterUsername);
+	expect(view.getByRole('status').textContent).toBe(marker.startsWith('＃') ? i18n.ts._community.topicInput : i18n.ts.enterUsername);
 	expect(view.getByText(i18n.ts.search).hasAttribute('disabled')).toBe(true);
 	expect(window.history.state.communitySearch).toBeUndefined();
 	await fireEvent.update(field, marker + 'test');
@@ -148,4 +148,17 @@ test.each([1, 2])('combines an exact topic with a unique work only (%i works)', 
 	expect(topic).not.toBeNull();
 	expect(link).not.toBeNull();
 	expect(link?.closest('section') === topic?.closest('section')).toBe(count === 1);
+});
+
+test('a new title leaves a stale user filter but preserves an explicit post search', async () => {
+	const view = mount();
+	const field = view.getByRole('searchbox');
+	await fireEvent.click(view.getByText(i18n.ts.users));
+	await fireEvent.update(field, '＠bob');
+	expect(view.getByText(i18n.ts.users).getAttribute('aria-pressed')).toBe('true');
+	await fireEvent.update(field, '《迷宫饭》');
+	expect(view.getByText(i18n.ts._communitySearch.all).getAttribute('aria-pressed')).toBe('true');
+	await fireEvent.click(view.getByText(i18n.ts.notes));
+	await fireEvent.update(field, '＃迷宫饭＃');
+	expect(view.getByText(i18n.ts.notes).getAttribute('aria-pressed')).toBe('true');
 });

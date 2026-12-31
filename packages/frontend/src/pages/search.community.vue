@@ -9,10 +9,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="$style.header">
 			<div :class="[feed.bar, $style.bar]">
 				<button class="_button" :aria-label="i18n.ts.goBack" @click="back"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
-				<MkInput ref="field" v-model="input" :autofocus="!query" type="search" :maxLength="100" :ariaLabel="i18n.ts.search" :placeholder="notesSearchAvailable && usersSearchAvailable ? labels.placeholder : i18n.ts.search" @enter="submit(input)">
+				<MkInput ref="field" v-model="input" :class="feed.searchInput" :autofocus="!query" type="search" :maxLength="100" :ariaLabel="i18n.ts.search" :placeholder="notesSearchAvailable && usersSearchAvailable ? labels.placeholder : i18n.ts.search" @enter="submit(input)">
 					<template #prefix><i class="ti ti-search" aria-hidden="true"></i></template>
 					<template v-if="input" #suffix>
-						<button type="button" class="_button" :class="$style.clear" :aria-label="i18n.ts.clear" @click="clearInput"><i class="ti ti-x" aria-hidden="true"></i></button>
+						<button type="button" class="_button" :class="feed.clearSearch" :aria-label="i18n.ts.clear" @click="clearInput"><i class="ti ti-x" aria-hidden="true"></i></button>
 					</template>
 				</MkInput>
 				<button class="_textButton" :class="$style.submit" :disabled="!input.trim() || !!prompt || results?.pending" @click="submit(input)">{{ i18n.ts.search }}</button>
@@ -134,7 +134,7 @@ import XCover from './kuping-cover.vue';
 import { seasonLabel } from './kuping-media.js';
 import { catalogueName } from '@/utility/interest-directory.js';
 import { userPage } from '@@/js/user.js';
-import { matchingHistory, readSearch, saveSearch, searchPrompt, takeSearch } from '@/utility/search-session.js';
+import { matchingHistory, readSearch, saveSearch, searchPrompt, searchTerms, takeSearch } from '@/utility/search-session.js';
 import type { SearchFilter } from '@/utility/search-session.js';
 import { normalizeQuery } from '@/utility/community-history.js';
 import { topicBoards, topicNames, topicPath } from '@/utility/community-topics.js';
@@ -286,8 +286,16 @@ watch(tabs, available => {
 	if (!available.some(item => item.key === tab.value)) tab.value = 'all';
 });
 
+// A new explicit title, tag or handle can conflict with the previous search.
+function alignScope(term: string) {
+	if (tab.value !== 'all' && !searchPrompt(term) && !searchTerms(term).scopes.includes(tab.value)) tab.value = 'all';
+}
+
 watch(input, value => {
-	if (normalizeQuery(value) !== query.value) query.value = '';
+	const term = normalizeQuery(value);
+	if (term === query.value) return;
+	query.value = '';
+	alignScope(term);
 });
 
 function submit(value: string) {
@@ -297,6 +305,7 @@ function submit(value: string) {
 		os.toast(i18n.ts.tooLong);
 		return;
 	}
+	if (term !== normalizeQuery(input.value)) alignScope(term);
 	if (query.value !== term) filter.value = 'latest';
 	field.value?.blur();
 	input.value = query.value = term;
@@ -373,18 +382,6 @@ onMounted(() => {
 		overflow-wrap: anywhere;
 	}
 }
-
-.clear {
-	min-width: var(--MI-touchTarget);
-	flex: none;
-	pointer-events: auto;
-	height: 44px;
-	width: 44px;
-	margin-right: -10px;
-	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
-}
-
-.bar input::-webkit-search-cancel-button { appearance: none; }
 
 .options {
 	padding: 0 16px;

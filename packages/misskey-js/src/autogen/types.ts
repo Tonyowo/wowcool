@@ -9331,6 +9331,15 @@ export interface operations {
                     'application/json': components['schemas']['Error'];
                 };
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
             /** @description I'm Ai */
             418: {
                 headers: {
@@ -12489,6 +12498,15 @@ export interface operations {
                     'application/json': components['schemas']['Error'];
                 };
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
             /** @description I'm Ai */
             418: {
                 headers: {
@@ -13034,6 +13052,15 @@ export interface operations {
                     'application/json': components['schemas']['Error'];
                 };
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
             /** @description I'm Ai */
             418: {
                 headers: {
@@ -13102,6 +13129,15 @@ export interface operations {
             };
             /** @description Forbidden error */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -15319,6 +15355,15 @@ export interface operations {
             };
             /** @description Forbidden error */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -28954,6 +28999,7 @@ export interface operations {
                 'application/json': {
                     /** Format: misskey:id */
                     postId: string;
+                    expectedUpdatedAt?: string;
                 };
             };
         };
@@ -28993,6 +29039,15 @@ export interface operations {
             };
             /** @description I'm Ai */
             418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -29209,6 +29264,7 @@ export interface operations {
                 'application/json': {
                     /** Format: misskey:id */
                     postId: string;
+                    expectedUpdatedAt?: string;
                     title?: string;
                     creation?: {
                         /** Format: misskey:id */
@@ -31135,6 +31191,15 @@ export interface operations {
             };
             /** @description Forbidden error */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -33318,6 +33383,15 @@ export interface operations {
                     'application/json': components['schemas']['Error'];
                 };
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
             /** @description I'm Ai */
             418: {
                 headers: {
@@ -33439,6 +33513,15 @@ export interface operations {
             };
             /** @description Forbidden error */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -33764,28 +33847,43 @@ export interface operations {
                     isLocked?: boolean;
                     isExplorable?: boolean;
                     hideOnlineStatus?: boolean;
+                    /** @enum {string} */
+                    chatScope?: 'everyone' | 'followers' | 'following' | 'mutual' | 'none';
+                    makeNotesFollowersOnlyBefore?: number | null;
+                    makeNotesHiddenBefore?: number | null;
                     publicReactions?: boolean;
-                    carefulBot?: boolean;
                     autoAcceptFollowed?: boolean;
+                    /** @enum {string} */
+                    followingVisibility?: 'public' | 'followers' | 'private';
+                    /** @enum {string} */
+                    followersVisibility?: 'public' | 'followers' | 'private';
+                    expectedPrivacy?: {
+                        isLocked?: boolean;
+                        isExplorable?: boolean;
+                        hideOnlineStatus?: boolean;
+                        /** @enum {string} */
+                        chatScope?: 'everyone' | 'followers' | 'following' | 'mutual' | 'none';
+                        makeNotesFollowersOnlyBefore?: number | null;
+                        makeNotesHiddenBefore?: number | null;
+                        publicReactions?: boolean;
+                        autoAcceptFollowed?: boolean;
+                        /** @enum {string} */
+                        followingVisibility?: 'public' | 'followers' | 'private';
+                        /** @enum {string} */
+                        followersVisibility?: 'public' | 'followers' | 'private';
+                    };
+                    carefulBot?: boolean;
                     followApprovalLocalSeconds?: number | null;
                     followApprovalRemoteSeconds?: number | null;
                     noCrawle?: boolean;
                     preventAiLearning?: boolean;
                     requireSigninToViewContents?: boolean;
-                    makeNotesFollowersOnlyBefore?: number | null;
-                    makeNotesHiddenBefore?: number | null;
                     isBot?: boolean;
                     isCat?: boolean;
                     injectFeaturedNote?: boolean;
                     receiveAnnouncementEmail?: boolean;
                     alwaysMarkNsfw?: boolean;
                     autoSensitive?: boolean;
-                    /** @enum {string} */
-                    followingVisibility?: 'public' | 'followers' | 'private';
-                    /** @enum {string} */
-                    followersVisibility?: 'public' | 'followers' | 'private';
-                    /** @enum {string} */
-                    chatScope?: 'everyone' | 'followers' | 'following' | 'mutual' | 'none';
                     /** Format: misskey:id */
                     pinnedPageId?: string | null;
                     mutedWords?: (string[] | string)[];
@@ -34208,6 +34306,15 @@ export interface operations {
             };
             /** @description Forbidden error */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

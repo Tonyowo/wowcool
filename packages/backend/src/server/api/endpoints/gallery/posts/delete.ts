@@ -3,12 +3,14 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import ms from 'ms';
 import { Inject, Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import type { GalleryPostsRepository, UsersRepository } from '@/models/_.js';
 import { DI } from '@/di-symbols.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 import { RoleService } from '@/core/RoleService.js';
+import { postChanged } from '../creation.js';
 import { ApiError } from '../../../error.js';
 
 export const meta = {
@@ -18,7 +20,13 @@ export const meta = {
 
 	kind: 'write:gallery',
 
+	limit: {
+		duration: ms('1hour'),
+		max: 300,
+	},
+
 	errors: {
+		postChanged,
 		noSuchPost: {
 			message: 'No such post.',
 			code: 'NO_SUCH_POST',
@@ -37,6 +45,7 @@ export const paramDef = {
 	type: 'object',
 	properties: {
 		postId: { type: 'string', format: 'misskey:id' },
+		expectedUpdatedAt: { type: 'string', maxLength: 32 },
 	},
 	required: ['postId'],
 } as const;
@@ -54,17 +63,16 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private roleService: RoleService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			const post = await this.galleryPostsRepository.findOneBy({ id: ps.postId });
-
-			if (post == null) {
-				throw new ApiError(meta.errors.noSuchPost);
-			}
-
-			if (!await this.roleService.isModerator(me) && post.userId !== me.id) {
-				throw new ApiError(meta.errors.accessDenied);
-			}
-
-			await this.galleryPostsRepository.delete(post.id);
+			const moderator = await this.roleService.isModerator(me);
+			const post = await this.galleryPostsRepository.manager.transaction(async manager => {
+				const repository = manager.getRepository(this.galleryPostsRepository.target);
+				const current = await repository.findOne({ where: { id: ps.postId }, lock: { mode: 'pessimistic_write' } });
+				if (!current) throw new ApiError(meta.errors.noSuchPost);
+				if (!moderator && current.userId !== me.id) throw new ApiError(meta.errors.accessDenied);
+				if (ps.expectedUpdatedAt != null && ps.expectedUpdatedAt !== current.updatedAt.toISOString()) throw new ApiError(meta.errors.postChanged);
+				await repository.delete(current.id);
+				return current;
+			});
 
 			if (post.userId !== me.id) {
 				const user = await this.usersRepository.findOneByOrFail({ id: post.userId });

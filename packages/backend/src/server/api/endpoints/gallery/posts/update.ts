@@ -10,7 +10,7 @@ import type { DriveFilesRepository, GalleryPostsRepository } from '@/models/_.js
 import type { MiDriveFile } from '@/models/DriveFile.js';
 import { GalleryPostEntityService } from '@/core/entities/GalleryPostEntityService.js';
 import { ApiError } from '@/server/api/error.js';
-import { creationSchema, invalidCreation } from '../creation.js';
+import { creationSchema, invalidCreation, postChanged } from '../creation.js';
 import { DI } from '@/di-symbols.js';
 
 export const meta = {
@@ -34,6 +34,7 @@ export const meta = {
 	},
 
 	errors: {
+		postChanged,
 		invalidCreation,
 		noSuchPost: {
 			message: 'No such gallery post.',
@@ -47,6 +48,7 @@ export const paramDef = {
 	type: 'object',
 	properties: {
 		postId: { type: 'string', format: 'misskey:id' },
+		expectedUpdatedAt: { type: 'string', maxLength: 32 },
 		title: { type: 'string', minLength: 1, maxLength: 256, pattern: '\\S' },
 		creation: creationSchema,
 		description: { type: 'string', nullable: true, maxLength: 2048 },
@@ -94,12 +96,13 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				const where = { id: ps.postId, userId: me.id };
 				const current = await repository.findOne({ where, lock: { mode: 'pessimistic_write' } });
 				if (!current) throw new ApiError(meta.errors.noSuchPost);
+				if (ps.expectedUpdatedAt != null && ps.expectedUpdatedAt !== current.updatedAt.toISOString()) throw new ApiError(meta.errors.postChanged);
 				if (ps.creation?.coverId && !(ps.fileIds ?? current.fileIds).includes(ps.creation.coverId)) throw new ApiError(meta.errors.invalidCreation);
 
 				const creation = ps.creation ?? current.creation;
 				if (creation?.coverId && ps.fileIds && !ps.fileIds.includes(creation.coverId)) delete creation.coverId;
 				await repository.update(where, {
-					updatedAt: new Date(),
+					updatedAt: new Date(Math.max(Date.now(), current.updatedAt.getTime() + 1)),
 					title: ps.title,
 					creation,
 					description: ps.description,

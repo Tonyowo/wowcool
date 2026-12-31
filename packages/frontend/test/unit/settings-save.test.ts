@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/vue';
 import { defineComponent, h, nextTick, reactive, ref, Suspense } from 'vue';
-import { updateCurrentAccount } from '@/accounts.js';
+import { refreshCurrentAccount, updateCurrentAccount } from '@/accounts.js';
 import { useForm } from '@/composables/use-form.js';
 import Email from '@/pages/settings/email.vue';
 import Notifications from '@/pages/settings/notifications.vue';
@@ -40,7 +40,7 @@ beforeEach(() => {
 	account = makeAccount();
 });
 
-vi.mock('@/accounts.js', () => ({ updateCurrentAccount: vi.fn(patch => Object.assign(account, patch)) }));
+vi.mock('@/accounts.js', () => ({ refreshCurrentAccount: vi.fn(), updateCurrentAccount: vi.fn(patch => Object.assign(account, patch)) }));
 vi.mock('@/i.js', () => ({ $i: null, iAmModerator: false, iAmAdmin: false, ensureSignin: () => account }));
 vi.mock('@/os.js', () => ({ apiWithDialog: save, confirm, authenticateDialog: async () => ({ canceled: false, result: {} }) }));
 vi.mock('@/store.js', () => ({ store: { model: () => ref(null), s: {} } }));
@@ -100,7 +100,7 @@ test('privacy settings show save only while modified, keep a failed draft and su
 	await fireEvent.click(toggle);
 	save.mockRejectedValueOnce(new Error('offline'));
 	await fireEvent.click(action()!);
-	expect(save).toHaveBeenCalledExactlyOnceWith('i/update', { hideOnlineStatus: true });
+	expect(save).toHaveBeenCalledExactlyOnceWith('i/update', { hideOnlineStatus: true, expectedPrivacy: { hideOnlineStatus: false } });
 	expect(action()).toBeTruthy();
 	await fireEvent.click(action()!);
 	await waitFor(() => expect(action()).toBeNull());
@@ -108,20 +108,80 @@ test('privacy settings show save only while modified, keep a failed draft and su
 	expect(updateCurrentAccount).toHaveBeenCalledExactlyOnceWith({ hideOnlineStatus: true });
 });
 
-test('remote privacy changes update open forms without replacing local edits', async () => {
+test('confirming an obsolete unlock cannot undo a newer approval requirement', async () => {
+	const view = render(Privacy, { global });
+	const toggle = view.getByRole('switch', { name: i18n.ts._communityAccount.approve }) as HTMLInputElement;
+	const pending = Promise.withResolvers<{ canceled: boolean }>();
+	confirm.mockReturnValueOnce(pending.promise);
+	await fireEvent.click(toggle);
+	await fireEvent.click(view.getByText(i18n.ts._communityAccount.save));
+	expect(confirm).toHaveBeenCalledOnce();
+	account.isLocked = false;
+	await nextTick();
+	account.isLocked = true;
+	await nextTick();
+	pending.resolve({ canceled: false });
+	await waitFor(() => expect(toggle.disabled).toBe(false));
+	expect(toggle.checked).toBe(true);
+	expect(save).not.toHaveBeenCalled();
+});
+
+test('late privacy success cannot overwrite an account update received during the save', async () => {
+	const view = render(Privacy, { global });
+	const scope = view.getByRole('combobox', { name: i18n.ts._communityAccount.following }) as HTMLSelectElement;
+	const pending = Promise.withResolvers<void>();
+	save.mockReturnValueOnce(pending.promise);
+	await fireEvent.change(scope, { target: { value: 'followers' } });
+	await fireEvent.click(view.getByText(i18n.ts._communityAccount.save));
+	expect(save).toHaveBeenCalledOnce();
+	account.followingVisibility = 'followers';
+	await nextTick();
+	account.followingVisibility = 'private';
+	await nextTick();
+	pending.resolve();
+	await waitFor(() => expect(refreshCurrentAccount).toHaveBeenCalledWith(true));
+	expect(scope.value).toBe('private');
+	expect(updateCurrentAccount).not.toHaveBeenCalled();
+});
+
+test('a conflicting visibility rule cannot silently overwrite a remote edit or discard other fields', async () => {
 	const view = render(Privacy, { global });
 	const hide = view.getByRole('switch', { name: i18n.ts.hideOnlineStatus }) as HTMLInputElement;
 	const scope = view.getByRole('combobox', { name: i18n.ts.followersVisibility }) as HTMLSelectElement;
 	const action = () => view.queryByRole('button', { name: i18n.ts._communityAccount.save });
 	await fireEvent.change(scope, { target: { value: 'followers' } });
-	account.hideOnlineStatus = true;
+	await fireEvent.click(hide);
 	account.followersVisibility = 'public';
 	await nextTick();
-	expect(hide.checked).toBe(true);
 	expect(scope.value).toBe('followers');
+	expect(action()).toBeNull();
+	await fireEvent.submit(view.container.querySelector('form')!);
+	expect(save).not.toHaveBeenCalled();
+	expect(view.getByRole('status').textContent).toContain(i18n.ts.followersVisibility + ' · ' + i18n.ts.public);
+	await fireEvent.click(view.getByText(i18n.ts._communityAccount.useLatest));
+	expect(scope.value).toBe('public');
+	expect(hide.checked).toBe(true);
 	await fireEvent.click(action()!);
-	expect(save).toHaveBeenCalledExactlyOnceWith('i/update', { followersVisibility: 'followers' });
+	expect(save).toHaveBeenCalledExactlyOnceWith('i/update', { hideOnlineStatus: true, expectedPrivacy: { hideOnlineStatus: false } });
 	await waitFor(() => expect(action()).toBeNull());
+});
+
+test('a server conflict refreshes stale settings and accepts a matching remote edit', async () => {
+	const view = render(Privacy, { global });
+	const scope = view.getByRole('combobox', { name: i18n.ts.followersVisibility }) as HTMLSelectElement;
+	account.hideOnlineStatus = true;
+	await nextTick();
+	expect((view.getByRole('switch', { name: i18n.ts.hideOnlineStatus }) as HTMLInputElement).checked).toBe(true);
+	await fireEvent.change(scope, { target: { value: 'followers' } });
+	save.mockRejectedValueOnce({ code: 'PRIVACY_CHANGED' });
+	await fireEvent.click(view.getByText(i18n.ts._communityAccount.save));
+	await waitFor(() => expect(refreshCurrentAccount).toHaveBeenCalledWith(true));
+	expect(save).toHaveBeenCalledExactlyOnceWith('i/update', { followersVisibility: 'followers', expectedPrivacy: { followersVisibility: 'private' } });
+	expect(scope.value).toBe('followers');
+	account.followersVisibility = 'followers';
+	await nextTick();
+	expect(view.queryByText(i18n.ts._communityAccount.save)).toBeNull();
+	expect(view.queryByText(i18n.ts._communityAccount.useLatest)).toBeNull();
 });
 
 test('a profile toggle submits only its key and serializes rapid edits after a remote change', async () => {
@@ -170,7 +230,7 @@ test.each(['makeNotesHiddenBefore', 'makeNotesFollowersOnlyBefore'] as const)('c
 	expect(account[key]).toBe(1700000000);
 	await fireEvent.update(view.getByRole('combobox', { name: i18n.ts._accountSettings[key] }), 'off');
 	await fireEvent.click(view.getByText(i18n.ts.save));
-	expect(save).toHaveBeenCalledExactlyOnceWith('i/update', { [key]: null });
+	expect(save).toHaveBeenCalledExactlyOnceWith('i/update', { [key]: null, expectedPrivacy: { [key]: 1700000000 } });
 	expect(account[key]).toBeNull();
 });
 
@@ -191,7 +251,7 @@ test('a failed date edit can retry once and saves only the local midnight cutoff
 	await fireEvent.click(view.getByText(i18n.ts.save));
 	await fireEvent.click(view.getByText(i18n.ts.save));
 	expect(save).toHaveBeenCalledTimes(2);
-	expect(save).toHaveBeenLastCalledWith('i/update', { makeNotesHiddenBefore: new Date(2025, 4, 10).getTime() / 1000 });
+	expect(save).toHaveBeenLastCalledWith('i/update', { makeNotesHiddenBefore: new Date(2025, 4, 10).getTime() / 1000, expectedPrivacy: { makeNotesHiddenBefore: 1700000000 } });
 	pending.resolve();
 	await waitFor(() => expect(view.queryByText(i18n.ts.save)).toBeNull());
 });
@@ -216,7 +276,7 @@ test('custom periods reject fractional and out-of-range months and respect a com
 	await nextTick();
 	await fireEvent.update(view.container.querySelector('input[type=number]')!, '4');
 	await fireEvent.click(view.getByText(i18n.ts.save));
-	expect(save).toHaveBeenCalledExactlyOnceWith('i/update', { makeNotesHiddenBefore: -10368000 });
+	expect(save).toHaveBeenCalledExactlyOnceWith('i/update', { makeNotesHiddenBefore: -10368000, expectedPrivacy: { makeNotesHiddenBefore: -5184000 } });
 });
 
 test('advanced privacy and approval periods follow remote changes without writing them back', async () => {

@@ -3,6 +3,18 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+.clearSearch {
+	min-width: var(--MI-touchTarget);
+	flex: none;
+	pointer-events: auto;
+	height: 44px;
+	width: 44px;
+	margin-right: -10px;
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+}
+
+.searchInput input::-webkit-search-cancel-button { appearance: none; }
+
 .bar, .feed {
 	max-width: var(--home-width, 740px);
 	margin-inline: auto;

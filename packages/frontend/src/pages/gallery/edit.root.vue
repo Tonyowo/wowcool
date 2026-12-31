@@ -116,6 +116,7 @@ const isSensitive = ref(props.post?.isSensitive ?? false);
 
 type Asset = Misskey.entities.DriveFile;
 const saving = ref(false);
+const expectedUpdatedAt = ref(props.post?.updatedAt);
 const labels = i18n.ts._portfolio;
 const initial = props.post?.creation;
 const kinds = ['art', 'comic', 'cos', 'photo', 'review', 'other'] as const;
@@ -271,12 +272,14 @@ async function persist() {
 	if (props.post != null) {
 		const updated = await os.apiWithDialog('gallery/posts/update', {
 			postId: props.post.id,
+			expectedUpdatedAt: expectedUpdatedAt.value,
 			title: title.value.trim(),
 			creation,
 			description: description.value,
 			fileIds: files.value.map(file => file.id),
 			isSensitive: isSensitive.value,
 		});
+		expectedUpdatedAt.value = updated.updatedAt;
 		globalEvents.emit('galleryUpdated', updated);
 		router.push('/gallery/:postId', {
 			params: {
@@ -327,7 +330,7 @@ async function del() {
 	if (canceled || saving.value || !checkSession?.()) return;
 	saving.value = true;
 	try {
-		await os.apiWithDialog('gallery/posts/delete', { postId: props.post.id });
+		await os.apiWithDialog('gallery/posts/delete', { postId: props.post.id, expectedUpdatedAt: expectedUpdatedAt.value });
 	} catch {
 		return; // apiWithDialog already reported the error.
 	} finally {

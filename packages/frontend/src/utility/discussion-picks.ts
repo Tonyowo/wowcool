@@ -8,11 +8,12 @@ import { editionTitle } from './work-path.js';
 
 type Post = {
 	id: string; userId: string; tags?: string[]; text?: string | null; fileIds?: string[]; repliesCount?: number;
+	replyId?: string | null; renoteId?: string | null; hasReplyVisibleContent?: boolean;
+	cw?: string | null; poll?: unknown; channelId?: string | null;
 	user?: { host?: string | null; username?: string; isBot?: boolean; verification?: { kind: string } | null };
 };
 type TimedPost = Post & {
 	createdAt: string; repliesCount: number;
-	replyId?: string | null; renoteId?: string | null; hasReplyVisibleContent?: boolean;
 };
 const day = 86400000;
 
@@ -50,7 +51,13 @@ function keys(post: Post, allSources = false) {
 	const text = (post.text ?? '').normalize('NFKC').trim().replace(/\s+/gu, ' ');
 	const result = ['id:' + post.id];
 	// Matching captions alone do not make two different drawings the same post.
-	if (text.length >= 32) result.push('text:' + JSON.stringify([text, post.fileIds ?? []]));
+	if (text.length >= 32) {
+		result.push('text:' + JSON.stringify([text, post.fileIds ?? []]));
+	} else if (text.length >= 8 && !post.fileIds?.length && !post.replyId && !post.renoteId &&
+		!post.hasReplyVisibleContent && post.cw == null && !post.poll && !/https?:\/\//iu.test(text)) {
+		// For short standalone posts only collapse exact repeats by the same author.
+		result.push('short:' + JSON.stringify([post.userId, post.text?.trim(), post.tags ?? [], post.channelId]));
+	}
 	if (!/https?:\/\//iu.test(text)) return result;
 	// Keep independent member perspectives, even if both authors cite the same source.
 	// Bare links and short shares are still treated as one story.

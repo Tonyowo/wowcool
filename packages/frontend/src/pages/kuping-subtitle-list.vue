@@ -33,10 +33,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button class="_button" :disabled="busy || hiding.has(row.id)" @click="hide(row)"><i class="ti ti-eye-off" aria-hidden="true"></i> {{ l.hide }}</button>
 		</div>
 	</article>
-	<MkError v-if="failed" @retry="load"/>
+	<MkError v-if="failed" @retry="load(retryRefresh)"/>
 	<MkLoading v-else-if="busy"/>
 	<MkResult v-else-if="!rows.length && !more" type="empty" emptyIcon="ti-badge-cc" :text="l.empty"/>
-	<button v-else-if="more" class="_textButton" @click="load">{{ i18n.ts.loadMore }}</button>
+	<button v-else-if="more" class="_textButton" @click="load()">{{ i18n.ts.loadMore }}</button>
 </section>
 </template>
 
@@ -50,6 +50,7 @@ import { $i } from '@/i.js';
 import { settingsSession } from '@/pages/settings/session.js';
 import { useRouter } from '@/router.js';
 import * as os from '@/os.js';
+import { onAppResume } from '@/utility/app-resume.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import XCover from './kuping-cover.vue';
 import feed from './community-feed.module.scss';
@@ -65,6 +66,7 @@ const state = ref<typeof states[number]>(props.drafts ? 'draft' : 'public');
 const rows = shallowRef<entities.WorksSubtitlesResponse>([]);
 const busy = ref(false);
 const failed = ref(false);
+let retryRefresh = false;
 const more = ref(false);
 // Pagination counts source rows even if an edition moved between requests.
 let offset = 0;
@@ -80,7 +82,7 @@ function editionPath(row: entities.WorksSubtitlesResponse[number], editing: bool
 	return base + (editing ? 'edit/' : '') + row.id + '?episode=' + (row.selectedEpisode ?? row.latest);
 }
 
-async function load() {
+async function load(replace = false) {
 	if (busy.value) return;
 	const current = request = new AbortController();
 	const timeout = window.setTimeout(() => current.abort(), 15000);
@@ -88,9 +90,13 @@ async function load() {
 	failed.value = false;
 	try {
 		const result = await misskeyApi('works/subtitles', {
-			workId: props.workId, episode: props.selectedEpisode, mine: !props.workId, state: state.value, offset,
+			workId: props.workId, episode: props.selectedEpisode, mine: !props.workId, state: state.value, offset: replace ? 0 : offset,
 		}, undefined, current.signal);
 		if (current.signal.aborted || request !== current) return;
+		if (replace) {
+			offset = 0;
+			rows.value = [];
+		}
 		offset += result.length;
 		more.value = result.length === 20;
 		const seen = new Set(rows.value.map(row => row.id));
@@ -102,7 +108,10 @@ async function load() {
 		});
 		rows.value = [...rows.value, ...matches];
 	} catch {
-		if (request === current) failed.value = true;
+		if (request === current) {
+			retryRefresh = replace;
+			failed.value = true;
+		}
 	} finally {
 		window.clearTimeout(timeout);
 		if (request === current) {
@@ -156,7 +165,12 @@ onActivated(() => {
 	if (returning) reload();
 	returning = false;
 });
+const stopResume = onAppResume(() => {
+	// Refresh the first page in place without discarding a reader's paginated history.
+	if (!returning && !hiding.value.size && offset <= 20) void load(true);
+});
 onBeforeUnmount(() => {
+	stopResume();
 	returning = true;
 	request?.abort();
 });

@@ -27,8 +27,8 @@ vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: api, misskeyApiGet: asy
 vi.mock('@/components/MkCreatorRow.vue', () => ({ default: { template: '<span/>' } }));
 vi.mock('@/components/MkInput.vue', () => ({ default: {
 	props: ['modelValue'], emits: ['update:modelValue'],
-	template: '<input :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)"/>',
-	methods: { focus(this: { $el: HTMLInputElement }) { this.$el.focus(); } },
+	template: '<div><input type="search" :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)"/><slot name="suffix"/></div>',
+	methods: { focus(this: { $el: HTMLElement }) { this.$el.querySelector('input')?.focus(); } },
 } }));
 vi.mock('@/composables/use-creator-suggestions.js', () => ({
 	useCreatorSuggestions: () => ({ people: ref([]), busy: ref(false), error: ref(false), recommend: vi.fn() }),
@@ -249,7 +249,7 @@ test('an old search cannot overwrite a new query and an empty result can return 
 	await stale.promise;
 	expect(findTags.mock.calls[0][1].aborted).toBe(true);
 	expect(view.queryByText('星空')).toBeNull();
-	await fireEvent.click(view.getByText(i18n.ts._communitySearch.clearInput));
+	await fireEvent.click(view.getByRole('button', { name: i18n.ts._communitySearch.clearInput }));
 	expect(view.getByTitle('晴空')).toBeTruthy();
 	expect(document.activeElement).toBe(field);
 });

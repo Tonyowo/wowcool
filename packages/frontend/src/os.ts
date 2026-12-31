@@ -76,6 +76,10 @@ export const apiWithDialog = (<E extends keyof Misskey.Endpoints>(
 				copyToClipboard(`Endpoint: ${endpoint}\nInfo: ${JSON.stringify(err.info)}\nDate: ${date}`);
 			}
 			return;
+		} else if (err.code === 'PRIVACY_CHANGED') {
+			text = i18n.ts._communityAccount.privacySaveConflict;
+		} else if (err.code === 'GALLERY_POST_CHANGED') {
+			text = i18n.ts._creator.workChanged;
 		} else if (err.code === 'DRAFT_CHANGED') {
 			text = i18n.ts._community.cloudDraftChanged;
 		} else if (err.code === 'RATE_LIMIT_EXCEEDED') {
