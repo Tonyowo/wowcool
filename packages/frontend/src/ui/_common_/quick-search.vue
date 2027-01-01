@@ -13,7 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<button v-if="mobile" type="button" class="_textButton" :class="$style.cancel" @click="emit('cancel')">{{ i18n.ts.cancel }}</button>
 	</div>
 	<div v-if="open || mobile" class="_panel" :class="$style.panel" @mousedown.prevent>
-		<div v-if="prompt" :class="$style.empty" role="status">{{ prompt === 'topic' ? i18n.ts._community.topicInput : i18n.ts.enterUsername }}</div>
+		<div v-if="prompt" :class="$style.empty" role="status">{{ prompt === 'topic' ? i18n.ts._community.topicInput : prompt === 'work' ? i18n.ts._kuping.search : i18n.ts.enterUsername }}</div>
 		<button v-else-if="term" class="_button" data-suggestion :class="$style.row" @click="submit(term)">
 			<i class="ti ti-search" aria-hidden="true"></i><strong class="_nowrap">{{ i18n.ts.search }} {{ term }}</strong>
 		</button>
@@ -130,7 +130,7 @@ function forget(word: string) {
 }
 
 function onKeydown(event: KeyboardEvent) {
-	if (event.isComposing || event.defaultPrevented) return;
+	if (event.isComposing || event.keyCode === 229 || event.defaultPrevented) return;
 	if (event.key === 'Escape') {
 		event.preventDefault();
 		dismiss();

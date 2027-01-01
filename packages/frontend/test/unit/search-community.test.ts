@@ -109,6 +109,24 @@ test.each(['＃', '＠', '＃ ＃', '＠＠'])('an incomplete %s prompts for inp
 	expect(view.getByText(i18n.ts.search).hasAttribute('disabled')).toBe(false);
 });
 
+test.each(['《', '《》', '《　》'])('an empty work title %s does not run a search or enter history', async marker => {
+	vi.useFakeTimers();
+	const view = mount();
+	const field = view.getByRole('searchbox');
+	await fireEvent.update(field, marker);
+	await fireEvent.keyDown(field, { key: 'Enter' });
+	await vi.advanceTimersByTimeAsync(400);
+	expect(view.getByRole('status').textContent).toBe(i18n.ts._kuping.search);
+	expect(api.mock.calls.filter(([path, params]) => path !== 'hashtags/discover' || params.query)).toHaveLength(0);
+	expect(window.history.state.communitySearch).toBeUndefined();
+	await fireEvent.update(field, '《迷宫饭》');
+	await fireEvent.keyDown(field, { key: 'Enter' });
+	expect(view.queryByRole('status')).toBeNull();
+	expect(api).toHaveBeenCalledWith('works/search', expect.objectContaining({ query: '《迷宫饭》' }), undefined, expect.any(AbortSignal));
+	await fireEvent.click(view.getByLabelText(i18n.ts.clear));
+	expect(view.queryByText(marker)).toBeNull();
+});
+
 test('suggestions link directly to topics without a second submit action', async () => {
 	vi.useFakeTimers();
 	api.mockImplementation(async (path, params) => path === 'hashtags/discover' && params.query ? [{ tag: '摄影社' }] : []);

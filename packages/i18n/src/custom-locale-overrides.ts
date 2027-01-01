@@ -2783,6 +2783,7 @@ export const customLocaleOverrides = {
 			inviteHint: 'Change registration settings in the control panel.',
 		},
 		_communityRecovery: {
+			actionUnconfirmed: 'Could not confirm the result. Check the latest status before trying again.',
 			saveUnconfirmed: 'Could not confirm the save. Check your current settings before saving again.',
 			reconnecting: 'Reconnecting…',
 			noScript: 'Please enable JavaScript.',
@@ -5677,6 +5678,7 @@ export const customLocaleOverrides = {
 			inviteHint: '如需更改注册方式，请进入控制面板。',
 		},
 		_communityRecovery: {
+			actionUnconfirmed: '未能确认操作结果，请先核对最新状态，避免重复提交。',
 			saveUnconfirmed: '未能确认保存结果，请先核对当前设置，再决定是否重新保存。',
 			reconnecting: '正在重连…',
 			noScript: '请启用 JavaScript。',
@@ -8491,6 +8493,7 @@ export const customLocaleOverrides = {
 			inviteHint: '如需更改註冊方式，請進入控制面板。',
 		},
 		_communityRecovery: {
+			actionUnconfirmed: '未能確認操作結果，請先核對最新狀態，避免重複送出。',
 			saveUnconfirmed: '未能確認儲存結果，請先核對目前的設定，再決定是否重新儲存。',
 			reconnecting: '正在重新連線…',
 			noScript: '請啟用 JavaScript。',

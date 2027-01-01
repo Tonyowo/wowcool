@@ -94,7 +94,8 @@ let refreshPending = false;
 function refreshRequests() {
 	refreshPending = pending.value.size > 0;
 	if (!refreshPending) {
-		void paginator.value.reload();
+		const source = paginator.value;
+		void source.init({ keepUntilSuccess: true, preservePages: source.items.value.length <= 100 });
 		void refreshCounts();
 	}
 }

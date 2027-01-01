@@ -267,6 +267,50 @@ describe('comment actions', () => {
 		expect(api).toHaveBeenCalledOnce();
 	});
 
+	test('a rechecked comment drops its withdrawn preview without expanding a thread', async () => {
+		const child = { ...comment(), id: 'child', replyId: 'comment', text: 'withdrawn' };
+		api.mockResolvedValueOnce(response([child])).mockResolvedValueOnce(response());
+		const view = render(MkCommentThread, { ...options, props: { note: comment(), preview: true } });
+		await view.findByRole('button', { name: /withdrawn/ });
+		await view.rerender({ note: { ...comment(), repliesCount: 0 } });
+		await waitFor(() => expect(view.queryByText('withdrawn')).toBeNull());
+		expect(api).toHaveBeenCalledTimes(2);
+		expect(view.queryByRole('button', { name: i18n.ts._community.collapseReplies })).toBeNull();
+	});
+
+	test('rechecks expanded replies in place and preserves replies sent during the read', async () => {
+		const child = { ...comment(), id: 'child', replyId: 'comment', text: 'original' };
+		const edited = { ...child, text: 'edited', revision: 1 };
+		const pending = Promise.withResolvers<ReturnType<typeof response>>();
+		api.mockResolvedValueOnce(response([child])).mockResolvedValueOnce(response([edited])).mockReturnValueOnce(pending.promise);
+		const view = render(MkCommentThread, { ...options, props: { note: comment() } });
+		await fireEvent.click(view.getByRole('button', { name: i18n.tsx._community.expandReplies({ count: 1 }) }));
+		await view.findByText('original');
+		await view.rerender({ note: comment() });
+		await view.findByText('edited');
+		expect(view.queryByText('original')).toBeNull();
+		await view.rerender({ note: comment() });
+		handlers.get('notePosted')!({ ...child, id: 'mine', userId: 'me', text: 'just sent' });
+		pending.resolve(response([edited]));
+		await nextTick();
+		expect(view.getAllByText('just sent')).toHaveLength(1);
+		expect(view.getByRole('button', { name: i18n.ts._community.collapseReplies })).toBeTruthy();
+	});
+
+	test('a failed background recheck keeps the initial retry action available', async () => {
+		const child = { ...comment(), id: 'child', replyId: 'comment', text: 'retry worked' };
+		api.mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(new Error('still offline')).mockResolvedValueOnce(response([child]));
+		const view = render(MkCommentThread, { ...options, props: { note: comment() } });
+		const toggle = view.getByRole('button', { name: i18n.tsx._community.expandReplies({ count: 1 }) });
+		await fireEvent.click(toggle);
+		await view.rerender({ note: comment() });
+		await waitFor(() => expect(api).toHaveBeenCalledTimes(2));
+		await fireEvent.click(toggle);
+		await fireEvent.click(toggle);
+		await view.findByText('retry worked');
+		expect(api).toHaveBeenCalledTimes(3);
+	});
+
 	test('keyboard expansion focuses the first reply and places collapse after the conversation', async () => {
 		api.mockResolvedValueOnce(response([{ ...comment(), id: 'child', replyId: 'comment', text: 'answer' }]));
 		const view = render(MkCommentThread, { ...options, props: { note: comment() } });

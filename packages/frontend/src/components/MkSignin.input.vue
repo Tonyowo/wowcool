@@ -38,12 +38,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 				autofocus
 				required
 				data-testid="signin-username"
+				@change="incorrect = false"
 			>
 				<template #label>{{ i18n.ts._communityLayout.identifier }}</template>
 				<template v-if="instance.federation !== 'none' && !identifier.includes('@')" #suffix>@{{ host }}</template>
 			</MkInput>
-			<MkInput v-if="!requiresChallenge" v-model="password" large :ariaLabel="i18n.ts.password" type="password" required autocomplete="current-password" data-testid="signin-password">
+			<MkInput v-if="!requiresChallenge" ref="passwordField" v-model="password" large :ariaLabel="i18n.ts.password" type="password" required autocomplete="current-password" data-testid="signin-password" @change="incorrect = false">
 				<template #label>{{ i18n.ts.password }}</template>
+				<template v-if="incorrect" #caption><span role="alert" style="color: var(--MI_THEME-error)">{{ i18n.ts.incorrectPassword }}</span></template>
 			</MkInput>
 			<div :class="$style.links">
 				<button v-if="usernames.length" type="button" class="_textButton" data-testid="signin-switch" @click="changeAccount">{{ i18n.ts._communityLayout.switchAccount }}</button>
@@ -73,6 +75,7 @@ import type { OpenOnRemoteOptions } from '@/utility/please-login.js';
 import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';
 
+import { useSigninPassword } from '@/composables/use-signin-password.js';
 import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
 
@@ -97,10 +100,12 @@ const emit = defineEmits<{
 const host = toUnicode(configHost);
 
 const identifier = ref(props.initialUsername ?? '');
-const password = ref('');
+const { password, incorrect, rejectPassword } = useSigninPassword();
 const identity = useTemplateRef('identity');
 const supportsPasskey = browserSupportsWebAuthn();
 const requiresChallenge = computed(() => instance.enableHcaptcha || instance.enableMcaptcha || instance.enableRecaptcha || instance.enableTurnstile || instance.enableTestcaptcha);
+
+defineExpose({ rejectPassword });
 
 const usernames = ref<string[]>([]);
 onMounted(async () => {
@@ -112,6 +117,7 @@ async function changeAccount(event: MouseEvent) {
 		text: '@' + username,
 		action: () => {
 			password.value = '';
+			incorrect.value = false;
 			identifier.value = username;
 			identity.value?.focus();
 		},

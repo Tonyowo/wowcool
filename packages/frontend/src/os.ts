@@ -19,7 +19,7 @@ import type { MkDialogReturnType } from '@/components/MkDialog.vue';
 import type { OverloadToUnion } from '@/types/overload-to-union.js';
 import type MkRoleSelectDialog_TypeReferenceOnly from '@/components/MkRoleSelectDialog.vue';
 import type MkEmojiPickerDialog_TypeReferenceOnly from '@/components/MkEmojiPickerDialog.vue';
-import { acknowledge } from '@/utility/feedback.js';
+import { acknowledge, dialogErrorMessage } from '@/utility/feedback.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { prefer } from '@/preferences.js';
 import { i18n } from '@/i18n.js';
@@ -48,12 +48,18 @@ export const apiWithDialog = (<E extends keyof Misskey.Endpoints>(
 	const promise = misskeyApi(endpoint, data, token, signal);
 	promiseDialog(promise, null, async (err) => {
 		if (typeof err?.code !== 'string') {
-			const save = endpoint === 'i/update' || endpoint === 'admin/update-meta';
-			const message = save ? i18n.ts._communityRecovery.saveUnconfirmed : i18n.ts.somethingHappened;
+			let message = i18n.ts.somethingHappened;
+			if (endpoint === 'i/update' || endpoint === 'admin/update-meta') {
+				message = i18n.ts._communityRecovery.saveUnconfirmed;
+			} else if (endpoint === 'works/save-subtitle' || endpoint === 'admin/update-verification' ||
+				endpoint === 'admin/resolve-abuse-user-report' || endpoint === 'admin/review-abuse-user-report' || endpoint === 'admin/discipline') {
+				message = i18n.ts._communityRecovery.actionUnconfirmed;
+			}
 			await alert({ type: 'error', text: window.navigator.onLine ? message : i18n.ts._communityRecovery.offline });
 			return;
 		}
 		let title: string | undefined;
+		const customError = dialogErrorMessage(customErrors, err);
 		let text: string = i18n.ts.somethingHappened;
 		if (err.code === 'INTERNAL_ERROR') {
 			title = i18n.ts.internalServerError;
@@ -98,9 +104,9 @@ export const apiWithDialog = (<E extends keyof Misskey.Endpoints>(
 		} else if (typeof err.message === 'string' && err.message.startsWith('Unexpected token')) {
 			title = i18n.ts.gotInvalidResponseError;
 			text = i18n.ts.gotInvalidResponseErrorDescription;
-		} else if (customErrors && customErrors[err.id] != null) {
-			title = customErrors[err.id].title;
-			text = customErrors[err.id].text;
+		} else if (customError) {
+			title = customError.title;
+			text = customError.text;
 		} else if (endpoint.startsWith('admin/')) {
 			text = [err.message, err.id].filter(Boolean).join('\n') || text;
 		}

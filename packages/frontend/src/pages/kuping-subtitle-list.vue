@@ -30,7 +30,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</MkA>
 		<div v-if="!workId && row.state === 'public'" :class="$style.tools">
 			<MkA :to="editionPath(row, true)"><i class="ti ti-edit" aria-hidden="true"></i> {{ l.edit }}</MkA>
-			<button class="_button" :disabled="busy || hiding.has(row.id)" @click="hide(row)"><i class="ti ti-eye-off" aria-hidden="true"></i> {{ l.hide }}</button>
+			<button class="_button" :disabled="busy || (failed && retryRefresh) || hiding.has(row.id)" @click="hide(row)"><i class="ti ti-eye-off" aria-hidden="true"></i> {{ l.hide }}</button>
 		</div>
 	</article>
 	<MkError v-if="failed" @retry="load(retryRefresh)"/>
@@ -136,9 +136,23 @@ async function hide(row: entities.WorksSubtitlesResponse[number]) {
 	try {
 		if ((await os.confirm({ type: 'warning', text: l.confirmHide })).canceled) return;
 		if (returning || !$i.canPublishSubtitles || row.user.id !== $i.id || !rows.value.includes(row) || !checkSession?.()) return;
-		await os.apiWithDialog('works/save-subtitle', { workId: row.work.id, id: row.id, revision: row.revision, state: 'hidden' });
-		if (!returning && !props.workId && state.value !== 'draft') reload();
-	} catch { /* shown by apiWithDialog */ } finally {
+		const result = await os.apiWithDialog('works/save-subtitle', {
+			workId: row.work.id, id: row.id, revision: row.revision, state: 'hidden',
+		}, undefined, {
+			SUBTITLE_CONFLICT: { text: l.conflict }, SUBTITLE_DENIED: { text: l.denied },
+		}).catch(() => null);
+		if (returning || props.workId || state.value === 'draft' || !$i.canPublishSubtitles || !checkSession?.()) return;
+		if (result?.id === row.id && !busy.value && rows.value.includes(row)) {
+			// Keep the other loaded pages and account for the removed item on the next page.
+			rows.value = rows.value.filter(item => item !== row);
+			offset--;
+		} else {
+			// A newer revision or lost response makes the old action unsafe to retry.
+			request?.abort();
+			busy.value = false;
+			await load(true);
+		}
+	} finally {
 		hiding.value.delete(row.id);
 	}
 }
@@ -167,7 +181,7 @@ onActivated(() => {
 });
 const stopResume = onAppResume(() => {
 	// Refresh the first page in place without discarding a reader's paginated history.
-	if (!returning && !hiding.value.size && offset <= 20) void load(true);
+	if (!returning && !hiding.value.size && (offset <= 20 || (failed.value && retryRefresh))) void load(true);
 });
 onBeforeUnmount(() => {
 	stopResume();

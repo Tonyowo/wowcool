@@ -19,7 +19,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<button v-if="!fixed && dialogMode" v-tooltip="i18n.ts.close" :disabled="submitting" :aria-label="i18n.ts.close" :class="[$style.headerRightItem, $style.closeButton]" class="_button" @click="cancel"><i class="ti ti-x"></i></button>
 		<strong v-if="dialogMode" :class="$style.heading">{{ dialogTitle }}</strong>
 		<div v-if="!dialogMode" :class="$style.headerLeft">
-			<button ref="accountMenuEl" v-click-anime v-tooltip="i18n.ts.account" :aria-label="i18n.ts.account" class="_button" :disabled="submitting || restoringDraft" @click="openAccountMenu">
+			<button ref="accountMenuEl" v-click-anime v-tooltip="i18n.ts.account" :aria-label="i18n.ts.account" class="_button" :disabled="isEditing || submitting || restoringDraft" @click="openAccountMenu">
 				<img :class="$style.avatar" :src="(postAccount ?? $i).avatarUrl" style="border-radius: 100%;"/>
 			</button>
 		</div>
@@ -102,7 +102,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</template>
 			</I18n> - <button class="_textButton" @click="cancelSchedule()">{{ i18n.ts.cancel }}</button>
 		</MkInfo>
-		<MkInfo v-if="hasNotSpecifiedMentions" warn :class="$style.hasNotSpecifiedMentions">{{ i18n.ts.notSpecifiedMentionWarning }} - <button class="_textButton" @click="addMissingMention()">{{ i18n.ts.add }}</button></MkInfo>
+		<MkInfo v-if="missingMentions.size" warn :class="$style.hasNotSpecifiedMentions" role="status">
+			{{ mentionError || i18n.ts.notSpecifiedMentionWarning }}
+			<button v-if="!isEditing" class="_textButton" :disabled="!!addingMentions || toolsLocked" @click="addMissingMention">{{ addingMentions ? i18n.ts.processing : mentionError ? i18n.ts.retry : i18n.ts.add }}</button>
+		</MkInfo>
 		<div v-if="workEssay" :class="$style.essay">
 			<strong><i class="ti ti-file-description" aria-hidden="true"></i> {{ workEssay.title }}</strong>
 			<button class="_button" :aria-pressed="useCw" @click="toggleEssaySpoiler"><i class="ti ti-eye-off" aria-hidden="true"></i> {{ i18n.ts._kuping.spoiler }}</button>
@@ -172,12 +175,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 			{{ uncertainMessage }}
 			<div :class="$style.checkPost">
 				<button v-if="scheduledAt != null" type="button" class="_textButton" @click="showDraftsDialog(true)">{{ i18n.ts._drafts.listScheduledNotes }}</button>
-				<a v-else-if="replyTargetNote" class="_link" target="_blank" rel="noopener" :href="`/notes/${replyTargetNote.id}`">{{ i18n.ts._communityLayout.openPost }} <i class="ti ti-external-link" aria-hidden="true"></i></a>
+				<a v-else-if="checkNoteId" class="_link" target="_blank" rel="noopener" :href="`/notes/${checkNoteId}`">{{ i18n.ts._communityLayout.openPost }} <i class="ti ti-external-link" aria-hidden="true"></i></a>
 				<a v-else class="_link" target="_blank" rel="noopener" :href="`/@${(postAccount ?? $i).username}`">{{ i18n.ts._community.myPage }} <i class="ti ti-external-link" aria-hidden="true"></i></a>
 				<button class="_textButton" :disabled="checkingPublication" @click="confirmPublishChecked">{{ labels.unlockSend }}</button>
 			</div>
 		</MkInfo>
-		<MkInfo v-else-if="postError" role="alert" warn :class="$style.unknown">{{ postError }}</MkInfo>
+		<MkInfo v-else-if="postError" role="alert" warn :class="$style.unknown">
+			{{ postError }}
+			<div v-if="editConflict && editNote" :class="$style.checkPost">
+				<a class="_link" target="_blank" rel="noopener" :href="`/notes/${editNote.id}`">{{ i18n.ts._communityLayout.openPost }} <i class="ti ti-external-link" aria-hidden="true"></i></a>
+			</div>
+		</MkInfo>
 	</div>
 	<footer ref="footerEl" :class="$style.footer">
 		<div v-if="dialogMode || textLength" :class="$style.editorMeta">
@@ -222,7 +230,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div v-if="activeUpload" aria-hidden="true" :style="{ transform: 'scaleX(' + uploadProgress / 100 + ')' }"></div>
 			</div>
 			<span v-else role="status" :class="$style.feedbackMessage">
-				<button v-if="draftStatus === 'failed'" class="_button" :disabled="submitting" @click="saveDraft">{{ labels.failed }} · {{ i18n.ts.retry }}</button>
+				<button v-if="draftStatus === 'failed'" class="_button" :disabled="submitting" @click="saveDraft()">{{ labels.failed }} · {{ i18n.ts.retry }}</button>
 				<template v-else-if="offline">
 					<i class="ti ti-wifi-off" aria-hidden="true"></i> {{ i18n.ts._communityRecovery.offline }}
 					<template v-if="uploader.items.value.length && !instant"> · {{ i18n.tsx._communityContent.pendingCount({ count: uploader.items.value.length }) }}</template>
@@ -265,6 +273,7 @@ import MkButton from '@/components/MkButton.vue';
 import MkPollEditor from '@/components/MkPollEditor.vue';
 import MkNoteSimple from '@/components/MkNoteSimple.vue';
 import { erase } from '@/utility/array.js';
+import { accountKey } from '@/utility/comment-mentions.js';
 import { extractMentions } from '@/utility/extract-mentions.js';
 import { formatTimeString } from '@/utility/format-time-string.js';
 import { Autocomplete } from '@/utility/autocomplete.js';
@@ -375,6 +384,7 @@ const privateAudience = ref(props.specified || props.initialVisibleUsers?.length
 const audience = computed(() => privateAudience.value ?? visibility.value);
 const visibilityLabel = computed(() => audienceLabel(audience.value));
 const visibleUsers = ref<Misskey.entities.UserLite[]>([]);
+const recipientIds = computed(() => audience.value === 'specified' ? visibleUsers.value.map(user => user.id) : []);
 if (props.initialVisibleUsers) {
 	props.initialVisibleUsers.forEach(u => pushVisibleUser(u));
 }
@@ -383,7 +393,8 @@ const displayedAcceptance = computed(() => localReactionAcceptance(reactionAccep
 const scheduledAt = ref<number | null>(null);
 const draghover = ref(false);
 const quoteId = ref<string | null>(null);
-const hasNotSpecifiedMentions = ref(false);
+const addingMentions = shallowRef<AbortController>();
+const mentionError = ref('');
 const recentHashtags = ref(recentTopics($i.id));
 const imeText = ref('');
 const showingOptions = ref(false);
@@ -467,6 +478,8 @@ const attachmentCount = computed(() => files.value.length + uploader.items.value
 const isEditing = computed(() => props.editNote != null);
 // The live note may change while the editor is open.
 const editRevision = props.editNote?.revision ?? 0;
+const editConflict = ref(false);
+const checkNoteId = computed(() => props.editNote?.id ?? replyTargetNote.value?.id);
 
 const limitedRecipient = computed(() => props.specified && 'canFederate' in props.specified && props.specified.canFederate === true ? props.specified : null);
 const draftSession = createDraftSession();
@@ -531,7 +544,7 @@ const submitText = computed((): string => {
 	return scheduledAt.value != null
 		? i18n.ts.schedule
 		: isEditing.value
-			? i18n.ts.edit
+			? i18n.ts.save
 			: renoteTargetNote.value
 				? i18n.ts.renote
 				: replyTargetNote.value
@@ -541,7 +554,7 @@ const submitText = computed((): string => {
 
 const dialogTitle = computed(() => {
 	if (props.workEssay) return i18n.ts._kuping.writeEssay;
-	if (isEditing.value) return submitText.value;
+	if (isEditing.value) return i18n.ts.edit;
 	if (replyTargetNote.value) return isComment.value ? i18n.ts._community.comment : i18n.ts.reply;
 	if (renoteTargetNote.value) return i18n.ts._communityViewing.quoteRepost;
 	return i18n.ts._communityViewing.composerTitle;
@@ -608,7 +621,8 @@ const maxCwTextLength = 100;
 // Preserve the original audience when reopening old drafts. Never silently publish them to the square.
 const retiredDestination = computed(() => targetChannel.value != null && !isEditing.value && !replyTargetNote.value);
 const canPost = computed((): boolean => {
-	if (editingCandidate.value || invalidTopics.value || retiredDestination.value || (replyTargetNote.value && privateAudience.value !== replyTargetNote.value.privateAudience)) return false;
+	if (editConflict.value) return false;
+	if (addingMentions.value || editingCandidate.value || invalidTopics.value || retiredDestination.value || (replyTargetNote.value && privateAudience.value !== replyTargetNote.value.privateAudience)) return false;
 	if (visibility.value === 'specified' && !privateAudience.value && !visibleUsers.value.length && !replyTargetNote.value) return false;
 	if (props.workEssay && !text.value.trim()) return false;
 	return !confirmDraftAuthor.value && !restoringDraft.value && !restoreFailed.value && !props.mock && !submitting.value && !publishUnknown.value && !posting.value && !posted.value && !uploader.uploading.value && (uploader.items.value.length === 0 || uploader.readyForUpload.value) &&
@@ -736,20 +750,6 @@ function addTopic(tag: string) {
 	if (props.dialogMode) finishTopics();
 }
 
-watch(authoredText, () => {
-	checkMissingMention();
-}, { immediate: true });
-
-watch([visibility, privateAudience], () => {
-	checkMissingMention();
-}, { immediate: true });
-
-watch(visibleUsers, () => {
-	checkMissingMention();
-}, {
-	deep: true,
-});
-
 if (props.mention) {
 	text.value = props.mention.host ? `@${props.mention.username}@${toASCII(props.mention.host)}` : `@${props.mention.username}`;
 	text.value += ' ';
@@ -796,29 +796,50 @@ function watchForDraft() {
 	watch(scheduledAt, () => saveDraft());
 }
 
-function checkMissingMention() {
-	if (visibility.value === 'specified' && !privateAudience.value) {
-		const ast = mfm.parse(authoredText.value);
+const mentionedAccounts = computed(() => {
+	const mentions = extractMentions(mfm.parse(authoredText.value));
+	return new Map(mentions.map(m => [accountKey(m.username, m.host), m]));
+});
 
-		for (const x of extractMentions(ast)) {
-			if (!visibleUsers.value.some(u => (u.username === x.username) && ((u.host === x.host) || (x.host === host && u.host == null)))) {
-				hasNotSpecifiedMentions.value = true;
-				return;
-			}
-		}
-	}
-	hasNotSpecifiedMentions.value = false;
+const missingMentions = computed(() => {
+	if (audience.value !== 'specified') return new Map<string, mfm.MfmMention['props']>();
+	const missing = new Map(mentionedAccounts.value);
+	for (const user of visibleUsers.value) missing.delete(accountKey(user.username, user.host));
+	return missing;
+});
+
+function cancelMentionLookup() {
+	addingMentions.value?.abort();
+	addingMentions.value = undefined;
+	mentionError.value = '';
 }
 
-function addMissingMention() {
-	const ast = mfm.parse(authoredText.value);
+// A delayed lookup must never expand a different audience or restore a deleted mention.
+watch(() => [...missingMentions.value.keys()].join(' '), cancelMentionLookup, { flush: 'sync' });
+onBeforeUnmount(cancelMentionLookup);
 
-	for (const x of extractMentions(ast)) {
-		if (!visibleUsers.value.some(u => (u.username === x.username) && (u.host === x.host))) {
-			misskeyApi('users/show', { username: x.username, host: x.host }).then(user => {
-				pushVisibleUser(user);
-			});
-		}
+async function addMissingMention() {
+	if (isEditing.value || toolsLocked.value || addingMentions.value || !missingMentions.value.size) return;
+	const request = new AbortController();
+	addingMentions.value = request;
+	mentionError.value = '';
+	const timer = window.setTimeout(() => request.abort(), 15000);
+	try {
+		const users = await Promise.all([...missingMentions.value].map(async ([key, mention]) => {
+			const domain = key === accountKey(mention.username, host) ? null : mention.host;
+			const user = await misskeyApi('users/show', { username: mention.username, host: domain }, undefined, request.signal);
+			if (!user?.id || accountKey(user.username, user.host) !== key) throw new Error('Unexpected recipient');
+			return user;
+		}));
+		if (addingMentions.value === request && !request.signal.aborted) visibleUsers.value = [...visibleUsers.value, ...users];
+	} catch (error) {
+		request.abort();
+		if (addingMentions.value !== request) return;
+		mentionError.value = error && typeof error === 'object' && 'code' in error && error.code === 'NO_SUCH_USER'
+			? i18n.ts.noSuchUser : i18n.ts.somethingHappened;
+	} finally {
+		window.clearTimeout(timer);
+		if (addingMentions.value === request) addingMentions.value = undefined;
 	}
 }
 
@@ -1015,6 +1036,7 @@ function setVisibility() {
 				return;
 			}
 			const selected = splitAudience(v);
+			visibleUsers.value = [];
 			privateAudience.value = selected.privateAudience;
 			visibility.value = selected.visibility;
 			if (!props.mock && prefer.s.rememberNoteVisibility) {
@@ -1259,11 +1281,13 @@ function pushVisibleUser(user: Misskey.entities.UserLite) {
 
 function addVisibleUser() {
 	os.selectUser().then(user => {
+		// Older drafts may have retained hidden recipients from a previous audience.
+		if (audience.value !== 'specified') visibleUsers.value = [];
 		privateAudience.value = undefined;
 		visibility.value = 'specified';
 		pushVisibleUser(user);
 
-		if (!authoredText.value.toLowerCase().includes(`@${user.username.toLowerCase()}`)) {
+		if (!mentionedAccounts.value.has(accountKey(user.username, user.host))) {
 			text.value = `@${Misskey.acct.toString(user)} ${text.value}`;
 		}
 	});
@@ -1350,7 +1374,8 @@ async function onPaste(ev: ClipboardEvent) {
 	const paste = ev.clipboardData.getData('text');
 
 	const pastedId = pastedNoteId(paste, url);
-	if (!renoteTargetNote.value && !quoteId.value && pastedId) {
+	// An existing post cannot be turned into a quote. Paste the URL as text.
+	if (!isEditing.value && !renoteTargetNote.value && !quoteId.value && pastedId) {
 		ev.preventDefault();
 
 		const { canceled } = await os.confirm({
@@ -1454,13 +1479,14 @@ async function beginPublication() {
 	const key = draftKey.value;
 	const claim = () => {
 		if (key !== draftKey.value || !readyToPublish()) return false;
-		if (publishUnknown.value || draftSession.requiresReview(key) || (publishedDraftKey.value && miLocalStorage.getItem(publishedDraftKey.value))) {
+		const drafts = readDrafts();
+		if (publishUnknown.value || draftSession.requiresReview(key, drafts) || (publishedDraftKey.value && miLocalStorage.getItem(publishedDraftKey.value))) {
 			publishUnknown.value = true;
 			draftStatus.value = null;
 			return false;
 		}
 		const id = genId();
-		publication = { key: writeDraft(id), id };
+		publication = { key: writeDraft(drafts, id), id };
 		draftStatus.value = 'saved';
 		return true;
 	};
@@ -1499,21 +1525,26 @@ function finishPublication(success: boolean) {
 	}
 }
 
-function saveDraft() {
-	postError.value = '';
+function saveDraft(checked = false) {
+	// Typing can fix content errors, but cannot change this editor's revision.
+	if (!editConflict.value) postError.value = '';
 	if (publication || props.instant || props.mock || restoringDraft.value || restoreFailed.value) return;
 
 	try {
-		writeDraft();
+		// Check the source before autosave forks or replaces its revision. Typing
+		// and undoing a character must not unlock an unconfirmed post or reply.
+		const drafts = readDrafts();
+		if (!checked && draftSession.requiresReview(draftKey.value, drafts)) publishUnknown.value = true;
+		writeDraft(drafts);
 		draftStatus.value = 'saved';
 	} catch {
 		draftStatus.value = 'failed';
 	}
 }
 
-function writeDraft(publicationId?: string) {
+function writeDraft(drafts: StoredDrafts, publicationId?: string) {
 	if (!publicationId && !isEditing.value && !serverDraftId.value && !publishUnknown.value && !hasDraftInput.value) {
-		return draftSession.write(draftKey.value, null);
+		return draftSession.write(draftKey.value, null, drafts);
 	}
 
 	return draftSession.write(draftKey.value, {
@@ -1534,7 +1565,7 @@ function writeDraft(publicationId?: string) {
 			localOnly: effectiveLocalOnly.value,
 			files: files.value,
 			poll: poll.value,
-			...(!privateAudience.value && visibleUsers.value.length > 0 ? { visibleUserIds: visibleUsers.value.map(x => x.id) } : {}),
+			...(recipientIds.value.length > 0 ? { visibleUserIds: recipientIds.value } : {}),
 			quoteId: quoteId.value,
 			reactionAcceptance: reactionAcceptance.value,
 			scheduledAt: scheduledAt.value,
@@ -1542,7 +1573,7 @@ function writeDraft(publicationId?: string) {
 			publishUnknown: publicationId != null || publishUnknown.value,
 			editRevision: isEditing.value ? editRevision : undefined,
 		},
-	});
+	}, drafts);
 }
 
 async function saveServerDraft(options: {
@@ -1559,7 +1590,7 @@ async function saveServerDraft(options: {
 		hashtag: !options.isActuallyScheduled && withHashtags.value ? hashtags.value : '',
 		fileIds: files.value.map(f => f.id),
 		poll: poll.value,
-		visibleUserIds: privateAudience.value ? [] : visibleUsers.value.map(x => x.id),
+		visibleUserIds: recipientIds.value,
 		renoteId: renoteTargetNote.value ? renoteTargetNote.value.id : quoteId.value ? quoteId.value : null,
 		replyId: replyTargetNote.value ? replyTargetNote.value.id : null,
 		channelId: targetChannel.value ? targetChannel.value.id : null,
@@ -1742,7 +1773,7 @@ async function post(ev?: PointerEvent) {
 			localOnly: effectiveLocalOnly.value,
 			visibility: visibility.value,
 			privateAudience: privateAudience.value,
-			visibleUserIds: visibility.value === 'specified' && !privateAudience.value ? visibleUsers.value.map(u => u.id) : undefined,
+			visibleUserIds: audience.value === 'specified' ? recipientIds.value : undefined,
 			reactionAcceptance: reactionAcceptance.value,
 		};
 
@@ -1869,6 +1900,7 @@ async function post(ev?: PointerEvent) {
 		const handleError = (err: { code?: string } | null) => {
 			posting.value = false;
 			publishUnknown.value = typeof err?.code !== 'string' || !err.code || err.code === 'INTERNAL_ERROR' || sendController.signal.aborted;
+			editConflict.value = isEditing.value && !publishUnknown.value && err?.code === 'NOTE_VERSION_CONFLICT';
 			finishPublication(false);
 			// The persistent inline warning also survives reloading the draft.
 			if (!publishUnknown.value && err?.code) postError.value = rejectionMessage(err.code);
@@ -1909,7 +1941,7 @@ async function confirmPublishChecked() {
 		const confirmation = await os.confirm({ type: 'question', text: uncertainMessage.value });
 		if (confirmation.canceled || key !== draftKey.value || toolsLocked.value) return;
 		publishUnknown.value = false;
-		saveDraft();
+		saveDraft(true);
 		if (draftStatus.value === 'failed') publishUnknown.value = true;
 	} finally {
 		checkingPublication.value = false;
@@ -2061,7 +2093,8 @@ async function resolveRecipients(ids: string[] = []) {
 
 async function restoreDeviceDraft({ data }: StoredDrafts[string]) {
 	const users = await resolveRecipients(data.visibleUserIds);
-	confirmDraftAuthor.value = data.confirmAuthor === true;
+	// Only the original author can save edits, including old drafts with a switched account.
+	confirmDraftAuthor.value = !isEditing.value && data.confirmAuthor === true;
 	postAccount.value = null;
 	serverRevision.value = data.cloudRevision;
 	visibleUsers.value = users;
@@ -2078,7 +2111,14 @@ async function restoreDeviceDraft({ data }: StoredDrafts[string]) {
 	localOnly.value = data.localOnly;
 	files.value = (data.files ?? []).filter(Boolean);
 	poll.value = data.poll ?? null;
-	quoteId.value = data.quoteId;
+	quoteId.value = props.editNote ? props.editNote.renoteId ?? null : data.quoteId;
+	// Older editors let a pasted link become a non-removable quote, blocking every save.
+	if (props.editNote && data.quoteId && data.quoteId !== quoteId.value) {
+		const link = `${url}/notes/${data.quoteId}`;
+		if (pastedNoteId(link, url) === data.quoteId && !text.value.includes(link)) {
+			text.value = text.value ? `${text.value}\n${link}` : link;
+		}
+	}
 	reactionAcceptance.value = data.reactionAcceptance;
 	scheduledAt.value = data.scheduledAt ?? null;
 }
@@ -2159,10 +2199,10 @@ function showDraftsDialog(scheduled: boolean) {
 }
 
 const showDraftBox = computed(() => props.dialogMode && !props.instant && !props.mock && !restoreFailed.value);
-const canSwitchAccount = computed(() => !props.mock && (confirmDraftAuthor.value || postAccount.value != null || accountList().some(a => a.id !== $i.id)));
+const canSwitchAccount = computed(() => !isEditing.value && !props.mock && (confirmDraftAuthor.value || postAccount.value != null || accountList().some(a => a.id !== $i.id)));
 
 async function openAccountMenu(ev: PointerEvent) {
-	if (props.mock) return;
+	if (isEditing.value || props.mock) return;
 	const anchor = ev.currentTarget ?? ev.target;
 
 	const items = await getAccountMenu({
@@ -2312,6 +2352,7 @@ async function initializeDraft() {
 	restoringDraft.value = true;
 	restoreFailed.value = false;
 	try {
+		if (props.editNote && props.editNote.userId !== $i.id) throw new Error('Unexpected post author');
 		if (props.initialDraft) {
 			await restoreCloudDraft(props.initialDraft);
 			return;

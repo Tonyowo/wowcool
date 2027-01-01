@@ -150,7 +150,7 @@ export function useNote(
 	const archived = computed(() => isArchived(appearNote.user.host, instance.federation, appearNote.canFederate));
 
 	// キャプチャ（ストリーム購読）
-	const { $note: $appearNote, subscribe: subscribeManuallyToNoteCapture } = useNoteCapture({
+	const { $note: $appearNote, subscribe: subscribeManuallyToNoteCapture, prepareRefresh } = useNoteCapture({
 		note: appearNote,
 		parentNote: rawNote,
 		mock: props.mock,
@@ -559,6 +559,7 @@ export function useNote(
 		note: rawNote,
 		appearNote,
 		$appearNote,
+		prepareRefresh,
 		hideByPlugin,
 		archived,
 		isRenote,

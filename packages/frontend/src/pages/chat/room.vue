@@ -197,7 +197,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 
 			<div v-if="tab === 'members'" class="_spacer" style="--MI_SPACER-w: 700px;">
-				<XMembers v-if="room != null" :room="room" @inviteUser="inviteUser" @updated="onRoomUpdated"/>
+				<XMembers v-if="room != null" :room="room" :revision="membersRevision" @inviteUser="inviteUser" @updated="onRoomUpdated"/>
 			</div>
 
 			<div v-else-if="tab === 'info'" class="_spacer" style="--MI_SPACER-w: 700px;">
@@ -303,6 +303,7 @@ const deletedMessageIds = reactive(new Set<string>());
 const canFetchMore = ref(false);
 const user = ref<Misskey.entities.UserDetailed | null>(null);
 const room = ref<Misskey.entities.ChatRoom | null>(null);
+const membersRevision = ref(0);
 const pinnedMessage = ref<Misskey.entities.ChatMessage | null>(null);
 const connection = ref<Misskey.IChannelConnection<Misskey.Channels['chatUser']> | Misskey.IChannelConnection<Misskey.Channels['chatRoom']> | null>(null);
 const messageIndex = computed(() => new Map(messages.value.map(item => [item.id, item])));
@@ -404,15 +405,25 @@ watch(timelineEl, (element, _, onCleanup) => {
 	void nextTick(catchUp);
 }, { flush: 'post' });
 
+// Direct conversations omit the reactor in both snapshots and stream
+// events. Only the recipient is allowed to react to a direct message.
+function reactionUser(senderId: string, actor?: Misskey.entities.UserLite | null) {
+	if (actor || !props.userId) return actor;
+	return senderId === $i.id ? user.value : $i;
+}
+
 function normalizeMessage(message: Misskey.entities.ChatMessageLite | Misskey.entities.ChatMessage): NormalizedChatMessage {
+	const reactions: NormalizedChatMessage['reactions'] = [];
+	for (const { reaction, user: actor } of message.reactions) {
+		const sender = reactionUser(message.fromUserId, actor);
+		if (!sender || reactions.some(item => item.user.id === sender.id && item.reaction === reaction)) continue;
+		reactions.push({ reaction, user: sender });
+	}
 	return {
 		...message,
 		replyPreview: message.replyId && deletedMessageIds.has(message.replyId) ? null : message.replyPreview,
 		fromUser: message.fromUser ?? (message.fromUserId === $i.id ? $i : user.value!),
-		reactions: message.reactions.map(record => ({
-			...record,
-			user: record.user ?? (message.fromUserId === $i.id ? user.value! : $i),
-		})),
+		reactions,
 	};
 }
 
@@ -531,6 +542,7 @@ async function initialize() {
 	subscriptionReady = false;
 	firstSubscription = true;
 	resumeCursor = undefined;
+	interruptedAt = undefined;
 
 	initializing.value = true;
 	initialized.value = false;
@@ -801,6 +813,12 @@ function onMessage(message: Misskey.entities.ChatMessageLite) {
 	}
 
 	if (room.value != null && message.type === 'system') {
+		const event = message.systemEvent?.type;
+		const ownRoleChange = (event === 'member_demoted' || event === 'member_promoted' || event === 'owner_transferred') &&
+			(message.systemEvent?.targetUserId === $i.id || (event === 'owner_transferred' && room.value.ownerId === $i.id));
+		if (!ownRoleChange && (event?.startsWith('member_') || event === 'owner_transferred' || event === 'invitation_created' || event === 'join_request_accepted')) {
+			membersRevision.value++;
+		}
 		void refreshRoomState();
 	}
 
@@ -848,31 +866,22 @@ function onDeleted(id: string) {
 	}
 }
 
-function onReact(ctx: Parameters<Misskey.Channels['chatUser']['events']['react']>[0] | Parameters<Misskey.Channels['chatRoom']['events']['react']>[0]) {
-	const message = messages.value.find(m => m.id === ctx.messageId);
-	if (message) {
-		if (room.value == null) { // 1on1の時はuserは省略される
-			message.reactions.push({
-				reaction: ctx.reaction,
-				user: message.fromUserId === $i.id ? user.value! : $i,
-			});
-		} else {
-			message.reactions.push({
-				reaction: ctx.reaction,
-				user: ctx.user!,
-			});
-		}
-	}
+type ReactionEvent = Parameters<Misskey.Channels['chatUser']['events']['react']>[0];
+
+function onReact(ctx: ReactionEvent) {
+	const message = messageIndex.value.get(ctx.messageId);
+	if (!message) return;
+	const actor = reactionUser(message.fromUserId, ctx.user);
+	if (!actor || message.reactions.some(row => row.reaction === ctx.reaction && row.user.id === actor.id)) return;
+	message.reactions = [...message.reactions, { reaction: ctx.reaction, user: actor }];
 }
 
-function onUnreact(ctx: Parameters<Misskey.Channels['chatUser']['events']['unreact']>[0] | Parameters<Misskey.Channels['chatRoom']['events']['unreact']>[0]) {
-	const message = messages.value.find(m => m.id === ctx.messageId);
-	if (message) {
-		const index = message.reactions.findIndex(r => r.reaction === ctx.reaction && r.user.id === ctx.user!.id);
-		if (index !== -1) {
-			message.reactions.splice(index, 1);
-		}
-	}
+function onUnreact(ctx: ReactionEvent) {
+	const message = messageIndex.value.get(ctx.messageId);
+	if (!message) return;
+	const actor = reactionUser(message.fromUserId, ctx.user);
+	if (!actor) return;
+	message.reactions = message.reactions.filter(row => row.reaction !== ctx.reaction || row.user.id !== actor.id);
 }
 
 function startReply(message: NormalizedChatMessage) {
@@ -905,6 +914,7 @@ function rememberCursor() {
 }
 
 let recoveryVersion = 0;
+let interruptedAt: string | undefined;
 let retryTimer: number | undefined;
 let subscriptionTimer: number | undefined;
 const retryDelays = [1500, 3000, 6000, 12000, 24000];
@@ -988,7 +998,10 @@ function subscribe() {
 		connection.value.on('unreact', onUnreact);
 	} else if (room.value?.isJoined) {
 		connection.value = useStream().useChannel('chatRoom', { roomId: room.value.id });
-		connection.value.on('roomModerated', refreshRoomState);
+		connection.value.on('roomModerated', () => {
+			membersRevision.value++;
+			void refreshRoomState();
+		});
 		connection.value.on('message', onMessage);
 		connection.value.on('deleted', onDeleted);
 		connection.value.on('react', onReact);
@@ -1013,12 +1026,17 @@ function retrySync() {
 	if (useStream().state === 'connected') onConnected();
 }
 
+function onOffline() {
+	interruptedAt = messages.value[0]?.id ?? interruptedAt;
+	cancelRecovery();
+}
+
 function onDisconnected() {
 	syncFailed.value = false;
 	waitForConnection();
 	subscriptionReady = false;
 	firstSubscription = false;
-	cancelRecovery();
+	onOffline();
 }
 
 function onConnected() {
@@ -1066,28 +1084,45 @@ async function refreshReplies(retry = false, initial = false) {
 	const current = messages.value;
 	const valid = () => version === recoveryVersion && !disposed && isActivated && !window.document.hidden && current === messages.value && (!props.roomId || isJoinedRoom.value);
 	try {
-		if (!initial) await refreshPermission();
+		if (!initial) {
+			await refreshPermission();
+			if (valid() && props.roomId) membersRevision.value++;
+		}
 		await recoverMessages(current, valid);
 		if (valid() && subscriptionReady && resumeCursor === undefined) clearConnectionNotice();
 		if (initial || !valid()) return;
 		formEl.value?.refreshReply();
+		// The sinceId cursor cannot report withdrawals and reactions on older
+		// messages. Only a real interruption requires checking loaded history.
 		const sources = new Set<string>();
 		for (const item of [pinnedMessage.value, ...current]) {
 			if (item?.replyId && item.replyPreview) sources.add(item.replyId);
+			if (interruptedAt && item?.type === 'message' && item.id <= interruptedAt) sources.add(item.id);
 		}
 		const ids = [...sources];
 		for (let i = 0; i < ids.length && valid(); i += 100) {
 			const messageIds = ids.slice(i, i + 100);
+			const previous = new Map(messageIds.map(id => [id, messageIndex.value.get(id)?.reactions]));
 			const page = { messageIds, limit: messageIds.length };
 			const found = props.userId
 				? await misskeyApi('chat/messages/user-timeline', { userId: props.userId, ...page }, undefined, AbortSignal.timeout?.(15000))
 				: await misskeyApi('chat/messages/room-timeline', { roomId: props.roomId!, ...page }, undefined, AbortSignal.timeout?.(15000));
-			if (!valid() || found.some(item => !messageIds.includes(item.id))) return;
+			if (!valid()) return;
 			const present = new Set(found.map(item => item.id));
+			if (present.size !== found.length || found.some(item => !messageIds.includes(item.id))) {
+				throw new Error('Invalid chat history snapshot');
+			}
+			for (const row of found) {
+				const item = messageIndex.value.get(row.id);
+				// A live reaction received during this read wins over its snapshot.
+				if (!item || item.reactions !== previous.get(row.id)) continue;
+				item.reactions = normalizeMessage(row).reactions;
+			}
 			for (const id of messageIds) {
 				if (!present.has(id)) onDeleted(id);
 			}
 		}
+		if (valid() && subscriptionReady) interruptedAt = undefined;
 	} catch (err) {
 		// Only retry interrupted reads. A failed check is not evidence of deletion.
 		const code = (err as { code?: unknown } | null)?.code;
@@ -1098,7 +1133,7 @@ async function refreshReplies(retry = false, initial = false) {
 			await refreshRoomState();
 		} else if (retryAttempt < retryDelays.length && (typeof code !== 'string' || code === 'INTERNAL_ERROR' || code === 'RATE_LIMIT_EXCEEDED')) {
 			retryTimer = window.setTimeout(() => void refreshReplies(true), retryDelays[retryAttempt++]);
-		} else if (resumeCursor !== undefined && subscriptionReady) {
+		} else if (subscriptionReady) {
 			clearConnectionNotice();
 			syncFailed.value = true;
 		}
@@ -1135,7 +1170,7 @@ useGlobalEvent('chatJoinRequestResolved', ({ roomId, accepted }) => {
 
 onMounted(() => {
 	window.document.addEventListener('visibilitychange', onVisibilityChange);
-	window.addEventListener('offline', cancelRecovery);
+	window.addEventListener('offline', onOffline);
 	useStream().on('_disconnected_', onDisconnected);
 	useStream().on('connected', onSubscribed);
 	useStream().on('_connected_', onConnected);
@@ -1154,7 +1189,7 @@ onBeforeUnmount(() => {
 	disposed = true;
 	clearConnectionNotice();
 	cancelRecovery();
-	window.removeEventListener('offline', cancelRecovery);
+	window.removeEventListener('offline', onOffline);
 	useStream().off('_disconnected_', onDisconnected);
 	useStream().off('connected', onSubscribed);
 	useStream().off('_connected_', onConnected);
@@ -1164,11 +1199,13 @@ onBeforeUnmount(() => {
 });
 
 async function inviteUser(onInvited?: (invitation: Misskey.entities.ChatRoomInvitation) => Promise<void> | void) {
-	if (room.value == null) return;
+	if (!room.value?.canInvite) return;
 
+	const roomId = room.value.id;
 	const invitee = await os.selectUser({ includeSelf: false, localOnly: true });
+	if (disposed || !isActivated || room.value?.id !== roomId || !room.value.canInvite || $i.policies.chatAvailability !== 'available') return;
 	const invitation = await os.apiWithDialog('chat/rooms/invitations/create', {
-		roomId: room.value.id,
+		roomId,
 		userId: invitee.id,
 	}, undefined, {
 		'cf4f7a0e-18fe-46b5-b768-9950defa1681': {
@@ -1189,14 +1226,14 @@ async function inviteUser(onInvited?: (invitation: Misskey.entities.ChatRoomInvi
 		},
 	});
 
-	emitChatRoomCollectionsInvalidated(room.value.id, ['invitations']);
+	emitChatRoomCollectionsInvalidated(roomId, ['invitations']);
 	emitChatHomeInvalidated({
 		reason: 'room-invitation-created',
-		roomId: room.value.id,
+		roomId,
 		scopes: ['invitations'],
 	});
 
-	await onInvited?.(invitation);
+	if (!disposed && room.value?.id === roomId && room.value.canInvite) await onInvited?.(invitation);
 }
 
 async function requestToJoinRoom() {
@@ -1453,12 +1490,16 @@ watch(tab, async (current, previous) => {
 });
 
 const members = ref<Misskey.entities.UserLite[]>([]);
-watch([tab, () => room.value?.isJoined], async ([current], _, onCleanup) => {
+useGlobalEvent('chatRoomCollectionsInvalidated', payload => {
+	if (tab.value !== 'details' || !payload.scopes.includes('requests')) return;
+	if (payload.roomId == null || payload.roomId === props.roomId) void refreshRoomState();
+});
+watch([tab, () => room.value?.isJoined, membersRevision, () => room.value?.ownerId], async ([current], [previous], onCleanup) => {
 	if (current !== 'details' || !room.value?.isJoined) return;
 	const controller = new AbortController();
 	onCleanup(() => controller.abort());
 	const { owner, id } = room.value;
-	members.value = [owner];
+	if (previous !== 'details' || members.value[0]?.id !== owner.id) members.value = [owner];
 	const list = await misskeyApi('chat/rooms/members', { roomId: id, limit: 5 }, undefined, controller.signal).catch(() => []);
 	if (controller.signal.aborted) return;
 	members.value = [owner, ...list.flatMap(m => m.user && m.user.id !== owner.id ? [m.user] : [])].slice(0, 5);

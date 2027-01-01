@@ -18,7 +18,7 @@ export function readSearch(account: string | undefined, items: HistoryEntry[], t
 	if (!account || saved?.account !== account || typeof saved.session !== 'string') return null;
 	const [id, tab, filter] = saved.session.split(':');
 	const term = items.find(item => item.id && item.id === id)?.value;
-	if (!term || !tabs.some(item => item.key === tab) || !modes.includes(filter)) return null;
+	if (!term || searchPrompt(term) || !tabs.some(item => item.key === tab) || !modes.includes(filter)) return null;
 	return { term, tab: tab as string, filter: filter as SearchFilter };
 }
 
@@ -68,6 +68,7 @@ export function searchPrompt(input: string) {
 	const raw = normalizeQuery(input);
 	if (/^[@\s]+$/u.test(raw)) return 'user';
 	if (/^[#\s]+$/u.test(raw)) return 'topic';
+	if (/^《\s*》?$/u.test(raw)) return 'work';
 	return null;
 }
 

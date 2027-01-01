@@ -24286,6 +24286,10 @@ export interface Locale extends ILocale {
     };
     "_communityRecovery": {
         /**
+         * 操作結果を確認できませんでした。再試行する前に最新の状態をご確認ください。
+         */
+        "actionUnconfirmed": string;
+        /**
          * 保存結果を確認できませんでした。再保存する前に現在の設定をご確認ください。
          */
         "saveUnconfirmed": string;

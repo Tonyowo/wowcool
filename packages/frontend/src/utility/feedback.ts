@@ -5,6 +5,13 @@
 
 import { computed, ref, shallowRef } from 'vue';
 
+// Some endpoints distinguish multiple errors with the same code by ID.
+export function dialogErrorMessage<T>(messages: Record<string, T> | undefined, error: { id?: string; code: string }): T | undefined {
+	if (!messages) return;
+	if (error.id && Object.hasOwn(messages, error.id)) return messages[error.id];
+	return Object.hasOwn(messages, error.code) ? messages[error.code] : undefined;
+}
+
 type Toast = { id: number; key?: string; message: string; action?: { label: string; run: () => void } };
 let serial = 0;
 const queue = shallowRef<Toast[]>([]);

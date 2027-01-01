@@ -68,7 +68,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<template #empty><MkResult type="empty" :text="labels.empty"/></template>
 			<template #default="{items}">
 				<div class="_gaps">
-					<XAbuseReport v-for="report in items" :key="report.id" :report="report" @resolved="resolved"/>
+					<XAbuseReport v-for="report in items" :key="report.id + ':' + report.resolved + ':' + (report.reviewedAt ?? '')" :report="report" @resolved="resolved"/>
 				</div>
 			</template>
 		</MkPagination>

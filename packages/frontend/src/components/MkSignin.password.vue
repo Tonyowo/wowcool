@@ -18,9 +18,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<!-- ブラウザ オートコンプリート用 -->
 			<input type="hidden" name="username" autocomplete="username" :value="user?.username ?? identifier">
 
-			<MkInput v-model="password" large :ariaLabel="i18n.ts.password" :placeholder="i18n.ts.password" type="password" autocomplete="current-password webauthn" required autofocus data-testid="signin-password">
+			<MkInput ref="passwordField" v-model="password" large :ariaLabel="i18n.ts.password" :placeholder="i18n.ts.password" type="password" autocomplete="current-password webauthn" required autofocus data-testid="signin-password" @change="incorrect = false">
 				<template #prefix><i class="ti ti-lock"></i></template>
-				<template #caption><button class="_textButton" type="button" @click="emit('recover', $event.currentTarget as HTMLButtonElement)">{{ i18n.ts._communityLayout.forgotLink }}</button></template>
+				<template #caption>
+					<div v-if="incorrect" role="alert" style="color: var(--MI_THEME-error)">{{ i18n.ts.incorrectPassword }}</div>
+					<button class="_textButton" type="button" @click="emit('recover', $event.currentTarget as HTMLButtonElement)">{{ i18n.ts._communityLayout.forgotLink }}</button>
+				</template>
 			</MkInput>
 
 			<div v-if="needCaptcha">
@@ -57,6 +60,7 @@ import * as Misskey from 'misskey-js';
 import { instance } from '@/instance.js';
 import { i18n } from '@/i18n.js';
 
+import { useSigninPassword } from '@/composables/use-signin-password.js';
 import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkCaptcha from '@/components/MkCaptcha.vue';
@@ -72,7 +76,7 @@ const emit = defineEmits<{
 	(ev: 'passwordSubmitted', v: PwResponse): void;
 }>();
 
-const password = ref('');
+const { password, incorrect, rejectPassword } = useSigninPassword();
 
 const hCaptcha = useTemplateRef('hcaptcha');
 const mCaptcha = useTemplateRef('mcaptcha');
@@ -121,6 +125,7 @@ function resetCaptcha() {
 
 defineExpose({
 	resetCaptcha,
+	rejectPassword,
 });
 </script>
 

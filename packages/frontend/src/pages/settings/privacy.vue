@@ -328,9 +328,10 @@ function saveFollowApproval(setting: FollowApprovalSetting) {
 		await os.apiWithDialog('i/update', { [key]: value });
 		if (!checkSession()) return;
 		updateCurrentAccount({ [key]: value });
-	}).catch(() => {
+	}).catch(err => {
 		if (approvalVersions.get(key) !== version || followApprovalSaveTimers.has(key)) return;
 		applyApproval(setting);
+		recheckPrivacy(err);
 	}).finally(() => {
 		if (approvalVersions.get(key) === version) pendingApprovals.delete(key);
 	});
@@ -444,9 +445,19 @@ function resetHistory(rule: HistoryRule) {
 }
 
 for (const rule of historyRules) {
-	watch([() => $i[rule.key], () => historyChanged(rule)], () => {
-		if (!historyChanged(rule) && ($i[rule.key] ?? null) !== rule.saved) resetHistory(rule);
+	watch([() => $i[rule.key] ?? null, () => historyChanged(rule), () => historyValue(rule)], ([latest, changed, draft]) => {
+		// Another device (or our own account stream) may have saved this exact draft.
+		if (latest !== rule.saved && (!changed || draft === latest)) resetHistory(rule);
 	});
+}
+
+function recheckPrivacy(error: unknown) {
+	// A lost response can follow a committed change. Reconcile from the account
+	// without replaying the write or clearing a different local draft.
+	const code = (error as { code?: unknown } | null)?.code;
+	if (!offline.value && (typeof code !== 'string' || code === 'PRIVACY_CHANGED' || code === 'INTERNAL_ERROR')) {
+		void refreshCurrentAccount(true);
+	}
 }
 
 async function saveHistory(rule: HistoryRule) {
@@ -465,7 +476,7 @@ async function saveHistory(rule: HistoryRule) {
 		updateCurrentAccount(patch);
 		resetHistory(rule);
 	} catch (err) {
-		if ((err as { code?: string })?.code === 'PRIVACY_CHANGED') void refreshCurrentAccount(true);
+		recheckPrivacy(err);
 		// The dialog shows the error. Keep the draft for retry.
 	} finally {
 		rule.busy = false;
@@ -571,7 +582,7 @@ async function saveMain() {
 		if (outdated) void refreshCurrentAccount(true);
 		invalidateRelationships();
 	} catch (err) {
-		if ((err as { code?: string })?.code === 'PRIVACY_CHANGED') void refreshCurrentAccount(true);
+		recheckPrivacy(err);
 		// apiWithDialog reports the error. Keep unsaved changes available for retry.
 	} finally {
 		busy.value = false;
@@ -614,9 +625,14 @@ async function save() {
 			Object.assign(savedAdvanced, changes);
 			updateCurrentAccount(changes);
 		}
-	} catch {
+	} catch (err) {
+		// The account stream can acknowledge a write while the HTTP response is pending.
+		for (const key of Object.keys(pendingAdvanced) as (keyof typeof advanced)[]) {
+			savedAdvanced[key] = $i[key] ?? false;
+		}
 		Object.assign(advanced, savedAdvanced);
-		void os.alert({ type: 'error', title: i18n.ts.error, text: i18n.ts.tryAgain });
+		recheckPrivacy(err);
+		void os.alert({ type: 'error', title: i18n.ts.error, text: offline.value ? i18n.ts._communityRecovery.offline : i18n.ts._communityRecovery.saveUnconfirmed });
 	} finally {
 		pendingAdvanced = {};
 		saving = false;

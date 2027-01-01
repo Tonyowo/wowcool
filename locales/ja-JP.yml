@@ -6375,6 +6375,7 @@ _accountMail:
   inviteHint: "登録方式はコントロールパネルで変更できます。"
 
 _communityRecovery:
+  actionUnconfirmed: "操作結果を確認できませんでした。再試行する前に最新の状態をご確認ください。"
   saveUnconfirmed: "保存結果を確認できませんでした。再保存する前に現在の設定をご確認ください。"
   reconnecting: "再接続中…"
   noScript: "JavaScriptを有効にしてください。"

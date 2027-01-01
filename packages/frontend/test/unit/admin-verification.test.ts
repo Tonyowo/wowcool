@@ -129,6 +129,20 @@ test('suspended verified user permits only revocation, explains subtitle loss, a
 	expect(write).toHaveBeenCalledOnce();
 });
 
+test.each([true, false])('checks the exact revision after a lost response (committed: %s)', async committed => {
+	const latest = committed ? { ...user, verificationRevision: 'next', verification: { ...user.verification, description: 'Updated' } } : user;
+	api.mockResolvedValueOnce([user]).mockResolvedValue([latest]);
+	confirm.mockResolvedValue({ canceled: false });
+	write.mockRejectedValueOnce(committed ? new DOMException('Timeout', 'AbortError') : new Error('lost response'));
+	const page = openPage();
+	await fireEvent.update(await page.findByDisplayValue('Creators'), 'Updated');
+	await fireEvent.click(page.getByText(i18n.ts.save));
+	await waitFor(() => expect(api).toHaveBeenCalledTimes(committed ? 3 : 2));
+	expect(api.mock.calls[1].slice(0, 2)).toEqual(['users/show', { userIds: ['exact'] }]);
+	expect(!!page.queryByDisplayValue('Updated')).toBe(!committed);
+	expect(write).toHaveBeenCalledOnce();
+});
+
 test('leaving and returning invalidates an old confirmation', async () => {
 	api.mockResolvedValue([user]);
 	const pending = Promise.withResolvers<unknown>();

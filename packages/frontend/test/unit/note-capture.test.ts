@@ -25,19 +25,48 @@ afterEach(() => {
 	mocks.api.mockReset();
 });
 
-function capture(myReaction: string | null, reactions: Record<string, number>) {
-	let state!: ReactiveNoteData;
+function mountCapture(myReaction: string | null, reactions: Record<string, number>) {
+	let state!: ReturnType<typeof useNoteCapture>;
 	render({
 		setup() {
 			const reactionCount = Object.values(reactions).reduce((total, count) => total + count, 0);
 			const target = { ...note('post'), createdAt: new Date().toISOString(), myReaction, reactions, reactionCount };
-			state = useNoteCapture({ note: target, parentNote: null }).$note;
+			state = useNoteCapture({ note: target, parentNote: null });
 			return {};
 		},
 		template: '<div/>',
 	});
 	return state;
 }
+
+function capture(myReaction: string | null, reactions: Record<string, number>): ReactiveNoteData {
+	return mountCapture(myReaction, reactions).$note;
+}
+
+test('reconnecting reconciles a missed reaction and clears a removed one even if others still like the post', () => {
+	const { $note, prepareRefresh } = mountCapture(null, {});
+	const target = { ...note('post'), myReaction: '❤️', reactions: { '❤': 1, '❤️': 1 }, reactionCount: 2 };
+	prepareRefresh()(target);
+	expect($note.myReaction).toBe('❤');
+	expect($note.reactions).toEqual({ '❤': 2 });
+	prepareRefresh()({ ...target, myReaction: undefined, reactions: { '❤': 1 }, reactionCount: 1 });
+	expect($note.myReaction).toBeNull();
+	expect($note.reactionCount).toBe(1);
+});
+
+test('a late detail recheck cannot undo a new interaction or a subsequent refresh', () => {
+	const { $note, prepareRefresh } = mountCapture(null, {});
+	const stale = prepareRefresh();
+	noteEvents.emit('reacted:post', { userId: 'me', reaction: '❤' });
+	const empty = { ...note('post'), myReaction: null, reactions: {}, reactionCount: 0 };
+	stale(empty);
+	expect($note.myReaction).toBe('❤');
+	const previous = prepareRefresh();
+	prepareRefresh()({ ...empty, myReaction: ':cat:', reactions: { ':cat:': 1 }, reactionCount: 1 });
+	previous(empty);
+	expect($note.myReaction).toBe(':cat@.:');
+	expect($note.reactionCount).toBe(1);
+});
 
 test.each([
 	['❤️', '❤'],

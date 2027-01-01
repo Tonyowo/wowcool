@@ -224,8 +224,10 @@ function goBack() {
 }
 
 let pendingNote: AbortController | undefined;
+let retryRead: number | undefined;
 onBeforeUnmount(() => {
 	mountedPage.value = false;
+	window.clearTimeout(retryRead);
 	pendingNote?.abort();
 	pendingNote = undefined;
 });
@@ -238,14 +240,18 @@ if ($i) {
 	// A membership change can race the initial request. Abort it too, so an
 	// older response cannot put restricted text back after removal.
 	useRelationshipRefresh(() => {
-		if (pendingNote || !note.value || dependsOnRelationship(note.value) || detail.value?.querySelector('[data-comment-thread]') || note.value.repliesCount > 0) fetchNote();
+		const current = note.value;
+		fetchNote(!!current && !dependsOnRelationship(current) && !restrictedDiscussion() &&
+			current.visibility !== 'specified' && !current.hasReplyVisibleContent);
 	}, true, true);
 	onBeforeUnmount(onAppResume(() => {
-		if (mountedPage.value && (pendingNote || !note.value || dependsOnRelationship(note.value) || restrictedDiscussion())) fetchNote(true);
+		// Public posts can be edited, deleted or receive their first comment offline.
+		if (mountedPage.value) fetchNote(true);
 	}));
 }
 
-function fetchNote(background = false) {
+function fetchNote(background = false, retry = true) {
+	window.clearTimeout(retryRead);
 	pendingNote?.abort();
 	pendingNote = undefined;
 	error.value = null;
@@ -260,13 +266,15 @@ function fetchNote(background = false) {
 		return;
 	}
 
+	const applyDiscussion = background ? post.value?.prepareDiscussionRefresh() : undefined;
 	const noteId = props.noteId;
 	const controller = new AbortController();
 	pendingNote = controller;
 	const timeout = window.setTimeout(() => controller.abort(), 20000);
 	misskeyApi('notes/show', { noteId }, undefined, controller.signal).then(async res => {
 		if (pendingNote !== controller || noteId !== props.noteId) return;
-		if ($i && res.isHidden) {
+		if (res?.id !== noteId || !res.user || !res.reactions) throw new Error('Invalid note');
+		if ($i && (res.isHidden || res.deletedAt)) {
 			note.value = null;
 			clips.value = undefined;
 			error.value = { code: 'NO_SUCH_NOTE' };
@@ -288,7 +296,7 @@ function fetchNote(background = false) {
 				return;
 			}
 		}
-		if (mountedPage.value && $i && canRemember(res)) {
+		if (mountedPage.value && $i && !applyDiscussion && canRemember(res)) {
 			try {
 				localHistory($i.id, 'views').add(res.id);
 			} catch {
@@ -296,9 +304,14 @@ function fetchNote(background = false) {
 			}
 		}
 		// Keep the mounted discussion and scroll position on an unchanged resume.
-		if (background && note.value && !restrictedDiscussion() && !note.value.isHidden &&
+		if (applyDiscussion && note.value && !restrictedDiscussion() && !note.value.isHidden &&
+			!res.hasReplyVisibleContent && !note.value.hasReplyVisibleContent &&
 			!res.reply && !res.renote && !note.value.reply && !note.value.renote &&
-			res.updatedAt === note.value.updatedAt && res.visibility === note.value.visibility) return;
+			res.revision === note.value.revision && res.updatedAt === note.value.updatedAt &&
+			res.visibility === note.value.visibility && res.privateAudience === note.value.privateAudience) {
+			applyDiscussion(res);
+			return;
+		}
 		clips.value = undefined;
 		if (background) detailRevision.value++;
 		note.value = res;
@@ -314,6 +327,16 @@ function fetchNote(background = false) {
 		}
 	}).catch(err => {
 		if (pendingNote !== controller || noteId !== props.noteId) return;
+		// Network recovery may precede the first usable connection. Keep a plain
+		// public post on transport failure only, never on a denial or invalid reply.
+		const interrupted = err instanceof TypeError || controller.signal.aborted;
+		if (background && interrupted && note.value && canRemember(note.value) &&
+			!note.value.replyId && !note.value.renoteId && !restrictedDiscussion()) {
+			if (retry) retryRead = window.setTimeout(() => {
+				if (mountedPage.value && !window.document.hidden && navigator.onLine !== false) fetchNote(true, false);
+			}, 1500);
+			return;
+		}
 		note.value = null;
 		clips.value = undefined;
 		if (['fbcc002d-37d9-4944-a6b0-d9e29f2d33ab', '145f88d2-b03d-4087-8143-a78928883c4b'].includes(err?.id)) {

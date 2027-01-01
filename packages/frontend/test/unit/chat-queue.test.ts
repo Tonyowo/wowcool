@@ -13,11 +13,11 @@ import { i18n } from '@/i18n.js';
 
 const mocks = vi.hoisted(() => ({
 	user: { policies: { chatAvailability: 'available' } },
-	api: vi.fn(), submit: vi.fn(), toast: vi.fn(), confirm: vi.fn(),
+	api: vi.fn(), submit: vi.fn(), toast: vi.fn(), confirm: vi.fn(), inputText: vi.fn(), alert: vi.fn(),
 }));
 vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: mocks.api }));
 vi.mock('@/i.js', () => ({ $i: mocks.user, ensureSignin: () => mocks.user }));
-vi.mock('@/os.js', () => ({ apiWithDialog: mocks.submit, toast: mocks.toast, confirm: mocks.confirm }));
+vi.mock('@/os.js', () => ({ apiWithDialog: mocks.submit, toast: mocks.toast, confirm: mocks.confirm, inputText: mocks.inputText, alert: mocks.alert }));
 vi.mock('@/router.js', () => ({ useRouter: () => ({}) }));
 vi.mock('@/components/MkButton.vue', () => ({ default: { template: '<button><slot/></button>' } }));
 vi.mock('@/components/MkFolder.vue', () => ({ default: { template: '<section><slot name="label"/><slot/><slot name="footer"/></section>' } }));
@@ -226,12 +226,69 @@ test('hides the old private list on an explicit queue permission error', async (
 	expect(view.queryByText('artist1')).toBeNull();
 });
 
-function members() {
+function members(overrides: Partial<entities.ChatRoom> = {}) {
 	return render(Members, {
-		props: { room: room as entities.ChatRoom },
+		props: { room: { ...room, ...overrides } as entities.ChatRoom },
 		global: { stubs: { MkA: { template: '<div><slot/></div>' }, MkError: true } },
 	});
 }
+
+test('cancels a pending kick when another manager promotes its target', async () => {
+	const confirm = Promise.withResolvers<{ canceled: boolean }>();
+	mocks.confirm.mockReturnValueOnce(confirm.promise);
+	mocks.api.mockResolvedValueOnce([membership(1)]).mockResolvedValueOnce([{ ...membership(1), role: 'admin' }]);
+	const view = members({ canManageJoinRequests: false, canKickMembers: true });
+	await fireEvent.click(await view.findByText(i18n.ts.manage));
+	await fireEvent.click(view.getByText(i18n.ts._messageCenter.kickMember));
+	await view.rerender({ revision: 1 });
+	await view.findByText(i18n.ts._groupChat.admin);
+	expect(view.queryByText(i18n.ts.manage)).toBeNull();
+	confirm.resolve({ canceled: false });
+	await new Promise(resolve => setTimeout(resolve, 0));
+	expect(mocks.submit).not.toHaveBeenCalled();
+});
+
+test('retains loaded members on a refresh and discards a late snapshot after another change', async () => {
+	const delayed = Promise.withResolvers<unknown[]>();
+	const page = Array.from({ length: 50 }, (_, i) => membership(i + 1));
+	mocks.api.mockResolvedValueOnce(page).mockResolvedValueOnce([membership(51)])
+		.mockReturnValueOnce(delayed.promise).mockResolvedValueOnce(page.slice(1).concat(membership(51)));
+	const view = members({ canManageJoinRequests: false });
+	await fireEvent.click(await view.findByText(i18n.ts._groupChat.moreMembers));
+	const row = await view.findByText('artist51');
+	await view.rerender({ revision: 1 });
+	await vi.waitFor(() => expect(mocks.api).toHaveBeenCalledTimes(3));
+	expect(view.getByText('artist51')).toBe(row);
+	await view.rerender({ revision: 2 });
+	await vi.waitFor(() => expect(view.queryByText('artist1')).toBeNull());
+	delayed.resolve(page);
+	await new Promise(resolve => setTimeout(resolve, 0));
+	expect(view.queryByText('artist1')).toBeNull();
+	expect(view.getByText('artist51')).toBe(row);
+	expect(mocks.api.mock.calls.at(-1)?.[1].limit).toBe(51);
+});
+
+test.each(['0x10', '1e3', '2days'])('rejects non-decimal mute duration %s without changing the member', async hours => {
+	mocks.api.mockResolvedValueOnce([membership(1)]);
+	mocks.inputText.mockResolvedValueOnce({ canceled: false, result: '' }).mockResolvedValueOnce({ canceled: false, result: hours });
+	const view = members({ canManageJoinRequests: false, canMuteMembers: true });
+	await fireEvent.click(await view.findByText(i18n.ts.manage));
+	await fireEvent.click(view.getByText(i18n.ts._groupChat.mute));
+	await vi.waitFor(() => expect(mocks.alert).toHaveBeenCalledWith({ type: 'warning', text: i18n.ts._groupChat.invalidHours }));
+	expect(mocks.submit).not.toHaveBeenCalled();
+});
+
+test('a group owner can lift a group mute but cannot lift or bypass a site restriction', async () => {
+	const target = { ...membership(1), isSpeakMuted: true, speakMutedById: null };
+	mocks.api.mockResolvedValueOnce([target]).mockResolvedValueOnce([{ ...target, speakMutedById: 'actor' }]);
+	const view = members({ canManageJoinRequests: false, canManageAdmins: true, canMuteMembers: true });
+	await fireEvent.click(await view.findByText(i18n.ts.manage));
+	expect(view.queryByText(i18n.ts._groupChat.unmute)).toBeNull();
+	expect(view.queryByText(i18n.ts._messageCenter.transferOwner)).toBeNull();
+	await view.rerender({ revision: 1 });
+	await view.findByText(i18n.ts._groupChat.unmute);
+	expect(view.getByText(i18n.ts._messageCenter.transferOwner)).toBeTruthy();
+});
 
 test('updates a group member queue only for its room and clears the final request', async () => {
 	mocks.api.mockResolvedValueOnce([]).mockResolvedValueOnce([request(1)])
@@ -264,12 +321,28 @@ test('member review applies a decision once, without a blocking wait dialog', as
 	expect(view.getByText('artist1')).toBe(row);
 });
 
+test('a review signal waits for current permissions before requesting private lists', async () => {
+	const show = Promise.withResolvers<object>();
+	mocks.api.mockResolvedValueOnce([]).mockResolvedValueOnce([request(1)])
+		.mockResolvedValueOnce([]).mockResolvedValueOnce([]).mockReturnValueOnce(show.promise);
+	const view = members({ canInvite: true, canBanMembers: true });
+	await view.findByText('artist1');
+	invalidate();
+	await vi.waitFor(() => expect(mocks.api).toHaveBeenCalledTimes(5));
+	expect(mocks.api.mock.calls.at(-1)?.[0]).toBe('chat/rooms/show');
+	show.resolve({ ...room, canManageJoinRequests: false });
+	await vi.waitFor(() => expect(view.queryByText('artist1')).toBeNull());
+	expect(mocks.api).toHaveBeenCalledTimes(5);
+});
+
 test('a revoked member permission wins over a late queue response', async () => {
 	const delayed = Promise.withResolvers<unknown[]>();
 	mocks.api.mockResolvedValueOnce([]).mockResolvedValueOnce([request(1)])
-		.mockResolvedValueOnce({ ...room, canManageJoinRequests: false }).mockReturnValueOnce(delayed.promise).mockResolvedValueOnce([]);
+		.mockResolvedValueOnce([]).mockReturnValueOnce(delayed.promise).mockResolvedValueOnce({ ...room, canManageJoinRequests: false });
 	const view = members();
 	await view.findByText('artist1');
+	await view.rerender({ revision: 1 });
+	await vi.waitFor(() => expect(mocks.api).toHaveBeenCalledTimes(4));
 	invalidate();
 	await vi.waitFor(() => expect(view.queryByText('artist1')).toBeNull());
 	delayed.resolve([request(1)]);

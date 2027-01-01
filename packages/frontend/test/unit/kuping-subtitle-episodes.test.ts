@@ -434,12 +434,17 @@ test.each(['draft', 'hidden', 'public'])('management ignores a foreign %s editio
 	expect(write).not.toHaveBeenCalled();
 });
 
+function manager() {
+	return render(SubtitleList, { global: { components: { MkResult }, stubs: {
+		MkA: { props: ['to'], template: '<a :href="to"><slot/></a>' }, MkTime: true, MkLoading: true,
+		MkError: { template: '<button @click="$emit(\'retry\')">retry</button>' },
+	} } });
+}
+
 test('the subtitle manager filters other publishers while public details remain readable', async () => {
 	const other = { ...row, id: 'foreign', user: { id: 'other' } };
 	api.mockResolvedValue([other, row]);
-	const view = render(SubtitleList, { global: { components: { MkResult }, stubs: {
-		MkA: { props: ['to'], template: '<a :href="to"><slot/></a>' }, MkTime: true, MkLoading: true, MkError: true,
-	} } });
+	const view = manager();
 	await view.findByText(labels.hide);
 	expect(view.getAllByRole('link').map(a => a.getAttribute('href'))).toEqual([
 		'/works/subtitles/edition?episode=0', '/works/subtitles/edit/edition?episode=0',
@@ -497,9 +502,7 @@ test('a different active publisher cannot submit an open edition or its draft', 
 
 test('changing sessions during a hide confirmation cancels the write', async () => {
 	api.mockResolvedValue([row]);
-	const view = render(SubtitleList, { global: { components: { MkResult }, stubs: {
-		MkA: { props: ['to'], template: '<a :href="to"><slot/></a>' }, MkTime: true, MkLoading: true, MkError: true,
-	} } });
+	const view = manager();
 	confirm.mockImplementationOnce(async () => {
 		stored.token = 'new-session';
 		return { canceled: false };
@@ -507,6 +510,49 @@ test('changing sessions during a hide confirmation cancels the write', async () 
 	await fireEvent.click(await view.findByText(labels.hide));
 	expect(confirm).toHaveBeenCalledOnce();
 	expect(write).not.toHaveBeenCalled();
+});
+
+test('a stale withdrawal refreshes the latest episode without withdrawing the new revision automatically', async () => {
+	api.mockResolvedValueOnce([row]).mockResolvedValueOnce([{ ...row, revision: 'new', latest: 3 }]);
+	confirm.mockResolvedValue({ canceled: false });
+	write.mockRejectedValueOnce({ code: 'SUBTITLE_CONFLICT' }).mockResolvedValueOnce({ id: row.id });
+	const view = manager();
+	await fireEvent.click(await view.findByText(labels.hide));
+	await waitFor(() => expect(view.container.querySelector('a[href="/works/subtitles/edit/edition?episode=3"]')).toBeTruthy());
+	expect(write).toHaveBeenCalledOnce();
+	expect(write.mock.calls[0][3].SUBTITLE_CONFLICT.text).toBe(labels.conflict);
+	await fireEvent.click(view.getByText(labels.hide));
+	await view.findByText(labels.empty);
+	expect(write.mock.calls[1][1].revision).toBe('new');
+});
+
+test('an unconfirmed withdrawal can be checked again without repeating it after a failed refresh', async () => {
+	api.mockResolvedValueOnce([row]).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([]);
+	confirm.mockResolvedValue({ canceled: false });
+	write.mockRejectedValueOnce(new Error('offline'));
+	const view = manager();
+	await fireEvent.click(await view.findByText(labels.hide));
+	const retry = await view.findByText('retry');
+	expect((view.getByText(labels.hide) as HTMLButtonElement).disabled).toBe(true);
+	await fireEvent.click(retry);
+	await view.findByText(labels.empty);
+	expect(write).toHaveBeenCalledOnce();
+});
+
+test('a confirmed withdrawal keeps the next page offset in sync and retains previously loaded editions', async () => {
+	const page = (prefix: string) => Array.from({ length: 20 }, (_, index) => ({ ...row, id: prefix + index }));
+	api.mockResolvedValueOnce(page('a')).mockResolvedValueOnce(page('b')).mockResolvedValueOnce([row]);
+	confirm.mockResolvedValue({ canceled: false });
+	write.mockResolvedValueOnce({ id: 'b0' });
+	const view = manager();
+	await fireEvent.click(await view.findByText(i18n.ts.loadMore));
+	await waitFor(() => expect(view.getAllByText(labels.hide)).toHaveLength(40));
+	await fireEvent.click(view.getAllByText(labels.hide)[20]);
+	await waitFor(() => expect(view.getAllByText(labels.hide)).toHaveLength(39));
+	expect(api).toHaveBeenCalledTimes(2);
+	await fireEvent.click(view.getByText(i18n.ts.loadMore));
+	await waitFor(() => expect(view.getAllByText(labels.hide)).toHaveLength(40));
+	expect(api.mock.calls[2][1].offset).toBe(39);
 });
 
 test('a resumed subtitle detail keeps the chosen batch and drops withdrawn links', async () => {

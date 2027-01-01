@@ -27,7 +27,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			{{ i18n.tsx._communityContent.searchScope({ scope: searchScope }) }}
 			<button v-if="tab !== 'topics'" class="_textButton" @click="tab = 'topics'">{{ i18n.ts._communityContent.searchTopics }}</button>
 		</MkInfo>
-		<div v-if="prompt" class="_panel" :class="$style.panel" role="status">{{ prompt === 'topic' ? i18n.ts._community.topicInput : i18n.ts.enterUsername }}</div>
+		<div v-if="prompt" class="_panel" :class="$style.panel" role="status">{{ prompt === 'topic' ? i18n.ts._community.topicInput : prompt === 'work' ? i18n.ts._kuping.search : i18n.ts.enterUsername }}</div>
 		<div v-if="suggestions.length" :class="$style.chips">
 			<button v-for="word in suggestions" :key="word" class="_button _nowrap" @click="submit(word)"><i class="ti ti-clock-search" aria-hidden="true"></i> {{ word }}</button>
 		</div>
@@ -300,7 +300,12 @@ watch(input, value => {
 
 function submit(value: string) {
 	const term = normalizeQuery(value);
-	if (!term || searchPrompt(term) || (term === query.value && results.value?.pending)) return;
+	if (searchPrompt(term)) {
+		input.value = term;
+		field.value?.focus();
+		return;
+	}
+	if (!term || (term === query.value && results.value?.pending)) return;
 	if (term.length > 100) {
 		os.toast(i18n.ts.tooLong);
 		return;

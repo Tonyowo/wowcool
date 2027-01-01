@@ -33,11 +33,19 @@ vi.mock('@/store.js', () => ({ store: { s: { reactionAcceptance: null } } }));
 vi.mock('@/plugin.js', () => ({ getPluginHandlers: () => [] }));
 vi.mock('@/router.js', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 const popup = vi.hoisted(() => vi.fn());
-vi.mock('@/os.js', () => ({ alert, confirm, toast, popup, popupMenu: vi.fn() }));
+const update = vi.hoisted(() => vi.fn());
+const lookup = vi.hoisted(() => vi.fn());
+const selectUser = vi.hoisted(() => vi.fn());
+vi.mock('@/os.js', () => ({ alert, confirm, toast, popup, selectUser, popupMenu: vi.fn() }));
 vi.mock('@/events.js', () => ({ globalEvents: { emit } }));
 vi.mock('@/instance.js', () => ({ instance: { maxNoteTextLength: 3000, federation: 'none' } }));
 vi.mock('@/utility/misskey-api.js', () => ({
-	misskeyApi: (endpoint: string, ...args: unknown[]) => endpoint === 'notes/create' ? create(...args) : Promise.resolve([]),
+	misskeyApi: (endpoint: string, ...args: unknown[]) => {
+		if (endpoint === 'notes/create') return create(...args);
+		if (endpoint === 'notes/update') return update(...args);
+		if (endpoint === 'users/show') return lookup(...args);
+		return Promise.resolve([]);
+	},
 }));
 vi.mock('@/utility/achievements.js', () => ({ claimAchievement: vi.fn() }));
 vi.mock('@/utility/autocomplete.js', () => ({ Autocomplete: class { detach() {} dismiss() {} } }));
@@ -71,6 +79,175 @@ afterEach(() => {
 	localStorage.clear();
 	vi.clearAllMocks();
 	vi.restoreAllMocks();
+});
+
+const bob = { id: 'b', username: 'bob', host: null } as entities.UserLite;
+const specified: PostFormProps = { initialVisibility: 'specified', initialVisibleUsers: [bob] };
+
+const original = { id: 'post', revision: 2, userId: user.id, visibility: 'public', text: '初稿' } as entities.Note;
+const editing = { editNote: original, initialNote: original };
+
+async function openEdit() {
+	const view = await openForm(editing);
+	await waitFor(() => expect(view.send.disabled).toBe(false));
+	return view;
+}
+
+test('editing a post pastes a local URL as text rather than creating an immutable quote target', async () => {
+	const view = await openEdit();
+	const link = url + '/notes/source';
+	await typePost(view.editor, '过程：');
+	const paste = new Event('paste', { cancelable: true });
+	Object.defineProperty(paste, 'clipboardData', { value: { items: [], getData: () => link } });
+	await fireEvent(view.editor, paste);
+	expect(confirm).not.toHaveBeenCalled();
+	expect(readDrafts()['edit:post'].data).toMatchObject({ text: expect.stringContaining(link), quoteId: null });
+});
+
+test('edits only use the signed-in author even when a previous editor offered account switching', async () => {
+	const view = await openEdit();
+	expect(view.form.queryByRole('button', { name: i18n.ts._communityLayout.switchAccount })).toBeNull();
+	expect(view.send.getAttribute('aria-label')).toBe(i18n.ts.save);
+	await typePost(view.editor, '保留自己的修改');
+	view.unmount();
+	const drafts = readDrafts();
+	drafts['edit:post'].data.confirmAuthor = true;
+	miLocalStorage.setItemAsJson('drafts', drafts);
+	const reopened = await openEdit();
+	expect(reopened.editor.textContent).toBe('保留自己的修改');
+	update.mockResolvedValueOnce({ updatedNote: { ...original, text: '保留自己的修改', revision: 3 } });
+	await fireEvent.click(reopened.send);
+	await waitFor(() => expect(update).toHaveBeenCalledOnce());
+	expect(update.mock.calls[0][1]).toBeUndefined();
+	await waitFor(() => expect(readDrafts()['edit:post']).toBeUndefined());
+});
+
+test('editing a post with a different signed-in author is blocked before draft restoration', async () => {
+	const other = { ...original, userId: 'other' };
+	const view = await openForm({ editNote: other, initialNote: other });
+	expect(view.send.disabled).toBe(true);
+	expect(view.editor.textContent).not.toContain(other.text);
+	await fireEvent.click(view.send);
+	expect(update).not.toHaveBeenCalled();
+});
+
+test('legacy edit drafts recover an invalid quote as a link without losing the new text', async () => {
+	const view = await openEdit();
+	await typePost(view.editor, '过程在这里');
+	view.unmount();
+	const drafts = readDrafts();
+	drafts['edit:post'].data.quoteId = 'source';
+	miLocalStorage.setItemAsJson('drafts', drafts);
+	const reopened = await openForm(editing);
+	const text = '过程在这里\n' + url + '/notes/source';
+	await waitFor(() => expect(reopened.send.disabled).toBe(false));
+	update.mockResolvedValueOnce({ updatedNote: { ...original, text, revision: 3 } });
+	await fireEvent.click(reopened.send);
+	await waitFor(() => expect(update).toHaveBeenCalledOnce());
+	expect(update.mock.calls[0][0]).toMatchObject({ text, renoteId: undefined, expectedRevision: 2 });
+	await waitFor(() => expect(readDrafts()['edit:post']).toBeUndefined());
+});
+
+test('a stale edit stays blocked while typing and can be recovered after checking the new revision', async () => {
+	const view = await openEdit();
+	await typePost(view.editor, '新版');
+	update.mockRejectedValueOnce({ code: 'NOTE_VERSION_CONFLICT' });
+	await fireEvent.click(view.send);
+	await view.findByRole('alert');
+	await typePost(view.editor, '保留版本');
+	expect(view.form.getByRole('alert').textContent).toContain(i18n.ts._community.versionConflict);
+	expect(view.form.getByRole('link', { name: i18n.ts._communityLayout.openPost }).getAttribute('href')).toBe('/notes/post');
+	expect(view.send.disabled).toBe(true);
+	await fireEvent.keyDown(view.editor, { key: 'Enter', ctrlKey: true });
+	expect(update).toHaveBeenCalledOnce();
+	expect(readDrafts()['edit:post'].data).toMatchObject({ text: '保留版本', editRevision: 2 });
+	view.unmount();
+	confirm.mockResolvedValueOnce({ canceled: false });
+	const latest = { ...original, revision: 3, text: '另一窗口' };
+	const next = await openForm({ editNote: latest, initialNote: latest });
+	await waitFor(() => expect(next.editor.textContent).toBe('保留版本'));
+	await waitFor(() => expect(next.send.disabled).toBe(false));
+	update.mockResolvedValueOnce({ updatedNote: { ...latest, text: '保留版本', revision: 4 } });
+	await fireEvent.click(next.send);
+	await waitFor(() => expect(readDrafts()['edit:post']).toBeUndefined());
+	expect(update.mock.calls[1][0]).toMatchObject({ expectedRevision: 3, text: '保留版本' });
+});
+
+test('an unconfirmed edit points to the edited post and keeps the draft locked', async () => {
+	const view = await openEdit();
+	await typePost(view.editor, '这一段还要核对');
+	update.mockRejectedValueOnce(new TypeError('offline'));
+	await fireEvent.click(view.send);
+	const link = await view.findByRole('link', { name: i18n.ts._communityLayout.openPost });
+	expect(link.getAttribute('href')).toBe('/notes/post');
+	expect(view.send.disabled).toBe(true);
+	expect(readDrafts()['edit:post'].data.publishUnknown).toBe(true);
+});
+
+test('switching away from a specified audience forgets old recipients, including in drafts', async () => {
+	const view = await openForm(specified);
+	await typePost(view.editor, '什么时候出门？');
+
+	async function choose(audience: string) {
+		popup.mockReturnValueOnce({ dispose: vi.fn() });
+		await fireEvent.click(view.container.querySelector<HTMLButtonElement>('button[aria-label^="' + i18n.ts._community.audience + '"]')!);
+		const [, , events] = popup.mock.calls.at(-1)!;
+		events.changeVisibility(audience);
+		events.closed();
+		await nextTick();
+		await nextTick();
+	}
+
+	await choose('public');
+	expect(readDrafts()['note:me'].data.visibleUserIds).toBeUndefined();
+	selectUser.mockResolvedValueOnce({ id: 'a', username: 'alice', host: null });
+	await choose('specified');
+	expect(readDrafts()['note:me'].data.visibleUserIds).toEqual(['a']);
+	expect(view.form.queryByRole('button', { name: /@bob/ })).toBeNull();
+});
+
+test('a selected recipient covers differently cased mentions but not prefixes or another server', async () => {
+	const view = await openForm(specified);
+	await typePost(view.editor, '@BOB 一起去看展吗？');
+	expect(view.form.queryByText(i18n.ts.notSpecifiedMentionWarning)).toBeNull();
+	await typePost(view.editor, '@Bobby @bob@other.example @BOB@other.example');
+	lookup.mockResolvedValueOnce({ id: 'c', username: 'bobby', host: null }).mockResolvedValueOnce({ ...bob, id: 'remote', host: 'other.example' });
+	await fireEvent.click(view.form.getByRole('button', { name: i18n.ts.add }));
+	await view.form.findByRole('button', { name: /@bob@other.example/ });
+	expect(lookup).toHaveBeenCalledTimes(2);
+	expect(view.form.getAllByRole('button', { name: /@/ })).toHaveLength(3);
+});
+
+test('a delayed add cannot send early or re-add a mention deleted from the body', async () => {
+	const view = await openForm(specified);
+	await typePost(view.editor, '@bob @alice 明天一起去吗？');
+	const request = Promise.withResolvers<unknown>();
+	lookup.mockReturnValueOnce(request.promise);
+	await fireEvent.click(view.form.getByRole('button', { name: i18n.ts.add }));
+	expect(view.send.disabled).toBe(true);
+	await fireEvent.keyDown(view.editor, { key: 'Enter', ctrlKey: true });
+	expect(create).not.toHaveBeenCalled();
+	await typePost(view.editor, '@bob 明天一起去吗？');
+	expect(lookup.mock.calls[0][2].aborted).toBe(true);
+	request.resolve({ id: 'a', username: 'alice', host: null });
+	await request.promise;
+	await nextTick();
+	expect(view.send.disabled).toBe(false);
+	expect(view.form.queryByRole('button', { name: /@alice/ })).toBeNull();
+});
+
+test('a failed recipient lookup leaves the previous audience intact and can be retried', async () => {
+	const view = await openForm(specified);
+	await typePost(view.editor, '@alice @sora 周末去吗？');
+	lookup.mockResolvedValueOnce({ id: 'a', username: 'alice', host: null }).mockRejectedValueOnce({ code: 'NO_SUCH_USER' });
+	await fireEvent.click(view.form.getByRole('button', { name: i18n.ts.add }));
+	await view.form.findByText(i18n.ts.noSuchUser);
+	expect(view.form.queryByRole('button', { name: /@alice/ })).toBeNull();
+	lookup.mockResolvedValueOnce({ id: 'a', username: 'alice', host: null }).mockResolvedValueOnce({ id: 's', username: 'sora', host: null });
+	await fireEvent.click(view.form.getByRole('button', { name: i18n.ts.retry }));
+	await view.form.findByRole('button', { name: /@alice/ });
+	expect(view.form.getByRole('button', { name: /@sora/ })).toBeTruthy();
+	expect(view.form.queryByText(i18n.ts.noSuchUser)).toBeNull();
 });
 
 test.each([
@@ -193,6 +370,51 @@ test.each(['pending', 'uncertain', 'published', 'replaced'])('a second editor ca
 		await waitFor(() => expect(readDrafts()[initial.localDraftKey]).toBeUndefined());
 	}
 	create.mockReset();
+});
+
+test.each(['pending', 'uncertain', 'published'])('editing and undoing in a second tab keeps a %s reply locked across reloads', async state => {
+	const reply = { id: 'topic', userId: 'other', user: { host: null }, visibility: 'public' } as entities.Note;
+	const key = 'reply:topic:me';
+	const text = '我也很喜欢这段配乐';
+	const first = await openForm({ reply });
+	await typePost(first.editor, text);
+	const second = await openForm({ reply });
+	await waitFor(() => expect(second.editor.textContent).toBe(text));
+	const sent = Promise.withResolvers<unknown>();
+	create.mockReturnValueOnce(sent.promise);
+	await fireEvent.click(first.send);
+	await waitFor(() => expect(create).toHaveBeenCalledOnce());
+	const finish = async () => {
+		sent.resolve({ createdNote: { id: 'ok', userId: user.id, replyId: reply.id } });
+		await waitFor(() => expect(readDrafts()[key]).toBeUndefined());
+	};
+	if (state === 'published') {
+		await finish();
+	} else if (state === 'uncertain') {
+		sent.reject(new TypeError('offline'));
+		await first.form.findByRole('alert');
+	}
+	const originalDraft = readDrafts()[key];
+	await typePost(second.editor, text + '！');
+	await typePost(second.editor, text);
+	expect(second.send.disabled).toBe(true);
+	expect(second.form.getByRole('alert').textContent).toContain(i18n.ts._communityContent.replyUnknown);
+	await fireEvent.keyDown(second.editor, { key: 'Enter', ctrlKey: true });
+	const copy = Object.keys(readDrafts()).find(k => state === 'published' ? k === key : k !== key)!;
+	expect(readDrafts()[copy].data).toMatchObject({ text, publishUnknown: true });
+	expect(readDrafts()[copy].data.publicationId).toBeUndefined();
+	if (originalDraft) expect(readDrafts()[key]).toEqual(originalDraft);
+	if (state === 'pending') await finish();
+	second.unmount();
+
+	const reopened = await openForm({ reply, localDraftKey: copy });
+	await waitFor(() => expect(reopened.editor.textContent).toBe(text));
+	expect(reopened.send.disabled).toBe(true);
+	confirm.mockResolvedValueOnce({ canceled: false });
+	await fireEvent.click(reopened.form.getByRole('button', { name: i18n.ts._communityContent.unlockSend }));
+	await waitFor(() => expect(reopened.send.disabled).toBe(false));
+	expect(readDrafts()[copy].data.publishUnknown).toBe(false);
+	expect(create).toHaveBeenCalledOnce();
 });
 
 test.each(['pending', 'published'])('another tab cannot resend a %s cloud draft without a local copy', async state => {

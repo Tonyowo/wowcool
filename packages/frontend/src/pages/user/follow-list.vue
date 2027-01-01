@@ -14,7 +14,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkError v-if="failed" @retry="load(acct)"/>
 		<MkLoading v-else-if="!user"/>
 		<template v-else>
-			<XRelationTabs :user="user" :current="current"/>
+			<XRelationTabs :user="user" :current="current" :hideCounts="staleCounts"/>
 			<template v-if="list">
 				<div :class="$style.tools">
 					<label :class="$style.search">
@@ -30,6 +30,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<span>{{ oldest ? i18n.ts._community.oldest : i18n.ts._community.newest }}</span>
 					</button>
 				</div>
+				<button v-if="staleCounts || retryList" type="button" class="_textButton" :class="$style.retry" @click="load(acct)">{{ i18n.ts._viewFeedback.retryPage }}</button>
 				<MkPagination :key="listKey" :paginator="list">
 					<template v-if="search" #empty><MkResult type="empty" :text="i18n.ts._communityLibrary.noResults"/></template>
 					<template #default="{ items }">
@@ -78,6 +79,8 @@ const props = defineProps<{ acct: string; type: 'followers' | 'following'; secti
 const labels = i18n.ts._communityRelations;
 const user = shallowRef<Misskey.entities.UserDetailed>();
 const failed = ref(false);
+const staleCounts = ref(false);
+const retryList = ref(false);
 const query = ref('');
 const oldest = ref(false);
 const mine = computed(() => !!$i && user.value?.id === $i.id);
@@ -86,8 +89,8 @@ const scope = computed(() => props.type === 'followers' ? user.value?.followersV
 const visibilityLabel = computed(() => scope.value === 'public' ? i18n.ts.public : scope.value === 'followers' ? labels.onlyFans : i18n.ts._communityAccount.onlyMe);
 const visible = computed(() => !!user.value && (props.type === 'followers' ? isFollowersVisibleForMe(user.value) : isFollowingVisibleForMe(user.value)));
 const search = ref('');
-const version = ref(0);
-const listKey = computed(() => JSON.stringify([props.type, current.value, search.value, oldest.value, version.value]));
+const visibleUserId = computed(() => visible.value ? user.value?.id : undefined);
+const listKey = computed(() => JSON.stringify([visibleUserId.value, current.value, search.value, oldest.value]));
 const title = computed(() => {
 	if (mine.value) return labels.title;
 	const target = user.value;
@@ -98,9 +101,8 @@ const title = computed(() => {
 	return heading + ' · @' + props.acct;
 });
 const list = computed(() => {
-	const target = user.value;
-	if (!target || !visible.value) return null;
-	const userId = target.id;
+	const userId = visibleUserId.value;
+	if (!userId) return null;
 	const followers = current.value === 'followers';
 	const paginator = followers
 		? new Paginator('users/followers', { limit: 20, params: { userId } })
@@ -118,13 +120,25 @@ async function load(account: string) {
 	const id = ++request;
 	loading = true;
 	failed.value = false;
+	staleCounts.value = false;
+	retryList.value = false;
 	try {
 		const result = await misskeyApi('users/show', Misskey.acct.parse(account), undefined, AbortSignal.timeout?.(15000));
 		if (request !== id) return;
+		const source = list.value;
 		user.value = result;
-		version.value++;
+		// Counts change on a follow-back. Keep the current rows mounted for
+		// our own lists, but recheck other members' visibility from scratch.
+		if (source && source === list.value) {
+			await source.init({ keepUntilSuccess: mine.value, preservePages: source.items.value.length <= 100 });
+			if (request === id && source === list.value && mine.value) retryList.value = source.fetchNewerFailed.value;
+		}
 	} catch {
 		if (request !== id) return;
+		if (mine.value && list.value?.items.value.length) {
+			staleCounts.value = true;
+			return;
+		}
 		user.value = undefined;
 		failed.value = true;
 	} finally {
@@ -178,6 +192,7 @@ watch([() => props.acct, () => props.type, () => props.section], () => {
 	query.value = search.value = '';
 	oldest.value = false;
 }, { flush: 'sync' });
+watch(listKey, () => { retryList.value = false; });
 
 watch(query, (value, _, onCleanup) => {
 	const term = value.normalize('NFKC').trim().replace(/^@(?=[^@]+$)/u, '').trim();
@@ -189,6 +204,12 @@ definePage(() => ({ title: title.value, icon: 'ti ti-users' }));
 </script>
 
 <style lang="scss" module>
+.retry {
+	display: block;
+	margin: auto;
+	min-height: 44px;
+}
+
 .tools, .search, .sort {
 	display: flex;
 	align-items: center;

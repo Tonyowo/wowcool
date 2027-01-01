@@ -4,7 +4,7 @@
  */
 
 import { expect, test } from 'vitest';
-import { acknowledge, activeToast, dismissToast, toast } from '@/utility/feedback.js';
+import { acknowledge, activeToast, dialogErrorMessage, dismissToast, toast } from '@/utility/feedback.js';
 
 test('coalesces passive feedback while preserving undo actions and ignoring stale disposal', () => {
 	toast('first');
@@ -62,4 +62,12 @@ test('a new post replaces the previous receipt while preserving an unrelated und
 	expect(opened).toEqual([2]);
 	dismissToast(activeToast.value.id);
 	expect(activeToast.value).toBeUndefined();
+});
+
+test('selects endpoint error copy by ID, then by code, never from the prototype', () => {
+	const messages = { unique: 'specific', VERIFICATION_CHANGED: 'conflict' };
+	expect(dialogErrorMessage(messages, { id: 'unique', code: 'VERIFICATION_CHANGED' })).toBe('specific');
+	expect(dialogErrorMessage(messages, { id: 'other', code: 'VERIFICATION_CHANGED' })).toBe('conflict');
+	expect(dialogErrorMessage(messages, { id: 'constructor', code: 'toString' })).toBeUndefined();
+	expect(dialogErrorMessage(undefined, { code: 'UNKNOWN' })).toBeUndefined();
 });

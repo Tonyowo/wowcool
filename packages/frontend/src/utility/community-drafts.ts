@@ -66,21 +66,20 @@ export function createDraftSession() {
 		slot = draft && { key, updatedAt: draft.updatedAt };
 	}
 
-	// An untouched second editor must not silently turn the first one's
+	// A second editor must not silently turn the first one's
 	// in-flight or already published draft into a fresh, sendable copy.
-	function requiresReview(key: string) {
+	function requiresReview(key: string, drafts = readDrafts()) {
 		// Cloud drafts have no local slot until the first edit or send.
 		if (!slot && key.startsWith('cloud:')) {
-			const data = readDrafts()[key]?.data;
+			const data = drafts[key]?.data;
 			return !!(data?.publicationId || data?.publishUnknown);
 		}
 		if (!slot || originalKey(slot.key) !== originalKey(key)) return false;
-		const current = readDrafts()[slot.key];
+		const current = drafts[slot.key];
 		return !current || current.updatedAt !== slot.updatedAt || !!(current.data.publicationId || current.data.publishUnknown);
 	}
 
-	function write(key: string, draft: Omit<StoredDrafts[string], 'updatedAt'> | null) {
-		const drafts = readDrafts();
+	function write(key: string, draft: Omit<StoredDrafts[string], 'updatedAt'> | null, drafts = readDrafts()) {
 		const sameSource = slot && originalKey(slot.key) === originalKey(key);
 		const unchanged = slot && drafts[slot.key]?.updatedAt === slot.updatedAt;
 		let target = slot && sameSource ? slot.key : key;

@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div class="_gaps">
-	<MkError v-if="loadFailed" @retry="fetchAll()"/>
+	<MkError v-if="loadFailed" @retry="fetchAll(true)"/>
 	<MkButton v-if="canWrite && canInvite" primary rounded style="margin: 0 auto;" @click="inviteUser"><i class="ti ti-plus"></i> {{ i18n.ts._groupChat.invite }}</MkButton>
 
 	<template v-if="canManageJoinRequests && joinRequests.length">
@@ -89,7 +89,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<i class="ti ti-shield-x"></i> {{ i18n.ts._groupChat.demote }}
 			</MkButton>
 			<MkButton
-				v-if="canManageAdmins"
+				v-if="canManageAdmins && !isSiteMuted(membership)"
 				rounded
 				small
 				@click="transferOwner(membership)"
@@ -105,7 +105,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<i class="ti ti-message-off"></i> {{ i18n.ts._groupChat.mute }}
 			</MkButton>
 			<MkButton
-				v-if="canMuteMembers && canManageTargetMembership(membership) && membership.isSpeakMuted"
+				v-if="canMuteMembers && canManageTargetMembership(membership) && membership.isSpeakMuted && !isSiteMuted(membership)"
 				rounded
 				small
 				@click="unmuteMember(membership)"
@@ -200,6 +200,7 @@ const $i = ensureSignin();
 
 const props = defineProps<{
 	room: Misskey.entities.ChatRoom;
+	revision?: number;
 }>();
 
 const emit = defineEmits<{
@@ -236,13 +237,24 @@ function formatUserName(user: Misskey.entities.UserLite) {
 
 const expanded = ref<string | null>(null);
 
+// A site restriction has no group actor. A room owner cannot lift or bypass it.
+function isSiteMuted(membership: Misskey.entities.ChatRoomMembership) {
+	return membership.isSpeakMuted && membership.speakMutedById == null;
+}
+
 function hasActions(membership: Misskey.entities.ChatRoomMembership) {
 	return membership.userId !== $i.id && canWrite.value && (canManageAdmins.value ||
-		((canKickMembers.value || canBanMembers.value || canMuteMembers.value) && canManageTargetMembership(membership)));
+		((canKickMembers.value || canBanMembers.value || (canMuteMembers.value && !isSiteMuted(membership))) && canManageTargetMembership(membership)));
 }
 
 function canManageTargetMembership(membership: Misskey.entities.ChatRoomMembership) {
 	return membership.role !== 'admin' || canManageAdmins.value;
+}
+
+// Confirmations may outlive either the actor's role or the target's membership.
+function currentMember(target: Misskey.entities.ChatRoomMembership) {
+	if (disposed || target.roomId !== props.room.id || !canWrite.value) return;
+	return memberships.value.find(item => item.id === target.id && item.userId === target.userId && hasActions(item));
 }
 
 function patchRoom(patch: Partial<Misskey.entities.ChatRoom>) {
@@ -257,6 +269,9 @@ let reviewTimer: number | undefined;
 let roomRead = 0;
 let requestRead = 0;
 let memberRead = 0;
+let invitationRead = 0;
+let banRead = 0;
+let batch = 0;
 let disposed = false;
 onBeforeUnmount(() => {
 	disposed = true;
@@ -273,6 +288,7 @@ async function refreshRoomState() {
 	if (read !== roomRead || roomId !== props.room.id) return;
 	if (!updated.canManageJoinRequests || updated.pendingRequestCount === 0) clearJoinRequests();
 	emit('updated', updated);
+	return updated;
 }
 
 function getLastId<T extends { id: string }>(items: T[]) {
@@ -281,17 +297,25 @@ function getLastId<T extends { id: string }>(items: T[]) {
 
 async function fetchMemberships(options?: { append?: boolean }) {
 	const read = ++memberRead;
-	const result = await misskeyApi('chat/rooms/members', {
-		roomId: props.room.id,
-		limit: PAGE_LIMIT,
-		untilId: options?.append ? getLastId(memberships.value) : undefined,
-	});
-	if (read !== memberRead) return;
-	memberships.value = options?.append ? [...memberships.value, ...result] : result;
-	membershipsHasMore.value = result.length === PAGE_LIMIT;
+	const rows = options?.append ? [...memberships.value] : [];
+	const target = options?.append ? rows.length + PAGE_LIMIT : Math.max(PAGE_LIMIT, memberships.value.length);
+	const signal = AbortSignal.timeout?.(15000);
+	while (rows.length < target) {
+		const limit = Math.min(100, target - rows.length);
+		const result = await misskeyApi('chat/rooms/members', {
+			roomId: props.room.id, limit, untilId: getLastId(rows),
+		}, undefined, signal);
+		if (read !== memberRead || disposed) return;
+		rows.push(...result);
+		if (result.length < limit) break;
+	}
+	memberships.value = rows;
+	membershipsHasMore.value = rows.length === target;
+	if (expanded.value && !rows.some(item => item.id === expanded.value && hasActions(item))) expanded.value = null;
 }
 
 async function fetchInvitations(options?: { append?: boolean }) {
+	const read = ++invitationRead;
 	if (!canInvite.value) {
 		invitations.value = [];
 		invitationsHasMore.value = false;
@@ -302,7 +326,8 @@ async function fetchInvitations(options?: { append?: boolean }) {
 		roomId: props.room.id,
 		limit: PAGE_LIMIT,
 		untilId: options?.append ? getLastId(invitations.value) : undefined,
-	});
+	}, undefined, AbortSignal.timeout?.(15000));
+	if (disposed || read !== invitationRead || !canInvite.value) return;
 	invitations.value = options?.append ? [...invitations.value, ...result] : result;
 	invitationsHasMore.value = result.length === PAGE_LIMIT;
 }
@@ -333,6 +358,7 @@ async function fetchJoinRequests(options?: { append?: boolean }) {
 }
 
 async function fetchBans(options?: { append?: boolean }) {
+	const read = ++banRead;
 	if (!canBanMembers.value) {
 		bans.value = [];
 		bansHasMore.value = false;
@@ -343,21 +369,35 @@ async function fetchBans(options?: { append?: boolean }) {
 		roomId: props.room.id,
 		limit: PAGE_LIMIT,
 		untilId: options?.append ? getLastId(bans.value) : undefined,
-	});
+	}, undefined, AbortSignal.timeout?.(15000));
+	if (disposed || read !== banRead || !canBanMembers.value) return;
 	bans.value = options?.append ? [...bans.value, ...result] : result;
 	bansHasMore.value = result.length === PAGE_LIMIT;
 }
 
 const loadFailed = ref(false);
 
-async function fetchAll() {
-	loadFailed.value = false;
-	const results = await Promise.allSettled([
-		fetchMemberships(),
-		fetchInvitations(),
-		fetchJoinRequests(),
-		fetchBans(),
-	]);
+async function fetchAll(review = false) {
+	const read = ++batch;
+	// A review invalidation may revoke this viewer's role. Let the role watcher
+	// take over before requesting any lists under the old permissions.
+	if (review) {
+		try {
+			const updated = await refreshRoomState();
+			if (!updated || disposed || read !== batch || updated.isJoined === false) return;
+			if (!updated.canManageJoinRequests && canManageJoinRequests.value) return;
+		} catch (error) {
+			if (disposed || read !== batch) return;
+			if (lostReviewAccess(error)) clearJoinRequests();
+			loadFailed.value = true;
+			return;
+		}
+	}
+	const requests = review
+		? [fetchJoinRequests(), fetchMemberships()]
+		: [fetchMemberships(), fetchJoinRequests()];
+	const results = await Promise.allSettled([...requests, fetchInvitations(), fetchBans()]);
+	if (disposed || read !== batch) return;
 	loadFailed.value = results.some(result => result.status === 'rejected');
 }
 
@@ -421,27 +461,35 @@ function syncAfterMutation(scopes: ChatCollectionScope[], reason: string, tasks:
 	});
 }
 
-watch([() => props.room.id, canInvite, canManageJoinRequests, canBanMembers], ([id], [previous]) => {
+watch([() => props.room.id, () => props.room.myRole, canInvite, canManageJoinRequests, canBanMembers], ([id, role], [previous, oldRole]) => {
+	if (id !== previous || role !== oldRole) {
+		expanded.value = null;
+		invitations.value = [];
+	}
 	if (id !== previous) {
 		roomRead++;
 		clearJoinRequests();
+		memberships.value = [];
+		bans.value = [];
 	}
 	void fetchAll();
 }, { immediate: true });
 
-function reconcileReviews() {
+// The room stream and the approval queue can report the same action.
+let reviewPending = false;
+
+function reconcileReviews(review = true) {
+	reviewPending ||= review;
 	if (reviewTimer != null || disposed) return;
 	reviewTimer = window.setTimeout(() => {
 		reviewTimer = undefined;
 		if (disposed) return;
-		const roomId = props.room.id;
-		void Promise.all([refreshRoomState(), fetchJoinRequests(), fetchMemberships()]).catch(error => {
-			if (disposed || props.room.id !== roomId) return;
-			if (lostReviewAccess(error)) clearJoinRequests();
-			else loadFailed.value = true;
-		});
+		void fetchAll(reviewPending);
+		reviewPending = false;
 	}, 80);
 }
+
+watch(() => props.revision, () => reconcileReviews(false));
 
 useGlobalEvent('chatRoomCollectionsInvalidated', payload => {
 	if (shouldRefreshChatCollections(payload, ['requests'], props.room.id)) reconcileReviews();
@@ -524,8 +572,10 @@ async function promptModerationParams(title: string) {
 
 	const rawHours = durationInput.result?.trim();
 	if (rawHours != null && rawHours !== '') {
-		const hours = Number.parseFloat(rawHours);
-		if (!Number.isFinite(hours) || hours <= 0) {
+		const normalized = rawHours.normalize('NFKC');
+		const hours = /^(?:\d+(?:\.\d+)?|\.\d+)$/u.test(normalized) ? Number(normalized) : NaN;
+		const expiresAt = Date.now() + Math.round(hours * 3600000);
+		if (!Number.isFinite(expiresAt) || expiresAt <= Date.now() || expiresAt > 8640000000000000) {
 			await os.alert({
 				type: 'warning',
 				text: i18n.ts._groupChat.invalidHours,
@@ -535,7 +585,7 @@ async function promptModerationParams(title: string) {
 
 		return {
 			reason: reasonInput.result?.trim() || null,
-			expiresAt: Date.now() + (hours * 60 * 60 * 1000),
+			expiresAt,
 		};
 	}
 
@@ -554,7 +604,7 @@ async function kickMember(membership: Misskey.entities.ChatRoomMembership) {
 		okText: i18n.ts._messageCenter.kickMember,
 		text: i18n.tsx._messageCenter.kickMemberConfirm({ name: formatUserName(membership.user!) }),
 	});
-	if (canceled || props.room.id !== roomId) return;
+	if (canceled || !canKickMembers.value || !currentMember(membership)) return;
 
 	await os.apiWithDialog('chat/rooms/members/kick', {
 		roomId,
@@ -574,7 +624,7 @@ async function kickMember(membership: Misskey.entities.ChatRoomMembership) {
 
 async function banMember(membership: Misskey.entities.ChatRoomMembership) {
 	const moderationParams = await promptModerationParams(i18n.tsx._groupChat.banUser({ name: formatUserName(membership.user!) }));
-	if (moderationParams == null) return;
+	if (moderationParams == null || !canBanMembers.value || !currentMember(membership)) return;
 
 	await os.apiWithDialog('chat/rooms/members/ban', {
 		roomId: props.room.id,
@@ -596,7 +646,8 @@ async function banMember(membership: Misskey.entities.ChatRoomMembership) {
 
 async function muteMember(membership: Misskey.entities.ChatRoomMembership) {
 	const moderationParams = await promptModerationParams(i18n.tsx._groupChat.muteUser({ name: formatUserName(membership.user!) }));
-	if (moderationParams == null) return;
+	const latest = currentMember(membership);
+	if (moderationParams == null || !canMuteMembers.value || !latest || latest.isSpeakMuted) return;
 
 	await os.apiWithDialog('chat/rooms/members/mute', {
 		roomId: props.room.id,
@@ -608,6 +659,7 @@ async function muteMember(membership: Misskey.entities.ChatRoomMembership) {
 	memberships.value = updateById(memberships.value, membership.id, item => ({
 		...item,
 		isSpeakMuted: true,
+		speakMutedById: $i.id,
 		speakMutedUntil: moderationParams.expiresAt != null ? new Date(moderationParams.expiresAt).toISOString() : null,
 		speakMuteReason: moderationParams.reason ?? null,
 	}));
@@ -626,6 +678,8 @@ async function unmuteMember(membership: Misskey.entities.ChatRoomMembership) {
 	memberships.value = updateById(memberships.value, membership.id, item => ({
 		...item,
 		isSpeakMuted: false,
+		speakMutedById: null,
+		speakMutedBy: null,
 		speakMutedUntil: null,
 		speakMuteReason: null,
 	}));
@@ -688,7 +742,8 @@ async function transferOwner(membership: Misskey.entities.ChatRoomMembership) {
 		okText: i18n.ts._messageCenter.transferOwner,
 		text: i18n.tsx._messageCenter.transferOwnerConfirm({ name: formatUserName(membership.user!) }),
 	});
-	if (canceled || props.room.id !== roomId) return;
+	const latest = currentMember(membership);
+	if (canceled || !canManageAdmins.value || !latest || isSiteMuted(latest)) return;
 
 	const updated = await os.apiWithDialog('chat/rooms/transfer-owner', {
 		roomId,

@@ -215,7 +215,17 @@ async function save(user: entities.UserDetailed, revoke = false) {
 				revision: user.verificationRevision ?? null,
 			}, undefined, { VERIFICATION_CHANGED: { text: labels.conflict } });
 		} catch (error) {
-			if ((error as { code?: string })?.code !== 'VERIFICATION_CHANGED') return;
+			const code = (error as { code?: unknown } | null)?.code;
+			if (current !== session || !iAmAdmin) return;
+			if (typeof code !== 'string' || code === 'INTERNAL_ERROR') {
+				// The update may have committed. Keep the draft if the revision is unchanged or unknown.
+				const rows = await misskeyApi('users/show', { userIds: [user.id] }, undefined, AbortSignal.timeout(10000)).catch(() => null);
+				const latest = rows?.[0];
+				if (current !== session || latest?.id !== user.id || latest.host != null ||
+					(latest.verificationRevision ?? null) === (user.verificationRevision ?? null)) return;
+			} else if (code !== 'VERIFICATION_CHANGED') {
+				return;
+			}
 		}
 		if (current === session) await load();
 	} finally {

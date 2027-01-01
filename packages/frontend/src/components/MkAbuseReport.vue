@@ -102,7 +102,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<template #icon><i class="ti ti-history" aria-hidden="true"></i></template>
 			<template #label>{{ t.history }}</template>
 			<template #suffix><span v-if="active">{{ t.active }}</span></template>
-			<MkDiscipline :userId="report.targetUserId" :reportId="report.id" @status="updateStatus"/>
+			<MkDiscipline ref="discipline" :userId="report.targetUserId" :reportId="report.id" @status="updateStatus"/>
 		</MkFolder>
 		<section v-if="report.resolved" :class="$style.history" class="_gaps_s">
 			<div>
@@ -163,7 +163,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, ref } from 'vue';
+import { computed, ref, useTemplateRef } from 'vue';
 import * as Misskey from 'misskey-js';
 import { instance } from '@/instance.js';
 import { url } from '@@/js/config.js';
@@ -285,6 +285,7 @@ const decisions: Decision[] = ['accept', 'reject', null];
 const decision = ref<Decision | undefined>(undefined);
 const reason = ref('');
 const saving = ref(false);
+const discipline = useTemplateRef('discipline');
 const submitted = ref(false);
 const forwarded = ref(props.report.forwarded);
 const canSubmit = computed(() => (!applying.value || (checked.value && !active.value && !!notice.value.trim())) &&
@@ -332,21 +333,37 @@ async function submit() {
 			const key = JSON.stringify(sanction);
 			if (request?.key !== key) request = { key, id: crypto.randomUUID() };
 			await os.apiWithDialog('admin/discipline', { ...sanction, requestId: request.id }, undefined, {
-				'3b60a508-65a5-4521-985f-3f5bbc406b78': { text: t.error },
+				DISCIPLINE_CONFLICT: { text: t.changed },
 			});
 		} else {
 			await os.apiWithDialog(review ? 'admin/review-abuse-user-report' : 'admin/resolve-abuse-user-report', data, undefined, {
-				'cd45d1fe-03cc-4a8c-a4cc-b41420c15e63': { text: labels.conflict },
-				'e18b90cd-34a0-4a70-985a-427ebb0245f4': { text: labels.conflict },
+				ALREADY_RESOLVED: { text: t.changed },
+				NO_SUCH_ABUSE_REPORT: { text: t.changed },
+				REPORT_NOT_REVIEWABLE: { text: t.changed },
 			});
 		}
-		submitted.value = true;
-		emit('resolved', props.report.id);
-	} catch {
-		// apiWithDialog reports errors. Keep the moderator's input for retry.
+	} catch (err) {
+		// A timeout can occur after the write commits. Never retry it automatically.
+		const code = (err as { code?: unknown } | null)?.code;
+		if (code !== 'ALREADY_RESOLVED' && code !== 'NO_SUCH_ABUSE_REPORT') {
+			if (typeof code === 'string' && code !== 'INTERNAL_ERROR' && code !== 'DISCIPLINE_CONFLICT' && code !== 'REPORT_NOT_REVIEWABLE') return;
+			const rows = await misskeyApi('admin/abuse-user-reports', { reportId: data.reportId }, undefined, AbortSignal.timeout(10000)).catch(() => null);
+			if (!Array.isArray(rows)) return;
+			const [latest] = rows;
+			if (latest && latest.id !== data.reportId) return;
+			if (latest && (!latest.resolved || (review && $i && canReviewReport(latest, $i.id)))) {
+				if (sanction || review) {
+					checked.value = false;
+					void discipline.value?.refresh();
+				}
+				return;
+			}
+		}
 	} finally {
 		saving.value = false;
 	}
+	submitted.value = true;
+	emit('resolved', data.reportId);
 }
 
 async function forward() {

@@ -39,10 +39,12 @@ export function misskeyApi<
 			endpoint.startsWith('notes/drafts/') || endpoint.startsWith('notes/favorites/') || endpoint === 'notes/state' ||
 			endpoint.startsWith('notes/reactions/') || endpoint === 'notes/create' || endpoint === 'notes/delete' ||
 			endpoint === 'notes/conversation' || endpoint === 'notes/replies' || endpoint === 'notes/replies-thread' ||
+			endpoint === 'works/save-subtitle' || endpoint === 'admin/update-verification' || endpoint === 'admin/discipline' ||
+			endpoint === 'admin/resolve-abuse-user-report' || endpoint === 'admin/review-abuse-user-report' ||
 			endpoint === 'announcements/show' || endpoint === 'i/abuse-reports' ||
 			endpoint === 'admin/meta' || endpoint === 'admin/update-meta' || endpoint === 'admin/captcha/current' ||
 			endpoint === 'i/update' || endpoint === 'i/webhooks/show' || endpoint === 'users/show' || endpoint === 'users/lists/list' ||
-			endpoint === 'chat/messages/user-timeline' || endpoint === 'chat/messages/room-timeline'
+			endpoint === 'chat/messages/delete' || endpoint === 'chat/messages/user-timeline' || endpoint === 'chat/messages/room-timeline'
 		) ? new AbortController() : undefined;
 		const timer = deadline && window.setTimeout(() => deadline.abort(), 30000);
 		window.fetch(`${apiUrl}/${endpoint}`, {
@@ -67,7 +69,15 @@ export function misskeyApi<
 					'unreadMentionConversations', 'invitations', 'myRequests', 'joiningRooms', 'ownedRooms', 'pendingRequests']
 					.every(key => Number.isSafeInteger(body?.[key]) && body[key] >= 0)) throw new Error('Invalid chat summary');
 				if (endpoint === 'notes/create' && !body?.createdNote?.id) throw new Error('Invalid post response');
-				if ((endpoint === 'i/report-feedback' || endpoint === 'users/report-abuse' || endpoint === 'i/read-announcement') && res.status !== 204) {
+				if (endpoint === 'works/save-subtitle' && (typeof body?.id !== 'string' ||
+					!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(body.id) ||
+					('id' in data && data.id != null && body.id !== data.id))) throw new Error('Invalid subtitle confirmation');
+				if (endpoint === 'admin/discipline' && !Array.isArray(body)) throw new Error('Invalid discipline response');
+				if ((endpoint === 'notes/delete' || endpoint === 'notes/favorites/create' || endpoint === 'notes/favorites/delete' ||
+					endpoint === 'notes/reactions/create' || endpoint === 'notes/reactions/delete' ||
+					endpoint === 'chat/messages/react' || endpoint === 'chat/messages/unreact' || endpoint === 'chat/messages/delete' ||
+					endpoint === 'i/report-feedback' || endpoint === 'users/report-abuse' || endpoint === 'i/read-announcement' ||
+					endpoint === 'admin/update-verification' || endpoint === 'admin/resolve-abuse-user-report' || endpoint === 'admin/review-abuse-user-report') && res.status !== 204) {
 					throw new Error('Missing confirmation');
 				}
 				if (endpoint === 'admin/update-meta' && res.status !== 204) throw new Error('Invalid settings confirmation');

@@ -406,6 +406,7 @@ const {
 	note,
 	appearNote,
 	$appearNote,
+	prepareRefresh,
 	hideByPlugin,
 	isRenote,
 	showContent,
@@ -504,7 +505,7 @@ const reactionLabel = computed(() => selectedEmoji.value
 	: liked.value ? i18n.ts._community.unlike : i18n.ts._community.like);
 const { saved, saving, saveNote } = useNoteFavorite(appearNote.id, false, clip);
 const readable = computed(() => visible.value && !appearNote.isHidden && (!hasCw.value || showContent.value));
-defineExpose({ archived, reply, visible, readable });
+defineExpose({ archived, reply, visible, readable, prepareDiscussionRefresh });
 
 // provide
 provide(DI.mfmEmojiReactCallback, reactViaMfmEmoji);
@@ -513,6 +514,34 @@ provide(DI.mfmEmojiReactCallback, reactViaMfmEmoji);
 const commentCount = ref(appearNote.repliesCount);
 const repostCount = ref(appearNote.renoteCount);
 let countVersion = 0;
+
+// Reconcile missed activity without remounting the reader, resetting the
+// selected tab or losing loaded pages when returning to an unchanged post.
+function prepareDiscussionRefresh() {
+	const apply = prepareRefresh();
+	const version = countVersion;
+	return (updated: Misskey.entities.Note) => {
+		if (!likePending.value) apply(updated);
+		if (version !== countVersion) return;
+		countVersion++;
+		// An edit or a replacement can leave the total unchanged. Recheck the
+		// loaded window in place, within the replies endpoint's 100 item limit.
+		const replies = repliesPaginator.value;
+		if (openedComments.value && loadComments.value && !authorOnly.value &&
+			(updated.repliesCount > 0 || replies.items.value.length || replies.error.value)) {
+			if (replies.items.value.length <= 100) {
+				void replies.init({ keepUntilSuccess: true, preservePages: true });
+			} else if (commentCount.value !== updated.repliesCount) {
+				void replies.fetchNewer();
+			}
+		}
+		if (repostCount.value !== updated.renoteCount && tab.value === 'renotes' && renotesPaginator.items.value.length <= 100) {
+			void renotesPaginator.init({ keepUntilSuccess: true, preservePages: true });
+		}
+		commentCount.value = updated.repliesCount;
+		repostCount.value = updated.renoteCount;
+	};
+}
 
 async function refreshCounts() {
 	const version = ++countVersion;

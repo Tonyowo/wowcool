@@ -140,3 +140,21 @@ test('committed Chinese nicknames and agreement switches survive validation with
 	await vi.advanceTimersByTimeAsync(1);
 	expect(JSON.parse(page.fetch.mock.calls[0][1].body).name).toBe('风铃');
 });
+
+test('a pasted local handle works like sign-in without submitting an address or a remote handle as a username', async () => {
+	const page = setup();
+	const field = page.input('username');
+	field.value = '　＠Ａｏｉ＿１２　';
+	field.setSelectionRange(3, 6, 'backward');
+	await fireEvent.input(field);
+	expect(field.value).toBe('Aoi_12');
+	expect([field.selectionStart, field.selectionEnd, field.selectionDirection]).toEqual([1, 4, 'backward']);
+	await vi.advanceTimersByTimeAsync(500);
+	expect(api.mock.lastCall?.[1]).toEqual({ username: 'Aoi_12' });
+	for (const value of ['alice@example.org', '@alice@example.org', '@@alice', 'a b']) {
+		await fireEvent.update(field, value);
+		await vi.advanceTimersByTimeAsync(500);
+		expect(field.value).toBe(value);
+	}
+	expect(api).toHaveBeenCalledOnce();
+});

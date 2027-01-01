@@ -87,7 +87,7 @@ import { ref, computed, onBeforeUnmount } from 'vue';
 import * as Misskey from 'misskey-js';
 import * as config from '@@/js/config.js';
 import MkButton from './MkButton.vue';
-import { normalizeUsernameWidth, signupIssue } from '@/utility/first-steps.js';
+import { normalizeSigninIdentifier, signupIssue } from '@/utility/first-steps.js';
 import MkInput from './MkInput.vue';
 import type { Captcha } from '@/components/MkCaptcha.vue';
 import MkCaptcha from '@/components/MkCaptcha.vue';
@@ -188,11 +188,13 @@ onBeforeUnmount(() => {
 function normalizeUsernameInput(event: Event): void {
 	const field = event.target;
 	if (!(field instanceof HTMLInputElement) || (event instanceof InputEvent && event.isComposing)) return;
-	const normalized = normalizeUsernameWidth(field.value);
+	const normalized = normalizeSigninIdentifier(field.value);
 	if (normalized === field.value) return;
 	const { selectionStart, selectionEnd, selectionDirection } = field;
+	// Width conversion preserves length. Only a stripped handle prefix or leading space moves the caret.
+	const leading = field.value.length - field.value.trimStart().length + (field.value.trim().length - normalized.length);
 	field.value = normalized;
-	field.setSelectionRange(selectionStart, selectionEnd, selectionDirection ?? undefined);
+	field.setSelectionRange(Math.max(0, (selectionStart ?? 0) - leading), Math.max(0, (selectionEnd ?? 0) - leading), selectionDirection ?? undefined);
 }
 
 function onChangeUsername(): void {

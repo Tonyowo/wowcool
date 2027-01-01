@@ -42,7 +42,7 @@ beforeEach(() => {
 
 vi.mock('@/accounts.js', () => ({ refreshCurrentAccount: vi.fn(), updateCurrentAccount: vi.fn(patch => Object.assign(account, patch)) }));
 vi.mock('@/i.js', () => ({ $i: null, iAmModerator: false, iAmAdmin: false, ensureSignin: () => account }));
-vi.mock('@/os.js', () => ({ apiWithDialog: save, confirm, authenticateDialog: async () => ({ canceled: false, result: {} }) }));
+vi.mock('@/os.js', () => ({ apiWithDialog: save, confirm, alert: vi.fn(), authenticateDialog: async () => ({ canceled: false, result: {} }) }));
 vi.mock('@/store.js', () => ({ store: { model: () => ref(null), s: {} } }));
 vi.mock('@/utility/achievements.js', () => ({ claimAchievement: vi.fn() }));
 vi.mock('@/utility/drive.js', () => ({ chooseDriveFile: vi.fn() }));
@@ -184,6 +184,21 @@ test('a server conflict refreshes stale settings and accepts a matching remote e
 	expect(view.queryByText(i18n.ts._communityAccount.useLatest)).toBeNull();
 });
 
+test('a timed-out privacy save checks the server without replaying an already applied change', async () => {
+	const view = render(Privacy, { global });
+	const scope = view.getByRole('combobox', { name: i18n.ts.followersVisibility });
+	await fireEvent.change(scope, { target: { value: 'followers' } });
+	save.mockRejectedValueOnce(new DOMException('Aborted', 'AbortError'));
+	vi.mocked(refreshCurrentAccount).mockImplementationOnce(async () => {
+		account.followersVisibility = 'followers';
+	});
+	await fireEvent.click(view.getByText(i18n.ts._communityAccount.save));
+	await waitFor(() => expect(view.queryByText(i18n.ts._communityAccount.save)).toBeNull());
+	expect(refreshCurrentAccount).toHaveBeenCalledExactlyOnceWith(true);
+	expect(save).toHaveBeenCalledOnce();
+	expect(updateCurrentAccount).not.toHaveBeenCalled();
+});
+
 test('a profile toggle submits only its key and serializes rapid edits after a remote change', async () => {
 	const view = render(Profile, { global: { stubs: controls } });
 	account.followedMessage = 'remote';
@@ -277,6 +292,54 @@ test('custom periods reject fractional and out-of-range months and respect a com
 	await fireEvent.update(view.container.querySelector('input[type=number]')!, '4');
 	await fireEvent.click(view.getByText(i18n.ts.save));
 	expect(save).toHaveBeenCalledExactlyOnceWith('i/update', { makeNotesHiddenBefore: -10368000, expectedPrivacy: { makeNotesHiddenBefore: -5184000 } });
+});
+
+test.each(['makeNotesHiddenBefore', 'makeNotesFollowersOnlyBefore'] as const)('matching remote and local %s limits are not conflicts', async key => {
+	account[key] = -5184000;
+	const view = renderHistory();
+	const input = view.container.querySelector('input[type=number]')!;
+	await fireEvent.update(input, '4');
+	account[key] = -10368000;
+	await nextTick();
+	expect(view.queryByText(i18n.ts._communityAccount.historyConflict)).toBeNull();
+	expect(view.queryByText(i18n.ts.save)).toBeNull();
+	await fireEvent.update(input, '5');
+	account[key] = -15552000;
+	await nextTick();
+	expect(view.getByText(i18n.ts._communityAccount.historyConflict)).toBeTruthy();
+	await fireEvent.update(input, '6');
+	expect(view.queryByText(i18n.ts._communityAccount.historyConflict)).toBeNull();
+	expect(view.queryByText(i18n.ts.save)).toBeNull();
+	expect(save).not.toHaveBeenCalled();
+});
+
+test('a lost confirmation when disabling a cutoff accepts the omitted value from the refreshed account', async () => {
+	account.makeNotesHiddenBefore = -86400;
+	const view = renderHistory();
+	await fireEvent.update(view.getByRole('combobox', { name: i18n.ts._accountSettings.makeNotesHiddenBefore }), 'off');
+	save.mockRejectedValueOnce(new Error('lost response'));
+	vi.mocked(refreshCurrentAccount).mockImplementationOnce(async () => {
+		Reflect.deleteProperty(account, 'makeNotesHiddenBefore');
+	});
+	await fireEvent.click(view.getByText(i18n.ts.save));
+	await waitFor(() => expect(view.queryByText(i18n.ts.save)).toBeNull());
+	expect(refreshCurrentAccount).toHaveBeenCalledExactlyOnceWith(true);
+	expect(view.queryByText(i18n.ts._communityAccount.historyConflict)).toBeNull();
+	expect(save).toHaveBeenCalledOnce();
+});
+
+test('a late network error cannot undo an advanced privacy update received on the account stream', async () => {
+	const view = renderHistory();
+	const pending = Promise.withResolvers<never>();
+	vi.mocked(misskeyApi).mockReturnValueOnce(pending.promise);
+	const toggle = view.getByText(i18n.ts.preventAiLearning).closest('button')!;
+	await fireEvent.click(toggle);
+	account.preventAiLearning = true;
+	await nextTick();
+	pending.reject(new Error('network'));
+	await waitFor(() => expect(refreshCurrentAccount).toHaveBeenCalledWith(true));
+	expect(toggle.getAttribute('aria-pressed')).toBe('true');
+	expect(misskeyApi).toHaveBeenCalledExactlyOnceWith('i/update', { preventAiLearning: true });
 });
 
 test('advanced privacy and approval periods follow remote changes without writing them back', async () => {

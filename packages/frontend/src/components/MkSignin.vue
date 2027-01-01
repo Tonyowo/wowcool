@@ -16,6 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<XInput
 			v-if="page === 'input'"
 			key="input"
+			ref="inputPageEl"
 			:inert="waiting"
 			:message="message"
 			:openOnRemote="openOnRemote"
@@ -139,6 +140,7 @@ async function recoverPassword(trigger: HTMLButtonElement, identifier = signinId
 const waiting = ref(false);
 defineExpose({ waiting, page });
 
+const inputPageEl = useTemplateRef('inputPageEl');
 const passwordPageEl = useTemplateRef('passwordPageEl');
 const needCaptcha = ref(false);
 
@@ -377,6 +379,15 @@ function onSigninApiError(err?: any): void {
 			break;
 		}
 		case '932c904e-9460-45b7-9ce6-7ed33be7eb2c': {
+			// This code is also returned for passkey failures. Only reset a rejected, visible password.
+			const form = page.value === 'password' ? passwordPageEl.value : inputPageEl.value;
+			if (form && password.value && !doingPasskeyFromInputPage.value) {
+				password.value = '';
+				passwordPageEl.value?.resetCaptcha();
+				waiting.value = false;
+				form.rejectPassword();
+				return;
+			}
 			os.alert({
 				type: 'error',
 				title: i18n.ts.loginFailed,

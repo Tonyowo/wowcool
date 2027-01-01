@@ -8,10 +8,12 @@ import { cleanup, fireEvent, render, waitFor } from '@testing-library/vue';
 import type { entities } from 'misskey-js';
 import { canReviewReport, changeRate, durationLabel } from '@/utility/abuse-report.js';
 import MkAbuseReport from '@/components/MkAbuseReport.vue';
+import { misskeyApi } from '@/utility/misskey-api.js';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 
 vi.mock('@/i.js', () => ({ iAmAdmin: false, $i: { id: 'mod' } }));
+vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: vi.fn() }));
 vi.mock('@/os.js', () => ({ apiWithDialog: vi.fn(), confirm: vi.fn() }));
 vi.mock('@/components/MkDiscipline.vue', () => ({ default: { template: '<div/>', mounted(this: { $emit: (...args: unknown[]) => void }) { this.$emit('status', false, false); } } }));
 vi.mock('@/router.js', () => ({ createRouter: () => ({ init: vi.fn() }) }));
@@ -43,6 +45,31 @@ afterEach(() => {
 });
 
 describe('moderation queue', () => {
+	test.each(['ALREADY_RESOLVED', 'NO_SUCH_ABUSE_REPORT'])('retires only the stale row on %s', async code => {
+		const { getByText, emitted } = openReport();
+		await fireEvent.click(getByText(labels.spam));
+		vi.mocked(os.confirm).mockResolvedValueOnce({ canceled: false });
+		vi.mocked(os.apiWithDialog).mockRejectedValueOnce({ code });
+		await fireEvent.click(getByText(labels.saveResolution));
+		await waitFor(() => expect(emitted().resolved).toEqual([['report']]));
+		expect(misskeyApi).not.toHaveBeenCalled();
+	});
+
+	test.each([true, false])('checks ambiguous resolution without replaying the action (resolved: %s)', async done => {
+		const { getByText, getByRole, emitted } = openReport();
+		await fireEvent.click(getByText(labels.spam));
+		vi.mocked(os.confirm).mockResolvedValueOnce({ canceled: false });
+		vi.mocked(os.apiWithDialog).mockRejectedValueOnce(done ? new DOMException('Timeout', 'AbortError') : new Error('offline'));
+		vi.mocked(misskeyApi).mockResolvedValueOnce([{ id: 'report', resolved: done }] as entities.AdminAbuseUserReportsResponse);
+		const submit = getByText(labels.saveResolution);
+		await fireEvent.click(submit);
+		await waitFor(() => expect(misskeyApi).toHaveBeenCalledWith('admin/abuse-user-reports', { reportId: 'report' }, undefined, expect.anything()));
+		await waitFor(() => expect(submit.hasAttribute('disabled')).toBe(done));
+		expect(emitted().resolved).toEqual(done ? [['report']] : undefined);
+		expect(os.apiWithDialog).toHaveBeenCalledTimes(1);
+		expect((getByRole('textbox') as HTMLTextAreaElement).value).toBe(labels.spamText);
+	});
+
 	test('requires a dated decision from someone else that has not been reviewed', () => {
 		expect(canReviewReport(resolved, 'mod')).toBe(true);
 		expect(canReviewReport(resolved, 'other')).toBe(false);

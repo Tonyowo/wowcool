@@ -5,7 +5,6 @@
 
 import type { SoundStore } from '@/preferences/def.js';
 import { prefer } from '@/preferences.js';
-import { PREF_DEF } from '@/preferences/def.js';
 import { getInitialPrefValue } from '@/preferences/manager.js';
 
 let ctx: AudioContext;
@@ -107,24 +106,22 @@ export async function loadAudio(url: string, options?: { useCache?: boolean; }) 
 		}
 	}
 
-	let response: Response;
-
+	// A notification may arrive just as the device goes offline. Only cache
+	// fully decoded sounds so a later notification can retry the same URL.
 	try {
-		response = url.startsWith('local-tone:')
+		const local = url.startsWith('local-tone:');
+		if (!local && window.navigator.onLine === false) return;
+		const response = local
 			? new Response(await (await import('@/utility/local-tone.js')).readTone(url))
 			: await window.fetch(url);
-	} catch (_) {
+		if (!response.ok) return;
+
+		const audioBuffer = await ctx.decodeAudioData(await response.arrayBuffer());
+		if (options?.useCache ?? true) cache.set(url, audioBuffer);
+		return audioBuffer;
+	} catch {
 		return;
 	}
-
-	const arrayBuffer = await response.arrayBuffer();
-	const audioBuffer = await ctx.decodeAudioData(arrayBuffer);
-
-	if (options?.useCache ?? true) {
-		cache.set(url, audioBuffer);
-	}
-
-	return audioBuffer;
 }
 
 /**

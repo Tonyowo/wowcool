@@ -76,7 +76,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:moveClass="prefer.s.animation ? $style.transition_reaction_move : ''"
 			tag="div" :class="$style.reactions"
 		>
-			<button v-for="record in message.reactions" :key="record.reaction + record.user.id" class="_button" :aria-pressed="record.user.id === $i.id" :disabled="$i.policies.chatAvailability !== 'available'" :class="[$style.reaction, record.user.id === $i.id ? $style.reactionMy : null]" @click="onReactionClick(record)">
+			<button v-for="record in message.reactions" :key="record.reaction + record.user.id" class="_button" :aria-pressed="record.user.id === $i.id" :disabled="isMe || $i.policies.chatAvailability !== 'available' || pendingReactions.has(record.reaction)" :class="[$style.reaction, record.user.id === $i.id ? $style.reactionMy : null]" @click="onReactionClick(record)">
 				<MkAvatar :user="record.user" :link="false" :class="$style.reactionAvatar"/>
 				<MkReactionIcon
 					:withTooltip="true"
@@ -203,48 +203,35 @@ onBeforeUnmount(clearAvatarLongPress);
 onDeactivated(clearAvatarLongPress);
 
 provide(DI.disableUrlPreview, true);
-provide(DI.mfmEmojiReactCallback, (reaction) => {
-	if ($i.policies.chatAvailability !== 'available' || isSystemMessage.value) return;
+const pendingReactions = ref(new Set<string>());
+provide(DI.mfmEmojiReactCallback, reaction => void changeReaction(reaction));
 
-	sound.playMisskeySfx('reaction');
-	misskeyApi('chat/messages/react', {
-		messageId: props.message.id,
-		reaction: reaction,
-	});
-});
+async function changeReaction(value: string, remove = false) {
+	if (isMe.value || isSystemMessage.value || $i.policies.chatAvailability !== 'available') return;
+	const reaction = value.includes('\u200d') ? value : value.replace(/\ufe0f/g, '').replace(/@\.:$/, ':');
+	const mine = props.message.reactions.some(row => row.user.id === $i.id && row.reaction === reaction);
+	if (mine !== remove || pendingReactions.value.has(reaction)) return;
+	pendingReactions.value.add(reaction);
+	try {
+		await misskeyApi(remove ? 'chat/messages/unreact' : 'chat/messages/react', {
+			messageId: props.message.id,
+			reaction,
+		}, undefined, AbortSignal.timeout?.(15000));
+		if (!remove) sound.playMisskeySfx('reaction');
+	} catch {
+		os.toast(navigator.onLine === false ? i18n.ts._communityRecovery.offline : i18n.ts._communityRecovery.actionUnconfirmed);
+	} finally {
+		pendingReactions.value.delete(reaction);
+	}
+}
 
 function react(ev: PointerEvent) {
-	if ($i.policies.chatAvailability !== 'available' || isSystemMessage.value) return;
-
 	const targetEl = getHTMLElementOrNull(ev.currentTarget ?? ev.target);
-	if (!targetEl) return;
-
-	reactionPicker.show(targetEl, null, async (reaction) => {
-		sound.playMisskeySfx('reaction');
-		misskeyApi('chat/messages/react', {
-			messageId: props.message.id,
-			reaction: reaction,
-		});
-	});
+	if (targetEl) reactionPicker.show(targetEl, null, reaction => void changeReaction(reaction));
 }
 
 function onReactionClick(record: Misskey.entities.ChatMessage['reactions'][0]) {
-	if ($i.policies.chatAvailability !== 'available' || isSystemMessage.value) return;
-
-	if (record.user.id === $i.id) {
-		misskeyApi('chat/messages/unreact', {
-			messageId: props.message.id,
-			reaction: record.reaction,
-		});
-	} else {
-		if (!props.message.reactions.some(r => r.user.id === $i.id && r.reaction === record.reaction)) {
-			sound.playMisskeySfx('reaction');
-			misskeyApi('chat/messages/react', {
-				messageId: props.message.id,
-				reaction: record.reaction,
-			});
-		}
-	}
+	void changeReaction(record.reaction, record.user.id === $i.id);
 }
 
 function onContextmenu(ev: PointerEvent) {
@@ -364,7 +351,7 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 					emit('deleted', messageId);
 					emitChatHomeInvalidated({ reason: 'message-deleted', deletedMessageId: messageId });
 				} catch {
-					os.toast(i18n.ts._communityContent.failed);
+					os.toast(navigator.onLine === false ? i18n.ts._communityRecovery.offline : i18n.ts._communityRecovery.actionUnconfirmed);
 				}
 			},
 		});

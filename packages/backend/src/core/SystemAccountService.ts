@@ -125,6 +125,12 @@ export class SystemAccountService implements OnApplicationShutdown {
 
 		// Start transaction
 		await this.db.transaction(async transactionalEntityManager => {
+			// Several workers can serve the first page at once. Use the same
+			// transaction lock as SignupService before checking the local name.
+			await transactionalEntityManager.query(
+				'SELECT pg_advisory_xact_lock(hashtext($1))',
+				[`signup:username:${extra.username.toLowerCase()}`],
+			);
 			const exist = await transactionalEntityManager.findOneBy(MiUser, {
 				usernameLower: extra.username.toLowerCase(),
 				host: IsNull(),

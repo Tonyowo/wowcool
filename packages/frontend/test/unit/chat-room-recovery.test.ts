@@ -12,6 +12,7 @@ const channel = Object.assign(new EventEmitter(), { id: 'active', send: vi.fn(),
 const main = Object.assign(new EventEmitter(), { id: 'main', dispose: vi.fn() });
 const stream = Object.assign(new EventEmitter(), { state: 'connected', useChannel: (name: string) => name === 'main' ? main : channel });
 const timeline = vi.fn();
+const history = vi.fn(async (ids: string[]): Promise<unknown[]> => ids.map(id => message(id)));
 const room = { id: 'room', isJoined: true, memberCount: 3, joinPolicy: 'invite_only' };
 const showRoom = vi.fn(async () => ({ ...room }));
 
@@ -26,12 +27,13 @@ vi.mock('@/utility/misskey-api.js', () => ({
 	misskeyApi: async (endpoint: string, args: object) => {
 		if (endpoint === 'chat/peer') return { user: { id: 'peer', username: 'peer', canChat: true, chatScope: 'everyone' } };
 		if (endpoint === 'chat/rooms/show') return showRoom();
+		if (endpoint.endsWith('-timeline') && 'messageIds' in args) return history(args.messageIds as string[]);
 		if (endpoint.endsWith('-timeline')) return timeline(args);
 		throw new Error(endpoint);
 	},
 }));
-vi.mock('@/pages/chat/XMessage.vue', () => ({ default: { template: '<span/>' } }));
-vi.mock('@/pages/chat/room.form.vue', () => ({ default: { template: '<span data-chat-form/>', methods: { refreshReply: vi.fn() } } }));
+vi.mock('@/pages/chat/XMessage.vue', () => ({ default: { props: ['message'], template: '<span><span v-for="row in message.reactions">{{ row.user.id }}{{ row.reaction }}</span></span>' } }));
+vi.mock('@/pages/chat/room.form.vue', () => ({ default: { template: '<span data-chat-form/>', methods: { refreshReply: vi.fn(), replyDeleted: vi.fn() } } }));
 vi.mock('@/pages/chat/room.search.vue', () => ({ default: {} }));
 vi.mock('@/pages/chat/room.members.vue', () => ({ default: {} }));
 vi.mock('@/pages/chat/room.info.vue', () => ({ default: {} }));
@@ -70,6 +72,7 @@ afterEach(() => {
 	main.removeAllListeners();
 	stream.removeAllListeners();
 	timeline.mockReset();
+	history.mockReset();
 	showRoom.mockReset();
 	vi.clearAllMocks();
 	vi.useRealTimers();
@@ -360,4 +363,87 @@ test('a missing channel confirmation offers resubscription without replacing the
 	expect(view.container.querySelector('[data-chat-form]')).toBe(form);
 	expect(timeline.mock.calls.map(([page]) => page.sinceId)).toEqual([undefined, 'a', 'a']);
 	expect(view.container.querySelector('[data-message-id="b"]')).not.toBeNull();
+});
+
+test('private reactions use the recipient when the event omits its actor and deduplicate replays', async () => {
+	const view = await openConversation({ userId: 'peer' });
+	channel.emit('message', { ...message('b'), fromUserId: 'me' });
+	for (const [id, who] of [['a', 'me'], ['b', 'peer']]) {
+		const event = { messageId: id, reaction: '🌸' };
+		channel.emit('react', event);
+		channel.emit('react', event);
+		await flush();
+		expect(view.container.textContent?.split(who + '🌸')).toHaveLength(2);
+		channel.emit('unreact', event);
+		await flush();
+		expect(view.container.textContent).not.toContain('🌸');
+	}
+});
+
+test.each([{ roomId: 'room' }, { userId: 'peer' }])('reconciles withdrawn messages and reactions after offline use in %o', async props => {
+	const view = await openConversation(props);
+	channel.emit('message', message('b'));
+	connect(false);
+	timeline.mockResolvedValueOnce([message('c')]);
+	history.mockResolvedValueOnce([{ ...message('b'), reactions: [{ user: { id: 'me' }, reaction: '🌸' }] }]);
+	connect(true);
+	await flush();
+	expect(history).toHaveBeenCalledExactlyOnceWith(['b', 'a']);
+	expect(view.container.querySelector('[data-message-id="a"]')).toBeNull();
+	expect(view.container.querySelector('[data-message-id="b"]')?.textContent).toContain('me🌸');
+	expect(view.container.querySelector('[data-message-id="c"]')).not.toBeNull();
+	expect(channel.send).toHaveBeenCalledExactlyOnceWith('read', { id: 'c' });
+});
+
+test('a late group snapshot cannot overwrite live reactions or a freshly deleted message', async () => {
+	const view = await openConversation({ roomId: 'room' });
+	const delayed = Promise.withResolvers<unknown[]>();
+	channel.emit('message', message('b'));
+	connect(false);
+	timeline.mockResolvedValueOnce([]);
+	history.mockReturnValueOnce(delayed.promise);
+	connect(true);
+	await flush();
+	expect(history).toHaveBeenCalledOnce();
+	channel.emit('deleted', 'a');
+	for (const id of ['one', 'two']) channel.emit('react', { messageId: 'b', reaction: '🌸', user: { id } });
+	channel.emit('unreact', { messageId: 'b', reaction: '🌸', user: { id: 'two' } });
+	delayed.resolve([message('a'), message('b')]);
+	await flush();
+	expect(view.container.querySelector('[data-message-id="a"]')).toBeNull();
+	expect(view.container.textContent).toContain('one🌸');
+	expect(view.container.textContent).not.toContain('two🌸');
+	expect(channel.send).toHaveBeenCalledExactlyOnceWith('read', { id: 'b' });
+});
+
+test('keeps existing rows if the history check is interrupted and retries read-only by ID', async () => {
+	const view = await openConversation({ userId: 'peer' });
+	connect(false);
+	timeline.mockResolvedValue([]);
+	history.mockRejectedValueOnce(new TypeError('Network error')).mockResolvedValueOnce([]);
+	connect(true);
+	await flush();
+	expect(view.container.querySelector('[data-message-id="a"]')).not.toBeNull();
+	await vi.advanceTimersByTimeAsync(1500);
+	expect(history.mock.calls).toEqual([[['a']], [['a']]]);
+	expect(view.container.querySelector('[data-message-id="a"]')).toBeNull();
+	expect(channel.send).not.toHaveBeenCalled();
+});
+
+test('offers manual recovery after history retries fail without losing the open chat', async () => {
+	const view = await openConversation({ userId: 'peer' });
+	const form = view.container.querySelector('[data-chat-form]');
+	timeline.mockResolvedValue([]);
+	history.mockRejectedValue(new TypeError('Network error'));
+	connect(false);
+	connect(true);
+	await vi.advanceTimersByTimeAsync(60000);
+	expect(history).toHaveBeenCalledTimes(6);
+	expect(view.container.querySelector('[data-message-id="a"]')).not.toBeNull();
+	history.mockResolvedValueOnce([]);
+	view.container.querySelector<HTMLButtonElement>('[role="status"] button')!.click();
+	await flush();
+	expect(view.container.querySelector('[role="status"] button')).toBeNull();
+	expect(view.container.querySelector('[data-message-id="a"]')).toBeNull();
+	expect(view.container.querySelector('[data-chat-form]')).toBe(form);
 });

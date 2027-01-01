@@ -7,6 +7,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/vue';
 import Signin from '@/components/MkSignin.vue';
 import { login } from '@/accounts.js';
+import { instance } from '@/instance.js';
 import { i18n } from '@/i18n.js';
 
 const { api, alert, auth, cancel } = vi.hoisted(() => ({
@@ -24,7 +25,8 @@ vi.mock('@simplewebauthn/browser', () => ({
 vi.mock('@/components/MkButton.vue', () => ({ default: { template: '<button><slot/></button>' } }));
 vi.mock('@/components/MkInput.vue', () => ({ default: {
 	props: ['modelValue', 'type'],
-	template: `<div><input :type="type" :value="modelValue" @input="$emit('update:modelValue', $event.target.value)"/><slot name="caption"/></div>`,
+	methods: { focus(this: { $el: HTMLElement }) { this.$el.querySelector('input')?.focus(); } },
+	template: `<div><input :type="type" :value="modelValue" @input="$emit('update:modelValue', $event.target.value); $emit('change', $event)"/><slot name="caption"/></div>`,
 } }));
 vi.mock('@/components/MkCaptcha.vue', () => ({ default: { template: '<span/>' } }));
 
@@ -33,6 +35,7 @@ const mount = () => render(Signin, { props: { initialUsername: 'alice' }, global
 
 afterEach(() => {
 	cleanup();
+	instance.enableTestcaptcha = true;
 	vi.resetAllMocks();
 });
 
@@ -184,4 +187,29 @@ test('recovery reuses only a typed email, never a username or @handle', async ()
 		await fireEvent.click(page.getByTestId('signin-recover'));
 	}
 	expect(page.emitted<unknown[]>('recover').map(args => args[1])).toEqual(['', '', 'alice@example.org']);
+});
+
+test.each([false, true])('a rejected password clears only that field and lets the user retry in place (separate password step: %s)', async separate => {
+	instance.enableTestcaptcha = separate;
+	const page = mount();
+	if (separate) {
+		api.mockResolvedValueOnce({ next: 'password' });
+		await fireEvent.click(page.getByTestId('signin-page-input-continue'));
+	}
+	const field = (await page.findByTestId('signin-password')).querySelector('input')!;
+	const form = field.closest('form')!;
+	api.mockRejectedValueOnce({ id: '932c904e-9460-45b7-9ce6-7ed33be7eb2c' })
+		.mockRejectedValueOnce({ name: 'TimeoutError' });
+	await fireEvent.update(field, 'wrong');
+	await fireEvent.submit(form);
+	await waitFor(() => expect(page.getByRole('alert').textContent).toBe(i18n.ts.incorrectPassword));
+	expect(alert).not.toHaveBeenCalled();
+	expect(field.value).toBe('');
+	expect(document.activeElement).toBe(field);
+	await fireEvent.update(field, 'retry');
+	expect(page.queryByRole('alert')).toBeNull();
+	await fireEvent.submit(form);
+	await waitFor(() => expect(alert).toHaveBeenCalledWith(expect.objectContaining({ text: i18n.ts._communityLayout.networkFailure })));
+	expect(field.value).toBe('retry');
+	expect(api.mock.lastCall?.[1]).toMatchObject({ username: 'alice', password: 'retry' });
 });

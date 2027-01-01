@@ -65,9 +65,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button v-if="sharedSubscriptions" type="button" class="_textButton" @click="emit('close')">{{ i18n.ts.close }}</button>
 		</div>
 		<section class="_panel" :class="$style.panel">
-			<h2 :class="$style.title">{{ term ? i18n.ts.searchResult : i18n.ts._community.recentTopics }}</h2>
+			<div v-if="incomplete" role="status">{{ i18n.ts._community.topicInput }}</div>
+			<h2 v-else-if="!invalid" :class="$style.title">{{ term ? i18n.ts.searchResult : i18n.ts._community.recentTopics }}</h2>
 			<MkInfo v-if="invalid" warn>{{ i18n.ts._community.invalidTopic }}</MkInfo>
-			<template v-else>
+			<template v-else-if="!incomplete">
 				<div v-for="tag in results" :key="tag" :class="$style.row">
 					<MkA :to="topicPath(tag)" :class="$style.name" @click.capture="rememberResult">
 						<XDiscoveryCover :src="covers?.get(tag)?.image" :class="styles.cover" icon="ti ti-hash" lazy/>
@@ -90,7 +91,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkLoading v-if="searching || (roomsLoading && !results.length)"/>
 				<MkError v-else-if="searchFailed" @retry="search"/>
 				<MkResult v-else-if="!results.length && !groups.length" type="empty" emptyIcon="ti-hash" :text="term ? i18n.ts._communitySearch.empty : i18n.ts._community.topicsEmpty">
-					<MkA v-if="term && showTopicLink" class="_link" :to="topicPath(term)">{{ i18n.ts._community.topicPost }} #{{ term }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+					<MkA v-if="term && showTopicLink" class="_link" :to="topicPath(term)" @click.capture="rememberResult">{{ i18n.ts._community.topicPost }} #{{ term }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 				</MkResult>
 				<div v-if="groups.length" @click.capture="rememberResult">
 					<XInterestRooms :rooms="groups"/>
@@ -117,7 +118,7 @@ import MkInput from '@/components/MkInput.vue';
 import MkNotesTimeline from '@/components/MkNotesTimeline.vue';
 import { useTopicCovers } from '@/composables/use-topic-covers.js';
 import { useTopicSubscriptions } from '@/composables/use-topic-subscriptions.js';
-import { rememberDiscoverySearch, returningDiscoverySearch, topicSearchName } from '@/utility/search-session.js';
+import { rememberDiscoverySearch, returningDiscoverySearch, searchPrompt, topicSearchName } from '@/utility/search-session.js';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { useRouter } from '@/router.js';
@@ -164,7 +165,11 @@ watch(input, () => {
 });
 watch(() => props.initialQuery, value => { input.value = value ?? ''; });
 const term = computed(() => topicSearchName(input.value));
-const invalid = computed(() => !!input.value.trim() && !term.value && !/^[#＃]$/u.test(input.value.trim()));
+const incomplete = computed(() => {
+	const prompt = searchPrompt(input.value);
+	return prompt === 'topic' || prompt === 'work';
+});
+const invalid = computed(() => !!input.value.trim() && !term.value && !incomplete.value);
 const searching = ref(false);
 const searchFailed = ref(false);
 // Wait for the debounced query. The discovery board and the subscription feed never issue room searches.
@@ -306,7 +311,7 @@ watch([input, () => props.subscriptions], () => {
 	resolvedTerm.value = null;
 	results.value = [];
 	searching.value = false;
-	if (props.subscriptions || invalid.value) return;
+	if (props.subscriptions || incomplete.value || invalid.value) return;
 	if (term.value) {
 		searching.value = true;
 		timer = window.setTimeout(search, 250);

@@ -243,6 +243,7 @@ export function useNoteCapture(props: {
 }): {
 	$note: Reactive<ReactiveNoteData>;
 	subscribe: () => void;
+	prepareRefresh: () => (snapshot: Misskey.entities.Note) => void;
 } {
 	const { note, parentNote, mock } = props;
 
@@ -261,6 +262,26 @@ export function useNoteCapture(props: {
 	// 操作がダブっていないかどうかを簡易的に記録するためのMap
 	const reactionUserMap = new Map<Misskey.entities.User['id'], string | typeof noReaction>();
 	let latestPollVotedKey: string | null = null;
+	let activity = 0;
+
+	// Take the ticket before notes/show. Live changes received while it was
+	// in flight take precedence over a delayed snapshot.
+	function prepareRefresh() {
+		const ticket = ++activity;
+		const reactions = $note.reactions;
+		return (snapshot: Misskey.entities.Note) => {
+			if (disposed || ticket !== activity || reactions !== $note.reactions ||
+				snapshot.id !== note.id || snapshot.isHidden || snapshot.deletedAt) return;
+			activity++;
+			reactionUserMap.clear();
+			latestPollVotedKey = null;
+			$note.reactions = normalizeReactions(snapshot.reactions);
+			$note.reactionCount = snapshot.reactionCount;
+			$note.reactionEmojis = snapshot.reactionEmojis;
+			$note.myReaction = snapshot.myReaction ? normalizeReaction(snapshot.myReaction) : null;
+			$note.pollChoices = snapshot.poll?.choices ?? [];
+		};
+	}
 
 	function onReacted(ctx: { userId: Misskey.entities.User['id']; reaction: string; emoji?: { name: string; url: string; } | null; }): void {
 		const normalizedName = normalizeReaction(ctx.reaction);
@@ -273,6 +294,7 @@ export function useNoteCapture(props: {
 			// Another reader may switch emoji before removal of the previous one arrives.
 			if (typeof previous === 'string') onUnreacted({ userId: ctx.userId, reaction: previous });
 		}
+		activity++;
 		reactionUserMap.set(ctx.userId, normalizedName);
 		const polling = pollingQueue.get(note.id);
 		if (polling) delete polling.pendingPoll;
@@ -302,6 +324,7 @@ export function useNoteCapture(props: {
 		} else if (current !== undefined && current !== normalizedName) {
 			return;
 		}
+		activity++;
 		reactionUserMap.set(ctx.userId, noReaction);
 		const polling = pollingQueue.get(note.id);
 		if (polling) delete polling.pendingPoll;
@@ -320,6 +343,7 @@ export function useNoteCapture(props: {
 	function onPollVoted(ctx: { userId: Misskey.entities.User['id']; choice: number; }): void {
 		const newPollVotedKey = `${ctx.userId}:${ctx.choice}`;
 		if (newPollVotedKey === latestPollVotedKey) return;
+		activity++;
 		latestPollVotedKey = newPollVotedKey;
 
 		const choices = [...$note.pollChoices];
@@ -354,37 +378,8 @@ export function useNoteCapture(props: {
 		noteEvents.off(`pollVoted:${note.id}`, onPollVoted);
 	});
 
-	// 投稿からある程度経過している(=タイムラインを遡って表示した)ノートは、イベントが発生する可能性が低いためそもそも購読しない
-	// ただし「リノートされたばかりの過去のノート」(= parentNoteが存在し、かつparentNoteの投稿日時が最近)はイベント発生が考えられるため購読する
-	// TODO: デバイスとサーバーの時計がズレていると不具合の元になるため、ズレを検知して警告を表示するなどのケアが必要かもしれない
-	if (parentNote == null) {
-		if ((Date.now() - new Date(note.createdAt).getTime()) > 1000 * 60 * 5) { // 5min
-			// リノートで表示されているノートでもないし、投稿からある程度経過しているので自動で購読しない
-			return {
-				$note,
-				subscribe: () => {
-					subscribe();
-				},
-			};
-		}
-	} else {
-		if ((Date.now() - new Date(parentNote.createdAt).getTime()) > 1000 * 60 * 5) { // 5min
-			// リノートで表示されているノートだが、リノートされてからある程度経過しているので自動で購読しない
-			return {
-				$note,
-				subscribe: () => {
-					subscribe();
-				},
-			};
-		}
-	}
+	// Older cards wait for an explicit subscription. subscribe() is idempotent.
+	if (Date.now() - new Date((parentNote ?? note).createdAt).getTime() <= 5 * 60 * 1000) subscribe();
 
-	subscribe();
-
-	return {
-		$note,
-		subscribe: () => {
-			// すでに購読しているので何もしない
-		},
-	};
+	return { $note, subscribe, prepareRefresh };
 }
