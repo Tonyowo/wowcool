@@ -639,10 +639,20 @@ test('a legacy numbered film entry stays selectable after switching to the batch
 	expect(view.getByDisplayValue('https://example.org/3')).toBeTruthy();
 });
 
-test('a legacy custom file format survives opening and saving its draft', async () => {
-	const view = openPage({ editionId: row.id }, { ...row, format: 'IDX+SUB', state: 'draft' });
-	await view.findByDisplayValue('IDX+SUB');
+test('new subtitles default to ASS and offer three presets plus a custom format', async () => {
+	const view = openPage({ workId: row.work.id });
+	const select = await view.findByRole('combobox', { name: labels.format }) as HTMLSelectElement;
+	expect(Array.from(select.options, option => option.value)).toEqual(['ASS', 'SRT', 'SUP', '']);
+	expect(select.value).toBe('ASS');
+	await fireEvent.update(select, '');
+	expect((view.getByPlaceholderText('SUB / IDX') as HTMLInputElement).value).toBe('');
+});
+
+test.each(['SSA', 'VTT', 'IDX+SUB'])('a legacy %s file format survives opening and saving its draft', async format => {
+	const view = openPage({ editionId: row.id }, { ...row, format, state: 'draft' });
+	await view.findByDisplayValue(format);
+	expect((view.getByRole('combobox', { name: labels.format }) as HTMLSelectElement).value).toBe('');
 	write.mockResolvedValueOnce({ id: row.id });
 	await fireEvent.click(view.getByText(labels.save));
-	expect(write.mock.calls[0][1]).toMatchObject({ state: 'draft', format: 'IDX+SUB' });
+	expect(write.mock.calls[0][1]).toMatchObject({ state: 'draft', format });
 });

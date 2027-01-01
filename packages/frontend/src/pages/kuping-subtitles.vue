@@ -186,7 +186,7 @@ function initialResource(isVideo: boolean) {
 
 const file = reactive(initialResource(false));
 const movie = reactive(initialResource(true));
-const fileFormats = ['ASS', 'SRT', 'SUP', 'VTT', 'SSA'];
+const fileFormats = ['ASS', 'SRT', 'SUP'];
 const fileFormat = ref(file.format);
 watch(fileFormat, value => {
 	if (value || fileFormats.includes(file.format)) file.format = value;
