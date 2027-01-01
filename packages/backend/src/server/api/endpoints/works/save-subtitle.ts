@@ -40,6 +40,8 @@ export const paramDef = {
 		episode: { type: 'integer', minimum: 0, maximum: 99999 },
 		version: field, url: { ...field, maxLength: 2048 },
 		note: { type: 'string', maxLength: 500, pattern: '^[^\\u0000]*$' },
+		accessCode: { type: 'string', maxLength: 32, pattern: '^[a-zA-Z0-9_-]*$' },
+		// Legacy clients can explicitly cancel confirmation. Current clients publish via state.
 		confirmed: { type: 'boolean' },
 	},
 	required: ['workId', 'state'],
@@ -71,8 +73,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const link = URL.parse(url);
 			if (!work || !supportsSubtitles(work) || !language || !format || !source || episode == null || (work.total > 0 && episode > work.total) ||
 				ps.state === 'hidden' || (ps.state === 'draft' && old && old.state !== 'draft') ||
-				(ps.state === 'public' && (!ps.confirmed || !url)) ||
-				(url && (!link || link.protocol !== 'https:' || link.username || link.password || !link.hostname.includes('.')))) {
+				(ps.state === 'public' && (ps.confirmed === false || !url)) ||
+				(url && (!/^https:\/\//i.test(url) || /\s/.test(url) || !link || link.protocol !== 'https:' || link.username || link.password || !link.hostname.includes('.')))) {
 				throw new ApiError(meta.errors.invalid);
 			}
 			const key = { userId: me.id, workId: ps.workId, language, format, source };
@@ -81,14 +83,17 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			if (old && old.state !== 'draft' && (old.language !== language || old.source !== source || old.format !== format)) {
 				throw new ApiError(meta.errors.invalid);
 			}
+			// Old clients omit accessCode. Preserve it for an unchanged link only.
+			const previous = old?.entries.find(e => e.episode === episode);
+			const accessCode = ps.accessCode ?? (previous?.url === url ? previous.accessCode : undefined);
 			const entries = (old && old.state !== 'draft' ? old.entries : []).filter(e => e.episode !== episode);
 			if (entries.length >= 500 || (ps.state === 'public' && entries.some(e => !e.url))) throw new ApiError(meta.errors.invalid);
 			const version = ps.version?.trim() || 'v1';
 			const note = ps.note?.trim() ?? '';
-			if (old?.state === 'public' && old.entries.some(e => e.episode === episode && e.version === version && e.url === url && e.note === note)) {
+			if (old?.state === 'public' && old.entries.some(e => e.episode === episode && e.version === version && e.url === url && (e.accessCode ?? '') === (accessCode ?? '') && e.note === note)) {
 				return { id: old.id };
 			}
-			entries.unshift({ episode, version, url, note, date: updatedAt.toISOString() });
+			entries.unshift({ episode, version, url, ...(accessCode ? { accessCode } : {}), note, date: updatedAt.toISOString() });
 			const id = old?.id ?? randomUUID();
 			const data = { ...key, state: ps.state, revision, updatedAt, entries };
 			if (old) await repo.update(id, data);

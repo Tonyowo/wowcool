@@ -17287,7 +17287,31 @@ export interface Locale extends ILocale {
          */
         "conflict": string;
         /**
-         * ユーザー名やパスワードを含まない完全な HTTPS リンクを入力してください。
+         * 共有文を貼り付けるとリンクと共有コードを自動で入力します。
+         */
+        "shareHint": string;
+        /**
+         * 共有コード（任意）
+         */
+        "accessCode": string;
+        /**
+         * 共有コードをコピー
+         */
+        "copyCode": string;
+        /**
+         * 半角英数字、ハイフン、アンダースコアを32文字以内で入力してください。
+         */
+        "invalidCode": string;
+        /**
+         * HTTPS リンクは1件ずつ貼り付けてください。
+         */
+        "pasteOne": string;
+        /**
+         * リンクと共有コードを確認し、作者のクレジットとコミュニティルールを尊重してください。
+         */
+        "publishHint": string;
+        /**
+         * ログイン情報を含まない HTTPS リンクを入力してください。
          */
         "invalidLink": string;
         /**

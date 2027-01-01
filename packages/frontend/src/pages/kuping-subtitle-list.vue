@@ -24,7 +24,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<span v-if="row.source">{{ row.source }}</span>
 				</span>
 				<small v-if="selectedEpisode && !row.selectedEpisode && row.latest && row.latest !== selectedEpisode">{{ i18n.tsx._kuping.otherSubtitle({ n: selectedEpisode }) }}</small>
-				<small><span>{{ episodeLabel(row) }}</span> <MkTime :time="row.updatedAt"/></small>
+				<small><span v-if="!isStandaloneSubtitle(row.work) || row.latest > 1">{{ episodeLabel(row) }}</span> <MkTime :time="row.updatedAt"/></small>
 			</div>
 			<i class="ti ti-chevron-right" aria-hidden="true"></i>
 		</MkA>
@@ -44,7 +44,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { editionTitle } from './kuping-media.js';
 import { defineAsyncComponent, onActivated, onBeforeUnmount, onDeactivated, ref, shallowRef, watch } from 'vue';
 import type { entities } from 'misskey-js';
-import { subtitleFormatLabel } from '@/utility/subtitle-format.js';
+import { isStandaloneSubtitle, subtitleFormatLabel } from '@/utility/subtitle-format.js';
 import { i18n } from '@/i18n.js';
 import { $i } from '@/i.js';
 import { settingsSession } from '@/pages/settings/session.js';

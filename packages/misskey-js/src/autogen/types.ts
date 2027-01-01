@@ -46412,6 +46412,7 @@ export interface operations {
                     version?: string;
                     url?: string;
                     note?: string;
+                    accessCode?: string;
                     confirmed?: boolean;
                 };
             };
@@ -46996,6 +46997,8 @@ export interface operations {
                             id: string;
                             title: string;
                             cover: string;
+                            category: string;
+                            parent: string;
                             mediaInfo?: string;
                             year: number;
                             total: number;
@@ -47005,6 +47008,7 @@ export interface operations {
                             episode: number;
                             version: string;
                             url: string;
+                            accessCode?: string;
                             note: string;
                             date: string;
                         }[];

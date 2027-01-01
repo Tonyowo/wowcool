@@ -21,7 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<XCover :work="work" :class="$style.cover"/>
 				<div class="_gaps_s">
 					<strong>{{ editionTitle(work) }}</strong>
-					<small v-if="work.year || work.total">{{ [work.year || '', work.total ? i18n.tsx._kuping.episodes({ n: work.total }) : ''].filter(Boolean).join(' · ') }}</small>
+					<small v-if="work.year || (!standalone && work.total)">{{ [work.year || '', !standalone && work.total ? i18n.tsx._kuping.episodes({ n: work.total }) : ''].filter(Boolean).join(' · ') }}</small>
 				</div>
 				<i class="ti ti-chevron-right" aria-hidden="true"></i>
 			</MkA>
@@ -31,7 +31,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div class="_gaps_s">
 						<strong><MkUserName :user="row.user"/></strong>
 						<small :class="$style.version">
-							<span aria-live="polite">{{ label(entry.episode) }} · {{ entry.version }}</span>
+							<span aria-live="polite">{{ standalone ? entry.version : label(entry.episode) + ' · ' + entry.version }}</span>
 							<MkTime :time="entry.date"/>
 						</small>
 					</div>
@@ -46,6 +46,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<strong>{{ l.note }}</strong>
 					<div :class="$style.note">{{ entry.note }}</div>
 				</div>
+				<button v-if="entry.accessCode" class="_button" :class="$style.code" @click="copyToClipboard(entry.accessCode)">
+					<i class="ti ti-copy" aria-hidden="true"></i> {{ l.copyCode }} <bdi>{{ entry.accessCode }}</bdi>
+				</button>
 				<small v-if="hostname"><i class="ti ti-link" aria-hidden="true"></i> <bdi>{{ hostname }}</bdi></small>
 				<div :class="$style.actions">
 					<a :class="$style.primary" :href="entry.url" target="_blank" rel="noopener noreferrer nofollow ugc">{{ video ? l.openVideo : l.get }} <i class="ti ti-external-link" aria-hidden="true"></i></a>
@@ -70,13 +73,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 									<option :value="videoFormats[1]">{{ l.selectable }}</option>
 								</select>
 							</label>
-							<label v-else>{{ l.format }}<input v-model="file.format" required maxlength="32" placeholder="ASS / SRT / VTT"></label>
+							<label v-else>{{ l.format }}
+								<select v-model="fileFormat" :aria-label="l.format">
+									<option v-for="item in fileFormats" :key="item" :value="item">{{ item }}</option>
+									<option value="">{{ i18n.ts.other }}</option>
+								</select>
+							</label>
 							<label>{{ video ? l.videoSpec : l.source }}<input v-model="resource.source" required maxlength="32" :placeholder="video ? '1080p MP4' : 'WEB-DL'"></label>
+							<label v-if="standalone">{{ l.version }}<input v-model="resource.version" maxlength="32" placeholder="v1"></label>
 						</div>
+						<label v-if="!video && !fileFormat">{{ l.format }}<input v-model="file.format" required maxlength="32" placeholder="SUB / IDX"></label>
 					</template>
-					<div :class="$style.editionFields">
-						<label>{{ l.episode }}
-							<select :value="episode" required @change="changeEpisode">
+					<div v-if="!standalone || (row && row.state !== 'draft')" :class="$style.editionFields">
+						<label v-if="!standalone">{{ l.episode }}
+							<select :value="episode" :aria-label="l.episode" required @change="changeEpisode">
 								<template v-if="row && row.state !== 'draft'">
 									<optgroup :label="l.edit">
 										<option v-for="item in sorted" :key="item.episode" :value="item.episode">{{ label(item.episode) }}</option>
@@ -94,16 +104,23 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</label>
 						<label>{{ l.version }}<input v-model="resource.version" maxlength="32" placeholder="v1"></label>
 					</div>
-					<label>
-						{{ video ? l.videoLink : l.link }}
-						<input v-model="resource.link" :required="confirmed" type="url" maxlength="2048" placeholder="https://" :aria-invalid="invalidLink"/>
-						<small v-if="invalidLink" role="status" :class="$style.error">{{ l.invalidLink }}</small>
-					</label>
-					<label>{{ l.note }}<textarea v-model="resource.note" rows="3" maxlength="500"></textarea></label>
-					<MkSwitch v-model="confirmed" :ariaLabel="rights">{{ rights }}</MkSwitch>
+					<div :class="$style.shareFields">
+						<label>
+							{{ video ? l.videoLink : l.link }}
+							<input v-model="resource.link" required autocomplete="off" type="url" placeholder="https://" :aria-invalid="invalidLink || resource.multiple" @paste="pasteShare" @input="linkChanged" @blur="resource.codeLink = resource.link"/>
+							<small v-if="resource.multiple || invalidLink" role="status" :class="$style.error">{{ resource.multiple ? l.pasteOne : l.invalidLink }}</small>
+							<small v-else>{{ l.shareHint }}</small>
+						</label>
+						<label>{{ l.accessCode }}
+							<input v-model="resource.accessCode" type="text" autocapitalize="none" autocomplete="off" :spellcheck="false" :aria-invalid="invalidCode" @input="resource.codeLink = resource.link"/>
+							<small v-if="invalidCode" role="status" :class="$style.error">{{ l.invalidCode }}</small>
+						</label>
+					</div>
+					<label>{{ l.note }}<textarea v-model="resource.note" rows="2" maxlength="500"></textarea></label>
+					<small>{{ l.publishHint }}</small>
 					<div :class="$style.actions">
 						<button v-if="!row || row.state === 'draft'" type="button" class="_button" :disabled="!validEdition" @click="save('draft')">{{ l.save }}</button>
-						<button type="submit" class="_button" :class="$style.primary" :disabled="!confirmed || !resource.link.trim() || !validEdition">{{ row?.state === 'hidden' ? l.restore : heading }}</button>
+						<button type="submit" class="_button" :class="$style.primary" :disabled="!resource.link.trim() || !validEdition">{{ row?.state === 'hidden' ? l.restore : heading }}</button>
 					</div>
 				</fieldset>
 			</form>
@@ -124,7 +141,7 @@ import { computed, onActivated, onBeforeUnmount, onDeactivated, reactive, ref, s
 import type { entities } from 'misskey-js';
 import { url } from '@@/js/config.js';
 import { topicNames } from '@/utility/community-topics.js';
-import { isVideoFormat, subtitleFormatLabel, videoFormats } from '@/utility/subtitle-format.js';
+import { isStandaloneSubtitle, isSubtitleLink, parseSubtitleShare, isVideoFormat, subtitleFormatLabel, videoFormats } from '@/utility/subtitle-format.js';
 import { i18n } from '@/i18n.js';
 import { $i } from '@/i.js';
 import { settingsSession } from '@/pages/settings/session.js';
@@ -134,7 +151,7 @@ import { catalogueCategory } from '@/utility/interest-directory.js';
 import { onAppResume } from '@/utility/app-resume.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import * as os from '@/os.js';
-import MkSwitch from '@/components/MkSwitch.vue';
+import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
 import XCover from './kuping-cover.vue';
 import XList from './kuping-subtitle-list.vue';
 import feed from './community-feed.module.scss';
@@ -164,36 +181,50 @@ const video = ref(false);
 let switchedType = false;
 
 function initialResource(isVideo: boolean) {
-	return { episode: 1, language: '', format: isVideo ? videoFormats[0] : 'ASS', source: isVideo ? '' : 'WEB-DL', link: '', note: '', version: 'v1' };
+	return { episode: 1, language: '', format: isVideo ? videoFormats[0] : 'ASS', source: isVideo ? '' : 'WEB-DL', link: '', accessCode: '', codeLink: '', multiple: false, note: '', version: 'v1' };
 }
 
 const file = reactive(initialResource(false));
 const movie = reactive(initialResource(true));
+const fileFormats = ['ASS', 'SRT', 'SUP', 'VTT', 'SSA'];
+const fileFormat = ref(file.format);
+watch(fileFormat, value => {
+	if (value || fileFormats.includes(file.format)) file.format = value;
+}, { flush: 'sync' });
 const resource = computed(() => video.value ? movie : file);
 const episode = computed(() => resource.value.episode);
+// Keep old editions with more than one entry individually reachable.
+const standalone = computed(() => work.value && isStandaloneSubtitle(work.value) && sorted.value.length <= 1 && (sorted.value[0]?.episode ?? 1) <= 1);
 const entry = computed(() => row.value?.entries.find(e => e.episode === episode.value));
-const entryChanged = computed(() => resource.value.link !== (entry.value?.url ?? '') ||
+const entryChanged = computed(() => resource.value.accessCode !== (entry.value?.accessCode ?? '') || resource.value.link !== (entry.value?.url ?? '') ||
 	resource.value.note !== (entry.value?.note ?? '') || resource.value.version !== (entry.value?.version ?? 'v1'));
-const rights = computed(() => video.value ? l.videoRights : l.rights);
 const editionTags = computed(() => row.value ? [row.value.language, subtitleFormatLabel(row.value.format), row.value.source] : []);
-const invalidLink = computed(() => {
-	const raw = resource.value.link.trim();
-	if (!raw) return false; // Drafts may have no download link yet.
-	try {
-		const link = new URL(raw);
-		return !/^https:\/\//i.test(raw) || !!link.username || !!link.password || !link.hostname.includes('.');
-	} catch {
-		return true;
-	}
-});
+const invalidLink = computed(() => !!resource.value.link.trim() && !isSubtitleLink(resource.value.link.trim()));
+const invalidCode = computed(() => !/^[a-zA-Z0-9_-]{0,32}$/.test(resource.value.accessCode.trim()));
+
+function linkChanged(event: Event) {
+	resource.value.multiple = false;
+	// A replaced link must not carry the previous share's code with it.
+	if (resource.value.codeLink && (event.target as HTMLInputElement).value !== resource.value.codeLink) resource.value.accessCode = '';
+}
+
+function pasteShare(event: ClipboardEvent) {
+	const text = event.clipboardData?.getData('text/plain');
+	if (!text) return;
+	const share = parseSubtitleShare(text);
+	if (!share) return;
+	event.preventDefault();
+	resource.value.multiple = share === 'multiple';
+	if (share === 'multiple') return;
+	if (share.accessCode || (resource.value.link && resource.value.link !== share.link)) resource.value.accessCode = share.accessCode;
+	resource.value.link = share.link;
+	resource.value.codeLink = share.link;
+}
+
 const validEdition = computed(() => {
-	if (invalidLink.value) return false;
+	if (invalidLink.value || invalidCode.value || resource.value.multiple) return false;
 	const format = resource.value.format.trim();
 	return !!resource.value.language.trim() && !!resource.value.source.trim() && !!format && video.value === isVideoFormat(format);
-});
-const confirmed = ref(false);
-watch([episode, () => resource.value.link], () => {
-	confirmed.value = false;
 });
 const failed = ref(false);
 const loading = ref(false);
@@ -211,7 +242,6 @@ function changeType(isVideo: boolean) {
 		switchedType = true;
 	}
 	video.value = isVideo;
-	confirmed.value = false;
 }
 
 function label(n: number) {
@@ -259,7 +289,9 @@ function select(n: number) {
 	resource.value.version = entry.value?.version ?? 'v1';
 	resource.value.link = entry.value?.url ?? '';
 	resource.value.note = entry.value?.note ?? '';
-	confirmed.value = false;
+	resource.value.codeLink = resource.value.link;
+	resource.value.accessCode = entry.value?.accessCode ?? '';
+	resource.value.multiple = false;
 }
 
 async function load(background = false) {
@@ -274,6 +306,7 @@ async function load(background = false) {
 		switchedType = false;
 		video.value = false;
 		Object.assign(file, initialResource(false));
+		fileFormat.value = file.format;
 		Object.assign(movie, initialResource(true));
 	}
 	try {
@@ -290,6 +323,7 @@ async function load(background = false) {
 				return;
 			}
 			const n = props.selected == null ? 1 : Number(props.selected);
+			if (isStandaloneSubtitle(result) && n > 1) return;
 			if (props.selected != null && (String(n) !== props.selected || !Number.isInteger(n) || n < 0 || n > Math.min(result.total || 99999, 99999))) return;
 			work.value = result;
 			select(n);
@@ -310,6 +344,7 @@ async function load(background = false) {
 			work.value = result.work;
 			video.value = isVideoFormat(result.format);
 			resource.value.language = result.language;
+			if (!video.value) fileFormat.value = fileFormats.includes(result.format) ? result.format : '';
 			resource.value.format = result.format;
 			resource.value.source = result.source;
 			select(selected?.episode ?? result.entries[0].episode);
@@ -323,7 +358,7 @@ async function load(background = false) {
 
 async function save(state: 'public' | 'draft') {
 	if (!$i?.canPublishSubtitles || props.subtitleId || (props.editionId && (row.value?.id !== props.editionId || row.value.user.id !== $i.id))) return;
-	if (!work.value || saving.value || !validEdition.value || (state === 'public' && (!confirmed.value || !resource.value.link.trim()))) return;
+	if (!work.value || saving.value || !validEdition.value || (state === 'public' && !resource.value.link.trim())) return;
 	if (!checkSession?.()) return;
 	saving.value = true;
 	const current = request;
@@ -331,12 +366,11 @@ async function save(state: 'public' | 'draft') {
 		const result = await os.apiWithDialog('works/save-subtitle', {
 			workId: work.value.id, id: row.value?.id, revision: row.value?.revision,
 			language: resource.value.language, format: resource.value.format, source: resource.value.source,
-			state, episode: episode.value, note: resource.value.note, version: resource.value.version, url: resource.value.link.trim(), confirmed: confirmed.value,
+			state, episode: episode.value, note: resource.value.note, version: resource.value.version, url: resource.value.link.trim(), accessCode: resource.value.accessCode.trim(),
 		}, undefined, {
 			SUBTITLE_CONFLICT: { text: l.conflict }, SUBTITLE_DENIED: { text: l.denied }, INVALID_SUBTITLE: { text: l.invalid },
 		});
 		if (current?.signal.aborted) return;
-		confirmed.value = false;
 		refreshOnReturn = true;
 		if (!active) return;
 		if (state === 'public') router.replace('/works/subtitles/:subtitleId', { params: { subtitleId: result.id }, query: { episode: String(episode.value) } });
@@ -360,7 +394,7 @@ async function share() {
 			if (item?.id === r.work.id) shareTag = topicNames([item.tag])[0];
 		}
 		if (episode.value !== n || !checkSession?.()) return;
-		const caption = ['《' + editionTitle(r.work) + '》' + l.title, label(n), ...editionTags.value].join(' · ');
+		const caption = ['《' + editionTitle(r.work) + '》' + l.title, standalone.value ? '' : label(n), ...editionTags.value].filter(Boolean).join(' · ');
 		await os.post({
 			initialText: caption + '\n' + url + '/works/subtitles/' + r.id + '?episode=' + n,
 			initialHashtags: shareTag ? '#' + shareTag : undefined,
@@ -471,6 +505,14 @@ definePage(() => ({ title: heading.value, icon: 'ti ti-badge-cc' }));
 	gap: 2px 12px;
 	> span { min-width: 0; }
 }
+.code {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	min-height: var(--MI-touchTarget);
+	color: var(--MI_THEME-accent);
+	bdi { font-weight: 600; letter-spacing: .05em; }
+}
 .link { display: inline-flex; align-items: center; gap: 5px; flex: none; min-height: 44px; color: var(--MI_THEME-accent); }
 .cover { width: 58px; flex: none; }
 .avatar.avatar { width: 44px; height: 44px; flex: none; }
@@ -525,13 +567,19 @@ definePage(() => ({ title: heading.value, icon: 'ti ti-badge-cc' }));
 	.primary { background: var(--MI_THEME-accent); color: var(--MI_THEME-fgOnAccent); font-weight: 600; }
 	button:disabled { opacity: .5; }
 }
+.shareFields {
+	display: grid;
+	gap: 12px;
+	grid-template-columns: minmax(0, 2fr) minmax(140px, 1fr);
+	@media (max-width: 560px) { grid-template-columns: minmax(0, 1fr); }
+}
 .editionFields {
 	display: grid;
 	gap: 12px;
 	grid-template-columns: repeat(auto-fit, minmax(min(116px, 100%), 1fr));
 	@media (max-width: 450px) {
 		grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
-		> label:nth-child(3) { grid-column: 1 / -1; }
+		> label:nth-child(3):last-child, > label:only-child { grid-column: 1 / -1; }
 		input, select { padding-inline: 7px; }
 	}
 }

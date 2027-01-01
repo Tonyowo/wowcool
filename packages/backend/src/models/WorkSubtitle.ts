@@ -48,5 +48,5 @@ export class MiWorkSubtitle {
 	public updatedAt: Date;
 
 	@Column('jsonb')
-	public entries: { episode: number; version: string; url: string; note: string; date: string }[];
+	public entries: { episode: number; version: string; url: string; accessCode?: string; note: string; date: string }[];
 }

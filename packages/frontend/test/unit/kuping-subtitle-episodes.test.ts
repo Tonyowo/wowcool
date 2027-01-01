@@ -7,6 +7,7 @@ import { defineComponent } from 'vue';
 import { afterEach, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/vue';
 import { i18n } from '@/i18n.js';
+import { parseSubtitleShare } from '@/utility/subtitle-format.js';
 import MkResult from '@/components/global/MkResult.vue';
 import SubtitleList from '@/pages/kuping-subtitle-list.vue';
 import Subtitles from '@/pages/kuping-subtitles.vue';
@@ -26,11 +27,6 @@ vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: api }));
 vi.mock('@/os.js', () => ({ post, apiWithDialog: write, confirm, alert: vi.fn() }));
 vi.mock('@/page.js', () => ({ definePage: vi.fn() }));
 vi.mock('@/pages/kuping-cover.vue', () => ({ default: { template: '<span/>' } }));
-vi.mock('@/components/MkSwitch.vue', () => ({ default: {
-	props: ['modelValue'],
-	template: `<input type="checkbox" :checked="modelValue" @change="$emit('update:modelValue', $event.target.checked)">`,
-} }));
-
 const labels = i18n.ts._subtitles;
 const row = {
 	user: { id: 'group' }, id: 'edition', work: { title: 'Series', id: 'series', total: 4 },
@@ -235,14 +231,13 @@ test('episode selection reveals the active button inside the list without moving
 test('reopening a clean editor reloads the requested episode and current edition revision', async () => {
 	const view = openPage({ editionId: row.id, selected: '1' });
 	await view.findByDisplayValue('https://example.org/1');
-	await fireEvent.update(view.getByRole('combobox'), '3');
+	await fireEvent.update(view.getByRole('combobox', { name: labels.episode }), '3');
 	expect(view.getByDisplayValue('https://example.org/3')).toBeTruthy();
 	await view.rerender({ active: false });
 	api.mockResolvedValue([{ ...row, revision: 'newer' }]);
 	await view.rerender({ active: true });
 	await view.findByDisplayValue('https://example.org/1');
 	expect(confirm).not.toHaveBeenCalled();
-	await fireEvent.click(view.getByRole('checkbox'));
 	write.mockResolvedValueOnce({ id: row.id });
 	await fireEvent.submit(view.container.querySelector('form')!);
 	expect(write.mock.calls[0][1]).toMatchObject({ episode: 1, revision: 'newer' });
@@ -251,14 +246,14 @@ test('reopening a clean editor reloads the requested episode and current edition
 test('reopening the editor asks before leaving another episode with an unfinished edit', async () => {
 	const view = openPage({ editionId: row.id, selected: '1' });
 	const link = await view.findByDisplayValue('https://example.org/1') as HTMLInputElement;
-	await fireEvent.update(view.getByRole('combobox'), '3');
+	await fireEvent.update(view.getByRole('combobox', { name: labels.episode }), '3');
 	await fireEvent.update(link, 'https://example.org/revised');
 	confirm.mockResolvedValueOnce({ canceled: true });
 	await view.rerender({ active: false });
 	await view.rerender({ active: true });
 	expect(confirm).toHaveBeenCalledOnce();
 	expect(link.value).toBe('https://example.org/revised');
-	expect((view.getByRole('combobox') as HTMLSelectElement).value).toBe('3');
+	expect((view.getByRole('combobox', { name: labels.episode }) as HTMLSelectElement).value).toBe('3');
 	expect(api).toHaveBeenCalledOnce();
 	confirm.mockResolvedValueOnce({ canceled: false });
 	await view.rerender({ active: false });
@@ -283,7 +278,6 @@ test('each episode appears once and canceling a switch keeps the pending edit', 
 	await waitFor(() => expect(link.value).toBe(''));
 	await fireEvent.update(picker, '0');
 	expect(link.value).toBe('https://example.org/0');
-	await fireEvent.click(view.getByRole('checkbox'));
 	write.mockResolvedValueOnce({ id: row.id });
 	await fireEvent.submit(view.container.querySelector('form')!);
 	await waitFor(() => expect(replace).toHaveBeenCalledWith('/works/subtitles/:subtitleId', {
@@ -295,26 +289,18 @@ test('each episode appears once and canceling a switch keeps the pending edit', 
 test.each(['Video/Hardsub', 'Video/Softsub'])('edits a %s draft without sending file fields or stale authorization', async format => {
 	const view = openPage({ editionId: row.id }, { ...row, format, source: '1080p', state: 'draft' });
 	const link = await view.findByDisplayValue('https://example.org/3') as HTMLInputElement;
-	const checkbox = view.getByRole('checkbox') as HTMLInputElement;
 	expect(view.getByText(labels.videoLink)).toBeTruthy();
 	expect(view.queryByDisplayValue('ASS')).toBeNull();
-	await fireEvent.click(checkbox);
 	await fireEvent.click(view.getByText(labels.file));
 	expect(link.value).toBe('');
-	expect(checkbox.checked).toBe(false);
 	await fireEvent.update(link, 'https://example.org/3.ass');
 	await fireEvent.update(view.getByDisplayValue('ASS'), 'SRT');
-	await fireEvent.click(checkbox);
 	await fireEvent.click(view.getByText(labels.video));
-	expect(checkbox.checked).toBe(false);
 	expect(link.value).toBe('https://example.org/3');
-	await fireEvent.submit(view.container.querySelector('form')!);
 	expect(write).not.toHaveBeenCalled();
-	await fireEvent.click(checkbox);
 	write.mockResolvedValueOnce({ id: row.id });
 	await fireEvent.submit(view.container.querySelector('form')!);
 	expect(write.mock.calls[0][1]).toMatchObject({ format, source: '1080p', url: 'https://example.org/3', episode: 3 });
-	await waitFor(() => expect(checkbox.checked).toBe(false));
 });
 
 test.each([
@@ -353,27 +339,21 @@ test('file and video retain separate URLs, version notes and sources during comp
 	expect(link.value).toBe('https://example.org/3');
 });
 
-test('new subtitle releases need separate rights confirmation for video and file but not for note edits', async () => {
+test('new subtitle releases keep the publication reminder visible without a rights checkbox', async () => {
 	const view = openPage({ workId: row.work.id });
 	await fireEvent.update(await view.findByPlaceholderText('ZH / JA'), 'ZH');
 	await fireEvent.update(view.getByPlaceholderText('https://'), 'https://example.org/subs.ass');
-	const rights = view.getByRole('checkbox') as HTMLInputElement;
 	const submit = view.container.querySelector<HTMLButtonElement>('button[type="submit"]')!;
-	await fireEvent.click(rights);
 	await fireEvent.update(view.container.querySelector('textarea')!, 'Updated timing');
-	expect(rights.checked).toBe(true);
 	expect(submit.disabled).toBe(false);
 	await fireEvent.click(view.getByText(labels.video));
 	await fireEvent.update(view.getByPlaceholderText('1080p MP4'), '1080p');
 	await fireEvent.update(view.getByPlaceholderText('https://'), 'https://example.org/episode.mp4');
-	expect(rights.checked).toBe(false);
-	expect(submit.disabled).toBe(true);
-	await fireEvent.click(rights);
+	expect(view.queryByRole('checkbox')).toBeNull();
 	expect(submit.disabled).toBe(false);
 	await fireEvent.click(view.getByText(labels.file));
 	expect(view.getByDisplayValue('Updated timing')).toBeTruthy();
-	expect(rights.checked).toBe(false);
-	expect(submit.disabled).toBe(true);
+	expect(view.getByText(labels.publishHint)).toBeTruthy();
 	expect(write).not.toHaveBeenCalled();
 });
 
@@ -381,7 +361,7 @@ test('new file and video editions share the initial selection but keep their own
 	const view = openPage({ workId: row.work.id });
 	const language = await view.findByPlaceholderText('ZH / JA');
 	const link = view.getByPlaceholderText('https://');
-	const picker = view.getByRole('combobox') as HTMLSelectElement;
+	const picker = view.getByRole('combobox', { name: labels.episode }) as HTMLSelectElement;
 	await fireEvent.update(language, 'ZH');
 	await fireEvent.update(picker, '3');
 	await fireEvent.update(link, 'https://example.org/3.ass');
@@ -399,7 +379,6 @@ test('new file and video editions share the initial selection but keep their own
 	await fireEvent.click(view.getByText(labels.video));
 	expect(picker.value).toBe('0');
 	expect(view.getByDisplayValue('JA')).toBeTruthy();
-	await fireEvent.click(view.getByRole('checkbox'));
 	write.mockResolvedValueOnce({ id: row.id });
 	await fireEvent.submit(view.container.querySelector('form')!);
 	expect(write.mock.calls[0][1]).toMatchObject({ format: 'Video/Hardsub', episode: 0, language: 'JA', url: 'https://example.org/batch.mp4' });
@@ -458,31 +437,27 @@ test('the subtitle manager filters other publishers while public details remain 
 test('new releases retain the requested episode and reject invalid links before both writes', async () => {
 	const view = openPage({ workId: row.work.id, selected: '3' });
 	await fireEvent.update(await view.findByPlaceholderText('ZH / JA'), 'ZH');
-	const episodes = view.getByRole('combobox') as HTMLSelectElement;
+	const episodes = view.getByRole('combobox', { name: labels.episode }) as HTMLSelectElement;
 	expect(episodes.value).toBe('3');
 	const input = view.getByPlaceholderText('https://');
-	const rights = view.getByRole('checkbox') as HTMLInputElement;
 	const draft = view.getByText(labels.save) as HTMLButtonElement;
 	expect(draft.disabled).toBe(false);
 	for (const link of ['http://example.org', 'https://localhost', 'https://u:p@example.org', 'https://']) {
 		await fireEvent.update(input, link);
 		expect(view.getByText(labels.invalidLink)).toBeTruthy();
 		expect(draft.disabled).toBe(true);
-		await fireEvent.click(rights);
 		await fireEvent.submit(view.container.querySelector('form')!);
 	}
 	expect(write).not.toHaveBeenCalled();
 	await fireEvent.update(input, 'https://example.org/3.ass');
-	expect(rights.checked).toBe(false);
 	expect(draft.disabled).toBe(false);
-	await fireEvent.click(rights);
 	await fireEvent.update(episodes, '4');
-	expect(rights.checked).toBe(false);
+	expect(episodes.value).toBe('4');
 });
 
 test('unknown totals allow episode 101 without mapping it to the first episode', async () => {
 	const view = openPage({ workId: row.work.id, selected: '101' }, { ...row, work: { ...row.work, total: 0 } });
-	expect((await view.findByRole('combobox') as HTMLSelectElement).value).toBe('101');
+	expect((await view.findByRole('combobox', { name: labels.episode }) as HTMLSelectElement).value).toBe('101');
 });
 
 test.each(['5', '-1', '3.1', ''])('a bad release episode %s never opens an editor at episode one', async selected => {
@@ -493,7 +468,7 @@ test.each(['5', '-1', '3.1', ''])('a bad release episode %s never opens an edito
 
 test('a different active publisher cannot submit an open edition or its draft', async () => {
 	const view = openPage({ editionId: row.id, selected: '3' }, { ...row, state: 'draft' });
-	await fireEvent.click(await view.findByRole('checkbox'));
+	await view.findByDisplayValue('https://example.org/3');
 	stored.id = 'another';
 	await fireEvent.submit(view.container.querySelector('form')!);
 	await fireEvent.click(view.getByText(labels.save));
@@ -596,4 +571,78 @@ test('retry after a failed resume refresh replaces stale editions from the first
 	await view.findByText(labels.empty);
 	expect(view.queryByRole('link')).toBeNull();
 	expect(api).toHaveBeenLastCalledWith('works/subtitles', expect.objectContaining({ offset: 0 }), undefined, expect.any(AbortSignal));
+});
+
+test.each([['anime', 1], ['film', 0], ['film', 1]])('standalone %s total %i omits the episode and uses one share per edition', async (category, total) => {
+	const work = { ...row.work, category, total };
+	const view = openPage({ workId: work.id }, { ...row, work });
+	await fireEvent.update(await view.findByPlaceholderText('ZH / JA'), 'ZH');
+	expect(view.queryByRole('combobox', { name: labels.episode })).toBeNull();
+	expect(view.queryByText(labels.episode)).toBeNull();
+	const link = view.getByPlaceholderText('https://') as HTMLInputElement;
+	const paste = async (text: string) => fireEvent.paste(link, { clipboardData: { getData: () => text } });
+	await fireEvent.update(view.getByLabelText(labels.accessCode), 'first');
+	await fireEvent.update(view.getByRole('combobox', { name: labels.format }), 'SUP');
+	await fireEvent.update(link, 'https://example.org/first');
+	await fireEvent.blur(link);
+	expect(view.getByDisplayValue('first')).toBeTruthy();
+	await fireEvent.update(link, 'https://example.org/second');
+	expect(view.queryByDisplayValue('first')).toBeNull();
+	await paste('通过网盘分享的文件：一部电影\n链接：https://pan.baidu.com/s/123?foo=1 提取码：aQ31\n来自网盘');
+	expect(link.value).toBe('https://pan.baidu.com/s/123?foo=1');
+	expect(view.getByDisplayValue('aQ31')).toBeTruthy();
+	await paste('https://example.org/foo https://example.org/bar');
+	expect(view.getByText(labels.pasteOne)).toBeTruthy();
+	await fireEvent.submit(view.container.querySelector('form')!);
+	expect(write).not.toHaveBeenCalled();
+	await paste('https://example.org/movie.sup');
+	expect(view.queryByDisplayValue('aQ31')).toBeNull();
+	await fireEvent.update(view.getByLabelText(labels.accessCode), 'new_4');
+	write.mockResolvedValueOnce({ id: row.id });
+	await fireEvent.submit(view.container.querySelector('form')!);
+	expect(write.mock.calls[0][1]).toMatchObject({ episode: 1, url: 'https://example.org/movie.sup', accessCode: 'new_4', format: 'SUP' });
+	expect(write.mock.calls[0][1]).not.toHaveProperty('confirmed');
+});
+
+test('share parser keeps the original URL, ignores login credentials and avoids guessing a password on unknown hosts', () => {
+	expect(parseSubtitleShare('https://pan.baidu.com/s/a?pwd=2ABC')).toEqual({ link: 'https://pan.baidu.com/s/a?pwd=2ABC', accessCode: '2ABC' });
+	expect(parseSubtitleShare('链接：https://pan.quark.cn/s/a 密码：k32T')).toMatchObject({ accessCode: 'k32T' });
+	expect(parseSubtitleShare('链接 https://example.org/a 账号密码：abcdef')).toMatchObject({ accessCode: '' });
+	expect(parseSubtitleShare('https://user:pass@example.org/path')).toBeNull();
+	for (const link of ['https://example.org/字幕【简中】.sup', 'https://example.org/go?next=https://example.net/s', 'https://example.org/test(1).sup']) {
+		expect(parseSubtitleShare(link)).toEqual({ link, accessCode: '' });
+	}
+	expect(parseSubtitleShare('https://pan.baidu.com/s/abc,提取码:1234')).toEqual({ link: 'https://pan.baidu.com/s/abc', accessCode: '1234' });
+	expect(parseSubtitleShare('链接：【https://example.org/字幕【简中】.sup】 提取码：A2c4')).toEqual({ link: 'https://example.org/字幕【简中】.sup', accessCode: 'A2c4' });
+	expect(parseSubtitleShare('https://a.com，https://b.com')).toBe('multiple');
+	expect(parseSubtitleShare('https://example.org/path 提取码：' + 'a'.repeat(33))).toMatchObject({ accessCode: '' });
+});
+
+test('episode codes stay on the detail and never enter a community share', async () => {
+	const entries = row.entries.map(item => ({ ...item, accessCode: 'code' + item.episode }));
+	const view = openPage({ subtitleId: row.id }, { ...row, entries });
+	await view.findByText('code3');
+	await fireEvent.click(view.getByText(labels.batch));
+	expect(view.queryByText('code3')).toBeNull();
+	expect(view.getByText('code0')).toBeTruthy();
+	await fireEvent.click(view.getByText(labels.share));
+	await waitFor(() => expect(post).toHaveBeenCalledOnce());
+	expect(post.mock.calls[0][0].initialText).not.toContain('code0');
+});
+
+test('a legacy numbered film entry stays selectable after switching to the batch', async () => {
+	const work = { ...row.work, category: 'film', total: 0 };
+	const view = openPage({ editionId: row.id }, { ...row, work, entries: [row.entries[0]] });
+	await view.findByDisplayValue('https://example.org/3');
+	await fireEvent.update(view.getByRole('combobox', { name: labels.episode }), '0');
+	await fireEvent.update(view.getByRole('combobox', { name: labels.episode }), '3');
+	expect(view.getByDisplayValue('https://example.org/3')).toBeTruthy();
+});
+
+test('a legacy custom file format survives opening and saving its draft', async () => {
+	const view = openPage({ editionId: row.id }, { ...row, format: 'IDX+SUB', state: 'draft' });
+	await view.findByDisplayValue('IDX+SUB');
+	write.mockResolvedValueOnce({ id: row.id });
+	await fireEvent.click(view.getByText(labels.save));
+	expect(write.mock.calls[0][1]).toMatchObject({ state: 'draft', format: 'IDX+SUB' });
 });
