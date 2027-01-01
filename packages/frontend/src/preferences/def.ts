@@ -189,6 +189,14 @@ export const PREF_DEF = definePreferences({
 	collapseRenotes: {
 		default: true,
 	},
+	homeDefaultFeed: {
+		default: 'local' as 'local' | 'home',
+		accountDependent: true,
+	},
+	homeFirstFeed: {
+		default: 'local' as 'local' | 'home',
+		accountDependent: true,
+	},
 	communityDesktopNavigation: {
 		default: true,
 	},

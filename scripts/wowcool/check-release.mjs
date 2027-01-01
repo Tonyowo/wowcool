@@ -11,10 +11,16 @@ import { wowcoolVersion } from './version.mjs';
 
 const read = file => readFileSync(file, 'utf8');
 const timeline = read('packages/frontend/src/pages/timeline.vue');
-const tabs = timeline.split('const communityTabs = computed(() => {')[1].split('return tabs;')[0];
+const tabs = timeline.split('const communityTabs = computed(() => {')[1].split('\n});')[0];
 assert.deepEqual([...tabs.matchAll(/key: '([^']+)'/g)].map(m => m[1]), ['local', 'home']);
 assert.equal(tabs.match(/tabs\.push/g)?.length, 2);
-assert(timeline.includes("if (communityHome.value) return isAvailableBasicTimeline('local') ? 'local' : 'home'"));
+assert(timeline.includes('if (communityHome.value) return defaultFeed.value;'));
+assert(timeline.includes("prefer.r.homeDefaultFeed.value === 'home' || !isAvailableBasicTimeline('local') ? 'home' : 'local'"));
+assert(tabs.includes("prefer.r.homeFirstFeed.value === 'home' ? tabs.reverse() : tabs"));
+const preferences = read('packages/frontend/src/preferences/def.ts');
+for (const key of ['homeDefaultFeed', 'homeFirstFeed']) {
+	assert(preferences.includes(key + ": {\n\t\tdefault: 'local'"));
+}
 assert(timeline.includes('if (communityHome.value) return sidebarSearch.value ? [] : [search];'));
 assert(!timeline.includes('ti-adjustments-horizontal'));
 assert(!read('packages/frontend/src/ui/_common_/navbar.vue').includes('communitySidebarSearch'));
@@ -39,7 +45,7 @@ for (const [lang, [local, home]] of Object.entries(labels)) {
 	const marker = 'key:`local`,title:"' + local + '"';
 	const pos = js.indexOf(marker);
 	assert(pos > 0, lang);
-	const group = js.slice(js.lastIndexOf('=[]', pos), pos + 260).match(/^=\[\].*?,[\w$]+\}\),/)?.[0] ?? '';
+	const group = js.slice(js.lastIndexOf('=[]', pos), pos + 260).match(/^=\[\].*?\.homeFirstFeed\.value===`home`\?[\w$]+\.reverse\(\):[\w$]+\}\),/)?.[0] ?? '';
 	assert(group.length > 0 && group.length < 260 && group.includes('key:`home`,title:"' + home + '"'), lang);
 	assert.deepEqual([...group.matchAll(/key:`([^`]+)`/g)].map(m => m[1]), ['local', 'home']);
 	if (lang === 'zh-CN') for (const label of ['公开测试中，功能未完善', '新用户注册', '社区新帖']) assert(js.includes(label), label);

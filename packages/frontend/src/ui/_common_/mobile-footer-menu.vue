@@ -71,7 +71,7 @@ function publish(event: MouseEvent) {
 
 function goHome() {
 	// Re-tapping the active plaza should scroll up even after switching tabs.
-	if (mainRouter.getCurrentFullPath() === '/#local') mainRouter.push('/', { hash: 'local' });
+	if (mainRouter.getCurrentFullPath() === '/#local' && prefer.r.homeDefaultFeed.value !== 'home') mainRouter.push('/', { hash: 'local' });
 	else mainRouter.push('/');
 }
 

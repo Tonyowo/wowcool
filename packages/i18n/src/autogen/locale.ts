@@ -18803,6 +18803,18 @@ export interface Locale extends ILocale {
          */
         "gestures": string;
         /**
+         * 最初に開くタブ
+         */
+        "homeDefaultFeed": string;
+        /**
+         * タブの並び順
+         */
+        "homeTabOrder": string;
+        /**
+         * ホームでタブを切り替えても、最初に開くタブは変わりません。
+         */
+        "homeTabHint": string;
+        /**
          * デスクトップ表示
          */
         "desktopLayout": string;

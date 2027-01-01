@@ -122,11 +122,13 @@ const tlComponent = useTemplateRef('tlComponent');
 type TimelinePageSrc = BasicTimelineType | `list:${string}`;
 
 const srcWhenNotSignin = ref<'local' | 'global'>(isAvailableBasicTimeline('local') ? 'local' : 'global');
+// The last timeline visited in the classic UI is not a home preference.
+const defaultFeed = computed(() => prefer.r.homeDefaultFeed.value === 'home' || !isAvailableBasicTimeline('local') ? 'home' : 'local');
 const src = computed<TimelinePageSrc>({
 	get: () => {
 		const feed = props.initialFeed;
 		if ((feed === 'home' || feed === 'local') && isAvailableBasicTimeline(feed)) return feed;
-		if (communityHome.value) return isAvailableBasicTimeline('local') ? 'local' : 'home';
+		if (communityHome.value) return defaultFeed.value;
 		const saved = $i ? store.r.tl.value.src : srcWhenNotSignin.value;
 		return resolveTimelineSource(saved);
 	},
@@ -205,12 +207,12 @@ const discussionLinks = computed(() => new Map(continuation.value
 const selected = computed<TimelinePageSrc>({
 	get: () => src.value,
 	set: value => {
-		src.value = value;
+		if (!communityHome.value) src.value = value;
 		const path = router.currentRoute.value.path;
 		if (path === '/' || path === '/timeline') {
-			// RouterView caches by full URL. Reuse the initial plaza and its live
-			// stream instead of opening a second one under /#local.
-			const hash = value === 'home' || (value === 'local' && !communityHome.value) ? value : undefined;
+			// Keep the default feed at the bare URL so returning reuses its cached stream.
+			const feed = value === 'home' || value === 'local' ? value : undefined;
+			const hash = communityHome.value && feed === defaultFeed.value ? undefined : feed;
 			router.replace(path, { hash });
 		}
 	},
@@ -456,7 +458,7 @@ const communityTabs = computed(() => {
 	const tabs: Tab[] = [];
 	if (isAvailableBasicTimeline('local')) tabs.push({ key: 'local', title: i18n.ts._community.local });
 	if (isAvailableBasicTimeline('home')) tabs.push({ key: 'home', title: i18n.ts._community.following });
-	return tabs;
+	return prefer.r.homeFirstFeed.value === 'home' ? tabs.reverse() : tabs;
 });
 
 const headerTabsWhenNotLogin = computed(() => [...availableBasicTimelines().map(tl => ({

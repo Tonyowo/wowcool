@@ -5,6 +5,30 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <SearchMarker :class="ui.organized" path="/settings/navbar" :label="i18n.ts._simpleSettings.layout" icon="ti ti-layout-sidebar" :keywords="['navbar', 'menu', 'sidebar']">
+	<section v-if="canChooseFeed">
+		<h2 :class="ui.sectionTitle"><i class="ti ti-home" aria-hidden="true"></i>{{ i18n.ts._community.home }}</h2>
+		<SearchMarker :keywords="['home', 'timeline', 'following', 'plaza']">
+			<MkPreferenceContainer k="homeDefaultFeed" :menuLabel="labels.homeDefaultFeed">
+				<label :class="ui.choice"><SearchLabel>{{ i18n.ts._communityPreferences.homeDefaultFeed }}</SearchLabel>
+					<select v-model="homeDefaultFeed" :aria-label="labels.homeDefaultFeed">
+						<option value="local">{{ i18n.ts._community.local }}</option>
+						<option value="home">{{ i18n.ts._community.following }}</option>
+					</select>
+				</label>
+			</MkPreferenceContainer>
+		</SearchMarker>
+		<SearchMarker :keywords="['home', 'tabs', 'order']">
+			<MkPreferenceContainer k="homeFirstFeed" :menuLabel="labels.homeTabOrder">
+				<label :class="ui.choice"><SearchLabel>{{ i18n.ts._communityPreferences.homeTabOrder }}</SearchLabel>
+					<select v-model="homeFirstFeed" :aria-label="labels.homeTabOrder">
+						<option value="local">{{ i18n.ts._community.local }} → {{ i18n.ts._community.following }}</option>
+						<option value="home">{{ i18n.ts._community.following }} → {{ i18n.ts._community.local }}</option>
+					</select>
+				</label>
+			</MkPreferenceContainer>
+		</SearchMarker>
+		<p :class="ui.hint">{{ labels.homeTabHint }}</p>
+	</section>
 	<template v-for="layout in desktop ? ['desktop', 'mobile'] : ['mobile', 'desktop']" :key="layout">
 		<details v-if="layout === 'mobile'" v-reveal-search :class="ui.details" :open="!desktop">
 			<summary><span :class="ui.sectionTitle"><i class="ti ti-device-mobile" aria-hidden="true"></i>{{ labels.gestures }}</span></summary>
@@ -116,6 +140,7 @@ import MkDraggable from '@/components/MkDraggable.vue';
 import * as os from '@/os.js';
 import { navbarItemDef } from '@/navbar.js';
 import { store } from '@/store.js';
+import { isAvailableBasicTimeline } from '@/timelines.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { prefer } from '@/preferences.js';
@@ -134,6 +159,11 @@ onUnmounted(() => desktopQuery.removeEventListener('change', updateLayout));
 const openWidgets = inject<(() => void) | null>('openCommunityWidgets', null);
 const vRevealSearch = useRevealSearch();
 const labels = i18n.ts._communityPreferences;
+
+const communityHome = inject('communityHome', ref(false));
+const canChooseFeed = computed(() => communityHome.value && isAvailableBasicTimeline('home') && isAvailableBasicTimeline('local'));
+const homeDefaultFeed = prefer.model('homeDefaultFeed');
+const homeFirstFeed = prefer.model('homeFirstFeed');
 
 const enableHorizontalSwipe = prefer.model('enableHorizontalSwipe');
 const enablePullToRefresh = prefer.model('enablePullToRefresh');
