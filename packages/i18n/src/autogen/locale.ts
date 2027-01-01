@@ -11798,6 +11798,10 @@ export interface Locale extends ILocale {
          */
         "retryPage": string;
         /**
+         * 更新できなかったため、前回のデータを表示しています。
+         */
+        "staleSnapshot": string;
+        /**
          * 完了しました
          */
         "ok": string;
@@ -17575,7 +17579,7 @@ export interface Locale extends ILocale {
          */
         "error": string;
         /**
-         * プロフィールの「アカウントの状態と異議申し立て」で詳細をご確認ください。
+         * 設定の「アカウントの状態と異議申し立て」で詳細をご確認ください。
          */
         "restricted": string;
         /**
@@ -19288,6 +19292,10 @@ export interface Locale extends ILocale {
          * 最新の設定を使う
          */
         "useLatest": string;
+        /**
+         * 自分の編集を残す
+         */
+        "keepDraft": string;
         /**
          * 別の端末でプライバシー設定が変更されたため保存できませんでした。最新の設定を確認してください。
          */
@@ -22724,6 +22732,10 @@ export interface Locale extends ILocale {
          * 自分の投稿
          */
         "topicMine": string;
+        /**
+         * 自分の投稿を検索
+         */
+        "searchMine": string;
         /**
          * この話題の購読を解除しますか？
          */

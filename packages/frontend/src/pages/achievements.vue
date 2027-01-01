@@ -14,25 +14,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkError v-if="failed" @retry="load"/>
 		<MkLoading v-else-if="!account"/>
 		<template v-else>
-			<section class="_panel" :class="[$style.panel, $style.hero]">
-				<div :class="$style.identity">
-					<MkAvatar :user="account" :class="$style.avatar"/>
-					<div class="_nowrap"><strong><MkUserName :user="account"/></strong><small>@{{ account.username }}</small></div>
-				</div>
-				<div :class="$style.stats">
-					<button class="_button" @click="tab = 'display'"><b>{{ worn.length }}/3</b>{{ h.wearing }}</button>
-					<button class="_button" @click="tab = 'achievements'"><b>{{ account.achievements.length }}</b>{{ i18n.ts.achievements }}</button>
-				</div>
-			</section>
 			<div :class="feed.tabs" role="group" :aria-label="h.title">
-				<button v-for="key in tabs" :key="key" class="_button" :aria-pressed="tab === key" @click="tab = key">{{ labels[key] }}</button>
+				<button v-for="key in tabs" :key="key" class="_button" :aria-label="labels[key]" :aria-describedby="key === 'summary' ? undefined : countId + key" :aria-pressed="tab === key" @click="tab = key">
+					{{ labels[key] }}
+					<span v-if="key !== 'summary'" :id="countId + key">{{ key === 'display' ? worn.length + '/3' : earned.length }}</span>
+				</button>
 			</div>
-			<section v-if="tab !== 'achievements'" class="_panel" :class="$style.panel">
-				<header>
-					<h2>{{ h.wearing }} · {{ worn.length }}/3</h2>
-					<button v-if="tab === 'summary'" class="_textButton" @click="tab = 'display'">{{ h.manage }} <i class="ti ti-chevron-right" aria-hidden="true"></i></button>
-					<MkA v-else :to="userPage($i)" class="_link">{{ i18n.ts._community.myPage }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
-				</header>
+			<section v-if="tab === 'display' || (tab === 'summary' && (worn.length || !earned.length))" class="_panel" :class="$style.panel">
+				<h2>{{ h.wearing }}</h2>
 				<div v-if="worn.length" :class="$style.shelf">
 					<div v-for="(item, index) in worn" :key="item.name">
 						<img :src="ACHIEVEMENT_BADGES[item.name].img" alt=""/>
@@ -63,7 +52,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</section>
 			<template v-if="tab === 'summary'">
 				<section v-if="recent.length" class="_panel" :class="$style.panel">
-					<header><h2>{{ h.recent }}</h2><button class="_textButton" @click="tab = 'achievements'">{{ i18n.ts.all }} <i class="ti ti-chevron-right" aria-hidden="true"></i></button></header>
+					<h2>{{ h.recent }}</h2>
 					<div v-for="item in recent" :key="item.name" :class="$style.row">
 						<img :src="ACHIEVEMENT_BADGES[item.name].img" alt=""/>
 						<div :class="$style.copy">
@@ -93,7 +82,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref, shallowRef } from 'vue';
+import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref, shallowRef, useId } from 'vue';
 import type { entities } from 'misskey-js';
 import { userPage } from '@@/js/user.js';
 import MkProfileHeader from '@/components/MkProfileHeader.vue';
@@ -111,6 +100,7 @@ const props = defineProps<{ initialTab?: string }>();
 const $i = ensureSignin();
 const h = i18n.ts._honors;
 const titles = i18n.ts._achievements._types;
+const countId = useId() + '-count-';
 const tabs = ['summary', 'achievements', 'display'] as const;
 const labels = { summary: h.summary, display: h.manage, achievements: i18n.ts.achievements };
 const tab = ref<typeof tabs[number]>(props.initialTab === 'display' ? 'display' : 'summary');
@@ -234,33 +224,10 @@ definePage(() => ({ title: h.title, icon: 'ti ti-medal' }));
 .panel {
 	padding: clamp(16px, 3vw, 22px);
 	overflow-wrap: anywhere;
-	header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 	h2 { font-size: 1.05rem; margin: 0; }
 	small { display: block; line-height: 1.55; margin-top: 5px; }
 	button { min-height: 42px; }
 	button:disabled { opacity: .45; }
-}
-.hero {
-	display: flex;
-	justify-content: space-between;
-	align-items: center;
-	gap: 14px;
-	flex-wrap: wrap;
-	background: linear-gradient(115deg, var(--MI_THEME-accentedBg), transparent), var(--MI_THEME-panel);
-}
-.identity {
-	display: flex;
-	align-items: center;
-	gap: 12px;
-	min-width: 0;
-	flex: 1 1 140px;
-}
-.avatar { width: 54px; height: 54px; flex: none; }
-.stats {
-	display: flex;
-	gap: 18px;
-	font-size: .88rem;
-	b { display: block; font-size: 1.3rem; color: var(--MI_THEME-accent); }
 }
 .shelf {
 	display: grid;

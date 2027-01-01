@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <PageWithHeader :actions="headerActions">
-	<div class="_spacer" style="--MI_SPACER-w: 900px;">
+	<div ref="listRoot" class="_spacer" style="--MI_SPACER-w: 900px;">
 		<div class="_gaps">
 			<div :class="$style.toolbar">
 				<MkInput v-model="searchUsername" type="search" :ariaLabel="i18n.ts.username" :placeholder="i18n.ts._communityPanel.usernameHint" autocapitalize="off" :spellcheck="false">
@@ -42,7 +42,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<template #empty><MkResult type="empty" :text="i18n.ts.noUsers"/></template>
 				<template #default="{items}">
 					<div :class="$style.users">
-						<MkA v-for="user in items" :key="user.id" :class="$style.user" :to="`/admin/user/${user.id}`">
+						<MkA v-for="(user, index) in items" :key="user.id" :data-scroll-anchor="index" :class="$style.user" :to="`/admin/user/${user.id}`">
 							<MkUserCardMini :user="user" :withChart="false"/>
 						</MkA>
 					</div>
@@ -54,7 +54,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, markRaw, ref, watch, watchEffect } from 'vue';
+import { computed, markRaw, ref, useTemplateRef, watch, watchEffect } from 'vue';
 import { defaultMemoryStorage } from '@/memory-storage';
 import { host } from '@@/js/config.js';
 import MkInput from '@/components/MkInput.vue';
@@ -65,6 +65,7 @@ import { parseUserFilter } from './user-filter.js';
 import { iAmAdmin } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
+import { useReadingPosition } from '@/composables/use-reading-position.js';
 import { useMkSelect } from '@/composables/use-mkselect.js';
 import MkUserCardMini from '@/components/MkUserCardMini.vue';
 import { Paginator } from '@/utility/paginator.js';
@@ -155,24 +156,45 @@ const paginator = markRaw(new Paginator('admin/show-users', {
 	offsetMode: true,
 }));
 
+// Do not put account names, hosts or user IDs into browser history.
+const listRoot = useTemplateRef('listRoot');
+useReadingPosition(listRoot, () => {
+	const { sort, state, origin, username, hostname } = appliedQuery.value;
+	if (username || hostname || expanded.value) return undefined;
+	return JSON.stringify(['admin-users', sort, state, origin]);
+}, () => {
+	if (paginator.canFetchOlder.value && !paginator.fetching.value && !paginator.fetchingOlder.value && !paginator.fetchOlderFailed.value) return paginator.fetchOlder();
+	return undefined;
+});
+
+let adding = false;
+
 async function addUser() {
+	if (adding || !iAmAdmin) return;
+	adding = true;
+	try {
+		await promptForUser();
+	} finally {
+		adding = false;
+	}
+}
+
+async function promptForUser() {
 	const { canceled: canceled1, result: username } = await os.inputText({
 		title: i18n.ts.username,
+		minLength: 1,
 	});
-	if (canceled1 || username == null) return;
+	if (canceled1 || !username.trim()) return;
 
 	const { canceled: canceled2, result: password } = await os.inputText({
 		title: i18n.ts.password,
 		type: 'password',
+		minLength: 1,
 	});
-	if (canceled2 || password == null) return;
+	if (canceled2 || !password) return;
 
-	os.apiWithDialog('admin/accounts/create', {
-		username: username,
-		password: password,
-	}).then(res => {
-		paginator.reload();
-	});
+	await os.apiWithDialog('admin/accounts/create', { username: username.trim(), password });
+	paginator.reload();
 }
 
 function resetQuery() {

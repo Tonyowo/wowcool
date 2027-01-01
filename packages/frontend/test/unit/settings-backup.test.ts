@@ -499,3 +499,15 @@ test('a legacy backup cannot import another device’s pending writes or disable
 	} });
 	expect(preferences.animation[0][2]).toHaveProperty('pendingSync');
 });
+
+test('an empty cloud backup list stays mounted but read-only while checking again', async () => {
+	const pending = Promise.withResolvers<string[]>();
+	api.mockResolvedValueOnce([]).mockReturnValueOnce(pending.promise);
+	const page = openPanel();
+	const button = await page.findByText(i18n.ts._communityPreferences.backupNow);
+	window.dispatchEvent(new Event('online'));
+	await waitFor(() => expect(button.closest('button')?.disabled).toBe(true));
+	expect(button.isConnected).toBe(true);
+	pending.resolve([]);
+	await waitFor(() => expect(button.closest('button')?.disabled).toBe(false));
+});

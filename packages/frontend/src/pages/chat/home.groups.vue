@@ -7,12 +7,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 <div class="_gaps">
 	<div v-if="!focusTarget" :class="$style.groupActions">
 		<button class="_button" :aria-label="labels.backToChats" :title="labels.backToChats" @click="emit('back')"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
-		<div :class="$style.destinations">
+		<div v-if="canManageGroups" :class="$style.destinations">
 			<button class="_button" :aria-pressed="!showDiscover" @click="emit('focus', null)">{{ labels.groupHub }}</button>
-			<button v-if="canManageGroups" class="_button" :aria-pressed="showDiscover" @click="emit('focus', 'discover')">{{ i18n.ts._community.publicRooms }}</button>
+			<button class="_button" :aria-pressed="showDiscover" @click="emit('focus', 'discover')">{{ i18n.ts._community.publicRooms }}</button>
 		</div>
-		<button v-if="canManageGroups && !showDiscover" class="_button" :title="i18n.ts._community.newGroup" :aria-label="i18n.ts._community.newGroup" @click="createRoom"><i class="ti ti-users-plus" aria-hidden="true"></i></button>
-		<button v-if="canManageGroups && !showDiscover" class="_button" :title="i18n.ts._community.joinLink" :aria-label="i18n.ts._community.joinLink" @click="joinByLink"><i class="ti ti-link" aria-hidden="true"></i></button>
+		<strong v-else>{{ labels.groupHub }}</strong>
+		<button v-if="showDirectoryActions" type="button" class="_button" :title="i18n.ts._community.newGroup" :aria-label="i18n.ts._community.newGroup" @click="openGroupDialog($event, createRoom)"><i class="ti ti-users-plus" aria-hidden="true"></i></button>
+		<button v-if="showDirectoryActions" type="button" class="_button" :title="i18n.ts._community.joinLink" :aria-label="i18n.ts._community.joinLink" @click="openGroupDialog($event, joinByLink)"><i class="ti ti-link" aria-hidden="true"></i></button>
 	</div>
 	<MkInfo v-if="!canManageGroups">{{ i18n.ts._chat.chatIsReadOnlyForThisAccountOrServer }}</MkInfo>
 
@@ -162,8 +163,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div v-if="filteredRooms.length > 0" :class="$style.rooms">
 			<XRoom v-for="room in filteredRooms" :key="room.id" inDirectory :room="room"/>
 		</div>
-		<MkResult v-else-if="!fetching && !fetchError && !hasMore" type="empty" emptyIcon="ti-users-group" :text="i18n.ts._groupChat.noGroups"/>
-		<MkLoading v-if="fetching"/>
+		<MkResult v-else-if="emptyDirectory" type="empty" emptyIcon="ti-users-group" :text="i18n.ts._groupChat.noGroups">
+			<div v-if="canManageGroups" :class="$style.emptyActions">
+				<button type="button" class="_button" @click="openGroupDialog($event, createRoom)"><i class="ti ti-users-plus" aria-hidden="true"></i> {{ i18n.ts._community.newGroup }}</button>
+				<button type="button" class="_button" @click="openGroupDialog($event, joinByLink)"><i class="ti ti-link" aria-hidden="true"></i> {{ i18n.ts._community.joinLink }}</button>
+			</div>
+		</MkResult>
+		<MkLoading v-if="fetching && !emptyDirectory"/>
 	</section>
 	<MkButton v-if="hasMore && (!showDiscover || submittedQuery) && !fetchError" rounded :disabled="fetching" @click="fetchAll(true)">{{ i18n.ts.loadMore }}</MkButton>
 </div>
@@ -293,6 +299,8 @@ function isManaged(room: Misskey.entities.ChatRoom) {
 	return room.myRole === 'owner' || room.myRole === 'admin';
 }
 
+const emptyDirectory = computed(() => loaded.value && !fetchError.value && !hasMore.value && !allRooms.value.length);
+const showDirectoryActions = computed(() => canManageGroups.value && !showDiscover.value && !emptyDirectory.value && loaded.value);
 const showRoleFilters = computed(() => hasMore.value || (allRooms.value.length > 5 && allRooms.value.some(isManaged) && allRooms.value.some(room => !isManaged(room))));
 watch(showRoleFilters, visible => {
 	if (!visible) roomFilter.value = 'all';
@@ -384,6 +392,7 @@ function refresh() {
 async function fetchAll(append = false) {
 	const id = ++revision;
 	fetching.value = true;
+	if (fetchError.value) loaded.value = false;
 	fetchError.value = false;
 	try {
 		if (props.focusTarget === 'invitations') {
@@ -422,6 +431,19 @@ async function fetchAll(append = false) {
 	}
 }
 
+let dialogOpen = false;
+
+async function openGroupDialog(event: MouseEvent, action: () => Promise<void>) {
+	if (dialogOpen || !active || !canManageGroups.value) return;
+	dialogOpen = true;
+	try {
+		if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus({ preventScroll: true });
+		await action();
+	} finally {
+		dialogOpen = false;
+	}
+}
+
 async function createRoom() {
 	const { canceled, result } = await os.form(i18n.ts._groupChat.create, {
 		name: {
@@ -437,7 +459,7 @@ async function createRoom() {
 			multiline: true,
 		},
 	});
-	if (canceled) return;
+	if (canceled || !active || !canManageGroups.value) return;
 
 	const name = result.name.trim();
 	if (name.length === 0) {
@@ -452,6 +474,7 @@ async function createRoom() {
 		name,
 		description: result.description?.trim() || undefined,
 	});
+	if (!active) return;
 
 	router.push('/chat/room/:roomId', {
 		params: {
@@ -590,11 +613,13 @@ async function joinByLink() {
 	const { canceled, result } = await os.inputText({
 		title: i18n.ts._groupChat.joinLink,
 		text: i18n.ts._groupChat.paste,
+		type: 'url',
+		minLength: 1,
 	});
-	if (canceled || !result) return;
+	if (canceled || !result || !active || !canManageGroups.value) return;
 
 	try {
-		const parsed = parseRoomLink(result, url);
+		const parsed = parseRoomLink(result.trim(), url);
 		if (!parsed) throw new Error('invalid invite link');
 		router.push('/chat/room/:roomId', {
 			params: { roomId: parsed.roomId },
@@ -708,6 +733,22 @@ useGlobalEvent('chatRoomCollectionsInvalidated', (payload) => {
 </script>
 
 <style lang="scss" module>
+.emptyActions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 8px;
+
+	button {
+		min-height: 44px;
+		padding: 6px 14px;
+		border-radius: 22px;
+		background: var(--MI_THEME-accentedBg);
+		color: var(--MI_THEME-accent);
+		overflow-wrap: anywhere;
+	}
+}
+
 .groupActions {
 	display: flex;
 	align-items: center;

@@ -10,12 +10,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<strong>{{ i18n.ts._communityGuide.stats }}</strong>
 			<small>{{ i18n.ts._communityPanel.localTotals }}</small>
 		</div>
-		<button type="button" class="_button" :aria-label="i18n.ts.reload" :title="i18n.ts.reload" :aria-disabled="loading || loadingTotals" @click="refresh">
+		<button type="button" class="_button" :aria-label="i18n.ts.reload" :title="i18n.ts.reload" :aria-disabled="loading || loadingTotals" @click="refresh()">
 			<MkLoading v-if="loading || loadingTotals" inline em aria-hidden="true"/>
 			<i v-else class="ti ti-refresh" aria-hidden="true"></i>
 		</button>
 		<span :class="$style.status" role="status">{{ refreshStatus }}</span>
 	</header>
+	<small v-if="(totalsInterrupted && totals) || (interrupted && week)" role="alert">{{ i18n.ts._viewFeedback.staleSnapshot }}</small>
 	<dl :class="$style.totals" :aria-busy="loadingTotals">
 		<div>
 			<dt><i class="ti ti-users" aria-hidden="true"></i>{{ i18n.ts._charts.usersTotal }}</dt>
@@ -35,7 +36,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<MkA class="_link" to="/admin/community-pulse">{{ labels.title }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 	</div>
-	<MkError v-if="failed" @retry="load(true)"/>
+	<MkError v-if="failed && !week" @retry="load(true)"/>
 	<MkLoading v-else-if="week === undefined || (loading && !week)"/>
 	<small v-else-if="!week" role="status">{{ i18n.ts.nothing }}</small>
 	<template v-else>
@@ -53,6 +54,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { computed, onMounted, ref, shallowRef } from 'vue';
 import { loadPulse } from './load-pulse.js';
+import { isInterruptedRead, useRetryRead } from './retry-read.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { metric } from '@/utility/community-comparison.js';
 import type { Period } from '@/utility/community-comparison.js';
@@ -61,6 +63,8 @@ import { i18n } from '@/i18n.js';
 const labels = i18n.ts._communityPulse;
 const week = shallowRef<Period | null>();
 const failed = ref(false);
+const interrupted = ref(false);
+const totalsInterrupted = ref(false);
 const loading = ref(false);
 const cards = computed(() => {
 	const row = week.value;
@@ -76,13 +80,16 @@ const cards = computed(() => {
 async function load(fresh = false) {
 	if (loading.value) return;
 	loading.value = true;
+	interrupted.value = false;
 	failed.value = false;
 	try {
 		// Two completed comparison periods precede the current Shanghai week.
 		const rows = await loadPulse(fresh);
 		week.value = rows[2] ?? null;
 		failed.value = rows.length > 0 && !week.value;
-	} catch {
+	} catch (error) {
+		interrupted.value = isInterruptedRead(error);
+		if (!interrupted.value) week.value = null;
 		failed.value = true;
 	} finally {
 		loading.value = false;
@@ -91,31 +98,39 @@ async function load(fresh = false) {
 
 const totals = shallowRef<{ users: number; notes: number } | null>(null);
 const loadingTotals = ref(false);
-const refreshStatus = ref('');
+const refreshed = ref(false);
+const refreshStatus = computed(() => {
+	if (!refreshed.value) return '';
+	if (loading.value || loadingTotals.value) return i18n.ts.refreshing;
+	return failed.value || totalsInterrupted.value || !totals.value ? i18n.ts._viewFeedback.failed : i18n.ts._viewFeedback.ok;
+});
 
 async function loadTotals() {
 	if (loadingTotals.value) return;
 	loadingTotals.value = true;
+	totalsInterrupted.value = false;
 	try {
 		// usersCount and notesCount also include remote accounts and posts.
-		const { originalUsersCount: users, originalNotesCount: notes } = await misskeyApi('stats', {});
+		const { originalUsersCount: users, originalNotesCount: notes } = await misskeyApi('stats', {}, undefined, AbortSignal.timeout?.(30000));
 		// A signed-in administrator implies at least one local user. Charts
 		// can return an all-zero sample before the first aggregation.
 		totals.value = Number.isSafeInteger(users) && users > 0 && Number.isSafeInteger(notes) && notes >= 0 ? { users, notes } : null;
-	} catch {
-		totals.value = null;
+	} catch (error) {
+		totalsInterrupted.value = isInterruptedRead(error);
+		if (!totalsInterrupted.value) totals.value = null;
 	} finally {
 		loadingTotals.value = false;
 	}
 }
 
-async function refresh() {
-	if (loading.value || loadingTotals.value) return;
-	refreshStatus.value = i18n.ts.refreshing;
-	await Promise.all([loadTotals(), load(true)]);
-	refreshStatus.value = failed.value || !totals.value ? i18n.ts._viewFeedback.failed : i18n.ts._viewFeedback.ok;
+function refresh(retryOnly = false) {
+	if (!retryOnly && (loading.value || loadingTotals.value)) return;
+	refreshed.value = true;
+	if (!retryOnly || totalsInterrupted.value) void loadTotals();
+	if (!retryOnly || interrupted.value) void load(true);
 }
 
+useRetryRead(() => interrupted.value || totalsInterrupted.value, () => void refresh(true));
 onMounted(loadTotals);
 onMounted(load);
 </script>

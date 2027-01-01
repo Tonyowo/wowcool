@@ -6,14 +6,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <XFrame current="library">
 	<div ref="rootEl" :class="feed.feed">
-		<section v-if="$i" class="_panel" :class="$style.card">
+		<MkLoading v-if="loading && !result"/>
+		<MkError v-else-if="failed && !result" @retry="load()"/>
+		<section v-if="$i && result && !emptyShelf" class="_panel" :class="$style.card">
 			<div :class="$style.owner">
 				<div>
 					<small><i class="ti ti-lock" aria-hidden="true"></i> {{ kp.privateShelf }}</small>
 				</div>
-				<button v-if="managing || (result?.items.length ?? 0) > 1 || result?.more" class="_textButton" :disabled="busy || loading || query.trim() !== search" @click="manage(!managing)">{{ managing ? i18n.ts.cancel : kp.journalBatch }}</button>
+				<button v-if="managing || result.items.length > 1 || result.more" class="_textButton" :disabled="busy || loading || query.trim() !== search" @click="manage(!managing)">{{ managing ? i18n.ts.cancel : kp.journalBatch }}</button>
 			</div>
-			<div v-if="result && !emptyShelf" :class="$style.stats">
+			<div :class="$style.stats">
 				<button v-for="key in keys" :key="key" :disabled="managing" class="_button" :aria-pressed="filter === key" @click="filter = filter === key ? 'all' : key">
 					<strong>{{ result[key] }}</strong>
 					<small>{{ labels[key] }}</small>
@@ -42,10 +44,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</section>
 		<section v-if="emptyShelf" class="_panel">
 			<MkResult type="empty" emptyIcon="ti-books" :text="kp.emptyShelf">
-				<MkA class="_link" to="/works">{{ kp.explore }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+				<small v-if="$i" :class="$style.private"><i class="ti ti-lock" aria-hidden="true"></i> {{ kp.privateShelf }}</small>
+				<button v-if="failed" class="_textButton" @click="load(false, true)">{{ i18n.ts._viewFeedback.retryPage }}</button>
 			</MkResult>
 		</section>
-		<section v-else class="_panel" :class="$style.card">
+		<section v-else-if="result" class="_panel" :class="$style.card">
 			<div :class="[feed.tabs, $style.tabs]">
 				<button v-for="key in filters" :key="key" :disabled="managing" class="_button" :aria-pressed="filter === key" @click="filter = key">{{ filterLabels[key] }}</button>
 			</div>
@@ -107,7 +110,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 			<p v-else-if="!failed && filter === 'showcase' && !query && !category">{{ kp.journalEmpty }} · <button class="_textButton" @click="filter = 'rated'">{{ kp.rated }}</button></p>
 			<p v-else-if="!failed && (query || category || filter !== 'all')">{{ kp.journalEmpty }} · <button class="_textButton" @click="reset">{{ i18n.ts.reset }}</button></p>
-			<MkError v-if="failed" @retry="load(!!result?.items.length)"/>
+			<MkError v-if="failed" @retry="load(retryAppend, !retryAppend)"/>
 			<MkButton v-else-if="result?.more" rounded full :disabled="loading" @click="load(true)">{{ i18n.ts.showMore }}</MkButton>
 		</section>
 	</div>
@@ -177,7 +180,9 @@ const result = shallowRef<entities.WorksLibraryResponse>();
 const game = computed(() => result.value?.items.find(item => item.work.id === activeGame.value)?.work);
 const failed = ref(false);
 const loading = ref(false);
-const emptyShelf = computed(() => result.value?.items.length === 0 && !failed.value && !loading.value &&
+const refreshingEmpty = ref(false);
+let retryAppend = false;
+const emptyShelf = computed(() => result.value?.items.length === 0 && ((!failed.value && !loading.value) || refreshingEmpty.value) &&
 	!query.value && !search.value && !category.value && filter.value === 'all');
 
 useReadingPosition(useTemplateRef('rootEl'), () => query.value || search.value ? undefined : JSON.stringify([filter.value, category.value, sort.value]), () => {
@@ -207,6 +212,7 @@ async function load(append = false, refreshing = false) {
 	current?.abort();
 	const request = current = new AbortController();
 	const timer = window.setTimeout(() => request.abort(), 15000);
+	refreshingEmpty.value = refreshing && emptyShelf.value;
 	loading.value = true;
 	failed.value = false;
 	const items = append && result.value ? result.value.items : [];
@@ -218,7 +224,10 @@ async function load(append = false, refreshing = false) {
 			result.value = { ...page, items: [...items, ...page.items.filter(item => !seen.has(item.work.id))] };
 		}
 	} catch {
-		if (current === request) failed.value = true;
+		if (current === request) {
+			retryAppend = append;
+			failed.value = true;
+		}
 	} finally {
 		window.clearTimeout(timer);
 		if (current === request) {
@@ -309,6 +318,7 @@ definePage(() => ({ title: kp.library, icon: 'ti ti-books' }));
 </script>
 
 <style lang="scss" module>
+.private { color: var(--home-muted, var(--MI_THEME-fg)); font-size: var(--MI-captionSize); }
 .card {
 	padding: clamp(14px, 3vw, 22px);
 	small { display: block; color: var(--home-muted, var(--MI_THEME-fg)); font-size: 12px; margin-top: 4px; }

@@ -286,7 +286,7 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 	if (!user.isBlocking && notesSearchAvailable.value && (user.host == null || canSearchNonLocalNotes.value)) {
 		menuItems.push({
 			icon: 'ti ti-search',
-			text: i18n.ts.searchThisUsersNotes,
+			text: meId === user.id ? i18n.ts._community.searchMine : i18n.ts.searchThisUsersNotes,
 			action: () => {
 				const query = {
 						username: user.username,

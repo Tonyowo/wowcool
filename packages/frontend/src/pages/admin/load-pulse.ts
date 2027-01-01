@@ -9,6 +9,10 @@ import type { Period } from '@/utility/community-comparison.js';
 
 let cached: { account: string; until: number; result: Promise<Period[]> } | undefined;
 
+export function clearPulseCache() {
+	cached = undefined;
+}
+
 // Both dashboard and review use the same eight-week aggregate. Never persist staff data.
 export function loadPulse(fresh = false): Promise<Period[]> {
 	if (!$i?.isModerator && !$i?.isAdmin) return Promise.reject(new Error('Staff only'));

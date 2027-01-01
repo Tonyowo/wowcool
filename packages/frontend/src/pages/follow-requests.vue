@@ -16,7 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button v-for="item in directions" :key="item.key" class="_button" :aria-pressed="tab === item.key" @click="tab = item.key">{{ item.title }}<i v-if="item.key === 'list' && tab !== 'list' && $i.hasPendingReceivedFollowRequest" class="ti ti-point-filled" :aria-label="i18n.ts.followRequests" role="img"></i></button>
 		</div>
 		<MkPagination :key="tab" :paginator="paginator">
-			<template #empty><MkResult type="empty" :text="tab === 'list' ? labels.incomingEmpty : labels.outgoingEmpty"/></template>
+			<template #empty><MkResult type="empty" :emptyIcon="tab === 'list' ? 'ti-user-plus' : 'ti-send'" :text="tab === 'list' ? labels.incomingEmpty : labels.outgoingEmpty"/></template>
 			<template #default="{ items }">
 				<div>
 					<XRelationRow v-for="req in items" :key="req.id" :user="displayUser(req)">

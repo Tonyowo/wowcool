@@ -47,6 +47,7 @@ export const apiWithDialog = (<E extends keyof Misskey.Endpoints>(
 ) => {
 	const promise = misskeyApi(endpoint, data, token, signal);
 	promiseDialog(promise, null, async (err) => {
+		if (signal?.aborted && (err === signal.reason || (err instanceof Error && err.name === 'AbortError'))) return;
 		if (typeof err?.code !== 'string') {
 			let message = i18n.ts.somethingHappened;
 			if (endpoint === 'i/update' || endpoint === 'admin/update-meta') {
@@ -82,6 +83,8 @@ export const apiWithDialog = (<E extends keyof Misskey.Endpoints>(
 				copyToClipboard(`Endpoint: ${endpoint}\nInfo: ${JSON.stringify(err.info)}\nDate: ${date}`);
 			}
 			return;
+		} else if (err.code === 'SETTINGS_CHANGED') {
+			text = i18n.ts._communityAccount.privacyConflict;
 		} else if (err.code === 'PRIVACY_CHANGED') {
 			text = i18n.ts._communityAccount.privacySaveConflict;
 		} else if (err.code === 'GALLERY_POST_CHANGED') {
@@ -343,6 +346,7 @@ export function actions<const T extends ActionsAction[]>(props: {
 
 // default が指定されていたら result は null になり得ないことを保証する overload function
 export function inputText(props: {
+	signal?: AbortSignal;
 	type?: 'text' | 'email' | 'password' | 'url';
 	title?: string;
 	text?: string;
@@ -354,6 +358,7 @@ export function inputText(props: {
 }): Promise<MkDialogReturnType<string>>;
 // min lengthが指定されてたら result は null になり得ないことを保証する overload function
 export function inputText(props: {
+	signal?: AbortSignal;
 	type?: 'text' | 'email' | 'password' | 'url';
 	title?: string;
 	text?: string;
@@ -364,6 +369,7 @@ export function inputText(props: {
 	maxLength?: number;
 }): Promise<MkDialogReturnType<string>>;
 export function inputText(props: {
+	signal?: AbortSignal;
 	type?: 'text' | 'email' | 'password' | 'url';
 	title?: string;
 	text?: string;
@@ -374,6 +380,7 @@ export function inputText(props: {
 	maxLength?: number;
 }): Promise<MkDialogReturnType<string | null>>;
 export function inputText(props: {
+	signal?: AbortSignal;
 	type?: 'text' | 'email' | 'password' | 'url';
 	title?: string;
 	text?: string;
@@ -384,6 +391,14 @@ export function inputText(props: {
 	maxLength?: number;
 }): Promise<MkDialogReturnType<string | null>> {
 	return new Promise(resolve => {
+		const canceled = { canceled: true, result: undefined } as const;
+		if (props.signal?.aborted) return resolve(canceled);
+
+		function cancel() {
+			resolve(canceled);
+			dispose();
+		}
+
 		const { dispose } = popup(MkDialog, {
 			title: props.title,
 			text: props.text,
@@ -399,8 +414,12 @@ export function inputText(props: {
 			done: result => {
 				resolve(result as MkDialogReturnType<string | null>);
 			},
-			closed: () => dispose(),
+			closed: () => {
+				props.signal?.removeEventListener('abort', cancel);
+				dispose();
+			},
 		});
+		props.signal?.addEventListener('abort', cancel, { once: true });
 	});
 }
 
@@ -619,7 +638,10 @@ export async function cropImageFile<F extends File | Blob>(imageFile: F, options
 	});
 }
 
+const anchoredMenus = new WeakMap<HTMLElement, Promise<void>>();
+
 export function popupMenu(items: (MenuItem | null)[], anchorElement?: HTMLElement | EventTarget | null, options?: {
+	signal?: AbortSignal;
 	menuTitle?: string;
 	preferMoreSpace?: boolean;
 	align?: string;
@@ -633,8 +655,30 @@ export function popupMenu(items: (MenuItem | null)[], anchorElement?: HTMLElemen
 		anchorElement = null;
 	}
 
+	// Callers managing their own lifecycle must receive their own close callbacks.
+	const trigger = options?.onClosing || options?.onClosed ? null : anchorElement;
+	const existing = trigger && anchoredMenus.get(trigger);
+	if (existing) return existing;
+
 	let returnFocusTo = getHTMLElementOrNull(anchorElement) ?? getHTMLElementOrNull(window.document.activeElement);
-	return new Promise(resolve => nextTick(() => {
+	const pending = new Promise<void>(resolve => nextTick(() => {
+		if (options?.signal?.aborted) {
+			if (trigger) anchoredMenus.delete(trigger);
+			return resolve();
+		}
+		let finished = false;
+
+		function finish() {
+			if (finished) return;
+			finished = true;
+			options?.signal?.removeEventListener('abort', finish);
+			if (trigger) anchoredMenus.delete(trigger);
+			resolve();
+			dispose();
+			returnFocusTo = null;
+			options?.onClosed?.();
+		}
+
 		const { dispose } = popup(MkPopupMenu, {
 			items: items.filter(x => x != null),
 			anchorElement,
@@ -646,17 +690,15 @@ export function popupMenu(items: (MenuItem | null)[], anchorElement?: HTMLElemen
 			debugDisablePredictionCone: options?.debugDisablePredictionCone,
 			debugShowPredictionCone: options?.debugShowPredictionCone,
 		}, {
-			closed: () => {
-				resolve();
-				dispose();
-				returnFocusTo = null;
-				options?.onClosed?.();
-			},
+			closed: finish,
 			closing: () => {
 				options?.onClosing?.();
 			},
 		});
+		options?.signal?.addEventListener('abort', finish, { once: true });
 	}));
+	if (trigger) anchoredMenus.set(trigger, pending);
+	return pending;
 }
 
 export function contextMenu(items: MenuItem[], ev: PointerEvent): Promise<void> {

@@ -18,6 +18,7 @@ import { MiWorkSync } from '@/models/WorkSync.js';
 import type { HttpRequestService } from '@/core/HttpRequestService.js';
 import { IdService } from '@/core/IdService.js';
 import { MiUser } from '@/models/User.js';
+import { MiUserProfile } from '@/models/UserProfile.js';
 import type { MiLocalUser } from '@/models/User.js';
 import Awards from '@/server/api/endpoints/works/awards.js';
 import AwardVote from '@/server/api/endpoints/works/award-vote.js';
@@ -97,6 +98,49 @@ describe('community upgrade', () => {
 		expect((await update({ makeNotesHiddenBefore: null, expectedPrivacy: { makeNotesHiddenBefore: null } })).status).toBe(409);
 		expect((await update({ chatScope: 'none', expectedPrivacy: initial })).status).toBe(200);
 		expect((await api('i', {}, owner)).body).toMatchObject({ chatScope: 'none', followersVisibility: 'private', makeNotesHiddenBefore: -86400 });
+	});
+
+	test('competing profile edits never replace a newer draft and a lost reply can be retried', async () => {
+		const owner = await signup();
+		await api('i/update', { name: 'Initial' }, owner);
+		const writes = await Promise.all(['First', 'Second'].map(name =>
+			api('i/update', { name, expectedProfile: { name: 'Initial' } }, owner)));
+		expect(writes.map(r => r.status).sort()).toEqual([200, 409]);
+		const name = writes[0].status === 200 ? 'First' : 'Second';
+		expect((await api('i/update', { name, expectedProfile: { name: 'Initial' } }, owner)).status).toBe(200);
+		expect((await api('i/update', { name: 'Third', description: 'unsaved', expectedProfile: { name: 'Initial' } }, owner)).status).toBe(409);
+		expect((await api('i', {}, owner)).body).toMatchObject({ name, description: null });
+	});
+
+	test('a notification save preserves profile links, description tags and emoji across devices', async () => {
+		const owner = await signup();
+		const link = 'https://example.test/member';
+		const fields = [{ name: 'Homepage', value: link }];
+		await db.manager.update(MiUserProfile, owner.id, { fields, verifiedLinks: [link] });
+		const [profile, preferences] = await Promise.all([
+			api('i/update', { description: 'Hello #garden :flower:', expectedProfile: { description: null } }, owner),
+			api('i/update', { notificationConfigPatch: { reply: { type: 'never' } } }, owner),
+		]);
+		expect([profile.status, preferences.status]).toEqual([200, 200]);
+		expect(await db.manager.findOneByOrFail(MiUser, { id: owner.id })).toMatchObject({ tags: ['garden'], emojis: ['flower'] });
+		expect(await db.manager.findOneByOrFail(MiUserProfile, { userId: owner.id })).toMatchObject({ verifiedLinks: [link] });
+		expect((await api('i/update', { fields: [], expectedProfile: { fields: [] } }, owner)).status).toBe(409);
+		expect((await api('i/update', { fields: [], expectedProfile: { fields } }, owner)).status).toBe(200);
+		expect(await db.manager.findOneByOrFail(MiUserProfile, { userId: owner.id })).toMatchObject({ verifiedLinks: [] });
+	});
+
+	test('notification conflicts are atomic and unrelated preferences still merge', async () => {
+		const owner = await signup();
+		const expectedNotifications = { reply: { type: 'all' as const } };
+		const patch = { reply: { type: 'never' as const } };
+		expect((await api('i/update', { notificationConfigPatch: patch, expectedNotifications }, owner)).status).toBe(200);
+		expect((await api('i/update', { notificationConfigPatch: patch, expectedNotifications }, owner)).status).toBe(200);
+		const other = { mention: { type: 'following' as const } };
+		const stale = await api('i/update', { notificationConfigPatch: { ...other, reply: { type: 'following' } }, expectedNotifications }, owner);
+		expect(stale.status).toBe(409);
+		expect((await api('i', {}, owner)).body.notificationRecieveConfig).toEqual(patch);
+		expect((await api('i/update', { notificationConfigPatch: other, expectedNotifications: { mention: { type: 'all' } } }, owner)).status).toBe(200);
+		expect((await api('i', {}, owner)).body.notificationRecieveConfig).toEqual({ ...patch, ...other });
 	});
 
 	test('independent notification edits merge atomically and legacy full replacement can still reset them', async () => {

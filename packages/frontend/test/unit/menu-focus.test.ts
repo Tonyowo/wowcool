@@ -12,7 +12,7 @@ import MkMenu from '@/components/MkMenu.vue';
 import MkModalWindow from '@/components/MkModalWindow.vue';
 import { hotkeyDirective } from '@/directives/hotkey.js';
 import { i18n } from '@/i18n.js';
-import { confirm, popups, popupMenu } from '@/os.js';
+import { confirm, inputText, popups, popupMenu } from '@/os.js';
 
 const global = {
 	directives: { hotkey: hotkeyDirective },
@@ -333,4 +333,55 @@ test('dialog follows the keyboard viewport and resets when zoomed or restored', 
 	} finally {
 		vi.unstubAllGlobals();
 	}
+});
+
+test('repeated openings share a single anchored menu, then a later click can reopen it', async () => {
+	const view = renderPopups();
+	const action = vi.fn();
+	const open = () => popupMenu([{ text: 'Share', action }], opener);
+	const first = open();
+	expect(open()).toBe(first);
+	const item = await view.findByRole('menuitem', { name: 'Share' });
+	item.click();
+	item.click();
+	expect(action).toHaveBeenCalledTimes(1);
+	await first;
+	const second = open();
+	expect(second).not.toBe(first);
+	(await view.findByRole('menuitem', { name: 'Share' })).click();
+	await second;
+	expect(action).toHaveBeenCalledTimes(2);
+});
+
+test('double confirmation during dialog dismissal emits only one result', async () => {
+	const view = render(MkDialog, { props: { title: 'Continue?' }, global });
+	const ok = await view.findByTestId('modal-dialog-ok');
+	ok.click();
+	ok.click();
+	expect(view.emitted('done')).toHaveLength(1);
+});
+
+test('revoking access cancels pending and visible lookups and releases the trigger for later use', async () => {
+	const view = renderPopups();
+	const early = new AbortController();
+	const open = (signal?: AbortSignal) => popupMenu([{ text: 'Lookup', action: vi.fn() }], opener, { signal });
+	const pending = open(early.signal);
+	early.abort();
+	await pending;
+	expect(popups.value).toHaveLength(0);
+	const active = new AbortController();
+	const visible = open(active.signal);
+	await view.findByRole('menuitem', { name: 'Lookup' });
+	active.abort();
+	await visible;
+	await waitFor(() => expect(popups.value).toHaveLength(0));
+	const dialog = new AbortController();
+	const prompt = inputText({ title: 'Query', signal: dialog.signal });
+	await view.findByRole('textbox', { name: 'Query' });
+	dialog.abort();
+	expect(await prompt).toEqual({ canceled: true, result: undefined });
+	await waitFor(() => expect(popups.value).toHaveLength(0));
+	const reopened = open();
+	(await view.findByRole('menuitem', { name: 'Lookup' })).click();
+	await reopened;
 });

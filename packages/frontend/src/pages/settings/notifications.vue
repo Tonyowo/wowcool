@@ -28,7 +28,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</select>
 			</label>
 		</details>
-		<div v-if="edited.length" :class="ui.pendingSave">
+		<div v-if="conflicts.length" :class="ui.pendingSave">
+			<AccountConflict :fields="conflicts.map(typeLabel)" @latest="resolve(false)" @keep="resolve(true)"/>
+		</div>
+		<div v-else-if="edited.length" :class="ui.pendingSave">
 			<span v-if="offline" role="status">{{ i18n.ts._communityRecovery.offline }}</span>
 			<button type="submit" class="_buttonPrimary" :class="ui.save" :disabled="offline || saving">{{ i18n.ts._communityAccount.save }}</button>
 		</div>
@@ -137,6 +140,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import AccountConflict from './account-conflict.vue';
 import ui from './account.module.scss';
 import { useTemplateRef, computed, ref, markRaw, watch } from 'vue';
 import { notificationTypes } from 'misskey-js';
@@ -155,7 +159,7 @@ import MkButton from '@/components/MkButton.vue';
 import * as os from '@/os.js';
 import { settingsSession } from './session.js';
 import { ensureSignin } from '@/i.js';
-import { updateCurrentAccount } from '@/accounts.js';
+import { refreshCurrentAccount, updateCurrentAccount } from '@/accounts.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { useComposerOffline } from '@/composables/use-composer-offline.js';
 import { i18n } from '@/i18n.js';
@@ -317,33 +321,54 @@ function choicesFor(type: AlertType) {
 const offline = useComposerOffline();
 const saving = ref(false);
 const saved = ref({ ...draft.value });
-const edited = computed(() => alertTypes.filter(type => {
-	const current = draft.value[type];
-	const previous = saved.value[type];
-	return previous.type !== current.type || (current.type === 'list' && previous.type === 'list' && previous.userListId !== current.userListId);
-}));
 
-watch(() => $i.notificationRecieveConfig, config => {
-	const pending = new Set(edited.value);
+function same(a: NotificationConfig, b: NotificationConfig) {
+	return a.type === b.type && (a.type !== 'list' || (b.type === 'list' && a.userListId === b.userListId));
+}
+
+function latest(type: AlertType): NotificationConfig {
+	return $i.notificationRecieveConfig[type] ?? { type: 'all' };
+}
+
+const edited = computed(() => alertTypes.filter(type => !same(draft.value[type], saved.value[type])));
+const conflicts = computed(() => edited.value.filter(type => !same(saved.value[type], latest(type)) && !same(draft.value[type], latest(type))));
+
+function resolve(keep: boolean) {
+	for (const type of conflicts.value) {
+		saved.value[type] = latest(type);
+		if (!keep) draft.value[type] = saved.value[type];
+	}
+}
+
+watch([() => $i.notificationRecieveConfig, draft], () => {
 	for (const type of alertTypes) {
-		const value = config[type] ?? { type: 'all' };
-		if (!pending.has(type)) draft.value[type] = value;
-		saved.value[type] = value;
+		const value = latest(type);
+		if (same(saved.value[type], value)) continue;
+		if (same(draft.value[type], saved.value[type])) draft.value[type] = value;
+		if (same(draft.value[type], value)) saved.value[type] = value;
 	}
 }, { deep: true });
 
 async function savePreferences() {
 	if (!checkSession()) return;
-	if (offline.value || saving.value || !edited.value.length) return;
+	if (offline.value || saving.value || conflicts.value.length || !edited.value.length) return;
 	const next: Partial<Record<AlertType, NotificationConfig>> = {};
-	for (const type of edited.value) next[type] = draft.value[type];
+	const expectedNotifications: typeof next = {};
+	for (const type of edited.value) {
+		next[type] = draft.value[type];
+		expectedNotifications[type] = saved.value[type];
+	}
 	saving.value = true;
 	try {
-		const updated = await os.apiWithDialog('i/update', { notificationConfigPatch: next });
+		const updated = await os.apiWithDialog('i/update', { notificationConfigPatch: next, expectedNotifications });
 		if (!checkSession()) return;
-		updateCurrentAccount({ notificationRecieveConfig: updated.notificationRecieveConfig });
+		const merged: typeof next = { ...$i.notificationRecieveConfig };
+		for (const type of Object.keys(next) as AlertType[]) {
+			if (same(latest(type), expectedNotifications[type]!)) merged[type] = updated.notificationRecieveConfig[type];
+		}
+		updateCurrentAccount({ notificationRecieveConfig: merged });
 	} catch {
-		// apiWithDialog reports the error. Keep unsaved changes available for retry.
+		if (!offline.value) void refreshCurrentAccount(true);
 	} finally {
 		saving.value = false;
 	}

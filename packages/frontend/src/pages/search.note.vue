@@ -47,7 +47,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 
 				<div v-if="searchScope === 'user'" :class="$style.subOptionRoot">
-					<div :class="$style.userSelectLabel">{{ i18n.ts._search.pleaseSelectUser }}</div>
+					<div v-if="user == null" :class="$style.userSelectLabel">{{ i18n.ts._search.pleaseSelectUser }}</div>
 					<div class="_gaps">
 						<div v-if="user == null" :class="$style.userSelectButtons">
 							<div v-if="$i != null">
@@ -57,7 +57,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 									@click="selectSelf"
 								>
 									<div :class="$style.userSelectButtonInner">
-										<span><i class="ti ti-plus"></i><i class="ti ti-user"></i></span>
+										<i class="ti ti-user-circle" aria-hidden="true"></i>
 										<span>{{ i18n.ts.selectSelf }}</span>
 									</div>
 								</MkButton>
@@ -69,7 +69,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 									@click="selectUser"
 								>
 									<div :class="$style.userSelectButtonInner">
-										<span><i class="ti ti-plus"></i></span>
+										<i class="ti ti-user-search" aria-hidden="true"></i>
 										<span>{{ i18n.ts.selectUser }}</span>
 									</div>
 								</MkButton>
@@ -85,7 +85,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<div>
 								<button
 									class="_button"
-									:aria-label="i18n.ts.remove"
+									:aria-label="i18n.ts.remove + ' @' + user.username"
 									:class="$style.userSelectedRemoveButton"
 									@click="removeUser"
 								>
@@ -421,8 +421,8 @@ async function search() {
 }
 
 .userSelectedRemoveButton {
-	width: 32px;
-	height: 32px;
-	color: var(--MI_THEME-error);
+	width: 44px;
+	height: 44px;
+	color: var(--MI_THEME-fg);
 }
 </style>

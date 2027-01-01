@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkResult v-if="!canKeepPanelOpen($i, iAmAdmin)" type="empty" :text="i18n.ts.permissionDeniedErrorDescription">
+<MkResult v-if="!panelAllowed" type="empty" :text="i18n.ts.permissionDeniedErrorDescription">
 	<MkA class="_link" to="/">{{ i18n.ts.home }}</MkA>
 </MkResult>
 <div v-else ref="el" class="hiyeyicy" :class="{ wide: !narrow }">
@@ -134,6 +134,7 @@ const allSections = computed<SuperMenuDef[]>(() => [{
 		type: 'button',
 		icon: 'ti ti-zoom-scan',
 		text: i18n.ts._communityPanel.find,
+		search: { key: 'adminLookup', keywords: [i18n.ts.usernameOrUserId, i18n.ts.fileIdOrUrl] },
 		action: adminLookup,
 	}],
 }, {
@@ -342,26 +343,41 @@ provideMetadataReceiver((metadataGetter) => {
 });
 provideReactiveMetadata(INFO);
 
+const panelAllowed = computed(() => canKeepPanelOpen($i, iAmAdmin));
+let lookup: AbortController | undefined;
+
+function cancelLookup() {
+	lookup?.abort();
+	lookup = undefined;
+}
+
+watch(panelAllowed, active => {
+	if (!active) cancelLookup();
+}, { flush: 'sync' });
+onUnmounted(cancelLookup);
+
 function adminLookup(ev: PointerEvent) {
+	if (!panelAllowed.value) return;
+	const { signal } = lookup ??= new AbortController();
 	os.popupMenu([{
 		text: i18n.ts.usernameOrUserId,
 		icon: 'ti ti-user-search',
 		action: () => {
-			lookupUser();
+			lookupUser(signal);
 		},
 	}, ...(iAmAdmin ? [{
 		text: `${i18n.ts.user} (${i18n.ts.email})`,
 		icon: 'ti ti-mail-search',
 		action: () => {
-			lookupUserByEmail();
+			lookupUserByEmail(signal);
 		},
 	}] : []), {
 		text: i18n.ts.fileIdOrUrl,
 		icon: 'ti ti-file-search',
 		action: () => {
-			lookupFile();
+			lookupFile(signal);
 		},
-	}], ev.currentTarget ?? ev.target);
+	}], ev.currentTarget ?? ev.target, { signal });
 }
 
 definePage(() => INFO.value);

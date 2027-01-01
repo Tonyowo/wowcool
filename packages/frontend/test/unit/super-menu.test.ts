@@ -135,3 +135,65 @@ test('an exact field is reached before a page alias and duplicate nested labels 
 		expect(navigate).toHaveBeenLastCalledWith(target);
 	}
 });
+
+test('lookup is a menu action, only while available, and generic searches skip unrelated fields', async () => {
+	const action = vi.fn();
+	const users = { text: '用户管理', to: '/admin/users' };
+	const lookup = { type: 'button' as const, text: '查找用户或文件', search: { key: 'adminLookup', keywords: ['文件 ID'] }, action };
+	const def = [{ items: [lookup, users, { text: '管理团队', to: '/admin/team' }] }];
+	const page = render(MkSuperMenu, { global, props: { def, searchIndex: [
+		{ id: 'name', path: '/admin/settings', label: '管理员名称', keywords: [], texts: [] },
+		{ id: 'user', path: '/admin/email-settings', label: '用户名', keywords: [], texts: [] },
+	] } });
+	const input = page.getByRole('searchbox');
+	await fireEvent.update(input, '用户');
+	expect(page.getAllByRole('link')).toHaveLength(1);
+	await fireEvent.keyDown(input, { key: 'Enter' });
+	expect(navigate).toHaveBeenLastCalledWith('/admin/users');
+	await fireEvent.keyDown(input, { key: 'ArrowUp' });
+	await fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
+	await fireEvent.keyDown(input, { key: 'Enter', repeat: true });
+	expect(action).not.toHaveBeenCalled();
+	await fireEvent.keyDown(input, { key: 'Enter' });
+	expect(action).toHaveBeenCalledTimes(1);
+	await fireEvent.update(input, '管理员');
+	expect(page.getByRole('link').getAttribute('href')).toBe('/admin/team');
+	await fireEvent.update(input, '管理员名称');
+	expect(page.getByRole('link').getAttribute('href')).toBe('/admin/settings#name');
+	await fireEvent.update(input, '查找');
+	await fireEvent.click(page.getByRole('button', { name: lookup.text }));
+	expect(action).toHaveBeenCalledTimes(2);
+	await page.rerender({ def: [{ items: [users] }], searchIndex: [] });
+	await fireEvent.keyDown(input, { key: 'Enter' });
+	expect(action).toHaveBeenCalledTimes(2);
+	expect(navigate).toHaveBeenCalledTimes(1);
+});
+
+test.each(['黑名单', '黑名單', 'Blocked users', 'ブロックしたユーザー'])('search opens the active list, not the export field (%s)', async label => {
+	const base = { keywords: [], texts: [] };
+	const page = render(MkSuperMenu, { global, props: { def: [{ items: [{ text: '屏蔽与拉黑', to: '/settings/mute-block' }] }], searchIndex: [
+		{ ...base, id: 'archive', path: '/settings/account-data', label: '导出' },
+		{ ...base, id: 'export', parentId: 'archive', label },
+		{ ...base, id: 'privacy', path: '/settings/mute-block', label: '屏蔽与拉黑' },
+		{ ...base, id: 'blocked', parentId: 'privacy', label },
+		{ ...base, id: 'muted', parentId: 'privacy', label: '已屏蔽的用户' },
+	] } });
+	const input = page.getByRole('searchbox');
+	for (const [q, target] of [[label, '/settings/mute-block#blocked'], ['取消屏蔽', '/settings/mute-block#muted'], ['导出黑名单', '/settings/account-data#archive']]) {
+		await fireEvent.update(input, q);
+		expect(page.getByRole('link').getAttribute('href')).toBe(target);
+	}
+});
+
+test('a task shortcut still opens its page when a child field contains the same word', async () => {
+	const path = '/settings/notifications';
+	const page = render(MkSuperMenu, { global, props: { def: [{ items: [{ text: '通知与提示音', to: path }] }], searchIndex: [
+		{ id: 'notifications', path, label: '通知与提示音', keywords: [], texts: [] },
+		{ id: 'merge', parentId: 'notifications', label: '合并提醒', keywords: [], texts: [] },
+	] } });
+	const input = page.getByRole('searchbox');
+	await fireEvent.update(input, '提醒');
+	expect(page.getByRole('link').getAttribute('href')).toBe(path);
+	await fireEvent.update(input, '合并提醒');
+	expect(page.getByRole('link').getAttribute('href')).toBe(path + '#merge');
+});

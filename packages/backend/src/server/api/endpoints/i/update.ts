@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { isDeepStrictEqual } from 'node:util';
 import RE2 from 're2';
 import * as mfm from 'mfm-js';
 import { Inject, Injectable } from '@nestjs/common';
@@ -50,6 +51,12 @@ export const meta = {
 	},
 
 	errors: {
+		settingsChanged: {
+			message: 'The same setting was changed on another device.',
+			code: 'SETTINGS_CHANGED',
+			id: 'b3a793f9-3e6e-4e15-8fd3-70885bf2b189',
+			httpStatusCode: 409,
+		},
 		privacyChanged: {
 			message: 'Privacy settings changed on another device.',
 			code: 'PRIVACY_CHANGED',
@@ -199,14 +206,47 @@ const profilePrivacy = {
 	followersVisibility: { type: 'string', enum: ['public', 'followers', 'private'] },
 } as const;
 
+const editableProfile = {
+	name: { ...nameSchema, nullable: true },
+	description: { ...descriptionSchema, nullable: true },
+	followedMessage: { ...followedMessageSchema, nullable: true },
+	location: { ...locationSchema, nullable: true },
+	birthday: { ...birthdaySchema, nullable: true },
+	fields: {
+		type: 'array',
+		minItems: 0,
+		maxItems: 16,
+		items: {
+			type: 'object',
+			properties: {
+				name: fieldNameSchema,
+				value: fieldValueSchema,
+			},
+			required: ['name', 'value'],
+		},
+	},
+} as const;
+
+const notificationPatch = {
+	...notificationSettings,
+	additionalProperties: false,
+	properties: {
+		...notificationSettings.properties,
+		login: notificationRecieveConfig,
+		createToken: notificationRecieveConfig,
+	},
+} as const;
+
 export const paramDef = {
 	type: 'object',
 	properties: {
-		name: { ...nameSchema, nullable: true },
-		description: { ...descriptionSchema, nullable: true },
-		followedMessage: { ...followedMessageSchema, nullable: true },
-		location: { ...locationSchema, nullable: true },
-		birthday: { ...birthdaySchema, nullable: true },
+		...editableProfile,
+		expectedProfile: {
+			type: 'object',
+			properties: editableProfile,
+			additionalProperties: false,
+			required: [],
+		},
 		lang: { type: 'string', enum: [null, ...Object.keys(langmap)] as string[], nullable: true },
 		avatarId: { type: 'string', format: 'misskey:id', nullable: true },
 		avatarDecorations: { type: 'array', maxItems: 16, items: {
@@ -221,19 +261,6 @@ export const paramDef = {
 			required: ['id'],
 		} },
 		bannerId: { type: 'string', format: 'misskey:id', nullable: true },
-		fields: {
-			type: 'array',
-			minItems: 0,
-			maxItems: 16,
-			items: {
-				type: 'object',
-				properties: {
-					name: fieldNameSchema,
-					value: fieldValueSchema,
-				},
-				required: ['name', 'value'],
-			},
-		},
 		...userPrivacy,
 		...profilePrivacy,
 		expectedPrivacy: {
@@ -261,15 +288,8 @@ export const paramDef = {
 			type: 'string',
 		} },
 		notificationRecieveConfig: notificationSettings,
-		notificationConfigPatch: {
-			...notificationSettings,
-			additionalProperties: false,
-			properties: {
-				...notificationSettings.properties,
-				login: notificationRecieveConfig,
-				createToken: notificationRecieveConfig,
-			},
-		},
+		notificationConfigPatch: notificationPatch,
+		expectedNotifications: notificationPatch,
 		emailNotificationTypes: { type: 'array', items: {
 			type: 'string',
 		} },
@@ -324,7 +344,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const updates = {} as Partial<MiUser>;
 			const profileUpdates = {} as Partial<MiUserProfile>;
 
-			const profile = await this.userProfilesRepository.findOneByOrFail({ userId: user.id });
 			let policies: RolePolicies | null = null;
 
 			if (ps.name !== undefined) {
@@ -528,46 +547,17 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				updates.alsoKnownAs = newAlsoKnownAs.size > 0 ? Array.from(newAlsoKnownAs) : null;
 			}
 
-			//#region emojis/tags
-
-			let emojis = [] as string[];
-			let tags = [] as string[];
-
-			const newName = updates.name === undefined ? user.name : updates.name;
-			const newDescription = profileUpdates.description === undefined ? profile.description : profileUpdates.description;
-			const newFields = profileUpdates.fields === undefined ? profile.fields : profileUpdates.fields;
-			const newFollowedMessage = profileUpdates.followedMessage === undefined ? profile.followedMessage : profileUpdates.followedMessage;
-
-			if (newName != null) {
+			const refreshEmojis = updates.name !== undefined || profileUpdates.description !== undefined ||
+				profileUpdates.fields !== undefined || profileUpdates.followedMessage !== undefined;
+			if (updates.name != null) {
 				let hasProhibitedWords = false;
 				if (!await this.roleService.isModerator(user)) {
-					hasProhibitedWords = this.utilityService.isKeyWordIncluded(newName, this.instanceMeta.prohibitedWordsForNameOfUser);
+					hasProhibitedWords = this.utilityService.isKeyWordIncluded(updates.name, this.instanceMeta.prohibitedWordsForNameOfUser);
 				}
 				if (hasProhibitedWords) {
 					throw new ApiError(meta.errors.nameContainsProhibitedWords);
 				}
-
-				const tokens = mfm.parseSimple(newName);
-				emojis = emojis.concat(extractCustomEmojisFromMfm(tokens));
 			}
-
-			if (newDescription != null) {
-				const tokens = mfm.parse(newDescription);
-				emojis = emojis.concat(extractCustomEmojisFromMfm(tokens));
-				tags = extractHashtags(tokens).map(tag => normalizeTag(tag)).splice(0, 32);
-			}
-
-			emojis = emojis.concat(extractCustomEmojisFromProfileFields(newFields));
-
-			if (newFollowedMessage != null) {
-				const tokens = mfm.parse(newFollowedMessage);
-				emojis = emojis.concat(extractCustomEmojisFromMfm(tokens));
-			}
-
-			updates.emojis = [...new Set(emojis)].slice(0, MAX_USER_EMOJIS);
-			updates.tags = tags;
-
-			//#endregion
 
 			// Compare only the fields being edited. A stale field in either table
 			// cancels the entire form, while unrelated changes can still merge.
@@ -576,35 +566,76 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			await this.usersRepository.manager.transaction(async manager => {
 				const users = manager.getRepository(this.usersRepository.target);
 				const profiles = manager.getRepository(this.userProfilesRepository.target);
-				if (expected) {
+				if (refreshEmojis || expected || ps.expectedProfile || (patch && ps.expectedNotifications)) {
 					const lock = { mode: 'pessimistic_write' } as const;
 					const current = await users.findOneOrFail({ where: { id: user.id }, lock });
 					const details = await profiles.findOneOrFail({ where: { userId: user.id }, lock });
-					for (const key of Object.keys(userPrivacy) as (keyof typeof userPrivacy)[]) {
-						if (expected[key] !== undefined && updates[key] !== undefined && current[key] !== expected[key] && current[key] !== updates[key]) {
-							throw new ApiError(meta.errors.privacyChanged);
+					if (expected) {
+						for (const key of Object.keys(userPrivacy) as (keyof typeof userPrivacy)[]) {
+							if (expected[key] !== undefined && updates[key] !== undefined && current[key] !== expected[key] && current[key] !== updates[key]) {
+								throw new ApiError(meta.errors.privacyChanged);
+							}
+						}
+						for (const key of Object.keys(profilePrivacy) as (keyof typeof profilePrivacy)[]) {
+							if (expected[key] !== undefined && profileUpdates[key] !== undefined && details[key] !== expected[key] && details[key] !== profileUpdates[key]) {
+								throw new ApiError(meta.errors.privacyChanged);
+							}
 						}
 					}
-					for (const key of Object.keys(profilePrivacy) as (keyof typeof profilePrivacy)[]) {
-						if (expected[key] !== undefined && profileUpdates[key] !== undefined && details[key] !== expected[key] && details[key] !== profileUpdates[key]) {
-							throw new ApiError(meta.errors.privacyChanged);
+					const base = ps.expectedProfile;
+					if (base) {
+						if (base.name !== undefined && updates.name !== undefined && current.name !== base.name && current.name !== updates.name) {
+							throw new ApiError(meta.errors.settingsChanged);
 						}
+						for (const key of ['description', 'location', 'birthday', 'fields', 'followedMessage'] as const) {
+							if (base[key] !== undefined && profileUpdates[key] !== undefined &&
+								!isDeepStrictEqual(details[key], base[key]) && !isDeepStrictEqual(details[key], profileUpdates[key])) {
+								throw new ApiError(meta.errors.settingsChanged);
+							}
+						}
+					}
+					const previous = ps.expectedNotifications;
+					if (previous && patch) {
+						for (const key of Object.keys(notificationPatch.properties) as (keyof typeof notificationPatch.properties)[]) {
+							if (!previous[key] || !patch[key]) continue;
+							const value = details.notificationRecieveConfig[key] ?? { type: 'all' };
+							if (!isDeepStrictEqual(value, previous[key]) && !isDeepStrictEqual(value, patch[key])) {
+								throw new ApiError(meta.errors.settingsChanged);
+							}
+						}
+					}
+
+					// Derive the combined emoji list from the locked rows, not a stale login snapshot.
+					if (refreshEmojis) {
+						const name = updates.name === undefined ? current.name : updates.name;
+						const description = profileUpdates.description === undefined ? details.description : profileUpdates.description;
+						const message = profileUpdates.followedMessage === undefined ? details.followedMessage : profileUpdates.followedMessage;
+						const tokens = description ? mfm.parse(description) : [];
+						const emojis = [
+							...(name ? extractCustomEmojisFromMfm(mfm.parseSimple(name)) : []),
+							...extractCustomEmojisFromMfm(tokens),
+							...extractCustomEmojisFromProfileFields(profileUpdates.fields ?? details.fields),
+							...(message ? extractCustomEmojisFromMfm(mfm.parse(message)) : []),
+						];
+						updates.emojis = [...new Set(emojis)].slice(0, MAX_USER_EMOJIS);
+						if (profileUpdates.description !== undefined) updates.tags = extractHashtags(tokens).map(tag => normalizeTag(tag)).slice(0, 32);
 					}
 				}
 
-				await users.update(user.id, updates);
+				if (Object.keys(updates).length) await users.update(user.id, updates);
+				if (!patch && !Object.keys(profileUpdates).length) return;
 				// The legacy field replaces the whole map. Merge partial edits in PostgreSQL.
 				const updateProfile = profiles.createQueryBuilder().update()
 					.where('"userId" = :userId', { userId: user.id })
 					.set({
 						...profileUpdates,
-						verifiedLinks: [],
+						...(profileUpdates.fields ? { verifiedLinks: [] } : {}),
 						...(patch ? { notificationRecieveConfig: () => '"notificationRecieveConfig" || CAST(:notificationPatch AS jsonb)' } : {}),
 					});
 				if (patch) updateProfile.setParameter('notificationPatch', JSON.stringify(patch));
 				await updateProfile.execute();
 			});
-			this.hashtagService.updateUsertags(user, tags);
+			if (updates.tags) this.hashtagService.updateUsertags(user, updates.tags);
 			this.globalEventService.publishInternalEvent('localUserUpdated', { id: user.id });
 
 			const iObj = await this.userEntityService.pack(user.id, user, {
@@ -627,7 +658,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			// フォロワーにUpdateを配信
 			this.accountUpdateService.publishToFollowers(user.id);
 
-			const urls = updatedProfile.fields.filter(x => x.value.startsWith('https://'));
+			const urls = (profileUpdates.fields ?? []).filter(x => x.value.startsWith('https://'));
 			for (const url of urls) {
 				this.verifyLink(url.value, user);
 			}
@@ -655,6 +686,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			if (includesMyLink || includesRelMeLinks) {
 				await this.userProfilesRepository.createQueryBuilder('profile').update()
 					.where('userId = :userId', { userId: user.id })
+					.andWhere('"fields" @> CAST(:link AS jsonb)', { link: JSON.stringify([{ value: url }]) })
+					.andWhere('NOT (:url = ANY("verifiedLinks"))')
 					.set({
 						verifiedLinks: () => 'array_append("verifiedLinks", :url)',
 					})

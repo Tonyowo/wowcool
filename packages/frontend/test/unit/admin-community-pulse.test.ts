@@ -7,6 +7,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/vue';
 import CommunityPulse from '@/pages/admin/community-pulse.vue';
 import Stats from '@/pages/admin/overview.stats.vue';
+import RecentUsers from '@/pages/admin/overview.users.vue';
 import ActiveUsers from '@/pages/admin/overview.active-users.vue';
 import { i18n } from '@/i18n.js';
 
@@ -25,10 +26,11 @@ vi.mock('@/store.js', () => ({ store: { s: { darkMode: false } } }));
 vi.mock('@/utility/init-chart.js', () => ({ initChart: vi.fn() }));
 vi.mock('@/composables/use-chart-tooltip.js', () => ({ useChartTooltip: () => ({ handler: vi.fn() }) }));
 vi.mock('@/i.js', () => ({ iAmModerator: true, iAmAdmin: false }));
-vi.mock('@/pages/admin/load-pulse.js', () => ({ loadPulse: load }));
+vi.mock('@/pages/admin/load-pulse.js', () => ({ loadPulse: load, clearPulseCache: vi.fn() }));
 vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: api }));
 vi.mock('@/os.js', () => ({ success: vi.fn(), confirm }));
 vi.mock('@/page.js', () => ({ definePage: vi.fn() }));
+vi.mock('@/components/MkUserCardMini.vue', () => ({ default: { props: ['user'], template: '<span>{{ user.username }}</span>' } }));
 vi.mock('@/components/MkInput.vue', () => ({ default: { template: '<input/>' } }));
 vi.mock('@/components/MkTextarea.vue', () => ({ default: {
 	props: ['modelValue'],
@@ -112,6 +114,8 @@ test('a pending weekly refresh locks the editor, week selection and save until t
 	pending.resolve([previous, current, { ...live, memo: 'updated' }, past]);
 	expect(await page.findByDisplayValue('updated')).toBe(memo);
 	expect(memo.hasAttribute('disabled')).toBe(false);
+	expect(save.hasAttribute('disabled')).toBe(true);
+	await fireEvent.update(memo, 'changed');
 	expect(save.hasAttribute('disabled')).toBe(false);
 });
 
@@ -187,11 +191,11 @@ test('dashboard totals use local accounts and notes, recover independently and a
 	expect(page.queryByText('999')).toBeNull();
 	await fireEvent.click(page.getByRole('button', { name: i18n.ts.reload }));
 	expect(await page.findByText('10')).toBeTruthy();
-	await fireEvent.click(await page.findByText(i18n.ts._viewFeedback.failed, { exact: false }));
+	await fireEvent.click(await page.findByRole('button', { name: i18n.ts._viewFeedback.failed + ' · ' + i18n.ts.retry }));
 	expect(await page.findByText('81')).toBeTruthy();
 	expect(page.getByText('12')).toBeTruthy();
 	expect(load).toHaveBeenCalledTimes(2);
-	expect(api).toHaveBeenCalledWith('stats', {});
+	expect(api).toHaveBeenCalledWith('stats', {}, undefined, expect.any(AbortSignal));
 });
 
 test('the overview only explains missing metrics when a displayed value is unavailable', async () => {
@@ -279,4 +283,121 @@ test('dashboard separates all local signups from member-only counts and falls ba
 	await fireEvent.click(page.getByRole('button', { name: i18n.ts.reload }));
 	expect(page.queryByRole('slider')).toBeNull();
 	expect(page.getByRole('link', { name: labels.title })).toBeTruthy();
+});
+
+test('online events coalesce and retry only the interrupted dashboard read', async () => {
+	load.mockResolvedValueOnce([previous, current, live]).mockRejectedValueOnce(new TypeError('offline'))
+		.mockResolvedValueOnce([previous, current, { ...live, signups: 25 }]);
+	api.mockResolvedValue({ originalUsersCount: 11, originalNotesCount: 12 });
+	const page = render(Stats, { global });
+	await page.findByText('10');
+	await fireEvent.click(page.getByRole('button', { name: i18n.ts.reload }));
+	await page.findByText(i18n.ts._viewFeedback.staleSnapshot);
+	expect(page.getByText('10')).toBeTruthy();
+	window.dispatchEvent(new Event('online'));
+	window.dispatchEvent(new Event('online'));
+	await page.findByText('25');
+	expect(page.queryByText(i18n.ts._viewFeedback.staleSnapshot)).toBeNull();
+	expect(load).toHaveBeenCalledTimes(3);
+	expect(api).toHaveBeenCalledTimes(2);
+});
+
+test('a refresh interruption keeps the chart selection, a denied request removes the chart', async () => {
+	load.mockResolvedValueOnce([previous, current, withGrowth()]).mockRejectedValueOnce(new TypeError('offline'))
+		.mockRejectedValueOnce({ code: 'PERMISSION_DENIED' });
+	const page = render(CommunityPulse, { global });
+	const slider = await page.findByRole('slider', { name: labels.newDaily });
+	await fireEvent.keyDown(slider, { key: 'Home' });
+	const selected = slider.getAttribute('aria-valuetext');
+	const refresh = page.getByRole('button', { name: i18n.ts.reload });
+	await fireEvent.click(refresh);
+	await page.findByText(i18n.ts._viewFeedback.staleSnapshot);
+	expect(page.getByRole('slider')).toBe(slider);
+	expect(slider.getAttribute('aria-valuetext')).toBe(selected);
+	await fireEvent.click(refresh);
+	await page.findByText('retry');
+	expect(page.queryByRole('slider')).toBeNull();
+});
+
+test.each(['read', 'save'])('a denied %s clears the weekly review even if a draft was open', async action => {
+	load.mockResolvedValueOnce([previous, current, live]);
+	const page = render(CommunityPulse, { global });
+	await page.findByText(labels.short);
+	await fireEvent.click(page.getByText(labels.weekly));
+	await fireEvent.update(page.getByDisplayValue('live'), 'unsaved');
+	const denied = { code: 'ROLE_PERMISSION_DENIED' };
+	if (action === 'read') {
+		confirm.mockResolvedValueOnce({ canceled: false });
+		load.mockRejectedValueOnce(denied);
+		await fireEvent.click(page.getByRole('button', { name: i18n.ts.reload }));
+	} else {
+		api.mockRejectedValueOnce(denied);
+		await fireEvent.click(page.getByText(i18n.ts.save));
+	}
+	await page.findByText('retry');
+	expect(page.queryByDisplayValue('unsaved')).toBeNull();
+	expect(page.queryByText(i18n.ts.save)).toBeNull();
+});
+
+test('a confirmed weekly review survives a failed read without a second write', async () => {
+	load.mockResolvedValueOnce([previous, current, live]).mockRejectedValueOnce(new TypeError('offline'))
+		.mockResolvedValueOnce([previous, current, { ...live, memo: 'saved', revision: 1 }]);
+	const page = render(CommunityPulse, { global });
+	await page.findByText(labels.short);
+	await fireEvent.click(page.getByText(labels.weekly));
+	await fireEvent.update(page.getByDisplayValue('live'), 'saved');
+	const save = page.getByText(i18n.ts.save);
+	await fireEvent.click(save);
+	await page.findByText(i18n.ts._viewFeedback.staleSnapshot);
+	expect(page.getByDisplayValue('saved')).toBeTruthy();
+	expect(save.hasAttribute('disabled')).toBe(true);
+	window.dispatchEvent(new Event('online'));
+	await waitFor(() => expect(load).toHaveBeenCalledTimes(3));
+	expect(confirm).not.toHaveBeenCalled();
+	expect(api).toHaveBeenCalledOnce();
+});
+
+test('retry a failed week even when local totals have not returned yet', async () => {
+	const totals = Promise.withResolvers<unknown>();
+	api.mockReturnValueOnce(totals.promise);
+	load.mockRejectedValueOnce(new TypeError('offline')).mockResolvedValueOnce([previous, current, live]);
+	const page = render(Stats, { global });
+	await page.findByText('retry');
+	window.dispatchEvent(new Event('online'));
+	await page.findByText('10');
+	expect(api).toHaveBeenCalledOnce();
+	totals.resolve({ originalUsersCount: 11, originalNotesCount: 12 });
+	await page.findByText('12');
+	expect(page.getByRole('status').textContent).toBe(i18n.ts._viewFeedback.ok);
+});
+
+test('recent users offer a retry when the initial request goes offline', async () => {
+	api.mockRejectedValueOnce(new TypeError('offline')).mockResolvedValueOnce([{ id: '1', username: 'first' }]);
+	const page = render(RecentUsers, { global });
+	await fireEvent.click(await page.findByText('retry'));
+	expect(await page.findByText('first')).toBeTruthy();
+	expect(api).toHaveBeenCalledTimes(2);
+});
+
+test('recent users start in the loading state and recover without replacing a valid list on interruption', async () => {
+	const pending = Promise.withResolvers<unknown[]>();
+	api.mockReturnValueOnce(pending.promise).mockRejectedValueOnce(new TypeError('offline'))
+		.mockResolvedValueOnce([{ id: '2', username: 'second' }]);
+	vi.useFakeTimers();
+	try {
+		const page = render(RecentUsers, { global });
+		expect(page.queryByText('retry')).toBeNull();
+		await vi.advanceTimersByTimeAsync(60000);
+		expect(api).toHaveBeenCalledOnce();
+		pending.resolve([{ id: '1', username: 'first' }]);
+		await vi.advanceTimersByTimeAsync(60000);
+		expect(page.getByText('first')).toBeTruthy();
+		expect(page.getByText(i18n.ts._viewFeedback.staleSnapshot)).toBeTruthy();
+		window.dispatchEvent(new Event('online'));
+		await vi.advanceTimersByTimeAsync(250);
+		expect(page.getByText('second')).toBeTruthy();
+		expect(page.queryByText(i18n.ts._viewFeedback.staleSnapshot)).toBeNull();
+	} finally {
+		vi.useRealTimers();
+	}
 });

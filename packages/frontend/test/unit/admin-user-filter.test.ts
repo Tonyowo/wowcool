@@ -10,6 +10,7 @@ import { i18n } from '@/i18n.js';
 import Users from '@/pages/admin/users.vue';
 import { parseUserFilter } from '@/pages/admin/user-filter.js';
 
+vi.mock('@/composables/use-reading-position.js', () => ({ useReadingPosition: vi.fn() }));
 vi.mock('@/os.js', () => ({}));
 vi.mock('@/i.js', () => ({ iAmAdmin: false }));
 vi.mock('@/page.js', () => ({ definePage: vi.fn() }));

@@ -12,58 +12,58 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button v-if="list" class="_button" aria-haspopup="menu" :aria-label="i18n.ts.more" @click="menu"><i class="ti ti-dots" aria-hidden="true"></i></button>
 			<span v-else aria-hidden="true"></span>
 		</div>
-		<div :class="[$style.body, { [$style.form]: section === 'words' || section === 'hard' }]">
+		<div :data-in-app-search-marker-id="selected ? section : undefined" :class="[$style.body, { [$style.form]: section === 'words' || section === 'hard' }]">
 			<template v-if="!selected">
-				<SearchMarker :label="i18n.ts._communityProtection.words" :keywords="['word', 'soft', 'mute', 'show', i18n.ts._communityProtection.hard]">
+				<SearchMarker markerId="words" icon="ti ti-message-off" :label="i18n.ts._communityProtection.words" :keywords="['word', 'soft', 'mute', 'show', i18n.ts._communityProtection.hard]">
 					<MkA to="/settings/mute-block#words" :class="$style.link">
 						<i class="ti ti-message-off" aria-hidden="true"></i>
 						<span>{{ i18n.ts._communityProtection.words }}</span>
 						<i class="ti ti-chevron-right" aria-hidden="true"></i>
 					</MkA>
 				</SearchMarker>
-				<SearchMarker :label="i18n.ts._communityProtection.hard" :keywords="['hard', 'mute', 'word', 'active-hard-mute']">
+				<SearchMarker markerId="hard" icon="ti ti-filter" :label="i18n.ts._communityProtection.hard" :keywords="['hard', 'mute', 'word', 'active-hard-mute']">
 					<MkA v-if="$i.hardMutedWords?.length" to="/settings/mute-block#hard" :class="$style.link">
 						<i class="ti ti-filter" aria-hidden="true"></i>
 						<span>{{ labels.hard }}</span>
 						<i class="ti ti-chevron-right" aria-hidden="true"></i>
 					</MkA>
 				</SearchMarker>
-				<SearchMarker :label="i18n.ts._communityProtection.muted" :keywords="['mute', 'user']">
+				<SearchMarker markerId="muted" icon="ti ti-volume-off" :label="i18n.ts._communityProtection.muted" :keywords="['mute', 'user', i18n.ts._communityProtection.unmute]">
 					<MkA to="/settings/mute-block#muted" :class="$style.link">
 						<i class="ti ti-volume-off" aria-hidden="true"></i>
 						<span>{{ labels.muted }}<small>{{ labels.muteHint }}</small></span>
 						<i class="ti ti-chevron-right" aria-hidden="true"></i>
 					</MkA>
 				</SearchMarker>
-				<SearchMarker :label="i18n.ts._communityProtection.renotes" :keywords="['renote', 'mute', 'user']">
+				<SearchMarker markerId="renotes" icon="ti ti-repeat-off" :label="i18n.ts._communityProtection.renotes" :keywords="['renote', 'mute', 'user', i18n.ts._communityProtection.unrenote]">
 					<MkA to="/settings/mute-block#renotes" :class="$style.link">
 						<i class="ti ti-repeat-off" aria-hidden="true"></i>
 						<span>{{ labels.renotes }}<small>{{ labels.renoteHint }}</small></span>
 						<i class="ti ti-chevron-right" aria-hidden="true"></i>
 					</MkA>
 				</SearchMarker>
-				<SearchMarker :label="i18n.ts._communityProtection.blocked" :keywords="['block', 'user']">
+				<SearchMarker markerId="blocked" icon="ti ti-ban" :label="i18n.ts._communityProtection.blocked" :keywords="['block', 'user', i18n.ts._communityProtection.unblock]">
 					<MkA to="/settings/mute-block#blocked" :class="$style.link">
 						<i class="ti ti-ban" aria-hidden="true"></i>
 						<span>{{ labels.blocked }}<small>{{ labels.blockEffect }}</small></span>
 						<i class="ti ti-chevron-right" aria-hidden="true"></i>
 					</MkA>
 				</SearchMarker>
-				<SearchMarker :label="i18n.ts._communitySafety.manage" :keywords="['hide', 'temporary', 'active-temporary-hide']">
+				<SearchMarker markerId="hidden" icon="ti ti-eye-off" :label="i18n.ts._communitySafety.manage" :keywords="['hide', 'temporary', 'active-temporary-hide']">
 					<MkA v-if="rules.length" to="/settings/mute-block#hidden" :class="$style.link">
 						<i class="ti ti-eye-off" aria-hidden="true"></i>
 						<span>{{ i18n.ts._communitySafety.manage }}</span><small>{{ rules.length }}</small>
 						<i class="ti ti-chevron-right" aria-hidden="true"></i>
 					</MkA>
 				</SearchMarker>
-				<SearchMarker :label="i18n.ts.emojiMute" :keywords="['emoji', 'mute']">
+				<SearchMarker markerId="emoji" icon="ti ti-mood-off" :label="i18n.ts.emojiMute" :keywords="['emoji', 'mute']">
 					<MkA to="/settings/mute-block#emoji" :class="$style.link">
 						<i class="ti ti-mood-off" aria-hidden="true"></i>
 						<span>{{ i18n.ts.emojiMute }}</span>
 						<i class="ti ti-chevron-right" aria-hidden="true"></i>
 					</MkA>
 				</SearchMarker>
-				<SearchMarker v-if="instance.federation !== 'none'" :label="i18n.ts.instanceMute" :keywords="['server', 'federation', 'mute']">
+				<SearchMarker v-if="instance.federation !== 'none'" markerId="instance" icon="ti ti-planet-off" :label="i18n.ts.instanceMute" :keywords="['server', 'federation', 'mute']">
 					<MkA to="/settings/mute-block#instance" :class="$style.link">
 						<i class="ti ti-planet-off" aria-hidden="true"></i>
 						<span>{{ i18n.ts.instanceMute }}</span>
@@ -105,7 +105,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<template v-else-if="list">
 				<p>{{ section === 'blocked' ? labels.blockEffect : section === 'renotes' ? labels.renoteHint : labels.muteHint }}</p>
 				<MkPagination :key="section" :paginator="list" :withControl="filters">
-					<template #empty><MkResult type="empty" :text="i18n.ts.noUsers"/></template>
+					<template #empty><MkResult type="empty" :emptyIcon="section === 'blocked' ? 'ti-ban' : section === 'renotes' ? 'ti-repeat-off' : 'ti-volume-off'" :text="i18n.ts.noUsers"/></template>
 					<template #default="{ items }">
 						<div>
 							<div v-for="item in items" :key="item.id">

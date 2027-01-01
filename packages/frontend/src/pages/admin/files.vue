@@ -36,7 +36,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, markRaw, ref } from 'vue';
+import { computed, markRaw, onUnmounted, ref } from 'vue';
 import MkInput from '@/components/MkInput.vue';
 import MkSelect from '@/components/MkSelect.vue';
 import MkFileListForAdmin from '@/components/MkFileListForAdmin.vue';
@@ -100,10 +100,13 @@ function clear() {
 	});
 }
 
+const lookup = new AbortController();
+onUnmounted(() => lookup.abort());
+
 const headerActions = computed(() => [{
 	text: i18n.ts.lookup,
 	icon: 'ti ti-search',
-	handler: lookupFile,
+	handler: () => lookupFile(lookup.signal),
 }, ...(iAmAdmin && origin.value === 'remote' ? [{
 	text: i18n.ts.clearCachedFiles,
 	icon: 'ti ti-trash',

@@ -62,6 +62,7 @@ vi.mock('@/components/MkButton.vue', () => ({ default: {} }));
 vi.mock('@/components/MkFolder.vue', () => ({ default: {} }));
 const { persisted, backups } = vi.hoisted(() => ({ persisted: vi.fn(), backups: vi.fn().mockResolvedValue([]) }));
 vi.mock('@/utility/storage.js', () => ({ getStoragePersistenceStatusRef: persisted }));
+vi.mock('@/pages/settings/session.js', () => ({ settingsSession: () => () => true }));
 vi.mock('@/preferences/utility.js', () => ({ listCloudBackups: backups }));
 vi.mock('search-index:settings', () => ({ searchIndexes: [] }));
 vi.mock('search-index:admin', () => ({ searchIndexes: [] }));

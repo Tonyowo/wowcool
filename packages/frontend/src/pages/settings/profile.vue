@@ -95,7 +95,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</SearchMarker>
 				</details>
 			</div>
-			<div :class="$style.editorActions">
+			<AccountConflict v-if="conflictLabels.length" :fields="conflictLabels" @latest="resolveProfile(false)" @keep="resolveProfile(true)"/>
+			<div v-else :class="$style.editorActions">
 				<span v-if="offline && profileChanged" role="status"><i class="ti ti-wifi-off" aria-hidden="true"></i> {{ i18n.ts._communityRecovery.offline }}</span>
 				<span v-else role="status">{{ saved && !profileChanged ? i18n.ts.saved : '' }}</span>
 				<button class="_buttonPrimary" :class="$style.save" :disabled="offline || saving || incompleteFields || !profileChanged" @click="saveProfile">{{ i18n.ts.save }}</button>
@@ -120,7 +121,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<div>{{ i18n.ts._profile.followedMessageDescriptionForLockedAccount }}</div>
 							</template>
 						</MkInput>
-						<div v-if="messageChanged" class="_buttons">
+						<AccountConflict v-if="messageConflict" :fields="[i18n.ts._profile.followedMessage]" @latest="resolveMessage(false)" @keep="resolveMessage(true)"/>
+						<div v-else-if="messageChanged" class="_buttons">
 							<span v-if="offline" role="status">{{ i18n.ts._communityRecovery.offline }}</span>
 							<MkButton primary :disabled="offline || savingMessage" @click="saveMessage"><i class="ti ti-check" aria-hidden="true"></i> {{ i18n.ts.save }}</MkButton>
 						</div>
@@ -165,15 +167,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 type ProfileFields = Record<'name' | 'description' | 'location' | 'birthday', string | null>;
 
 // Never persist unpublished profile information to disk or share it between accounts.
-const drafts = new WeakMap<object, Partial<ProfileFields>>();
+type Draft<T> = { values: T; base: T };
+const drafts = new WeakMap<object, Draft<Partial<ProfileFields>>>();
 type PublicField = { name: string; value: string };
-const messageDrafts = new WeakMap<object, string>();
-const fieldDrafts = new WeakMap<object, PublicField[]>();
+const messageDrafts = new WeakMap<object, Draft<string>>();
+const fieldDrafts = new WeakMap<object, Draft<PublicField[]>>();
 </script>
 
 <script lang="ts" setup>
 import { computed, onUnmounted, reactive, ref, watch } from 'vue';
 import * as Misskey from 'misskey-js';
+import AccountConflict from './account-conflict.vue';
 import ui from './account.module.scss';
 import card from '../profile-card.module.scss';
 import { useRevealSearch } from './reveal-search.js';
@@ -197,7 +201,7 @@ import { localReactionAcceptance } from '@/utility/post-audience.js';
 import { store } from '@/store.js';
 import MkTextarea from '@/components/MkTextarea.vue';
 import { genId } from '@/utility/id.js';
-import { updateCurrentAccount } from '@/accounts.js';
+import { refreshCurrentAccount, updateCurrentAccount } from '@/accounts.js';
 
 const vRevealSearch = useRevealSearch();
 const $i = ensureSignin();
@@ -222,23 +226,26 @@ const original = reactive<ProfileFields>({
 	description: $i.description,
 	location: $i.location,
 	birthday: $i.birthday,
+	...drafts.get($i)?.base,
 });
-const basic = reactive({ ...original, ...drafts.get($i) });
+const basic = reactive({ ...original, ...drafts.get($i)?.values });
 const initialDetails = !!(original.location || original.birthday || basic.location || basic.birthday);
 const changes = computed(() => {
 	const patch: Partial<ProfileFields> = {};
 	for (const key of Object.keys(original) as (keyof ProfileFields)[]) {
-		const value = basic[key] === '' ? null : basic[key];
+		// Compare the value i/update will save, even if its response is lost.
+		const value = (key === 'name' ? basic.name?.trim() : basic[key]) || null;
 		if (value !== original[key]) patch[key] = value;
 	}
 	return patch;
 });
 
 for (const key of Object.keys(original) as (keyof ProfileFields)[]) {
-	watch(() => $i[key], value => {
-		if (!(key in changes.value)) basic[key] = value;
+	watch([() => $i[key], () => basic[key]], ([value]) => {
+		if (key in changes.value && changes.value[key] !== value) return;
+		if (original[key] !== value) basic[key] = value;
 		original[key] = value;
-	});
+	}, { immediate: true });
 }
 
 function beforeUnload(event: BeforeUnloadEvent) {
@@ -247,10 +254,16 @@ function beforeUnload(event: BeforeUnloadEvent) {
 	event.returnValue = '';
 }
 
-watch(changes, patch => {
-	if (Object.keys(patch).length) drafts.set($i, patch);
-	else drafts.delete($i);
+const expectedBasic = computed(() => {
+	const base: Partial<ProfileFields> = {};
+	for (const key of Object.keys(changes.value) as (keyof ProfileFields)[]) base[key] = original[key];
+	return base;
 });
+
+watch([changes, expectedBasic], ([patch, base]) => {
+	if (Object.keys(patch).length) drafts.set($i, { values: patch, base });
+	else drafts.delete($i);
+}, { immediate: true });
 window.addEventListener('beforeunload', beforeUnload);
 onUnmounted(() => window.removeEventListener('beforeunload', beforeUnload));
 
@@ -272,27 +285,36 @@ let optionQueue = Promise.resolve();
 
 const savingMessage = ref(false);
 const restoredMessage = messageDrafts.has($i);
-const welcomeMessage = ref(messageDrafts.get($i) ?? $i.followedMessage ?? '');
-const messageChanged = computed(() => welcomeMessage.value !== ($i.followedMessage ?? ''));
-watch(() => $i.followedMessage, (value, previous) => {
-	if (welcomeMessage.value === (previous ?? '')) welcomeMessage.value = value ?? '';
-});
-watch([welcomeMessage, messageChanged], ([value, changed]) => {
-	if (changed) messageDrafts.set($i, value);
+const currentMessage = computed(() => $i.followedMessage ?? '');
+const originalMessage = ref(messageDrafts.get($i)?.base ?? currentMessage.value);
+const welcomeMessage = ref(messageDrafts.get($i)?.values ?? currentMessage.value);
+const messageChanged = computed(() => welcomeMessage.value !== originalMessage.value);
+const messageConflict = computed(() => messageChanged.value && currentMessage.value !== originalMessage.value && currentMessage.value !== welcomeMessage.value);
+
+function resolveMessage(keep: boolean) {
+	originalMessage.value = currentMessage.value;
+	if (!keep) welcomeMessage.value = currentMessage.value;
+}
+
+watch([welcomeMessage, currentMessage, originalMessage], () => {
+	if (!messageChanged.value || welcomeMessage.value === currentMessage.value) resolveMessage(false);
+	if (messageChanged.value) messageDrafts.set($i, { values: welcomeMessage.value, base: originalMessage.value });
 	else messageDrafts.delete($i);
-});
+}, { immediate: true });
 
 async function saveMessage() {
-	if (offline.value || savingMessage.value || !messageChanged.value || !checkSession()) return;
+	if (offline.value || savingMessage.value || messageConflict.value || !messageChanged.value || !checkSession()) return;
 	savingMessage.value = true;
+	const base = originalMessage.value;
 	try {
-		const result = await os.apiWithDialog('i/update', { followedMessage: welcomeMessage.value || null });
+		const result = await os.apiWithDialog('i/update', { followedMessage: welcomeMessage.value || null, expectedProfile: { followedMessage: base || null } });
 		if (!checkSession()) return;
+		if (currentMessage.value !== base && currentMessage.value !== (result.followedMessage ?? '')) return;
 		welcomeMessage.value = result.followedMessage ?? '';
 		updateCurrentAccount({ followedMessage: result.followedMessage });
 		messageDrafts.delete($i);
 	} catch {
-		// Keep the unsent text for an explicit retry.
+		if (!offline.value) void refreshCurrentAccount(true);
 	} finally {
 		savingMessage.value = false;
 	}
@@ -311,7 +333,7 @@ function editableFields(rows: PublicField[]) {
 	return rows.map(({ name, value }) => ({ id: genId(), name, value }));
 }
 
-const fields = ref(editableFields(restoredFields ?? $i.fields));
+const fields = ref(editableFields(restoredFields?.values ?? $i.fields));
 
 function addField() {
 	if (fields.value.length >= 16) return;
@@ -356,25 +378,45 @@ function incomplete(field: { name: string; value: string }) {
 const incompleteFields = computed(() => fields.value.some(incomplete));
 
 const filledFields = computed(() => fields.value.filter(field => field.name.trim() && field.value.trim()).map(({ name, value }) => ({ name: name.trim(), value: value.trim() })));
-const originalFields = ref($i.fields);
-const fieldsChanged = computed(() => filledFields.value.length !== originalFields.value.length ||
-	filledFields.value.some(({ name, value }, i) => name !== originalFields.value[i].name.trim() || value !== originalFields.value[i].value.trim()));
+const originalFields = ref(restoredFields?.base ?? $i.fields);
 
-watch(() => $i.fields, incoming => {
-	const pristine = !fieldsChanged.value && !incompleteFields.value;
-	const changed = incoming.length !== originalFields.value.length ||
-		incoming.some((field, i) => field.name !== originalFields.value[i].name || field.value !== originalFields.value[i].value);
-	originalFields.value = incoming;
-	if (pristine && changed) {
-		fields.value = editableFields(incoming);
-		if (!fields.value.length) addField();
-	}
+function equalFields(a: PublicField[], b: PublicField[]) {
+	return a.length === b.length && a.every(({ name, value }, i) => name.trim() === b[i].name.trim() && value.trim() === b[i].value.trim());
+}
+
+const fieldsChanged = computed(() => !equalFields(filledFields.value, originalFields.value));
+const fieldConflict = computed(() => !equalFields(originalFields.value, $i.fields) && (incompleteFields.value || !equalFields(filledFields.value, $i.fields)));
+const conflicts = computed(() => (Object.keys(changes.value) as (keyof ProfileFields)[]).filter(key => original[key] !== $i[key] && changes.value[key] !== $i[key]));
+const conflictLabels = computed(() => {
+	const titles = { name: i18n.ts._profile.name, description: i18n.ts._profile.description, location: labels.location, birthday: i18n.ts.birthday };
+	return [...conflicts.value.map(key => titles[key]), ...(fieldConflict.value ? [labels.fieldsTitle] : [])];
 });
 
-watch([() => fields.value.map(({ name, value }) => ({ name, value })), fieldsChanged, incompleteFields], ([rows]) => {
-	if (fieldsChanged.value || incompleteFields.value) fieldDrafts.set($i, rows);
+function resolveFields(keep: boolean) {
+	originalFields.value = $i.fields;
+	if (!keep) {
+		fields.value = editableFields($i.fields);
+		if (!fields.value.length) addField();
+	}
+}
+
+function resolveProfile(keep: boolean) {
+	for (const key of conflicts.value) {
+		original[key] = $i[key];
+		if (!keep) basic[key] = $i[key];
+	}
+	if (fieldConflict.value) resolveFields(keep);
+}
+
+watch([() => $i.fields, fieldsChanged, incompleteFields, filledFields], ([incoming]) => {
+	if (incompleteFields.value || equalFields(originalFields.value, incoming)) return;
+	if (!fieldsChanged.value || equalFields(filledFields.value, incoming)) resolveFields(false);
+}, { immediate: true });
+
+watch([() => fields.value.map(({ name, value }) => ({ name, value })), originalFields], ([rows, base]) => {
+	if (fieldsChanged.value || incompleteFields.value) fieldDrafts.set($i, { values: rows, base });
 	else fieldDrafts.delete($i);
-}, { flush: 'post' });
+}, { flush: 'post', immediate: true });
 
 const profileChanged = computed(() => fieldsChanged.value || Object.keys(changes.value).length > 0);
 watch([profileChanged, incompleteFields], ([changed, invalid]) => {
@@ -389,6 +431,7 @@ function saveOption(key: OptionKey) {
 		if (pendingOptions.get(key) !== version || !checkSession()) return;
 		const patch = { [key]: value };
 		await os.apiWithDialog('i/update', patch);
+		if (!checkSession()) return;
 		updateCurrentAccount(patch);
 		if (key === 'isCat' && value) claimAchievement('markedAsCat');
 	}).catch(() => {
@@ -401,7 +444,7 @@ function saveOption(key: OptionKey) {
 }
 
 async function saveProfile() {
-	if (offline.value || saving.value || incompleteFields.value || !profileChanged.value) return;
+	if (conflictLabels.value.length || offline.value || saving.value || incompleteFields.value || !profileChanged.value) return;
 	for (const [value, max, label] of [
 		[basic.name, 50, i18n.ts._profile.name],
 		[basic.description, 1500, i18n.ts._profile.description],
@@ -413,6 +456,8 @@ async function saveProfile() {
 		}
 	}
 	const patch = changes.value;
+	const base = expectedBasic.value;
+	const fieldBase = originalFields.value;
 	const editedFields = fieldsChanged.value ? filledFields.value : undefined;
 	if (editedFields?.some(field => Array.from(field.name).length > 256 || Array.from(field.value).length > 1500)) {
 		await os.alert({ type: 'error', title: i18n.ts.tooLong, text: i18n.ts._profile.metadataLabel + ' (256) · ' + i18n.ts._profile.metadataContent + ' (1500)' });
@@ -421,35 +466,41 @@ async function saveProfile() {
 	if (!checkSession()) return;
 	saving.value = true;
 	try {
-		const account = await os.apiWithDialog('i/update', editedFields ? { ...patch, fields: editedFields } : patch, undefined, {
+		const account = await os.apiWithDialog('i/update', {
+			...patch,
+			...(editedFields ? { fields: editedFields } : {}),
+			expectedProfile: { ...base, ...(editedFields ? { fields: fieldBase } : {}) },
+		}, undefined, {
 			'0b3f9f6a-2f4d-4b1f-9fb4-49d3a2fd7191': {
 				title: i18n.ts.yourNameContainsProhibitedWords,
 				text: i18n.ts.yourNameContainsProhibitedWordsDescription,
 			},
 		});
 		if (!checkSession()) return;
-		const keys = Object.keys(patch) as (keyof ProfileFields)[];
+		// A newer live update can arrive while this response is in transit.
+		const keys = (Object.keys(patch) as (keyof ProfileFields)[]).filter(key => $i[key] === base[key] || $i[key] === account[key]);
+		const applyFields = editedFields && (equalFields($i.fields, fieldBase) || equalFields($i.fields, account.fields));
 		for (const key of keys) {
 			original[key] = basic[key] = account[key];
 		}
-		if (editedFields) {
+		if (applyFields) {
 			originalFields.value = account.fields;
 			fields.value = editableFields(account.fields);
 			if (!fields.value.length) addField();
 			fieldDrafts.delete($i);
 		}
-		saved.value = true;
+		saved.value = !profileChanged.value;
 		if (!Object.keys(changes.value).length) drafts.delete($i);
 		updateCurrentAccount({
 			...Object.fromEntries(keys.map(key => [key, account[key]])),
-			...(editedFields ? { fields: account.fields } : {}),
+			...(applyFields ? { fields: account.fields } : {}),
 		});
 		if (keys.length) {
 			claimAchievement('profileFilled');
 			if (basic.name === 'syuilo' || basic.name === 'しゅいろ') claimAchievement('setNameToSyuilo');
 		}
 	} catch {
-		// Keep the draft on failure. apiWithDialog displays errors.
+		if (!offline.value) void refreshCurrentAccount(true);
 	} finally {
 		saving.value = false;
 	}

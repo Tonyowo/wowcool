@@ -29,7 +29,7 @@ test('a missing username falls back to ID, but a network failure does not', asyn
 	inputText.mockResolvedValue({ result: 'abc123' });
 	misskeyApi.mockRejectedValueOnce({ code: 'NO_SUCH_USER' }).mockResolvedValueOnce({ id: 'abc123' });
 	await lookupUser();
-	expect(misskeyApi).toHaveBeenLastCalledWith('users/show', { userId: 'abc123' });
+	expect(misskeyApi).toHaveBeenLastCalledWith('users/show', { userId: 'abc123' }, undefined, undefined);
 	expect(pageWindow).toHaveBeenCalledExactlyOnceWith('/admin/user/abc123');
 	misskeyApi.mockRejectedValueOnce(new Error());
 	await lookupUser();
@@ -53,4 +53,16 @@ test('pasted URLs are trimmed before choosing the file lookup method', async () 
 	await lookupFile();
 	expect(apiWithDialog.mock.calls[0][1]).toEqual({ url: 'https://example.test/image.png' });
 	expect(pageWindow).toHaveBeenCalledExactlyOnceWith('/admin/file/file1');
+});
+
+test('a late file result does not open a window after access is revoked', async () => {
+	const controller = new AbortController();
+	inputText.mockResolvedValue({ result: 'file1' });
+	apiWithDialog.mockImplementationOnce(async () => {
+		controller.abort();
+		return { id: 'file1' };
+	});
+	await lookupFile(controller.signal);
+	expect(apiWithDialog.mock.calls[0][4]).toBe(controller.signal);
+	expect(pageWindow).not.toHaveBeenCalled();
 });

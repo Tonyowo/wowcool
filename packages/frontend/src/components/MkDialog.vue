@@ -30,7 +30,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<template v-if="input.type === 'password'" #prefix><i class="ti ti-lock"></i></template>
 			<template #caption>
 				<span v-if="okButtonDisabledReason === 'charactersExceeded'" v-text="i18n.tsx._dialog.charactersExceeded({ current: (inputValue as string)?.length ?? 0, max: input.maxLength ?? 'NaN' })"></span>
-				<span v-else-if="okButtonDisabledReason === 'charactersBelow'" v-text="i18n.tsx._dialog.charactersBelow({ current: (inputValue as string)?.length ?? 0, min: input.minLength ?? 'NaN' })"></span>
+				<span v-else-if="okButtonDisabledReason === 'charactersBelow' && input.minLength !== 1" v-text="i18n.tsx._dialog.charactersBelow({ current: (inputValue as string)?.length ?? 0, min: input.minLength ?? 'NaN' })"></span>
 			</template>
 		</MkInput>
 		<MkSelect v-if="select" v-model="selectedValue" :ariaLabel="label" :items="selectDef" autofocus></MkSelect>
@@ -39,7 +39,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkButton v-if="showOkButton" data-testid="modal-dialog-ok" inline primary rounded :danger="danger" :autofocus="!input && !select && !danger" :disabled="okButtonDisabledReason != null" @click="ok">{{ okText ?? ((showCancelButton || input || select) ? i18n.ts.ok : i18n.ts.gotIt) }}</MkButton>
 		</div>
 		<div v-if="actions" :class="$style.buttons">
-			<MkButton v-for="(action, index) in actions" :key="action.text" :autofocus="index === actions.findIndex(a => !a.danger)" inline rounded :primary="action.primary" :danger="action.danger" @click="() => { action.callback(); modal?.close(); }">{{ action.text }}</MkButton>
+			<MkButton v-for="(action, index) in actions" :key="action.text" :autofocus="index === actions.findIndex(a => !a.danger)" inline rounded :primary="action.primary" :danger="action.danger" @click="choose(action.callback)">{{ action.text }}</MkButton>
 		</div>
 	</div>
 </MkModal>
@@ -120,7 +120,8 @@ const inputValue = ref<string | number | null>(props.input?.default ?? null);
 const okButtonDisabledReason = computed<null | 'charactersExceeded' | 'charactersBelow'>(() => {
 	if (props.input) {
 		if (props.input.minLength) {
-			if (inputValue.value == null || (inputValue.value as string).length < props.input.minLength) {
+			const value = props.input.type === 'url' && typeof inputValue.value === 'string' ? inputValue.value.trim() : inputValue.value;
+			if (value == null || (typeof value === 'string' && value.length < props.input.minLength)) {
 				return 'charactersBelow';
 			}
 		}
@@ -142,11 +143,25 @@ const {
 	initialValue: props.select?.default ?? null,
 });
 
+let settled = false;
+
+function choose(callback: () => void) {
+	if (settled) return;
+	settled = true;
+	try {
+		callback();
+	} finally {
+		modal.value?.close();
+	}
+}
+
 // overload function を使いたいので lint エラーを無視する
 function done(canceled: true): void;
 function done(canceled: false, result: Result): void; // eslint-disable-line no-redeclare
 
 function done(canceled: boolean, result?: Result): void { // eslint-disable-line no-redeclare
+	if (settled) return;
+	settled = true;
 	emit('done', { canceled, result } as MkDialogReturnType);
 	modal.value?.close();
 }

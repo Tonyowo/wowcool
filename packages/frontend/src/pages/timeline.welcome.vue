@@ -12,7 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkA to="/explore#users">{{ labels.findPeers }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 		</header>
 		<p>{{ i18n.ts._community.emptyFollowing }}</p>
-		<div :class="$style.tags">
+		<div v-if="interests.length || showFallback" :class="$style.tags">
 			<MkA v-for="tag in interests.slice(0, 3)" :key="tag" class="_nowrap" :to="topicPath(tag)">#{{ discussionLabel(tag) }}</MkA>
 			<MkA v-if="interests.length" to="/explore#subscriptions">{{ i18n.ts._community.myTopics }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 			<MkA v-else to="/explore#topics">{{ i18n.ts._community.findTopics }}</MkA>
@@ -49,6 +49,8 @@ const interests = computed(() => {
 	return topics.value.filter(tag => !matchesTopic(tag, hidden));
 });
 const { people, busy, error, recommend } = useCreatorSuggestions(() => sidebar.value || loading.value ? null : interests.value);
+
+const showFallback = computed(() => !loading.value && !busy.value && !people.value.length && !sidebar.value);
 
 function refreshPreferences() {
 	prefs.value = discussionPreferences();

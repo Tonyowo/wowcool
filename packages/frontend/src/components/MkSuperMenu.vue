@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div ref="rootEl" class="rrevdjwu" :class="{ grid, settings: settingsList, mobile: settingsList === 'mobile' }">
 	<MkInput
-		v-if="searchIndex && (searchIndex.length > 0 || def.some(group => group.items.some(item => 'to' in item)))"
+		v-if="searchIndex && (searchIndex.length > 0 || def.some(group => group.items.some(item => 'to' in item || (item.type === 'button' && item.search && !item.active && !item.danger))))"
 		ref="searchField"
 		v-model="searchQuery"
 		class="searchField"
@@ -23,7 +23,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</template>
 	</MkInput>
 
-	<span v-if="searchIndex" class="resultStatus" role="status" aria-atomic="true">{{ resultStatus }}</span>
+	<span v-if="searchIndex && searchResult.length" class="resultStatus" role="status" aria-atomic="true">{{ resultStatus }}</span>
 	<template v-if="!query">
 		<div v-for="(group, index) in def" :key="group.title ?? index" class="group">
 			<button v-if="group.collapsible && group.title" type="button" class="_button title disclosure" :aria-expanded="isOpen(group)" @click="toggleGroup(group)">
@@ -38,7 +38,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<span v-if="item.icon" class="icon"><i :class="item.icon" class="ti-fw"></i></span>
 						<span class="text">{{ item.text }}</span>
 					</a>
-					<button v-else-if="item.type === 'button'" class="_button item" :class="{ danger: item.danger, active: item.active }" :disabled="item.active" @click="ev => item.action(ev)">
+					<button v-else-if="item.type === 'button'" type="button" class="_button item" :class="{ danger: item.danger, active: item.active }" :disabled="item.active" @click="ev => item.action(ev)">
 						<span v-if="item.icon" class="icon"><i :class="item.icon" class="ti-fw"></i></span>
 						<span class="text">{{ item.text }}</span>
 					</button>
@@ -52,9 +52,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 	</template>
 	<template v-else>
-		<MkResult v-if="!searchResult.length" type="empty" emptyIcon="ti-search" :text="i18n.ts._communityPanel.none"/>
+		<MkResult v-if="!searchResult.length" type="empty" emptyIcon="ti-search" :text="i18n.ts._communitySearch.empty"/>
 		<div v-for="item, index in searchResult" :key="resultPath(item)">
+			<button
+				v-if="item.action"
+				type="button"
+				class="_button searchResultItem"
+				:class="{ selected: searchSelectedIndex === index }"
+				aria-haspopup="menu"
+				@click="item.action"
+			>
+				<span v-if="item.icon" class="icon"><i :class="item.icon" class="ti-fw" aria-hidden="true"></i></span>
+				<span class="text">{{ item.label }}</span>
+			</button>
 			<MkA
+				v-else
 				:to="resultPath(item)"
 				class="_button searchResultItem"
 				:class="{ selected: searchSelectedIndex !== null && searchSelectedIndex === index }"
@@ -92,6 +104,7 @@ export type SuperMenuDef = {
 		active?: boolean;
 	} | {
 		type: 'button';
+		search?: { key: string; keywords: string[] };
 		icon?: string;
 		text: string;
 		danger?: boolean;
@@ -116,8 +129,8 @@ import type { SearchIndexItem } from '@/utility/inapp-search.js';
 import MkInput from '@/components/MkInput.vue';
 import { i18n } from '@/i18n.js';
 import { useRouter } from '@/router.js';
-import { matchesMenuLabel } from '@/utility/menu-search.js';
-import { initIntlString, compareStringIncludes } from '@/utility/intl-string.js';
+import { matchesMenuAlias, matchesMenuLabel, menuTaskTargets } from '@/utility/menu-search.js';
+import { initIntlString, compareStringIncludes, compareStringEquals } from '@/utility/intl-string.js';
 
 const props = defineProps<{
 	def: SuperMenuDef[];
@@ -133,6 +146,7 @@ type SearchResultItem = {
 	label: string;
 	icon?: string;
 	parentLabels: string[];
+	action?: (ev: PointerEvent) => Awaitable<void>;
 };
 
 initIntlString();
@@ -172,7 +186,7 @@ const searchResult = computed(() => query.value ? execSearch(query.value) : []);
 const resultStatus = computed(() => {
 	if (!query.value) return '';
 	const items = searchResult.value;
-	if (!items.length) return i18n.ts._communityPanel.none;
+	if (!items.length) return '';
 	const index = searchSelectedIndex.value;
 	if (index == null || !items[index]) return i18n.ts.searchResult + ' ' + items.length;
 	const item = items[index];
@@ -190,6 +204,7 @@ function resultPath(item: SearchResultItem): string {
 
 function execSearch(value: string) {
 	const newResult: SearchResultItem[] = [];
+	const targets = menuTaskTargets(value);
 	const shortcuts: SearchResultItem[] = [];
 
 	// Some control panel pages do not contain searchable fields.
@@ -197,10 +212,13 @@ function execSearch(value: string) {
 	const destinations = new Set<string>();
 	for (const group of props.def) {
 		for (const item of group.items) {
-			if (newResult.length >= maxSearchResult) break;
-			if (!('to' in item) || menuPaths.has(item.to) || !matchesMenuLabel(item.to, item.text, value)) continue;
+			if (item.type === 'button' && item.search && !item.active && !item.danger &&
+				(matchesMenuLabel(item.search.key, item.text, value) || item.search.keywords.some(label => compareStringIncludes(label, value)))) {
+				newResult.push({ path: item.search.key, label: item.text, parentLabels: [], icon: item.icon, action: item.action });
+			}
+			if (!('to' in item) || menuPaths.has(item.to) || (!targets.includes(item.to) && !matchesMenuLabel(item.to, item.text, value))) continue;
 			menuPaths.add(item.to);
-			const matches = compareStringIncludes(item.text, value) ? newResult : shortcuts;
+			const matches = targets.includes(item.to) || compareStringIncludes(item.text, value) ? newResult : shortcuts;
 			matches.push({ path: item.to, label: item.text, icon: item.icon, parentLabels: [] });
 		}
 	}
@@ -237,8 +255,10 @@ function execSearch(value: string) {
 		// the aliases of its containing page.
 		const items = Array.from(searchIndexItemById.values());
 		for (const item of items) {
-			if (newResult.length >= maxSearchResult) break;
-			if (compareStringIncludes(item.label, value)) {
+			const parentPath = item.parentId && searchIndexItemById.get(item.parentId)?.path;
+			const anchor = parentPath && parentPath + '#' + item.id;
+			if (compareStringIncludes(item.label, value) || (item.path && targets.includes(item.path)) ||
+				(anchor && (targets.includes(anchor) || matchesMenuAlias(anchor, value)))) {
 				addSearchResult(item);
 			} else if (item.parentId == null && item.path && matchesMenuLabel(item.path, item.label, value)) {
 				addSearchResult(item, shortcuts);
@@ -258,13 +278,16 @@ function execSearch(value: string) {
 
 	const paths = new Set(newResult.map(item => item.path));
 	for (const shortcut of shortcuts) {
-		if (newResult.length >= maxSearchResult) break;
 		if (paths.has(shortcut.path)) continue;
 		paths.add(shortcut.path);
 		newResult.push(shortcut);
 	}
 
-	return newResult;
+	// The export form repeats the names of several account controls in all locales.
+	const preferred = targets.flatMap(target => newResult.filter(item => resultPath(item) === target || (item.path === target && !item.parentLabels.length)));
+	if (preferred.length) return preferred;
+	return newResult.filter(item => item.path !== '/settings/account-data' ||
+		!newResult.some(other => other.path !== item.path && compareStringEquals(other.label, item.label))).slice(0, maxSearchResult);
 }
 
 function searchOnKeyDown(ev: KeyboardEvent) {
@@ -279,7 +302,13 @@ function searchOnKeyDown(ev: KeyboardEvent) {
 
 	if (ev.key === 'Enter') {
 		ev.preventDefault();
-		router.pushByPath(resultPath(searchResult.value[searchSelectedIndex.value ?? 0]));
+		const index = searchSelectedIndex.value ?? 0;
+		const item = searchResult.value[index];
+		if (item.action) {
+			if (!ev.repeat) rootEl.value?.querySelectorAll<HTMLElement>('.searchResultItem')[index]?.click();
+		} else {
+			router.pushByPath(resultPath(item));
+		}
 	} else if (ev.key === 'ArrowDown') {
 		ev.preventDefault();
 		const current = searchSelectedIndex.value ?? -1;
@@ -467,6 +496,7 @@ function searchOnKeyDown(ev: KeyboardEvent) {
 	}
 
 	.searchResultItem {
+		text-align: start;
 		display: flex;
 		align-items: center;
 		width: 100%;
@@ -581,6 +611,13 @@ function searchOnKeyDown(ev: KeyboardEvent) {
 			padding-block: 6px;
 			&::after { display: none; }
 		}
+	}
+
+	&.mobile .searchResultItem {
+		min-height: 46px;
+		padding-inline: 12px 16px;
+		margin-block: 4px;
+		&:not(.selected):not(:hover) { background: var(--MI_THEME-panel); }
 	}
 
 	&.mobile {

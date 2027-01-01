@@ -414,7 +414,7 @@ test('notification changes preserve unavailable lists and hidden chat settings',
 	};
 	save.mockResolvedValueOnce({ notificationRecieveConfig: next });
 	await fireEvent.click(view.getByRole('button', { name }));
-	expect(save).toHaveBeenCalledExactlyOnceWith('i/update', { notificationConfigPatch: { reply: next.reply } });
+	expect(save).toHaveBeenCalledExactlyOnceWith('i/update', { notificationConfigPatch: { reply: next.reply }, expectedNotifications: { reply: { type: 'all' } } });
 	await waitFor(() => expect(view.queryByRole('button', { name })).toBeNull());
 	expect(updateCurrentAccount).toHaveBeenCalledExactlyOnceWith({ notificationRecieveConfig: next });
 });
@@ -539,7 +539,7 @@ test('follow welcome text survives a failed save, a server refresh and changing 
 	const submit = field.closest('details')!.querySelector('button')!;
 	save.mockRejectedValueOnce(new TypeError('failed'));
 	await fireEvent.click(submit);
-	expect(save).toHaveBeenCalledExactlyOnceWith('i/update', { followedMessage: 'Hello!' });
+	expect(save).toHaveBeenCalledExactlyOnceWith('i/update', { followedMessage: 'Hello!', expectedProfile: { followedMessage: 'previous' } });
 	account.followedMessage = 'other device';
 	await nextTick();
 	expect(field.value).toBe('Hello!');
@@ -547,6 +547,7 @@ test('follow welcome text survives a failed save, a server refresh and changing 
 	const restored = render(Profile, options);
 	const next = restored.getByLabelText(i18n.ts._profile.followedMessage) as HTMLInputElement;
 	expect(next.value).toBe('Hello!');
+	await fireEvent.click(restored.getByText(i18n.ts._communityAccount.keepDraft));
 	save.mockResolvedValueOnce({ followedMessage: 'Hello!' });
 	await fireEvent.click(next.closest('details')!.querySelector('button')!);
 	await waitFor(() => expect(updateCurrentAccount).toHaveBeenCalledWith({ followedMessage: 'Hello!' }));
@@ -575,14 +576,14 @@ test('profile submits public edits together and keeps incomplete or failed field
 	save.mockRejectedValueOnce(new Error('offline'));
 	await fireEvent.click(submit);
 	await waitFor(() => expect(submit.disabled).toBe(false));
-	expect(save.mock.calls[0][1]).toEqual(patch);
+	expect(save.mock.calls[0][1]).toEqual({ ...patch, expectedProfile: { name: null, fields: [] } });
 	view.unmount();
 	const restored = render(Profile, options);
 	expect(restored.getByDisplayValue('本命').closest('details')!.open).toBe(true);
 	save.mockResolvedValueOnce(patch);
 	await fireEvent.click(restored.getByRole('button', { name: i18n.ts.save }));
 	await waitFor(() => expect(updateCurrentAccount).toHaveBeenCalledExactlyOnceWith(patch));
-	expect(save.mock.calls[1][1]).toEqual(patch);
+	expect(save.mock.calls[1][1]).toEqual({ ...patch, expectedProfile: { name: null, fields: [] } });
 });
 
 test('deleting the last field clears only fields and leaves remote basic changes intact', async () => {
@@ -596,7 +597,7 @@ test('deleting the last field clears only fields and leaves remote basic changes
 	save.mockResolvedValueOnce({ fields: [] });
 	await fireEvent.click(view.getByRole('button', { name: i18n.ts.save }));
 	await waitFor(() => expect(updateCurrentAccount).toHaveBeenCalledExactlyOnceWith({ fields: [] }));
-	expect(save.mock.calls[0][1]).toEqual({ fields: [] });
+	expect(save.mock.calls[0][1]).toEqual({ fields: [], expectedProfile: { fields: [{ name: '游戏', value: '星露谷物语' }] } });
 	expect(account.name).toBe('New name');
 });
 
@@ -609,4 +610,71 @@ test('reopening profile reveals a pending deletion of location before saving oth
 	const restored = render(Profile, { global: { stubs: controls } });
 	expect(restored.getByText(i18n.ts.modified).closest('details')?.open).toBe(true);
 	expect(save).not.toHaveBeenCalled();
+});
+
+test('accepting a remote nickname keeps unrelated profile drafts across panels', async () => {
+	const options = { global: { stubs: controls } };
+	const view = render(Profile, options);
+	await fireEvent.update(view.getByLabelText(i18n.ts._profile.name), 'Local');
+	await fireEvent.update(view.getByLabelText(i18n.ts._communityProfile.location), '杭州');
+	view.unmount();
+	Object.assign(account, { name: 'Remote' });
+	const restored = render(Profile, options);
+	await fireEvent.click(restored.getByText(i18n.ts._communityAccount.useLatest));
+	expect(restored.getByDisplayValue('Remote')).toBeTruthy();
+	expect(restored.getByDisplayValue('杭州')).toBeTruthy();
+	expect(save).not.toHaveBeenCalled();
+	save.mockResolvedValueOnce({ location: '杭州' });
+	await fireEvent.click(restored.getByRole('button', { name: i18n.ts.save }));
+	expect(save.mock.calls[0][1]).toEqual({ location: '杭州', expectedProfile: { location: null } });
+});
+
+test('notifications require an explicit choice before resubmitting a concurrent edit', async () => {
+	const view = render(defineComponent({
+		setup: () => () => h('main', [h(Suspense, null, { default: () => h(Notifications) })]),
+	}), { global });
+	const reply = await view.findByRole('combobox', { name: i18n.ts._communityPreferences.reply });
+	await fireEvent.change(reply, { target: { selectedIndex: 1 } });
+	Object.assign(account.notificationRecieveConfig, { reply: { type: 'never' } });
+	await nextTick();
+	await fireEvent.submit(reply.closest('form')!);
+	expect(save).not.toHaveBeenCalled();
+	await fireEvent.click(view.getByText(i18n.ts._communityAccount.keepDraft));
+	expect(save).not.toHaveBeenCalled();
+	const patch = { reply: { type: 'following' } };
+	save.mockResolvedValueOnce({ notificationRecieveConfig: patch });
+	await fireEvent.submit(reply.closest('form')!);
+	expect(save).toHaveBeenCalledExactlyOnceWith('i/update', { notificationConfigPatch: patch, expectedNotifications: { reply: { type: 'never' } } });
+});
+
+test('a normalized nickname received before a lost response does not trigger a device conflict', async () => {
+	const view = render(Profile, { global: { stubs: controls } });
+	await fireEvent.update(view.getByLabelText(i18n.ts._profile.name), ' 小夏 ');
+	const pending = Promise.withResolvers<never>();
+	save.mockReturnValueOnce(pending.promise);
+	await fireEvent.click(view.getByRole('button', { name: i18n.ts.save }));
+	expect(save.mock.calls[0][1].name).toBe('小夏');
+	Object.assign(account, { name: '小夏' });
+	await nextTick();
+	pending.reject(new TypeError('offline'));
+	await nextTick();
+	await nextTick();
+	expect(view.queryByText(i18n.ts._communityAccount.useLatest)).toBeNull();
+	expect(view.getByDisplayValue('小夏')).toBeTruthy();
+});
+
+test('a late profile save cannot roll back a newer name from the live session', async () => {
+	const view = render(Profile, { global: { stubs: controls } });
+	await fireEvent.update(view.getByLabelText(i18n.ts._profile.name), 'First');
+	const pending = Promise.withResolvers<{ name: string }>();
+	save.mockReturnValueOnce(pending.promise);
+	await fireEvent.click(view.getByRole('button', { name: i18n.ts.save }));
+	Object.assign(account, { name: 'Latest' });
+	await nextTick();
+	pending.resolve({ name: 'First' });
+	await nextTick();
+	await nextTick();
+	expect(account.name).toBe('Latest');
+	await fireEvent.click(view.getByText(i18n.ts._communityAccount.useLatest));
+	expect(view.getByDisplayValue('Latest')).toBeTruthy();
 });

@@ -13,7 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</button>
 			<label :class="ui.toggle">
 				{{ i18n.ts._preferencesBackup.autoBackup }}
-				<input type="checkbox" role="switch" :checked="store.r.enablePreferencesAutoCloudBackup.value" :disabled="saving" @change="toggleAutoBackup"/>
+				<input type="checkbox" role="switch" :checked="store.r.enablePreferencesAutoCloudBackup.value" :disabled="saving || (!store.r.enablePreferencesAutoCloudBackup.value && (refreshing || failed))" @change="toggleAutoBackup"/>
 			</label>
 			<p v-if="!store.r.enablePreferencesAutoCloudBackup.value && store.r.preferencesBackupPausedFor.value === accountId" class="_caption" role="status">{{ i18n.ts._communityPreferences.backupPaused }}</p>
 		</div>
@@ -22,7 +22,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkButton rounded style="margin: auto;" @click="load">{{ i18n.ts.retry }}</MkButton>
 		</MkResult>
 		<template v-if="!loading && !failed">
-			<MkButton primary rounded full :disabled="saving" @click="backup()">
+			<MkButton primary rounded full :disabled="saving || refreshing" @click="backup()">
 				<i class="ti ti-cloud-upload" aria-hidden="true"></i> {{ labels.backupNow }}
 			</MkButton>
 			<section>
@@ -66,8 +66,9 @@ const storagePersisted = await getStoragePersistenceStatusRef();
 const showStorage = computed(() => storagePersistenceSupported && !storagePersisted.value);
 const backups = ref<Awaited<ReturnType<typeof listCloudBackups>>>([]);
 const failed = ref(false);
-const refreshing = ref(true);
-const loading = computed(() => refreshing.value && !backups.value.length);
+const refreshing = ref(false);
+const loaded = ref(false);
+const loading = computed(() => refreshing.value && !loaded.value);
 const saving = ref(false);
 
 function profileMenu(ev: MouseEvent) {
@@ -89,7 +90,7 @@ async function toggleAutoBackup(event: Event) {
 }
 
 async function backup(enableAuto = false) {
-	if (saving.value || !checkSession()) return;
+	if (saving.value || refreshing.value || failed.value || !checkSession()) return;
 	saving.value = true;
 	try {
 		if (!await backupCurrentProfile()) return;
@@ -113,16 +114,20 @@ async function restore(name: string) {
 let request = 0;
 
 async function load() {
+	if (refreshing.value || !checkSession()) return;
 	const ticket = ++request;
 	refreshing.value = true;
-	if (failed.value) backups.value = [];
 	failed.value = false;
 	try {
 		const rows = await listCloudBackups();
 		if (ticket !== request) return;
 		backups.value = rows;
+		loaded.value = true;
 	} catch {
-		if (ticket === request) failed.value = true;
+		if (ticket !== request) return;
+		backups.value = [];
+		loaded.value = false;
+		failed.value = true;
 	} finally {
 		if (ticket === request) refreshing.value = false;
 	}

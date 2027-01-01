@@ -5,8 +5,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div>
+	<small v-if="interrupted && newUsers" role="alert">{{ i18n.ts._viewFeedback.staleSnapshot }}</small>
 	<Transition :name="prefer.s.animation ? '_transition_zoom' : ''" mode="out-in">
-		<MkLoading v-if="fetching"/>
+		<MkLoading v-if="newUsers === undefined || (fetching && !newUsers)"/>
 		<MkError v-else-if="!newUsers" @retry="fetch"/>
 		<div v-else-if="!newUsers.length">{{ i18n.ts.noUsers }}</div>
 		<div v-else :class="$style.users">
@@ -20,6 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { ref } from 'vue';
+import { isInterruptedRead, useRetryRead } from './retry-read.js';
 import * as Misskey from 'misskey-js';
 import { useInterval } from '@@/js/use-interval.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -27,26 +29,31 @@ import MkUserCardMini from '@/components/MkUserCardMini.vue';
 import { i18n } from '@/i18n.js';
 import { prefer } from '@/preferences.js';
 
-const newUsers = ref<Misskey.entities.UserDetailed[] | null>(null);
-const fetching = ref(true);
+const newUsers = ref<Misskey.entities.UserDetailed[] | null>();
+const fetching = ref(false);
+const interrupted = ref(false);
 
 const fetch = async () => {
-	if (!newUsers.value) fetching.value = true;
+	if (fetching.value) return;
+	fetching.value = true;
+	interrupted.value = false;
 	try {
 		// Allow for the three reserved system accounts in the newest registrations.
 		const users = await misskeyApi('admin/show-users', {
 			limit: 9,
 			sort: '+createdAt',
 			origin: 'local',
-		});
+		}, undefined, AbortSignal.timeout?.(30000));
 		newUsers.value = users.filter(user => !['system.actor', 'system.relay', 'system.proxy'].includes(user.username)).slice(0, 6);
-	} catch {
-		newUsers.value = null;
+	} catch (error) {
+		interrupted.value = isInterruptedRead(error);
+		if (!interrupted.value || newUsers.value === undefined) newUsers.value = null;
 	} finally {
 		fetching.value = false;
 	}
 };
 
+useRetryRead(() => interrupted.value, fetch);
 useInterval(fetch, 1000 * 60, {
 	immediate: true,
 	afterMounted: true,

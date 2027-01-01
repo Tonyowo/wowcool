@@ -448,6 +448,7 @@ async function showChildren(item: MenuParent, ev: MouseEvent | PointerEvent | Ke
 }
 
 function clicked(fn: MenuAction, ev: PointerEvent, doClose = true) {
+	if (disposed) return;
 	fn(ev);
 
 	if (!doClose) return;
@@ -496,6 +497,7 @@ function close(actioned = false) {
 }
 
 function switchItem(item: MenuSwitch) {
+	if (disposed) return;
 	if (item.disabled !== undefined && (typeof item.disabled === 'boolean' ? item.disabled : item.disabled.value)) return;
 	if (isRef(item.ref)) {
 		item.ref.value = !item.ref.value;

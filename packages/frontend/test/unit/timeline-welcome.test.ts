@@ -75,10 +75,11 @@ test('mobile can retry people without sending opted-out interests or loading pos
 	await fireEvent.click(await view.findByRole('button'));
 	await view.findByText('creator');
 	expect(view.queryByText('#anime')).toBeNull();
-	expect(view.getByText(i18n.ts._community.recommended).getAttribute('href')).toBe('/explore');
+	expect(view.queryByText(i18n.ts._community.recommended)).toBeNull();
 	expect(api.mock.calls.map(([path, params]) => [path, params.interests])).toEqual([['users/discovery', []], ['users/discovery', []]]);
 	globalEvents.emit('unfollowConfirmed', 'author');
 	await view.findByText(i18n.ts._community.emptyFollowing);
+	expect((await view.findByText(i18n.ts._community.recommended)).getAttribute('href')).toBe('/explore');
 	expect(view.queryByText('creator')).toBeNull();
 });
 

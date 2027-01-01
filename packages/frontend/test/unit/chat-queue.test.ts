@@ -29,7 +29,7 @@ vi.mock('@/pages/chat/XRoom.vue', () => ({ default: { props: ['room'], template:
 function directory() {
 	return render(Groups, {
 		props: { focusTarget: null, tasks: [], summaryFailed: false },
-		global: { stubs: { MkLoading: true, MkResult: { props: ['text'], template: '<p>{{ text }}</p>' } } },
+		global: { stubs: { MkLoading: true, MkResult: { props: ['text'], template: '<div>{{ text }}<slot/></div>' } } },
 	});
 }
 
@@ -363,4 +363,29 @@ test('coalesces stream and HTTP approvals and removes a request handled elsewher
 	await vi.waitFor(() => expect(mocks.api).toHaveBeenCalledTimes(6));
 	expect(mocks.toast).not.toHaveBeenCalled();
 	expect(mocks.submit).not.toHaveBeenCalled();
+});
+
+test.each(['available', 'readonly'])('an empty group directory shows each permitted action just once (%s)', async availability => {
+	mocks.user.policies.chatAvailability = availability;
+	mocks.api.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+	const view = directory();
+	await view.findByText(i18n.ts._groupChat.noGroups);
+	for (const name of [i18n.ts._community.newGroup, i18n.ts._community.joinLink, i18n.ts._community.publicRooms]) {
+		expect(view.queryAllByRole('button', { name })).toHaveLength(availability === 'available' ? 1 : 0);
+	}
+	expect(view.queryByRole('button', { name: i18n.ts._messageCenter.groupHub }) != null).toBe(availability === 'available');
+});
+
+test('repeated join taps open one prompt and cancellation releases the trigger', async () => {
+	mocks.api.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+	mocks.inputText.mockResolvedValue({ canceled: true });
+	const view = directory();
+	const join = await view.findByRole('button', { name: i18n.ts._community.joinLink });
+	join.click();
+	join.click();
+	expect(mocks.inputText).toHaveBeenCalledTimes(1);
+	expect(mocks.inputText).toHaveBeenCalledWith(expect.objectContaining({ minLength: 1 }));
+	await new Promise(resolve => window.setTimeout(resolve, 0));
+	join.click();
+	expect(mocks.inputText).toHaveBeenCalledTimes(2);
 });

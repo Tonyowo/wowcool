@@ -10,11 +10,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button v-for="tab in visibleTabs" :key="tab" type="button" class="_button" :disabled="busy || !rows.length" :aria-pressed="view === tab" @click="view = tab">{{ labels[tab] }}</button>
 			<button type="button" class="_button" :class="$style.refresh" :aria-label="i18n.ts.reload" :disabled="busy" @click="refresh"><i class="ti ti-refresh" aria-hidden="true"></i></button>
 		</header>
-		<MkError v-if="failed" @retry="refresh"/>
+		<small v-if="failed && interrupted && rows.length && !dirty" role="alert">{{ i18n.ts._viewFeedback.staleSnapshot }}</small>
+		<MkError v-else-if="failed" @retry="refresh"/>
 		<MkLoading v-else-if="loading && !rows.length"/>
 		<MkResult v-else-if="!rows.length" type="empty" :text="i18n.ts.nothing"/>
-		<XGrowth v-if="growth" v-show="view === 'trend' && !failed" :growth="growth" class="_panel" :class="$style.panel" :aria-busy="loading"/>
-		<template v-if="rows.length && (view === 'weekly' || (view === 'compare' && !failed))">
+		<XGrowth v-if="growth" v-show="view === 'trend'" :growth="growth" class="_panel" :class="$style.panel" :aria-busy="loading"/>
+		<template v-if="rows.length && (view === 'weekly' || view === 'compare')">
 			<div :class="$style.period">
 				<h2 v-if="view === 'compare'">{{ columns[1].start }} – {{ columns[0].end }}</h2>
 				<select v-else :value="week" :class="$style.select" :disabled="busy" :aria-label="labels.weekly" @change="changeWeek">
@@ -84,7 +85,8 @@ import { iAmModerator } from '@/i.js';
 import { definePage } from '@/page.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import XGrowth from './community-growth.vue';
-import { loadPulse } from './load-pulse.js';
+import { clearPulseCache, loadPulse } from './load-pulse.js';
+import { isInterruptedRead, useRetryRead } from './retry-read.js';
 import { assessment, metric } from '@/utility/community-comparison.js';
 import type { Period } from '@/utility/community-comparison.js';
 import * as os from '@/os.js';
@@ -99,6 +101,7 @@ const visibleTabs = computed(() => growth.value ? tabs : tabs.slice(1));
 const week = ref(2);
 const loading = ref(true);
 const failed = ref(false);
+const interrupted = ref(false);
 const saving = ref(false);
 const confirming = ref(false);
 const busy = computed(() => loading.value || saving.value || confirming.value);
@@ -108,7 +111,7 @@ const memo = ref('');
 const minutes = ref(0);
 const sampled = ref(0);
 const valid = ref(0);
-const canSave = computed(() => memo.value.trim() && memo.value.length <= 500 && [minutes.value, sampled.value, valid.value].every(n => Number.isInteger(n) && n >= 0) && valid.value <= sampled.value && sampled.value <= 100000 && minutes.value <= 1000000);
+const canSave = computed(() => dirty.value && memo.value.trim() && memo.value.length <= 500 && [minutes.value, sampled.value, valid.value].every(n => Number.isInteger(n) && n >= 0) && valid.value <= sampled.value && sampled.value <= 100000 && minutes.value <= 1000000);
 const columns = computed(() => view.value === 'compare' ? [rows.value[1], rows.value[0]] : [rows.value[week.value]]);
 const verdict = computed(() => assessment(rows.value[0], rows.value[1]));
 
@@ -217,8 +220,20 @@ async function refresh() {
 	if (await canDiscard() && !busy.value) await reload(true);
 }
 
+function clearIfDenied(error: unknown) {
+	if (!error || typeof error !== 'object' || !('code' in error)) return false;
+	if (!['ROLE_PERMISSION_DENIED', 'PERMISSION_DENIED', 'ACCESS_DENIED', 'AUTHENTICATION_FAILED', 'CREDENTIAL_REQUIRED', 'YOUR_ACCOUNT_SUSPENDED', 'USER_IS_DELETED'].includes(String(error.code))) return false;
+	clearPulseCache();
+	rows.value = [];
+	memo.value = '';
+	interrupted.value = false;
+	failed.value = true;
+	return true;
+}
+
 async function reload(fresh = false) {
 	if (!iAmModerator) return;
+	interrupted.value = false;
 	loading.value = true;
 	failed.value = false;
 	try {
@@ -234,7 +249,10 @@ async function reload(fresh = false) {
 			else view.value = result[2]?.version === '2' && (!result[0].covered || !result[1].covered) ? 'weekly' : 'compare';
 		}
 		week.value = Math.max(2, result.findIndex((item, index) => index >= 2 && item.start === selected));
-	} catch {
+	} catch (error) {
+		if (clearIfDenied(error)) return;
+		interrupted.value = isInterruptedRead(error);
+		if (!interrupted.value && !dirty.value) rows.value = [];
 		failed.value = true;
 	} finally {
 		loading.value = false;
@@ -252,15 +270,25 @@ async function save() {
 			valid: valid.value, sampled: sampled.value, revision: data.revision ?? 0,
 		};
 		await misskeyApi('admin/community-review', entry, undefined, AbortSignal.timeout?.(15000));
+		// The server increments revision once per confirmed write. Even if the
+		// next read goes offline, keep this edit as the last saved baseline.
+		rows.value = rows.value.map(row => row === data ? {
+			...row, memo: entry.memo, minutes: entry.minutes, decision: entry.decision,
+			valid: entry.valid, sampled: entry.sampled, revision: entry.revision + 1,
+		} : row);
 		os.success();
 		await reload(true);
-	} catch {
+	} catch (error) {
+		if (clearIfDenied(error)) return;
 		saveError.value = true;
 	} finally {
 		saving.value = false;
 	}
 }
 
+useRetryRead(() => interrupted.value && !dirty.value, () => {
+	if (!busy.value && !dirty.value) void reload(true);
+});
 onMounted(reload);
 definePage(() => ({ title: labels.title, icon: 'ti ti-chart-line' }));
 </script>
