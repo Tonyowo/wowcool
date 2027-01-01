@@ -17247,10 +17247,6 @@ export interface Locale extends ILocale {
          */
         "videoLink": string;
         /**
-         * 動画を開く
-         */
-        "openVideo": string;
-        /**
          * この動画と字幕の両方を共有する権利があります。
          */
         "videoRights": string;
@@ -17343,9 +17339,9 @@ export interface Locale extends ILocale {
          */
         "link": string;
         /**
-         * 字幕を入手
+         * リンクを開く
          */
-        "get": string;
+        "openLink": string;
         /**
          * 投稿でシェア
          */

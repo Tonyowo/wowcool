@@ -64,7 +64,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<button v-if="channel.accessCode" type="button" class="_button" :class="$style.code" :aria-label="l.copyCode + ' · ' + channel.name + ' ' + (channel.label || '')" @click="copyToClipboard(channel.accessCode)">
 							<i class="ti ti-copy" aria-hidden="true"></i> {{ l.copyCode }} <bdi>{{ channel.accessCode }}</bdi>
 						</button>
-						<a :class="$style.open" :aria-label="(video ? l.openVideo : l.get) + ' · ' + channel.name + ' ' + (channel.label || '')" :href="channel.url" target="_blank" rel="noopener noreferrer nofollow ugc">{{ video ? l.openVideo : l.get }} <i class="ti ti-external-link" aria-hidden="true"></i></a>
+						<a :class="$style.open" :aria-label="l.openLink + ' · ' + channel.name + (channel.label ? ' ' + channel.label : '')" :href="channel.url" target="_blank" rel="noopener noreferrer nofollow ugc">{{ l.openLink }} <i class="ti ti-external-link" aria-hidden="true"></i></a>
 						<button v-if="row.user.id !== $i?.id" type="button" class="_button" :class="$style.feedback" :disabled="reporting || sent.has(reportKey(index))" :aria-label="(sent.has(reportKey(index)) ? l.linkReported : l.reportLink) + ' · ' + channel.name + ' ' + (index + 1)" :title="sent.has(reportKey(index)) ? l.linkReported : l.reportLink" @click="reportLink(index)">
 							<i :class="['ti', sent.has(reportKey(index)) ? 'ti-check' : 'ti-link-off']" aria-hidden="true"></i>
 						</button>

@@ -201,7 +201,7 @@ test('a missing episode never silently opens the last edited entry', async () =>
 
 test('a single batch needs no episode picker and still exposes its selected version and source', async () => {
 	const view = openPage({ subtitleId: row.id, selected: '0' }, { ...row, entries: [row.entries[2]] });
-	const link = await view.findByText(labels.get);
+	const link = await view.findByText(labels.openLink);
 	expect(link.getAttribute('href')).toBe(row.entries[2].url);
 	expect(view.getByText(labels.batch + ' · v1').getAttribute('aria-live')).toBe('polite');
 	expect(view.queryByRole('group', { name: labels.episode })).toBeNull();
@@ -210,7 +210,7 @@ test('a single batch needs no episode picker and still exposes its selected vers
 test.each([{ state: 'hidden' }, { state: 'draft' }, { id: 'wrong-edition' }, { entries: [] }])('an inaccessible or mismatched public detail exposes no actions %o', async data => {
 	const view = openPage({ subtitleId: row.id }, { ...row, ...data });
 	await view.findByText(labels.missing);
-	expect(view.queryByText(labels.get)).toBeNull();
+	expect(view.queryByText(labels.openLink)).toBeNull();
 	expect(view.queryByText(labels.share)).toBeNull();
 	expect(view.container.querySelector('form')).toBeNull();
 });
@@ -225,7 +225,7 @@ test('episode selection reveals the active button inside the list without moving
 	await fireEvent.click(target);
 	expect(list.scrollTop).toBe(104);
 	expect(window.scrollY).toBe(0);
-	expect(view.getByText(labels.get).getAttribute('href')).toBe(row.entries[0].url);
+	expect(view.getByText(labels.openLink).getAttribute('href')).toBe(row.entries[0].url);
 });
 
 test('reopening a clean editor reloads the requested episode and current edition revision', async () => {
@@ -309,7 +309,9 @@ test.each([
 	['SRT', 'SRT'],
 ])('shows the %s edition and opens its original external link', async (format, name) => {
 	const view = openPage({ subtitleId: row.id }, { ...row, format });
-	const action = await view.findByText(format === 'SRT' ? labels.get : labels.openVideo);
+	const action = await view.findByText(labels.openLink);
+	expect(action.getAttribute('aria-label')).toBe(labels.openLink + ' · example.org');
+	expect(action.getAttribute('target')).toBe('_blank');
 	expect(action.getAttribute('href')).toBe(row.entries[0].url);
 	expect(action.getAttribute('rel')).toContain('noreferrer');
 	api.mockResolvedValueOnce({ ...row.work, tag: '星空第二季' });
@@ -430,7 +432,7 @@ test('the subtitle manager filters other publishers while public details remain 
 	]);
 	view.unmount();
 	const detail = openPage({ subtitleId: other.id }, other);
-	expect(await detail.findByText(labels.get)).toBeTruthy();
+	expect(await detail.findByText(labels.openLink)).toBeTruthy();
 	expect(detail.queryByText(i18n.ts.edit)).toBeNull();
 });
 
@@ -735,7 +737,7 @@ test('same drive mirrors have distinct names, and a different episode has its ow
 	expect(view.queryByText(labels.baidu)).toBeNull();
 	await fireEvent.click(view.getByText(labels.batch));
 	expect(view.queryByText('code2')).toBeNull();
-	expect(view.getByText(labels.get).getAttribute('href')).toBe('https://example.org/0');
+	expect(view.getByText(labels.openLink).getAttribute('href')).toBe('https://example.org/0');
 });
 
 test('a publisher can open the reported episode from the management row or edit button', async () => {
