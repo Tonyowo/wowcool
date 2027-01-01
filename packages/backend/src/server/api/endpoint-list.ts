@@ -399,6 +399,7 @@ export * as 'notes/reactions' from './endpoints/notes/reactions.js';
 export * as 'notes/reactions/create' from './endpoints/notes/reactions/create.js';
 export * as 'notes/reactions/delete' from './endpoints/notes/reactions/delete.js';
 export * as 'notes/renotes' from './endpoints/notes/renotes.js';
+export * as 'notes/pin-reply' from './endpoints/notes/pin-reply.js';
 export * as 'notes/replies-thread' from './endpoints/notes/replies-thread.js';
 export * as 'notes/replies' from './endpoints/notes/replies.js';
 export * as 'notes/search' from './endpoints/notes/search.js';

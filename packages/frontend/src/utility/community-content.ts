@@ -42,6 +42,14 @@ export function orderComments<T extends Comment>(items: readonly T[], hot: boole
 	return items.toSorted((a, b) => score(b) - score(a));
 }
 
+// Keep the paginator's chronological items and cursors intact. A direct
+// link reserves a separate slot even while its target is still loading.
+export function discussionComments<T extends Comment & { id: string }>(items: readonly T[], hot: boolean, pin?: T | null, selectedId?: string) {
+	const rest = otherComments(items, selectedId);
+	if (!pin || pin.id === selectedId) return orderComments(rest, hot);
+	return [rest.find(item => item.id === pin.id) ?? pin, ...orderComments(otherComments(rest, pin.id), hot)];
+}
+
 // Only the dedicated topic field accepts list separators. Keep punctuation in post text intact.
 export function splitTopics(input: string) {
 	// A pasted work title may include a season or chapter separated by spaces.

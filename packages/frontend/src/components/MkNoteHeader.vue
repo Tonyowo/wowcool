@@ -8,6 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div :class="$style.identity">
 		<div :class="$style.displayName">
 			<MkUserName :class="$style.name" :user="note.user" :link="!mock"/>
+			<span v-if="comment && note.id === replyPin?.current.value?.id" :class="$style.author"><i class="ti ti-pin" aria-hidden="true"></i> {{ i18n.ts.pinned }}</span>
 			<span v-if="isPostAuthor" :class="$style.author">{{ i18n.ts._community.author }}</span>
 			<div v-if="note.user.isBot" :class="$style.isBot">bot</div>
 		</div>
@@ -48,6 +49,7 @@ const props = defineProps<{
 	noteUrl?: string;
 }>();
 
+const replyPin = inject(DI.replyPin, null);
 const mock = inject(DI.mock, false);
 const isEdited = computed(() => props.note.updatedAt != null && props.note.updatedAt !== props.note.createdAt);
 </script>

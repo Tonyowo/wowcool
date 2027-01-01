@@ -45,7 +45,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkInfo v-if="truncated" warn>{{ i18n.ts._community.threadLimit }}</MkInfo>
 			<MkError v-if="error && !cursor" @retry="loadReplies()"/>
 			<MkLoading v-else-if="loading && !cursor && !replies.length"/>
-			<MkResult v-else-if="!hasMore && visibleReplies.length === 0 && !missingTarget" type="empty" :text="authorOnly ? i18n.ts._community.noAuthorComments : undefined"/>
+			<MkResult v-else-if="!hasMore && orderedReplies.length === 0 && !missingTarget" type="empty" :text="authorOnly ? i18n.ts._community.noAuthorComments : undefined"/>
 		</template>
 	</div>
 	<div v-if="!tracking && (authorOnly ? showMore : canExpand)" :class="[$style.threadActions, { [$style.authorActions]: authorOnly }]">
@@ -70,9 +70,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, useTemplateRef, watch } from 'vue';
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, useId, useTemplateRef, watch } from 'vue';
 import type { entities } from 'misskey-js';
-import { orderComments, otherComments } from '@/utility/community-content.js';
+import { DI } from '@/di.js';
+import { discussionComments, otherComments } from '@/utility/community-content.js';
 import { getScrollContainer } from '@@/js/scroll.js';
 import { dependsOnRelationship } from '@/utility/community-history.js';
 import { conversationPath } from '@/utility/comment-branches.js';
@@ -129,7 +130,12 @@ const replies = ref<entities.Note[]>([]);
 // Keep a local reply visible below the loaded page until its server page arrives.
 const recentIds = new Set<string>();
 const visibleReplies = computed(() => otherComments(replies.value, props.excludedId));
-const orderedReplies = computed(() => orderComments(visibleReplies.value, props.authorOnly && !!props.popular));
+const replyPin = inject(DI.replyPin, null);
+const orderedReplies = computed(() => {
+	const pin = replyPin?.current.value;
+	const ownPin = props.authorOnly && pin?.replyId === props.note.id && pin.userId === props.postAuthorId ? pin : null;
+	return discussionComments(replies.value, props.authorOnly && !!props.popular, ownPin, props.excludedId);
+});
 const selectedId = computed(() => focusId.value ?? props.resumeReplyId);
 const tracking = ref<string>();
 const back = useTemplateRef('back');

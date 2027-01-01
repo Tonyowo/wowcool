@@ -13,6 +13,16 @@ import { catalogueCategory } from '@/misc/work-catalogue.js';
 import { workIdParam } from '@/misc/work-ratings.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 
+// Only expose an available slot to the owner. Episode zero is a batch.
+function nextEpisode(work: MiWorkSubtitle['work'], entries: MiWorkSubtitle['entries']) {
+	if (work.total === 1 || work.category === 'film' || work.parent === 'film' || entries.length >= 500) return undefined;
+	const used = new Set(entries.map(e => e.episode));
+	for (let n = 1; n <= Math.min(work.total || 99999, 99999); n++) {
+		if (!used.has(n)) return n;
+	}
+	return used.has(0) ? undefined : 0;
+}
+
 const text = { type: 'string', optional: false, nullable: false } as const;
 const number = { type: 'integer', optional: false, nullable: false } as const;
 
@@ -25,7 +35,7 @@ export const meta = {
 		type: 'array', items: {
 			type: 'object', properties: {
 				id: text, revision: text, state: text, updatedAt: text,
-				language: text, format: text, source: text, latest: number, selectedEpisode: { ...number, optional: true },
+				language: text, format: text, source: text, latest: number, nextEpisode: { ...number, optional: true }, selectedEpisode: { ...number, optional: true },
 				work: { type: 'object', optional: false, nullable: false, properties: {
 					id: text, title: text, cover: text, category: text, parent: text, mediaInfo: { ...text, optional: true }, year: number, total: number,
 				} },
@@ -76,6 +86,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				work: { id: work.id, title: work.title, cover: work.cover, category: work.category, parent: work.parent, mediaInfo: work.mediaInfo, year: work.year, total: work.total },
 				user: members.find(u => u.id === userId)!,
 				latest: entries.some(e => !e.episode) ? 0 : Math.max(...entries.map(e => e.episode)),
+				nextEpisode: userId === me.id && state === 'public' ? nextEpisode(work, entries) : undefined,
 				selectedEpisode: ps.episode && entries.some(e => e.episode === ps.episode) ? ps.episode : undefined,
 				entries: ps.id ? entries : [],
 			}));

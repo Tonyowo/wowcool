@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { DI } from '@/di.js';
 import { pickMenu } from '@/utility/recommendation-feedback.js';
 import { inject, ref, reactive, computed, watch, onScopeDispose } from 'vue';
 import * as mfm from 'mfm-js';
@@ -111,6 +112,7 @@ export function useNote(
 	els: UseNoteElements = {},
 	options: UseNoteOptions = {},
 ) {
+	const replyPin = inject(DI.replyPin, null);
 	const feedback = inject(pickMenu, null);
 	const inTimeline = options.inTimeline ?? false;
 	const tl_withSensitive = options.tl_withSensitive ?? ref(true);
@@ -472,6 +474,8 @@ export function useNote(
 			react();
 		} else {
 			const menu = getNoteMenu({
+				replyPin: props.compact ? replyPin : null,
+				profilePinned: props.pinned,
 				note: rawNote,
 				translating,
 				translation,
@@ -490,6 +494,8 @@ export function useNote(
 	function showMenu(): void {
 		if (props.mock || els.menuButton == null || menuOpen.value) return;
 		const menu = getNoteMenu({
+			replyPin: props.compact ? replyPin : null,
+			profilePinned: props.pinned,
 			note: rawNote,
 			footer: { compact: !!props.compact, headerShare: props.standalone },
 			translating,

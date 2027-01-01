@@ -28,9 +28,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 			<i class="ti ti-chevron-right" aria-hidden="true"></i>
 		</MkA>
-		<div v-if="!workId && row.state === 'public'" :class="$style.tools">
+		<div v-if="row.state === 'public' && row.user.id === $i?.id && $i?.canPublishSubtitles" :class="$style.tools">
+			<MkA v-if="row.nextEpisode != null && !isStandaloneSubtitle(row.work)" :to="base + 'edit/' + row.id + '?mode=add&episode=' + row.nextEpisode"><i class="ti ti-plus" aria-hidden="true"></i> {{ l.add }}</MkA>
 			<MkA :to="editionPath(row, true)"><i class="ti ti-edit" aria-hidden="true"></i> {{ l.edit }}</MkA>
-			<button class="_button" :disabled="busy || (failed && retryRefresh) || hiding.has(row.id)" @click="hide(row)"><i class="ti ti-eye-off" aria-hidden="true"></i> {{ l.hide }}</button>
+			<button v-if="!workId" class="_button" :disabled="busy || (failed && retryRefresh) || hiding.has(row.id)" @click="hide(row)"><i class="ti ti-eye-off" aria-hidden="true"></i> {{ l.hide }}</button>
 		</div>
 	</article>
 	<MkError v-if="failed" @retry="load(retryRefresh)"/>
@@ -211,7 +212,8 @@ onBeforeUnmount(() => {
 .tools {
 	min-height: 44px;
 	justify-content: flex-end;
-	gap: 22px;
+	flex-wrap: wrap;
+	gap: 4px 18px;
 	> button { color: var(--MI_THEME-fg); }
 }
 .row { border-top: 1px solid var(--MI_THEME-divider); }

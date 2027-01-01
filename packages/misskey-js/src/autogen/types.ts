@@ -3725,6 +3725,15 @@ export type paths = {
          */
         post: operations['notes___mentions'];
     };
+    '/notes/pin-reply': {
+        /**
+         * notes/pin-reply
+         * @description No description provided.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *write:notes*
+         */
+        post: operations['notes___pin-reply'];
+    };
     '/notes/polls/recommendation': {
         /**
          * notes/polls/recommendation
@@ -37452,6 +37461,81 @@ export interface operations {
             };
         };
     };
+    'notes___pin-reply': {
+        requestBody: {
+            content: {
+                'application/json': {
+                    /** Format: misskey:id */
+                    noteId: string;
+                    /** Format: misskey:id */
+                    replyId: string;
+                    pinned: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (without any results) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
     notes___polls___recommendation: {
         requestBody: {
             content: {
@@ -37878,6 +37962,8 @@ export interface operations {
                 'application/json': {
                     /** Format: misskey:id */
                     noteId: string;
+                    /** @default false */
+                    pinnedOnly?: boolean;
                     /** Format: misskey:id */
                     targetId?: string;
                     /** Format: misskey:id */
@@ -46992,6 +47078,7 @@ export interface operations {
                         format: string;
                         source: string;
                         latest: number;
+                        nextEpisode?: number;
                         selectedEpisode?: number;
                         work: {
                             id: string;

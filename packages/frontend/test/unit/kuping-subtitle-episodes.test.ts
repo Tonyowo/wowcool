@@ -34,7 +34,7 @@ const row = {
 	entries: [3, 1, 0].map(episode => ({ episode, url: 'https://example.org/' + episode, note: '', version: 'v1' })),
 };
 
-function openPage(props: { workId?: string; subtitleId?: string; editionId?: string; selected?: string }, data = row) {
+function openPage(props: { workId?: string; subtitleId?: string; editionId?: string; selected?: string; mode?: string }, data = row) {
 	api.mockResolvedValue(props.workId ? data.work : [data]);
 	return render(defineComponent({
 		components: { Subtitles },
@@ -127,7 +127,7 @@ test('work subtitle tabs never keep another season, a late response or inaccessi
 
 test('detail, edit and share all target the selected episode, including a batch', async () => {
 	const view = openPage({ subtitleId: row.id, selected: '1' });
-	const edit = await view.findByText(i18n.ts.edit);
+	const edit = await view.findByText(i18n.ts.edit + ' ' + i18n.tsx._watchlist.episode({ n: 1 }));
 	expect(edit.getAttribute('href')).toBe('/works/subtitles/edit/edition?episode=1');
 	expect(api).toHaveBeenCalledTimes(1);
 	api.mockResolvedValueOnce({ ...row.work, tag: '星空第二季' });
@@ -265,17 +265,17 @@ test('reopening the editor asks before leaving another episode with an unfinishe
 test('each episode appears once and canceling a switch keeps the pending edit', async () => {
 	const view = openPage({ editionId: row.id, selected: '1' });
 	const link = await view.findByDisplayValue('https://example.org/1') as HTMLInputElement;
-	const picker = view.container.querySelector('optgroup')!.parentElement as HTMLSelectElement;
+	const picker = view.getByRole('combobox', { name: labels.episode }) as HTMLSelectElement;
 	expect(picker.value).toBe('1');
-	expect(Array.from(picker.options, option => option.value)).toEqual(['0', '1', '3', '2', '4']);
+	expect(Array.from(picker.options, option => option.value)).toEqual(['0', '1', '3']);
 	await fireEvent.update(link, 'https://example.org/revised');
 	confirm.mockResolvedValueOnce({ canceled: true });
-	await fireEvent.update(picker, '2');
+	await fireEvent.update(picker, '3');
 	expect(picker.value).toBe('1');
 	expect(link.value).toBe('https://example.org/revised');
 	confirm.mockResolvedValueOnce({ canceled: false });
-	await fireEvent.update(picker, '2');
-	await waitFor(() => expect(link.value).toBe(''));
+	await fireEvent.update(picker, '3');
+	await waitFor(() => expect(link.value).toBe('https://example.org/3'));
 	await fireEvent.update(picker, '0');
 	expect(link.value).toBe('https://example.org/0');
 	write.mockResolvedValueOnce({ id: row.id });
@@ -630,12 +630,11 @@ test('episode codes stay on the detail and never enter a community share', async
 	expect(post.mock.calls[0][0].initialText).not.toContain('code0');
 });
 
-test('a legacy numbered film entry stays selectable after switching to the batch', async () => {
+test('a legacy numbered film entry stays editable without offering an empty batch', async () => {
 	const work = { ...row.work, category: 'film', total: 0 };
 	const view = openPage({ editionId: row.id }, { ...row, work, entries: [row.entries[0]] });
 	await view.findByDisplayValue('https://example.org/3');
-	await fireEvent.update(view.getByRole('combobox', { name: labels.episode }), '0');
-	await fireEvent.update(view.getByRole('combobox', { name: labels.episode }), '3');
+	expect(view.queryByText(labels.batch)).toBeNull();
 	expect(view.getByDisplayValue('https://example.org/3')).toBeTruthy();
 });
 
@@ -655,4 +654,42 @@ test.each(['SSA', 'VTT', 'IDX+SUB'])('a legacy %s file format survives opening a
 	write.mockResolvedValueOnce({ id: row.id });
 	await fireEvent.click(view.getByText(labels.save));
 	expect(write.mock.calls[0][1]).toMatchObject({ state: 'draft', format });
+});
+
+test.each(['ASS', 'Video/Hardsub'])('publishing episode two of %s is separate from editing and posting', async format => {
+	const edition = { ...row, nextEpisode: 2, format, entries: [{ ...row.entries[1], accessCode: 'old', note: 'first' }] };
+	const detail = openPage({ subtitleId: row.id }, edition);
+	expect((await detail.findByText(labels.add)).getAttribute('href')).toBe('/works/subtitles/edit/edition?mode=add&episode=2');
+	detail.unmount();
+	const view = openPage({ editionId: row.id, mode: 'add', selected: '2' }, edition);
+	const picker = await view.findByRole('combobox', { name: labels.episode }) as HTMLSelectElement;
+	expect(picker.value).toBe('2');
+	expect(Array.from(picker.options, o => o.value)).toEqual(['2', '3', '4', '0']);
+	expect(view.queryByDisplayValue('old')).toBeNull();
+	const link = view.getByPlaceholderText('https://') as HTMLInputElement;
+	expect(link.value).toBe('');
+	await fireEvent.update(link, 'https://example.org/new');
+	await fireEvent.update(picker, '4');
+	expect(link.value).toBe('https://example.org/new');
+	await fireEvent.update(picker, '2');
+	write.mockResolvedValueOnce({ id: row.id });
+	await fireEvent.submit(view.container.querySelector('form')!);
+	expect(write.mock.calls[0][1]).toMatchObject({ id: row.id, revision: row.revision, episode: 2, url: link.value, format, accessCode: '', note: '' });
+	expect(post).not.toHaveBeenCalled();
+});
+
+test('a concurrent release cannot turn add into edit', async () => {
+	const newer = { ...row, nextEpisode: 4 };
+	const view = openPage({ editionId: row.id, mode: 'add', selected: '3' }, newer);
+	await view.findByText(labels.missing);
+	expect(view.container.querySelector('form')).toBeNull();
+	expect(write).not.toHaveBeenCalled();
+});
+
+test('late add links for series without a known total keep their selected episode', async () => {
+	const edition = { ...row, work: { ...row.work, total: 0 }, nextEpisode: 2 };
+	const view = openPage({ editionId: row.id, mode: 'add', selected: '150' }, edition);
+	expect((await view.findByRole('combobox', { name: labels.episode }) as HTMLSelectElement).value).toBe('150');
+	await fireEvent.update(view.getByPlaceholderText('https://'), 'https://example.org/150');
+	expect(view.container.querySelector<HTMLButtonElement>('[type=submit]')?.disabled).toBe(false);
 });

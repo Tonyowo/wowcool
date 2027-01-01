@@ -2431,6 +2431,7 @@ declare namespace entities {
         NotesLocalTimelineResponse,
         NotesMentionsRequest,
         NotesMentionsResponse,
+        NotesPinReplyRequest,
         NotesPollsRecommendationRequest,
         NotesPollsRecommendationResponse,
         NotesPollsVoteRequest,
@@ -3526,6 +3527,9 @@ type NotesMentionsRequest = operations['notes___mentions']['requestBody']['conte
 
 // @public (undocumented)
 type NotesMentionsResponse = operations['notes___mentions']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type NotesPinReplyRequest = operations['notes___pin-reply']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
 type NotesPollsRecommendationRequest = operations['notes___polls___recommendation']['requestBody']['content']['application/json'];

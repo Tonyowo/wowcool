@@ -10,7 +10,7 @@ import type { ChatHistoryItem } from '@/pages/chat/history-items.js';
 import { conversationKey, pinnedFirst } from '@/pages/chat/history-items.js';
 import { availableChatHomeTab } from '@/pages/chat/home.route.js';
 import { excludedNotificationTypes } from '@/utility/notification-categories.js';
-import { appendTopics, isTallImage, orderComments, otherComments, postTextLength, recentTopics, removeActivityNote } from '@/utility/community-content.js';
+import { appendTopics, discussionComments, isTallImage, orderComments, otherComments, postTextLength, recentTopics, removeActivityNote } from '@/utility/community-content.js';
 import { discussionTopic } from '@/utility/work-path.js';
 
 test('counts the complete post in Unicode code points, including topics', () => {
@@ -37,6 +37,19 @@ test('interactions and system notifications partition all types, including when 
 	expect(system).toContain('follow');
 	expect(social).toContain('abuseReportResolved');
 	expect(system).toContain('receiveFollowRequest');
+});
+
+test('one pinned direct reply leads every order without changing cursors or repeating a linked comment', () => {
+	const pin = { id: 'first', reactionCount: 0, repliesCount: 0 };
+	const latest = { ...pin, id: 'latest' };
+	const popular = { ...pin, id: 'popular', reactionCount: 9 };
+	const page = [latest, popular];
+	expect(discussionComments(page, false, pin)).toEqual([pin, latest, popular]);
+	expect(discussionComments([...page, pin], true, pin)).toEqual([pin, popular, latest]);
+	expect(discussionComments([pin, ...page], false, pin, pin.id)).toEqual(page);
+	expect(discussionComments(page, false, pin, latest.id)).toEqual([pin, popular]);
+	expect(discussionComments(page, false, null)).toBe(page);
+	expect(page).toEqual([latest, popular]);
 });
 
 test('popular comments use stable ties without changing pagination order', () => {

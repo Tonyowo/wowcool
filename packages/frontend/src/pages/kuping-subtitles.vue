@@ -35,7 +35,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<MkTime :time="entry.date"/>
 						</small>
 					</div>
-					<MkA v-if="row.user.id === $i?.id && $i?.canPublishSubtitles" :to="'/works/subtitles/edit/' + row.id + '?episode=' + episode" :class="$style.link"><i class="ti ti-edit" aria-hidden="true"></i> {{ i18n.ts.edit }}</MkA>
+				</div>
+				<div v-if="row.user.id === $i?.id && $i?.canPublishSubtitles" :class="$style.ownerTools">
+					<MkA v-if="!standalone && row.nextEpisode != null" :to="'/works/subtitles/edit/' + row.id + '?mode=add&episode=' + row.nextEpisode" :class="$style.link"><i class="ti ti-plus" aria-hidden="true"></i> {{ l.add }}</MkA>
+					<MkA :to="'/works/subtitles/edit/' + row.id + '?episode=' + episode" :class="$style.link"><i class="ti ti-edit" aria-hidden="true"></i> {{ i18n.ts.edit }}{{ standalone ? '' : ' ' + label(episode) }}</MkA>
 				</div>
 				<div :class="$style.tags"><span v-for="(tag, index) in editionTags" :key="index">{{ tag }}</span></div>
 				<strong v-if="sorted.length > 1">{{ l.episode }}</strong>
@@ -52,7 +55,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<small v-if="hostname"><i class="ti ti-link" aria-hidden="true"></i> <bdi>{{ hostname }}</bdi></small>
 				<div :class="$style.actions">
 					<a :class="$style.primary" :href="entry.url" target="_blank" rel="noopener noreferrer nofollow ugc">{{ video ? l.openVideo : l.get }} <i class="ti ti-external-link" aria-hidden="true"></i></a>
-					<button class="_button" :disabled="sharing" :aria-busy="sharing" @click="share"><i class="ti ti-share" aria-hidden="true"></i> {{ l.share }}</button>
+					<button type="button" class="_button" :disabled="sharing" :aria-busy="sharing" @click="share"><i class="ti ti-share" aria-hidden="true"></i> {{ l.share }}</button>
 				</div>
 			</section>
 			<form v-else class="_panel _gaps" :class="$style.panel" @submit.prevent="save('public')">
@@ -88,12 +91,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<label v-if="!standalone">{{ l.episode }}
 							<select :value="episode" :aria-label="l.episode" required @change="changeEpisode">
 								<template v-if="row && row.state !== 'draft'">
-									<optgroup :label="l.edit">
-										<option v-for="item in sorted" :key="item.episode" :value="item.episode">{{ label(item.episode) }}</option>
-									</optgroup>
-									<optgroup v-if="available.length" :label="l.add">
+									<template v-if="adding">
 										<option v-for="n in available" :key="n" :value="n">{{ label(n) }}</option>
-									</optgroup>
+									</template>
+									<template v-else>
+										<option v-for="item in sorted" :key="item.episode" :value="item.episode">{{ label(item.episode) }}</option>
+									</template>
 								</template>
 								<template v-else>
 									<option :value="0">{{ l.batch }}</option>
@@ -157,12 +160,13 @@ import XList from './kuping-subtitle-list.vue';
 import feed from './community-feed.module.scss';
 
 type Edition = entities.WorksSubtitlesResponse[number];
-const props = defineProps<{ workId?: string; editionId?: string; subtitleId?: string; initialState?: string; selected?: string }>();
+const props = defineProps<{ workId?: string; editionId?: string; subtitleId?: string; initialState?: string; selected?: string; mode?: string }>();
 const l = i18n.ts._subtitles;
 const router = useRouter();
 const checkSession = $i && settingsSession($i);
 const manage = computed(() => !props.workId && !props.editionId && !props.subtitleId);
-const heading = computed(() => manage.value ? l.manage : props.subtitleId ? l.detail : props.editionId && row.value?.state !== 'draft' ? l.edit : l.publish);
+const adding = computed(() => !!props.editionId && props.mode === 'add');
+const heading = computed(() => manage.value ? l.manage : props.subtitleId ? l.detail : adding.value ? l.add : props.editionId && row.value?.state !== 'draft' ? l.edit : l.publish);
 const work = shallowRef<Edition['work']>();
 const row = shallowRef<Edition>();
 const sorted = computed(() => [...row.value?.entries ?? []].sort((a, b) => a.episode - b.episode));
@@ -174,6 +178,7 @@ const available = computed(() => {
 	const used = new Set(sorted.value.map(item => item.episode));
 	const options: number[] = [];
 	for (let n = 1; n <= choices.value; n++) if (!used.has(n)) options.push(n);
+	if (extraEpisode.value && !used.has(extraEpisode.value)) options.push(extraEpisode.value);
 	if (!used.has(0)) options.push(0);
 	return options;
 });
@@ -222,6 +227,7 @@ function pasteShare(event: ClipboardEvent) {
 }
 
 const validEdition = computed(() => {
+	if (row.value && row.value.state !== 'draft' && (adding.value ? !available.value.includes(episode.value) : !entry.value)) return false;
 	if (invalidLink.value || invalidCode.value || resource.value.multiple) return false;
 	const format = resource.value.format.trim();
 	return !!resource.value.language.trim() && !!resource.value.source.trim() && !!format && video.value === isVideoFormat(format);
@@ -280,6 +286,12 @@ async function switchTo(n: number) {
 		resource.value.episode = n;
 		return;
 	}
+	if (adding.value) {
+		// Changing the destination of a new upload must not discard its fields.
+		if (available.value.includes(n)) resource.value.episode = n;
+		return;
+	}
+	if (!row.value.entries.some(e => e.episode === n)) return;
 	if (entryChanged.value && (await os.confirm({ type: 'warning', text: i18n.ts._kuping.discardReview })).canceled) return;
 	select(n);
 }
@@ -339,7 +351,11 @@ async function load(background = false) {
 			if (props.editionId && result.user.id !== $i?.id) return;
 			if (props.subtitleId && result.state !== 'public') return;
 			const selected = result.entries.find(item => String(item.episode) === target);
-			if (target != null && !selected) return;
+			if (adding.value) {
+				// A stale add link must never turn into an edit of a newly published episode.
+				if (result.state !== 'public' || isStandaloneSubtitle(result.work) || result.nextEpisode == null ||
+					selected || (target != null && (!/^(0|[1-9]\d{0,4})$/.test(target) || Number(target) > (result.work.total || 99999)))) return;
+			} else if (target != null && !selected) return;
 			row.value = result;
 			work.value = result.work;
 			video.value = isVideoFormat(result.format);
@@ -347,7 +363,7 @@ async function load(background = false) {
 			if (!video.value) fileFormat.value = fileFormats.includes(result.format) ? result.format : '';
 			resource.value.format = result.format;
 			resource.value.source = result.source;
-			select(selected?.episode ?? result.entries[0].episode);
+			select(adding.value ? Number(target ?? result.nextEpisode) : selected?.episode ?? result.entries[0].episode);
 		}
 	} catch {
 		if (!current.signal.aborted) failed.value = true;
@@ -422,7 +438,7 @@ onActivated(() => {
 	active = true;
 	if (!refreshOnReturn) {
 		// An editor cached under one episode may contain changes to another.
-		if (props.editionId && row.value && row.value.state !== 'draft' && !saving.value && props.selected != null) {
+		if (!adding.value && props.editionId && row.value && row.value.state !== 'draft' && !saving.value && props.selected != null) {
 			void switchTo(Number(props.selected));
 		}
 		return;
@@ -430,7 +446,7 @@ onActivated(() => {
 	refreshOnReturn = false;
 	void load();
 });
-watch([() => props.workId, () => props.editionId, () => props.subtitleId, () => props.selected], ([, , id, selected]) => {
+watch([() => props.workId, () => props.editionId, () => props.subtitleId, () => props.selected, () => props.mode], ([, , id, selected]) => {
 	if (id && row.value?.id === id && !loading.value) {
 		const match = row.value.entries.find(item => String(item.episode) === selected);
 		if (match) {
@@ -512,6 +528,18 @@ definePage(() => ({ title: heading.value, icon: 'ti ti-badge-cc' }));
 	min-height: var(--MI-touchTarget);
 	color: var(--MI_THEME-accent);
 	bdi { font-weight: 600; letter-spacing: .05em; }
+}
+.ownerTools {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 20px;
+	> a:first-child:not(:only-child) {
+		background: var(--MI_THEME-accentedBg);
+		padding: 0 14px;
+		border-radius: 22px;
+		font-weight: 600;
+	}
 }
 .link { display: inline-flex; align-items: center; gap: 5px; flex: none; min-height: 44px; color: var(--MI_THEME-accent); }
 .cover { width: 58px; flex: none; }

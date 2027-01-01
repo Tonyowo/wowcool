@@ -11,6 +11,7 @@ import { getHideMenu, hideTemporarily } from '@/utility/hide-actions.js';
 import { changeFavorite } from '@/composables/use-note-favorite.js';
 import { claimAchievement } from './achievements.js';
 import type { Ref } from 'vue';
+import type { ReplyPin } from '@/di.js';
 import type { MenuItem } from '@/types/menu.js';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
@@ -260,6 +261,8 @@ export function getDeleteNoteMenu(note: Misskey.entities.Note): MenuItem {
 }
 
 export function getNoteMenu(props: {
+	replyPin?: ReplyPin | null;
+	profilePinned?: boolean;
 	hideTranslation?: boolean;
 	footer?: { compact: boolean; headerShare?: boolean };
 	note: Misskey.entities.Note;
@@ -293,7 +296,11 @@ export function getNoteMenu(props: {
 			'72dab508-c64d-498f-8740-a8eec1ba385a': {
 				text: i18n.ts.pinLimitExceeded,
 			},
-		});
+		}).then(me => {
+			if (!$i || me.id !== $i.id) return;
+			$i.pinnedNoteIds = me.pinnedNoteIds;
+			$i.pinnedNotes = me.pinnedNotes;
+		}).catch(() => { /* apiWithDialog reports the error. */ });
 	}
 
 	async function unclip(): Promise<void> {
@@ -464,17 +471,29 @@ export function getNoteMenu(props: {
 			menuItems.push(thread);
 		}
 
-		if (appearNote.userId === $i.id) {
-			if (($i.pinnedNoteIds ?? []).includes(appearNote.id)) {
+		const pin = props.replyPin;
+		if (pin && pin.authorId === $i.id && appearNote.replyId === pin.postId && !appearNote.isHidden && !appearNote.deletedAt) {
+			const pinned = pin.current.value?.id === appearNote.id;
+			menuItems.push({
+				icon: pinned ? 'ti ti-pinned-off' : 'ti ti-pin',
+				text: pinned ? i18n.ts._communityContent.unpinReply : i18n.ts._communityContent.pinReply,
+				action: () => pin.toggle(appearNote, !pinned),
+			});
+		}
+
+		// Older clients could pin replies on a profile. Keep those removable there.
+		const profilePinned = ($i.pinnedNoteIds ?? []).includes(appearNote.id);
+		if (appearNote.userId === $i.id && (!appearNote.replyId || (props.profilePinned && profilePinned))) {
+			if (profilePinned) {
 				menuItems.push({
 					icon: 'ti ti-pinned-off',
-					text: i18n.ts.unpin,
+					text: i18n.ts._communityContent.unpinProfile,
 					action: () => togglePin(false),
 				});
 			} else {
 				menuItems.push({
 					icon: 'ti ti-pin',
-					text: i18n.ts.pin,
+					text: i18n.ts._communityContent.pinProfile,
 					action: () => togglePin(true),
 				});
 			}

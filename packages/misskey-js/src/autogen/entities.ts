@@ -621,6 +621,7 @@ export type NotesLocalTimelineRequest = operations['notes___local-timeline']['re
 export type NotesLocalTimelineResponse = operations['notes___local-timeline']['responses']['200']['content']['application/json'];
 export type NotesMentionsRequest = operations['notes___mentions']['requestBody']['content']['application/json'];
 export type NotesMentionsResponse = operations['notes___mentions']['responses']['200']['content']['application/json'];
+export type NotesPinReplyRequest = operations['notes___pin-reply']['requestBody']['content']['application/json'];
 export type NotesPollsRecommendationRequest = operations['notes___polls___recommendation']['requestBody']['content']['application/json'];
 export type NotesPollsRecommendationResponse = operations['notes___polls___recommendation']['responses']['200']['content']['application/json'];
 export type NotesPollsVoteRequest = operations['notes___polls___vote']['requestBody']['content']['application/json'];

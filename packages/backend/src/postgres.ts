@@ -48,6 +48,7 @@ import { MiMuting } from '@/models/Muting.js';
 import { MiRenoteMuting } from '@/models/RenoteMuting.js';
 import { MiNote } from '@/models/Note.js';
 import { MiNoteRevision } from '@/models/NoteRevision.js';
+import { MiNoteReplyPin } from '@/models/NoteReplyPin.js';
 import { MiNoteFavorite } from '@/models/NoteFavorite.js';
 import { MiNoteReaction } from '@/models/NoteReaction.js';
 import { MiNoteThreadMuting } from '@/models/NoteThreadMuting.js';
@@ -230,6 +231,7 @@ export const entities = [
 	MiNote,
 	MiNoteRevision,
 	MiNoteFavorite,
+	MiNoteReplyPin,
 	MiNoteReaction,
 	MiNoteThreadMuting,
 	MiNoteDraft,

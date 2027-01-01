@@ -56,7 +56,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			if (!author?.verification?.kind || !author.verification.canPublishSubtitles || author.host || author.isSuspended || author.isDeleted ||
 				!(await roles.getUserPolicies(me.id)).canPublicNote) throw new ApiError(meta.errors.denied);
 			const repo = manager.getRepository(MiWorkSubtitle);
-			const old = ps.id ? await repo.findOneBy({ id: ps.id, userId: me.id, workId: ps.workId }) : null;
+			let old = ps.id ? await repo.findOneBy({ id: ps.id, userId: me.id, workId: ps.workId }) : null;
 			if (ps.id && (!old || old.revision !== ps.revision)) throw new ApiError(meta.errors.conflict);
 			const revision = randomUUID();
 			const updatedAt = new Date();
@@ -79,6 +79,13 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			}
 			const key = { userId: me.id, workId: ps.workId, language, format, source };
 			const existing = await repo.findOneBy(key);
+			// "Publish" can append a new episode to this publisher's exact public
+			// edition, never revise an existing entry, draft or withdrawn edition.
+			if (!ps.id && !ps.revision && existing?.state === 'public' && ps.state === 'public' &&
+				work.total !== 1 && work.category !== 'film' && work.parent !== 'film' &&
+				!existing.entries.some(e => e.episode === episode)) {
+				old = existing;
+			}
 			if (existing && existing.id !== old?.id) throw new ApiError(meta.errors.conflict);
 			if (old && old.state !== 'draft' && (old.language !== language || old.source !== source || old.format !== format)) {
 				throw new ApiError(meta.errors.invalid);

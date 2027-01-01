@@ -1692,6 +1692,14 @@ describe('community upgrade', () => {
 		const second = await api('works/save-subtitle', { ...data, confirmed: undefined, workId: b.id }, author);
 		expect(second.status).toBe(200);
 		expect(second.body.id).not.toBe(id);
+		const firstEpisode = { ...data, workId: b.id, episode: 1, url: 'https://example.org/1', accessCode: 'abc' };
+		const ownerEdition = async () => (await api('works/subtitles', { id: second.body.id, mine: true }, author)).body[0];
+		expect((await ownerEdition()).nextEpisode).toBe(1);
+		expect((await api('works/save-subtitle', firstEpisode, author)).body.id).toBe(second.body.id);
+		expect((await api('works/save-subtitle', { ...firstEpisode, url: 'https://example.org/changed' }, author)).status).toBe(400);
+		expect(await ownerEdition()).toMatchObject({ nextEpisode: 3, entries: [{ episode: 1, url: firstEpisode.url, accessCode: 'abc' }, { episode: 2, url: data.url }] });
+		expect((await api('works/subtitles', { id: second.body.id }, observer)).body[0].nextEpisode).toBeUndefined();
+		expect(await db.query('SELECT id FROM note WHERE "userId" = $1', [author.id])).toEqual([]);
 		expect((await api('works/save-subtitle', data, other)).status).toBe(200);
 		expect((await api('works/subtitles', { workId: a.id }, observer)).body).toHaveLength(2);
 		const hide = { workId: a.id, id, revision: (await read())[0].revision, state: 'hidden' } as const;
@@ -2745,6 +2753,53 @@ describe('community upgrade', () => {
 		} finally {
 			socket.close();
 		}
+	});
+
+	test('one direct reply pin per post, independent of the profile and reader permissions', async () => {
+		const owner = await signup();
+		const reader = await signup();
+		const root = await post(owner, { text: '活动' });
+		const first = await post(bob, { text: '时间', replyId: root.id });
+		const nested = await post(owner, { text: '周六', replyId: first.id });
+		const other = await post(owner, { text: '另一条' });
+		const second = await post(owner, { text: '地点', replyId: root.id });
+		const params = { noteId: root.id, pinned: true, replyId: first.id };
+		const getPin = async () => (await api('notes/replies', { noteId: root.id, pinnedOnly: true }, reader)).body.map(n => n.id);
+		expect((await api('i/pin', { noteId: root.id }, owner)).status).toBe(200);
+		expect((await api('notes/pin-reply', params, bob)).status).toBe(400);
+		expect((await api('notes/pin-reply', { ...params, noteId: other.id }, owner)).status).toBe(400);
+		expect((await api('notes/pin-reply', { ...params, replyId: nested.id }, owner)).status).toBe(400);
+		expect((await api('notes/pin-reply', { ...params, noteId: first.id, replyId: nested.id }, bob)).status).toBe(400);
+		expect(await getPin()).toEqual([]);
+		expect((await api('notes/pin-reply', params, owner)).status).toBe(204);
+		expect(await getPin()).toEqual([first.id]);
+		expect((await api('notes/replies', { noteId: root.id, pinnedOnly: true, sinceId: second.id }, reader)).body.map(n => n.id)).toEqual([first.id]);
+		expect((await api('notes/replies', { noteId: root.id, limit: 1 }, reader)).body[0].id).toBe(second.id);
+		const replace = { ...params, replyId: second.id };
+		const concurrent = await Promise.all([1, 2].map(() => api('notes/pin-reply', replace, owner)));
+		expect(concurrent.map(result => result.status)).toEqual([204, 204]);
+		await api('notes/pin-reply', { ...params, pinned: false }, owner);
+		expect(await getPin()).toEqual([second.id]);
+		await api('notes/pin-reply', { ...replace, pinned: false }, owner);
+		expect(await getPin()).toEqual([]);
+		const hidden = await post(bob, { text: '私密', replyId: root.id, visibility: 'specified', visibleUserIds: [owner.id] });
+		expect((await api('notes/pin-reply', { ...params, replyId: hidden.id }, owner)).status).toBe(204);
+		expect(await getPin()).toEqual([]);
+		await api('notes/pin-reply', replace, owner);
+		await api('notes/delete', { noteId: second.id }, owner);
+		expect(await getPin()).toEqual([]);
+		expect(await db.query('SELECT * FROM note_reply_pin WHERE "noteId" = $1', [root.id])).toEqual([]);
+		expect((await api('i', {}, owner)).body.pinnedNoteIds).toEqual([root.id]);
+		await api('notes/pin-reply', params, owner);
+		expect((await api('i/unpin', { noteId: root.id }, owner)).body.pinnedNoteIds).toEqual([]);
+		expect(await getPin()).toEqual([first.id]);
+		// The local-only profile intentionally omits replies pinned by legacy clients.
+		expect((await api('i/pin', { noteId: nested.id }, owner)).status).toBe(200);
+		expect(await db.query('SELECT "noteId" FROM user_note_pining WHERE "userId" = $1', [owner.id])).toEqual([{ noteId: nested.id }]);
+		expect((await api('i/pin', { noteId: other.id }, owner)).body.pinnedNoteIds).toEqual([other.id]);
+		expect((await api('i/unpin', { noteId: nested.id }, owner)).body.pinnedNoteIds).toEqual([other.id]);
+		expect((await api('i/unpin', { noteId: other.id }, owner)).body.pinnedNoteIds).toEqual([]);
+		expect(await getPin()).toEqual([first.id]);
 	});
 
 	test('reply anchors require the correct parent and a visible target', async () => {

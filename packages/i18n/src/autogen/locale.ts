@@ -17275,7 +17275,7 @@ export interface Locale extends ILocale {
          */
         "get": string;
         /**
-         * コミュニティで共有
+         * 投稿でシェア
          */
         "share": string;
         /**
@@ -17307,7 +17307,7 @@ export interface Locale extends ILocale {
          */
         "pasteOne": string;
         /**
-         * リンクと共有コードを確認し、作者のクレジットとコミュニティルールを尊重してください。
+         * 字幕の公開だけでは自動投稿されません。リンクと共有コードを確認し、作者のクレジットとコミュニティルールを尊重してください。
          */
         "publishHint": string;
         /**
@@ -22264,6 +22264,38 @@ export interface Locale extends ILocale {
          * 返信先の投稿で見る
          */
         "viewParent": string;
+        /**
+         * プロフィールに固定
+         */
+        "pinProfile": string;
+        /**
+         * プロフィールの固定を解除
+         */
+        "unpinProfile": string;
+        /**
+         * コメントを固定
+         */
+        "pinReply": string;
+        /**
+         * コメントの固定を解除
+         */
+        "unpinReply": string;
+        /**
+         * 固定中のコメントを入れ替えますか？
+         */
+        "replaceReply": string;
+        /**
+         * 固定状態を更新できませんでした。再読み込みしてお試しください。
+         */
+        "pinFailed": string;
+        /**
+         * コメントを固定しました
+         */
+        "pinnedReply": string;
+        /**
+         * コメントの固定を解除しました
+         */
+        "unpinnedReply": string;
         /**
          * 選択した返信
          */

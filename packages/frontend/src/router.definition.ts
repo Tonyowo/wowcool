@@ -310,7 +310,7 @@ export const ROUTE_DEF = [{
 	loginRequired: true,
 }, {
 	path: '/works/subtitles/edit/:editionId',
-	query: { episode: 'selected' },
+	query: { episode: 'selected', mode: 'mode' },
 	component: page(() => import('@/pages/kuping-subtitles.vue')),
 	loginRequired: true,
 }, {

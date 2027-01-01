@@ -263,7 +263,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkCommentThread v-if="authorOnly" :key="commentOrder" :excludedId="located === null ? commentId : undefined" :resumeReplyId="resumeReplyId" :popular="commentOrder === 'hot'" :note="appearNote" :postAuthorId="appearNote.userId" :oldestFirst="commentOrder === 'oldest'" authorOnly/>
 					<MkPagination v-else-if="loadComments" :key="commentOrder" :paginator="repliesPaginator" :forceDisableInfiniteScroll="true">
 						<template #empty>
-							<span v-if="commentId" hidden></span>
+							<MkCommentThread v-if="pinnedReply && pinnedReply.id !== commentId" :key="pinnedReply.id" :note="pinnedReply" :postAuthorId="appearNote.userId" :popular="commentOrder === 'hot'" :oldestFirst="commentOrder === 'oldest'"/>
+							<span v-else-if="commentId" hidden></span>
 							<div v-else-if="archived" :class="$style.deleted">{{ i18n.ts._communityViewing.archivedEmpty }}</div>
 							<div v-else :class="$style.startDiscussion">
 								<span :class="$style.emptyDiscussion" role="status">{{ i18n.ts._communityContent.firstComment }}</span>
@@ -272,7 +273,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							</div>
 						</template>
 						<template #default="{ items }">
-							<MkCommentThread v-for="(comment, index) in orderComments(otherComments(items, commentId), commentOrder === 'hot')" :key="comment.id" :preview="index === 0 && !commentId" :popular="commentOrder === 'hot'" :note="comment" :postAuthorId="appearNote.userId" :oldestFirst="commentOrder === 'oldest'"/>
+							<MkCommentThread v-for="(comment, index) in discussionComments(items, commentOrder === 'hot', pinnedReply, commentId)" :key="comment.id" :preview="index === 0 && !commentId" :popular="commentOrder === 'hot'" :note="comment" :postAuthorId="appearNote.userId" :oldestFirst="commentOrder === 'oldest'"/>
 						</template>
 					</MkPagination>
 					<div v-if="!standalone && !archived" :class="$style.quickComment">
@@ -333,8 +334,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { useEpisodeWarning } from '@/composables/use-watchlist.js';
-import { inject, provide, ref, useTemplateRef, markRaw, computed, watch, onActivated, onDeactivated, onBeforeUnmount } from 'vue';
+import { inject, provide, ref, shallowRef, useTemplateRef, markRaw, computed, watch, onActivated, onDeactivated, onBeforeUnmount } from 'vue';
 import * as Misskey from 'misskey-js';
+import * as os from '@/os.js';
 import { useNote } from '@/composables/use-note.js';
 import { prefer } from '@/preferences.js';
 import { useStream } from '@/stream.js';
@@ -358,7 +360,7 @@ import { DI } from '@/di.js';
 import type { Keymap } from '@/utility/hotkey.js';
 
 // コンポーネント外部の依存関係
-import { orderComments, otherComments, replyLocation } from '@/utility/community-content.js';
+import { discussionComments, replyLocation } from '@/utility/community-content.js';
 import { topicName, topicPath } from '@/utility/community-topics.js';
 import { discussionTopic, editorialTitle, editorialSearchFallback, editorialSearchTerm, exactEditorialWork } from '@/utility/work-path.js';
 import XNewsTopic from './MkNoteDetailed.topic.vue';
@@ -522,6 +524,7 @@ function prepareDiscussionRefresh() {
 	const version = countVersion;
 	return (updated: Misskey.entities.Note) => {
 		if (!likePending.value) apply(updated);
+		void loadPin();
 		if (version !== countVersion) return;
 		countVersion++;
 		// An edit or a replacement can leave the total unchanged. Recheck the
@@ -614,6 +617,63 @@ const located = ref<Misskey.entities.Note | null>();
 const targetError = ref(false);
 let targetVersion = 0;
 
+const pinnedReply = shallowRef<Misskey.entities.Note | null>(null);
+let pinVersion = 0;
+let pinSaving = false;
+const pinEnabled = computed(() => !appearNote.replyId && !archived.value && visible.value);
+provide(DI.replyPin, !appearNote.replyId && !archived.value ? {
+	postId: appearNote.id, authorId: appearNote.userId, current: pinnedReply, toggle: togglePin,
+} : null);
+
+async function fetchPin() {
+	const [item] = await misskeyApi('notes/replies', { noteId: appearNote.id, pinnedOnly: true, limit: 1 });
+	return item?.replyId === appearNote.id && !item.isHidden && !item.deletedAt ? item : null;
+}
+
+async function loadPin() {
+	if (!openedComments.value || !loadComments.value || !pinEnabled.value || pinSaving) return;
+	const version = ++pinVersion;
+	try {
+		const item = await fetchPin();
+		if (version === pinVersion) pinnedReply.value = item;
+	} catch {
+		// A failed lookup must not hide the normal chronological discussion.
+		if (version === pinVersion) pinnedReply.value = null;
+	}
+}
+
+async function togglePin(reply: Misskey.entities.Note, pinned: boolean) {
+	if (pinSaving || !pinEnabled.value || $i?.id !== appearNote.userId || reply.replyId !== appearNote.id) return;
+	pinSaving = true;
+	try {
+		const version = ++pinVersion;
+		// Another device may have changed the selection since opening the menu.
+		const current = await fetchPin();
+		if (version !== pinVersion) return;
+		pinnedReply.value = current;
+		if (pinned === (current?.id === reply.id)) return;
+		if (pinned && current && (await os.confirm({ type: 'question', text: i18n.ts._communityContent.replaceReply })).canceled) return;
+		if (version !== pinVersion) return;
+		await misskeyApi('notes/pin-reply', { noteId: appearNote.id, replyId: reply.id, pinned });
+		if (version !== pinVersion) return;
+		pinnedReply.value = pinned ? reply : null;
+		os.toast(pinned ? i18n.ts._communityContent.pinnedReply : i18n.ts._communityContent.unpinnedReply);
+	} catch {
+		os.toast(i18n.ts._communityContent.pinFailed);
+	} finally {
+		pinSaving = false;
+		void loadPin();
+	}
+}
+
+watch([openedComments, loadComments, pinEnabled], () => {
+	if (pinEnabled.value) void loadPin();
+	else {
+		pinVersion++;
+		pinnedReply.value = null;
+	}
+}, { immediate: true });
+
 async function loadTarget(background = false) {
 	const version = ++targetVersion;
 	const targetId = props.commentId;
@@ -643,12 +703,13 @@ watch([targetEl, () => props.commentId], ([el]) => {
 	if (el?.isConnected) el.scrollIntoView({ block: 'nearest' });
 }, { flush: 'post' });
 // A reconnect can skip a deletion or a change in visibility. Only recheck
-// the selected reply. Do not reload the thread or move the reader's position.
+// the pinned and selected replies. Do not reload the thread or move the reader's position.
 let inactive = false;
 
 function recheckTarget() {
-	if (inactive || window.document.hidden || !props.commentId) return;
-	void loadTarget(true);
+	if (inactive || window.document.hidden) return;
+	void loadPin();
+	if (props.commentId) void loadTarget(true);
 }
 
 onDeactivated(() => { inactive = true; });
@@ -657,8 +718,8 @@ onActivated(() => {
 	inactive = false;
 	recheckTarget();
 });
-watch(() => props.commentId, (id, _, cleanup) => {
-	if (!id) return;
+watch(openedComments, (opened, _, cleanup) => {
+	if (!opened) return;
 	const stream = $i ? useStream() : null;
 	stream?.on('_connected_', recheckTarget);
 	window.document.addEventListener('visibilitychange', recheckTarget);
@@ -667,11 +728,18 @@ watch(() => props.commentId, (id, _, cleanup) => {
 		window.document.removeEventListener('visibilitychange', recheckTarget);
 	});
 }, { immediate: true });
-onBeforeUnmount(() => { targetVersion++; });
+onBeforeUnmount(() => {
+	targetVersion++;
+	pinVersion++;
+});
 useGlobalEvent('noteDeleted', id => {
-	if (located.value?.id === id || repliesPaginator.value.items.value.some(item => item.id === id) ||
+	if (pinnedReply.value?.id === id || located.value?.id === id || repliesPaginator.value.items.value.some(item => item.id === id) ||
 		renotesPaginator.items.value.some(item => item.id === id)) {
 		void refreshCounts();
+	}
+	if (pinnedReply.value?.id === id) {
+		pinVersion++;
+		pinnedReply.value = null;
 	}
 	renotesPaginator.removeItem(id);
 	repliesPaginator.value.removeItem(id);
