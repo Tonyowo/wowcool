@@ -67,7 +67,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<small v-if="work.count >= minimumRatings"><b>★</b> {{ work.average.toFixed(1) }}</small>
 					</span>
 				</MkA>
-				<MkA v-if="work.tag && !combined && (!mixed || !tags.items.includes(work.tag))" :to="topicPath(work.tag)" :class="$style.discuss">{{ i18n.ts._kuping.discussion }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
+				<MkA v-if="work.tag" :to="'/works/' + work.id + '?section=discussion'" :aria-label="editionTitle(work) + ' · ' + i18n.ts._kuping.discussion" :class="$style.discuss">{{ i18n.ts._kuping.discussion }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 			</div>
 		</template>
 		<XTopicLink v-if="combined && section.key === 'works'" :tag="combined" :subscriptions="subscriptions"/>
@@ -93,13 +93,13 @@ import XCover from './kuping-cover.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import MkNote from '@/components/MkNote.vue';
-import { seasonLabel } from './kuping-media.js';
+import { editionTitle, seasonLabel } from './kuping-media.js';
 import { catalogueName } from '@/utility/interest-directory.js';
 import MkFollowButton from '@/components/MkFollowButton.vue';
 import { useTopicSubscriptions } from '@/composables/use-topic-subscriptions.js';
 import { useInterestRooms } from '@/composables/use-interest-rooms.js';
 import { searchTerms } from '@/utility/search-session.js';
-import { topicNames, topicQuery, topicPath } from '@/utility/community-topics.js';
+import { seriesRoomTopic, topicNames, topicQuery, topicPath } from '@/utility/community-topics.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { $i } from '@/i.js';
 import { instance } from '@/instance.js';
@@ -117,7 +117,6 @@ const { tag, text: query, workQuery, handle: explicitUser, hashtag: explicitTopi
 const subscriptions = useTopicSubscriptions(() => !!tag && (mixed || props.tab === 'topics'));
 const { topics, failed, saving, loading, refresh, toggle } = subscriptions;
 const roomsLoading = ref(false);
-const rooms = useInterestRooms(() => (mixed || props.tab === 'topics') && !props.topicFeed && $i?.policies?.chatAvailability === 'available' ? tag : null, roomsLoading);
 const filters = [
 	{ key: 'latest', title: labels.latest },
 	{ key: 'popular', title: labels.popular },
@@ -203,6 +202,11 @@ const results = explicitUser ? [users, notes, tags, works] : explicitTopic ? [ta
 // Only combine a one-to-one result. A common title or a substring is not an edition identifier.
 const combined = computed(() => mixed && tag && works.items.length === 1 && !works.more && works.items[0].tag === tag &&
 	tags.items.length === 1 && !tags.more && tags.items[0] === tag ? tag : null);
+const rooms = useInterestRooms(
+	() => (mixed || props.tab === 'topics') && !props.topicFeed && $i?.policies?.chatAvailability === 'available' ? tag : null,
+	roomsLoading,
+	() => tag && works.items.length === 1 && works.items[0].tag === tag ? seriesRoomTopic(tag, works.items[0]) : null,
+);
 const sections = computed(() => results.filter(s => s.key === 'topics' ? !combined.value && (s.items.length || rooms.value.length) : s.items.length));
 const failures = computed(() => results.filter(s => s.error));
 
@@ -253,6 +257,7 @@ useReadingPosition(useTemplateRef('rootEl'), () => props.session, () => {
 	b { color: var(--MI_THEME-accent); }
 }
 .discuss {
+	flex: none;
 	display: inline-flex;
 	align-items: center;
 	min-height: 44px;

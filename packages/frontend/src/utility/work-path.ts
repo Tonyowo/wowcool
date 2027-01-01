@@ -125,6 +125,36 @@ const finalChapter = /[终終]章\s*《|》[^。！？!?,，；;\n]{0,24}[终終
 const part = /(?:season|part\.?|cour)\s*(?:\d|[ivx]+\b)|(?:^|[^a-z])(?:s|ep)\s*\d+|\b(?:season|part|cour|ova|oad|dlc|edition|remake|remaster(?:ed)?)\b/iu;
 const suffix = /》\s*(?:\d|:|\(\s*(?:[上下前后後]|\d|[IVX]+\))|[上下前后後]部|[IVX]+(?![a-z]))/iu;
 
+// A season needs all three independent labels: the article, its exact tag
+// and one matching catalogue edition. Never widen the general title matcher.
+export function newsSeason(username: string, text: string, tag: string | null) {
+	if (!tag || (username !== 'anime' && username !== 'movie')) return null;
+	const body = articleBody(text.normalize('NFKC')).trim();
+	const lead = /^([^《》\n]{0,20})《([^《》\n]{2,70})》\s*(第\s*[一二三四五六七八九十1-9][一二三四五六七八九十0-9]?\s*季)/u.exec(body);
+	if (!lead || reference.test(lead[1]) || (username === 'movie' && !/电视剧|连续剧|剧集|[美日韩英网台港泰]剧/u.test(body))) return null;
+	const tail = body.slice(lead[0].length);
+	const rest = lead[1] + tail;
+	if (/(?:第\s*)?[一二三四五六七八九十0-9]+\s*(?:話|集|章|部分)|[上中下前后後]部|[上下前后後]卷|特別編|\b(?:OVA|OAD|TVSP)\b/iu.test(rest)) return null;
+	if (/[《》]/u.test(rest) || /(?:19|20)\d{2}年(?:版|重拍)|电影|電影|剧场|劇場|特別|番外|分割|前半|后半|後半|上下|完结|完結|外傳|續篇|季度/u.test(body) ||
+		episode.test(rest) || episode.test(lead[2]) || derivative.test(body) || part.test(body) || finalChapter.test(body) || edition.test(tail.trim()) || /^\s*[（(:：]/u.test(tail)) return null;
+	const query = (lead[2].trim() + lead[3]).replace(/\s+/gu, '');
+	if (query.toLowerCase() !== tag.normalize('NFKC').toLowerCase()) return null;
+	return { query, category: username === 'anime' ? 'anime' : 'tv', seasonTag: tag };
+}
+
+export function exactSeasonWork<T extends { tag: string; title: string; category: string; parent?: string; mediaInfo: string }>(
+	query: { query: string; category: string; seasonTag: string }, rows: T[],
+) {
+	if (rows.length !== 1) return;
+	const [work] = rows;
+	const name = work.title.normalize('NFKC').toLowerCase().replace(/\s+/gu, '');
+	const category = ['game', 'anime', 'tv', 'film'].includes(work.category) ? work.category : work.parent;
+	if (work.tag !== query.seasonTag || name !== query.query.toLowerCase() || category !== query.category) return;
+	const number = /(?:^| · )季：(\d+)(?: · |$)/u.exec(work.mediaInfo)?.[1];
+	if (number && !editions(name).includes('第' + number + '季')) return;
+	return work;
+}
+
 export function editorialTitle(username: string, text: string) {
 	const article = text.normalize('NFKC').replace(/https?:\/\/\S+/gu, ' ');
 	if (episode.test(article) || derivative.test(article) || part.test(article) || suffix.test(article) || finalChapter.test(article)) return null;

@@ -455,3 +455,59 @@ test('sidebar leads with matching members, retains the desk in rotation and resp
 		localStorage.removeItem(key);
 	}
 });
+
+test('rotates desks behind active members and avoids filling the topic list with tags from one post', async () => {
+	const people = ['game', 'movie', 'anime', 'writer', 'artist', 'coser'].map(id => ({
+		user: { username: id, id, host: null, notesCount: 1, verification: ['game', 'movie', 'anime'].includes(id) ? { kind: 'official' } : null },
+		tag: null, note: null,
+	}));
+	getUsers.mockImplementation(async endpoint => endpoint === 'users/discovery' ? people : endpoint === 'hashtags/discover' ?
+		['single', 'related', 'different'].map((tag, i) => ({ tag, authors: 1, posts: 1, latest: i === 2 ? 11 : 10 })) : endpoint === 'i/registry/get-all' ? {} : []);
+	const view = render(HomeSidebar, options);
+	await view.findByRole('button', { name: 'coser' });
+	expect(view.getByText('single')).toBeTruthy();
+	expect(view.queryByText('related')).toBeNull();
+	expect(view.getByText('different')).toBeTruthy();
+	expect(view.queryByRole('button', { name: 'game' })).toBeNull();
+	await fireEvent.click(view.getByRole('button', { name: i18n.ts._communityGrowth.next }));
+	expect(view.getByRole('button', { name: 'game' })).toBeTruthy();
+});
+
+test('a late family never repeats or overrides an exact group lookup', async () => {
+	const family = ref<string | null>(null);
+	const exact = room('《迷宫饭第二季》交流群');
+	const parent = room('《迷宫饭》交流群');
+	getUsers.mockResolvedValueOnce([exact]).mockResolvedValueOnce([
+		room('《迷宫饭第一季》交流群'), { ...parent, discoverability: 'private' }, room('迷宫饭同好群'),
+	]);
+	const view = render({
+		setup: () => ({ rooms: useInterestRooms(() => '迷宫饭第二季', undefined, () => family.value) }),
+		template: '<div v-for="r in rooms" :key="r.id">{{ r.name }}</div>',
+	});
+	await view.findByText(exact.name);
+	family.value = '迷宫饭';
+	await nextTick();
+	expect(getUsers).toHaveBeenCalledTimes(1);
+	expect(view.container.textContent).toBe(exact.name);
+	globalEvents.emit('chatHomeInvalidated', { roomId: exact.id, reason: 'room-deleted' });
+	await nextTick();
+	expect(getUsers.mock.calls[1][1]).toEqual({ query: '《迷宫饭》', limit: 8 });
+	await nextTick();
+	await nextTick();
+	expect(view.container.textContent).toBe('');
+});
+
+test('a series fallback uses a public named group once, and stops when membership access changes', async () => {
+	const parent = room('哇酷《迷宫饭》交流群');
+	getUsers.mockResolvedValueOnce([]).mockResolvedValueOnce([parent, parent, room('《迷宫饭第一季》交流群')]);
+	const view = render({
+		setup: () => ({ rooms: useInterestRooms(() => '迷宫饭第二季', undefined, () => '迷宫饭') }),
+		template: '<div v-for="r in rooms" :key="r.id">{{ r.name }}</div>',
+	});
+	await view.findByText(parent.name);
+	expect(getUsers).toHaveBeenCalledTimes(2);
+	expect(view.container.textContent).toBe(parent.name);
+	globalEvents.emit('chatRoomUpdated', { roomId: parent.id, patch: { discoverability: 'private' } });
+	await nextTick();
+	expect(view.container.textContent).toBe('');
+});

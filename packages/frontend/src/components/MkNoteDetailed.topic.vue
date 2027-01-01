@@ -4,10 +4,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div :class="$style.row">
-	<MkA class="_link" :to="topicPath(topic)">
+<div :class="[$style.row, compact && $style.compact]">
+	<MkA class="_link" :title="topic" :to="topicPath(topic)">
 		<span class="_nowrap">#{{ topic }}</span>
-		<span>{{ i18n.ts._communityContent.discussion }} <i class="ti ti-chevron-right" aria-hidden="true"></i></span>
+		<span v-if="!compact">{{ i18n.ts._communityContent.discussion }} <i class="ti ti-chevron-right" aria-hidden="true"></i></span>
 	</MkA>
 	<button v-if="failed || lookupFailed" type="button" class="_button" :disabled="loading" @click="retry">
 		<i class="ti ti-refresh" aria-hidden="true"></i>{{ i18n.ts.retry }}
@@ -30,7 +30,7 @@ import { i18n } from '@/i18n.js';
 import { topicName, topicPath } from '@/utility/community-topics.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 
-const props = defineProps<{ tag: string }>();
+const props = defineProps<{ tag: string; compact?: boolean }>();
 const labels = i18n.ts._community;
 const { topics, loading, failed, saving, toggle, refresh } = useTopicSubscriptions();
 const topic = ref(props.tag);
@@ -97,7 +97,7 @@ async function subscribe() {
 	}
 	a {
 		min-width: 0;
-		> :last-child { flex: none; font-size: .92em; }
+		> :nth-child(2) { flex: none; font-size: .92em; }
 	}
 	button {
 		flex: none;
@@ -109,6 +109,15 @@ async function subscribe() {
 	}
 	@media (pointer: coarse) {
 		a, button { min-height: 44px; }
+	}
+}
+.row.compact {
+	font-size: inherit;
+	gap: 8px;
+	a[href^="/tags/"] {
+		display: inline-flex;
+		margin-inline-end: 0;
+		span { min-width: 0; }
 	}
 }
 </style>

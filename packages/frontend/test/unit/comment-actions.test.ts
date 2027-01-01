@@ -667,7 +667,7 @@ describe('detail interaction tabs', () => {
 
 	test('retains the loaded thread on a round trip to reactions and refreshes only an open roster', async () => {
 		const note = reactive({ ...fakeNote(), reactions: { '❤': 1 }, reactionCount: 1 });
-		api.mockImplementation(async endpoint => endpoint === 'notes/replies' ? [{ ...comment(), repliesCount: 0 }] : []);
+		api.mockImplementation(async (endpoint, params) => endpoint === 'notes/replies' && !params.pinnedOnly ? [{ ...comment(), repliesCount: 0 }] : []);
 		const view = render(MkNoteDetailed, { props: { note, standalone: true }, global: detailOptions });
 		const tab = (name: string) => Array.from(view.container.querySelectorAll('button[aria-pressed]:not([aria-label])')).find(button => button.textContent?.includes(name))!;
 		const calls = (name: string) => api.mock.calls.filter(([path]) => path === name).length;
@@ -680,7 +680,9 @@ describe('detail interaction tabs', () => {
 		expect(calls('notes/reactions')).toBe(2);
 		await fireEvent.click(tab(i18n.ts._community.comment));
 		expect(view.container.querySelector('[data-comment-thread]')).toBe(thread);
-		expect(calls('notes/replies')).toBe(1);
+		const requests = api.mock.calls.filter(([path]) => path === 'notes/replies');
+		expect(requests.filter(([, params]) => params.pinnedOnly)).toHaveLength(1);
+		expect(requests.filter(([, params]) => !params.pinnedOnly)).toHaveLength(1);
 		note.myReaction = null;
 		await nextTick();
 		expect(calls('notes/reactions')).toBe(2);

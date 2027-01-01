@@ -11,10 +11,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkResult v-if="!visible.length" class="_panel" type="empty" emptyIcon="ti-sparkles" :text="i18n.ts.noNotes">
 			<MkA class="_link" to="/explore#topics">{{ i18n.ts._community.findTopics }}</MkA>
 		</MkResult>
-		<MkNote v-for="post in visible.slice(0, 2)" :key="post.id" :data-scroll-anchor="post.id" :note="post" class="_panel" :homeCard="homeCard" withHardMute/>
+		<MkNote v-for="post in visible.slice(0, 2)" :key="post.id" :data-scroll-anchor="post.id" :note="post" :newsBrief="briefs.has(post.id)" class="_panel" :homeCard="homeCard" withHardMute/>
 		<XArt :interests="interests" :notes="visible"/>
 		<slot/>
-		<MkNote v-for="post in visible.slice(2)" :key="post.id" :data-scroll-anchor="post.id" :note="post" class="_panel" :homeCard="homeCard" withHardMute/>
+		<MkNote v-for="post in visible.slice(2)" :key="post.id" :data-scroll-anchor="post.id" :note="post" :newsBrief="briefs.has(post.id)" class="_panel" :homeCard="homeCard" withHardMute/>
 	</template>
 </div>
 </template>
@@ -25,7 +25,7 @@ import { computed, inject, provide, onActivated, onDeactivated, onUnmounted, ref
 import type { entities } from 'misskey-js';
 import MkNote from '@/components/MkNote.vue';
 import { discussionPreferences } from '@/utility/discussion-selection.js';
-import { discoveryMinimum, fillRecommendations, includeViewedCopies, matchesTopic, recommendationFeed, unreadRecommendations } from '@/utility/discussion-picks.js';
+import { newsBriefs, discoveryMinimum, fillRecommendations, includeViewedCopies, matchesTopic, recommendationFeed, unreadRecommendations } from '@/utility/discussion-picks.js';
 import { useGlobalEvent } from '@/events.js';
 import { readProgress } from '@/utility/watchlist.js';
 import { watchlist } from '@/composables/use-watchlist.js';
@@ -53,6 +53,7 @@ const visible = computed(() => {
 	const skipped = new Set(feedback.items.value.map(item => item.post));
 	return posts.value.filter(post => !skipped.has(post.id) && allowed(post) && !authorFilter.excludes(post.userId));
 });
+const briefs = computed(() => newsBriefs(props.homeCard && $i ? visible.value : []));
 const labels = i18n.ts._communityGrowth;
 
 function skip(id: string, tag?: string) {
@@ -231,10 +232,16 @@ async function load(order: string[] = [], manual = false) {
 			failed();
 			return;
 		}
+		next = next.filter(eligible);
+		// Avoid replaying recently visible home cards on a fresh visit.
+		// Keep a sparse feed usable and never discard a return anchor.
+		if (!order.length && unreadRecommendations(next, { hidden, reduced, viewed }).length >= discoveryMinimum) {
+			next = next.filter(post => !viewed.has(post.id));
+		}
 		if (order.length) {
 			next.sort((a, b) => (rank.get(a.id) ?? order.length) - (rank.get(b.id) ?? order.length));
 		}
-		posts.value = next.filter(eligible);
+		posts.value = next;
 		interests.value = topics;
 		updated = Date.now();
 		if (active && manual) emit('refreshed');

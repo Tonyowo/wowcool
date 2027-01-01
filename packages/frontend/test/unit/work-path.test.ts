@@ -4,7 +4,7 @@
  */
 
 import { expect, test } from 'vitest';
-import { discussionTopic, editorialTitle, editorialSearchFallback, editorialSearchTerm, exactEditorialWork, notePreviewCards, workPath } from '@/utility/work-path.js';
+import { discussionTopic, editorialTitle, editorialSearchFallback, editorialSearchTerm, exactEditorialWork, exactSeasonWork, newsSeason, notePreviewCards, workPath } from '@/utility/work-path.js';
 
 test('only local work links with valid routes become cards', () => {
 	const origin = 'https://example.test';
@@ -145,4 +145,25 @@ test('untagged news offers search without guessing the parent or crossing editio
 	expect(hint('《银河》与《旅人》')).toBeNull();
 	expect(hint('《银河》', ['银河_ep2'])).toBeNull();
 	expect(hint('《银河》 https://example.test/works/already')).toBeNull();
+});
+
+test('season cards require matching copy, tag, edition and category', () => {
+	const text = '《迷宫饭》第二季公开消息。 #番剧资讯 #迷宫饭第二季';
+	const tag = '迷宫饭第二季';
+	const query = newsSeason('anime', text, tag)!;
+	const work = { title: '迷宫饭 第二季', tag, category: 'anime', mediaInfo: '季：2' };
+	expect(query).toMatchObject({ query: tag, category: 'anime' });
+	expect(exactSeasonWork(query, [work])).toBe(work);
+	expect(exactSeasonWork(query, [work, work])).toBeUndefined();
+	for (const change of [{ category: 'game', parent: 'anime' }, { title: '迷宫饭 第一季' }, { title: '迷宫饭 第二季 下篇' }, { tag: '迷宫饭' }, { mediaInfo: '季：1' }]) {
+		expect(exactSeasonWork(query, [{ ...work, ...change }])).toBeUndefined();
+	}
+	for (const tail of ['第3集', '（后篇）', ' Part 2', ' 剧场版', '的下部', '与《其他作品》', ' 动画化', '前半', '特别篇', '和第三季', '续作']) {
+		expect(newsSeason('anime', '《迷宫饭》第二季' + tail, tag)).toBeNull();
+	}
+	expect(newsSeason('movie', '电视剧' + text, tag)?.category).toBe('tv');
+	expect(newsSeason('movie', text, tag)).toBeNull();
+	expect(newsSeason('game', text, tag)).toBeNull();
+	expect(newsSeason('anime', text, '迷宫饭')).toBeNull();
+	expect(newsSeason('anime', text, '迷宫饭第一季')).toBeNull();
 });

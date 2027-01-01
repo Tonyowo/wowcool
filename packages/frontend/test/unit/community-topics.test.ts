@@ -8,7 +8,7 @@ import { defineComponent, h } from 'vue';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/vue';
 import NewsTopic from '@/components/MkNoteDetailed.topic.vue';
 import TopicLink from '@/pages/topic-link.vue';
-import { roomTopic, suggestedTopics, topicBoards, topicName, topicNames, topicPath, topicQuery } from '@/utility/community-topics.js';
+import { roomTopic, seriesRoomTopic, suggestedTopics, topicBoards, topicName, topicNames, topicPath, topicQuery } from '@/utility/community-topics.js';
 import { useTopicSubscriptions } from '@/composables/use-topic-subscriptions.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 
@@ -182,4 +182,28 @@ describe('work discussion subscriptions', () => {
 		expect(view.queryByRole('button')).toBeNull();
 		expect(api).toHaveBeenCalledTimes(3);
 	});
+});
+
+test('only corroborated anime and TV seasons suggest a family room', () => {
+	const show = { title: '迷宫饭 第二季', category: 'anime' };
+	expect(seriesRoomTopic('迷宫饭第二季', show)).toBe('迷宫饭');
+	expect(seriesRoomTopic('迷宫饭第二季', { ...show, category: 'tv' })).toBe('迷宫饭');
+	expect(seriesRoomTopic('迷宫饭第二季', { ...show, category: 'game' })).toBeNull();
+	expect(seriesRoomTopic('迷宫饭第二季', null)).toBeNull();
+	for (const tag of ['迷宫饭第一季', '迷宫饭第二季_ep2', '迷宫饭第二季下篇', '迷宫饭']) {
+		expect(seriesRoomTopic(tag, show)).toBeNull();
+	}
+});
+
+test('inline news subscription shows a single visible target, including after alias resolution', async () => {
+	vi.mocked(misskeyApi).mockResolvedValueOnce({}).mockResolvedValueOnce({ canonical: '相片' });
+	const view = render(NewsTopic, {
+		props: { tag: '摄影', compact: true },
+		global: { stubs: { MkA: { props: ['to'], template: '<a :href="to"><slot/></a>' } } },
+	});
+	expect(view.getByRole('link').textContent?.trim()).toBe('#摄影');
+	await waitFor(() => expect(view.getByRole('button').hasAttribute('disabled')).toBe(false));
+	await fireEvent.click(view.getByRole('button'));
+	await view.findByText('#相片');
+	expect(view.getByRole('link').getAttribute('href')).toBe(topicPath('相片'));
 });

@@ -32,6 +32,17 @@ export function roomTopic(name: string): string | null {
 	return tag && [...tag].length >= 2 && !parseEpisode(tag) ? tag : null;
 }
 
+// Group discovery only. Do not use the parent name for work identity,
+// subscriptions, episode progress or the actual discussion feed.
+export function seriesRoomTopic(tag: string, work?: { title: string; category: string; parent?: string } | null) {
+	if (!work || ['film', 'game'].includes(work.category)) return null;
+	if (!['anime', 'tv'].includes(work.category) && !['anime', 'tv'].includes(work.parent ?? '')) return null;
+	const name = work.title.normalize('NFKC').toLowerCase().replace(/\s+/gu, '');
+	if (name !== tag || parseEpisode(tag)) return null;
+	const stem = /^(.{2,})第[一二三四五六七八九十1-9][一二三四五六七八九十0-9]?季$/u.exec(name)?.[1];
+	return stem && !/(?:剧场版|劇場版|电影版|第[\d一二三四五六七八九十]+[季期篇章集部]|_ep\d+|part\d+)/iu.test(stem) ? topicName(stem) : null;
+}
+
 export function topicPath(tag: string) {
 	return '/tags/' + encodeURIComponent(tag);
 }

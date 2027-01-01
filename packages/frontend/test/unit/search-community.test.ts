@@ -160,7 +160,10 @@ test.each([1, 2])('combines an exact topic with a unique work only (%i works)', 
 	});
 	stageSearch(router.current, '迷宫饭');
 	const view = mount();
-	await waitFor(() => expect(view.container.querySelectorAll('a[href^="/works/"]')).toHaveLength(count));
+	await waitFor(() => expect(view.container.querySelectorAll('a[href^="/works/"]:not([href*="?"])')).toHaveLength(count));
+	expect([...view.container.querySelectorAll('a[href$="?section=discussion"]')].map(a => a.getAttribute('href')))
+		.toEqual(works.map(work => '/works/' + work.id + '?section=discussion'));
+	expect(view.container.querySelectorAll('a[href^="/tags/"]')).toHaveLength(1);
 	const link = view.container.querySelector('a[href="/works/s0"]');
 	const topic = view.container.querySelector('a[href="/tags/' + encodeURIComponent('迷宫饭') + '"]');
 	expect(topic).not.toBeNull();

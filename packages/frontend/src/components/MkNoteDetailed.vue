@@ -115,7 +115,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<div v-for="source in editorialLinks" :key="source.url">{{ source.label }}：<MkLink :url="source.url" :class="$style.sourceLink">{{ source.host }}</MkLink></div>
 					</div>
 					<div v-if="(editorialTopics.length || workSearch) && (!hasCw || showContent)" :class="$style.editorialTopics">
-						<Mfm v-if="editorialTopics.length" :text="appearNote.text ?? ''" :parsedNodes="editorialTopics" :author="appearNote.user"/>
+						<Mfm v-if="otherTopics.length" :text="appearNote.text ?? ''" :parsedNodes="otherTopics" :author="appearNote.user"/>
+						<XNewsTopic v-if="inlineTopic" :key="inlineTopic" :tag="inlineTopic" compact/>
 						<MkA v-if="workSearch" class="_link" :class="$style.workSearch" :to="workSearch">
 							<i class="ti ti-search" aria-hidden="true"></i> {{ i18n.ts._communityGuide.findWork }}<span class="_nowrap">· {{ searchTerm }}</span>
 						</MkA>
@@ -268,8 +269,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<div v-else-if="archived" :class="$style.deleted">{{ i18n.ts._communityViewing.archivedEmpty }}</div>
 							<div v-else :class="$style.startDiscussion">
 								<span :class="$style.emptyDiscussion" role="status">{{ i18n.ts._communityContent.firstComment }}</span>
-								<XNewsTopic v-if="standalone && relatedTopic" :key="relatedTopic" :tag="relatedTopic"/>
-								<MkA v-else-if="relatedTopic" class="_link" :to="topicPath(relatedTopic)">#{{ relatedTopic }} · {{ i18n.ts._communityContent.discussion }}</MkA>
+								<XNewsTopic v-if="standalone && relatedTopic && !inlineTopic" :key="relatedTopic" :tag="relatedTopic"/>
+								<MkA v-else-if="!standalone && relatedTopic" class="_link" :to="topicPath(relatedTopic)">#{{ relatedTopic }} · {{ i18n.ts._communityContent.discussion }}</MkA>
 							</div>
 						</template>
 						<template #default="{ items }">
@@ -362,7 +363,7 @@ import type { Keymap } from '@/utility/hotkey.js';
 // コンポーネント外部の依存関係
 import { discussionComments, replyLocation } from '@/utility/community-content.js';
 import { topicName, topicPath } from '@/utility/community-topics.js';
-import { discussionTopic, editorialTitle, editorialSearchFallback, editorialSearchTerm, exactEditorialWork } from '@/utility/work-path.js';
+import { discussionTopic, editorialTitle, editorialSearchFallback, editorialSearchTerm, exactEditorialWork, exactSeasonWork, newsSeason } from '@/utility/work-path.js';
 import XNewsTopic from './MkNoteDetailed.topic.vue';
 import MkCommentThread from '@/components/MkCommentThread.vue';
 import MkNoteSub from '@/components/MkNoteSub.vue';
@@ -460,13 +461,19 @@ const relatedTopic = computed(() => {
 	const tag = publicNews.value && discussionTopic(appearNote.tags ?? [], articleTitle.value?.query, appearNote.text ?? '');
 	return tag ? topicName(tag) : null;
 });
+const inlineTopic = computed(() => {
+	const tag = relatedTopic.value;
+	return props.standalone && tag && editorialTopics.value.some(node => node.type === 'hashtag' && topicName(node.props.hashtag) === tag) ? tag : null;
+});
+// Keep the subscription next to its target, even when the source has the tags in reverse order.
+const otherTopics = computed(() => inlineTopic.value ? editorialTopics.value.filter(node =>
+	node.type !== 'hashtag' || topicName(node.props.hashtag) !== inlineTopic.value) : editorialTopics.value);
 const searchTerm = computed(() => publicNews.value && appearNote.text
 	? editorialSearchTerm(articleTitle.value?.query ?? relatedTopic.value, appearNote.text) ?? editorialSearchFallback(appearNote.text, appearNote.tags ?? []) : null);
-const candidate = computed(() => {
+const candidate = computed<ReturnType<typeof editorialTitle> | ReturnType<typeof newsSeason>>(() => {
 	if (!publicNews.value || prefer.r.dataSaver.value.disableUrlPreview || !props.standalone || !appearNote.text || appearNote.text.includes(window.location.origin + '/works/')) return null;
-	// A hint derived from a tag can only enable search. Never turn it into a work card.
-	if (articleTitle.value && previews.value.length < 3) return { ...articleTitle.value, limit: 2 };
-	return null;
+	if (previews.value.length >= 3) return null;
+	return articleTitle.value ?? newsSeason(appearNote.user.username, appearNote.text, relatedTopic.value);
 });
 const relatedWork = ref<Misskey.entities.WorksSearchResponse[number]>();
 // Keep search available for manual lookup and missing-title requests.
@@ -485,9 +492,9 @@ watch(candidate, async (query, _, cleanup) => {
 		controller.abort();
 	});
 	try {
-		const rows = await misskeyApi('works/search', query, undefined, controller.signal);
+		const rows = await misskeyApi('works/search', { query: query.query, category: query.category, limit: 2 }, undefined, controller.signal);
 		if (controller.signal.aborted) return;
-		relatedWork.value = exactEditorialWork(query, rows, appearNote.text ?? '');
+		relatedWork.value = 'seasonTag' in query ? exactSeasonWork(query, rows) : exactEditorialWork(query, rows, appearNote.text ?? '');
 	} catch {
 		// Preserve the article and its search link when the catalogue is unavailable.
 	} finally {

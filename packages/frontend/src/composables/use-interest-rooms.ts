@@ -3,9 +3,12 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import type { Ref } from 'vue';
 import { computed, inject, onActivated, onDeactivated, ref, shallowRef, watch, watchEffect } from 'vue';
 import type { entities } from 'misskey-js';
 import { parseEpisode } from '@/utility/watchlist.js';
+import { roomTopic } from '@/utility/community-topics.js';
+import { hiddenTopics } from '@/composables/use-search-suggestions.js';
 import { DI } from '@/di.js';
 import { $i } from '@/i.js';
 import { useGlobalEvent } from '@/events.js';
@@ -60,7 +63,7 @@ export function useRoomUpdates(updateRoom: (id: string, patch: Partial<entities.
 	});
 }
 
-export function useInterestRooms(source: () => boolean | string | null | undefined, loading = ref(false)) {
+function useRoomCandidates(source: () => boolean | string | null | undefined, loading: Ref<boolean>) {
 	const candidates = shallowRef<entities.ChatRoom[]>([]);
 	// Events may arrive before the directory. Replay them in order over the snapshot.
 	let pending: Map<string, (Partial<entities.ChatRoom> | null)[]> | undefined;
@@ -128,14 +131,33 @@ export function useInterestRooms(source: () => boolean | string | null | undefin
 		candidates.value = candidates.value.filter(room => room.ownerId !== id);
 	});
 
+	return computed(() => candidates.value.filter(isVisibleRoom));
+}
+
+export function useInterestRooms(source: () => boolean | string | null | undefined, loading = ref(false), series?: () => string | null) {
 	const related = inject(DI.relatedRoomIds, null);
+	const candidates = useRoomCandidates(source, loading);
+	const exact = computed(() => {
+		const tag = source();
+		return typeof tag === 'string' ? candidates.value.filter(room => roomMatchesTopic(room.name, tag)) : [];
+	});
+	// Resolving an edition must not restart the exact query or hide matching groups.
+	const excluded = ref<string[]>(series && $i ? hiddenTopics() : []);
+	if (series) useGlobalEvent('communityTopicPreferencesChanged', () => { excluded.value = hiddenTopics(); });
+	const parent = computed(() => {
+		const tag = source();
+		if (typeof tag !== 'string' || !tag || tag.length > 100 || parseEpisode(tag) || loading.value || exact.value.length) return null;
+		const family = series?.();
+		return family && !excluded.value.includes(family) && !excluded.value.includes(tag) ? family : null;
+	});
+	const relatives = series ? useRoomCandidates(() => parent.value ? '《' + parent.value + '》' : null, ref(false)) : null;
 	const rooms = computed(() => {
 		const key = source();
 		if (!key) return [];
-		const visible = candidates.value.filter(isVisibleRoom);
-		if (typeof key !== 'string') return visible.filter(room => !related?.value.includes(room.id)).sort((a, b) => b.memberCount - a.memberCount);
-		return visible.filter(room => roomMatchesTopic(room.name, key))
-			.sort((a, b) => Number(!!b.isJoined) - Number(!!a.isJoined) || b.memberCount - a.memberCount).slice(0, 2);
+		if (typeof key !== 'string') return candidates.value.filter(room => !related?.value.includes(room.id)).sort((a, b) => b.memberCount - a.memberCount);
+		const fallback = parent.value;
+		const rows = fallback && relatives ? relatives.value.filter(room => roomTopic(room.name) === fallback) : exact.value.slice();
+		return rows.sort((a, b) => Number(!!b.isJoined) - Number(!!a.isJoined) || b.memberCount - a.memberCount).slice(0, 2);
 	});
 
 	// Only the active search or topic panel owns these two slots. A cached

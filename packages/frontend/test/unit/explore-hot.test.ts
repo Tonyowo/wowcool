@@ -479,3 +479,14 @@ test('deletion during a slow optional request removes a card and prevents it fro
 	await waitFor(() => expect(view.emitted().busy?.at(-1)).toEqual([false]));
 	expect(view.container.textContent).toBe('keep');
 });
+
+test('a fresh visit avoids replaying home impressions with enough alternatives but preserves a return anchor', async () => {
+	const rows = ['seen', 'a', 'b', 'c', 'd', 'e'].map(id => ({ id, userId: id }));
+	api.mockImplementation(async name => name === 'notes/featured' ? rows : {});
+	returnOrder.mockReturnValueOnce(['seen', 'c']);
+	const view = show();
+	await view.findByText('seen');
+	expect(view.container.textContent).toBe('seencabde');
+	await view.rerender({ refresh: 1 });
+	await waitFor(() => expect(view.container.textContent).toBe('abcde'));
+});

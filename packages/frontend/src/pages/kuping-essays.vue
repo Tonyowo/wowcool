@@ -44,7 +44,7 @@ import { discussionPost } from '@/utility/discussion-post.js';
 import XInterestRooms from './interest-room-links.vue';
 import XTopicLink from './topic-link.vue';
 import { useInterestRooms } from '@/composables/use-interest-rooms.js';
-import { topicName } from '@/utility/community-topics.js';
+import { seriesRoomTopic, topicName } from '@/utility/community-topics.js';
 import { pleaseLogin } from '@/utility/please-login.js';
 import { useGlobalEvent } from '@/events.js';
 import { appendUnique, essayFooter, essayQuery, discussionQuery, isEssay, isReviewShare } from '@/utility/work-essay.js';
@@ -53,7 +53,11 @@ import feed from './community-feed.module.scss';
 const emit = defineEmits<{ ready: [] }>();
 const props = defineProps<{ work?: entities.WorksShowResponse; discussion?: boolean; order?: 'latest' | 'hot' | 'following' }>();
 const discussionTag = computed(() => props.discussion && props.work ? topicName(props.work.tag) : null);
-const groups = useInterestRooms(() => $i?.policies?.chatAvailability === 'available' ? discussionTag.value : null);
+const groups = useInterestRooms(
+	() => $i?.policies?.chatAvailability === 'available' ? discussionTag.value : null,
+	undefined,
+	() => discussionTag.value ? seriesRoomTopic(discussionTag.value, props.work) : null,
+);
 const kp = i18n.ts._kuping;
 const modes = ['latest', 'popular'] as const;
 const sort = ref<typeof modes[number]>(props.work ? 'latest' : 'popular');

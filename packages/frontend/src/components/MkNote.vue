@@ -62,7 +62,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkAvatar :class="$style.collapsedRenoteTargetAvatar" :user="appearNote.user" link preview/>
 		<Mfm :text="episodeWarning ? i18n.ts._watchlist.ahead : getNoteSummary(appearNote)" :plain="true" :nowrap="true" :author="appearNote.user" :nyaize="'respect'" :class="$style.collapsedRenoteTargetText" @click="renoteCollapsed = false"/>
 	</div>
-	<article v-else :class="[$style.article, { [$style.visitorPreview]: visitorPreview }]" @click="onNoteClick" @auxclick="onNoteClick" @contextmenu.stop="onContextmenu">
+	<article v-else :class="[$style.article, { [$style.brief]: headline, [$style.visitorPreview]: visitorPreview }]" @click="onNoteClick" @auxclick="onNoteClick" @contextmenu.stop="onContextmenu">
 		<div v-if="appearNote.channel && !(homeCard && inChannel)" :class="$style.colorBar" :style="{ background: appearNote.channel.color }"></div>
 		<MkAvatar :class="[$style.avatar, !compact && prefer.s.useStickyIcons ? $style.useSticky : null]" :user="appearNote.user" :link="!mock && !visitorPreview" :preview="!mock && !visitorPreview"/>
 		<div :class="$style.main">
@@ -78,7 +78,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</template>
 			</MkNoteHeader>
 			<MkInstanceTicker v-if="showTicker" :host="appearNote.user.host" :instance="appearNote.user.instance"/>
-			<div style="container-type: inline-size;
+			<button v-if="headline" type="button" class="_button" :class="$style.headline" data-news-brief aria-expanded="false" @click.stop="expandBrief">
+				<span>{{ headline }}</span>
+				<span>{{ i18n.ts._communityContent.expandText }} <i class="ti ti-chevron-down" aria-hidden="true"></i></span>
+			</button>
+			<div v-else style="container-type: inline-size;
 	overflow-x: clip;">
 				<p v-if="hasCw" :class="$style.cw">
 					<span v-if="episodeWarning">{{ i18n.ts._watchlist.ahead }} </span>
@@ -92,7 +96,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					/>
 					<MkCwButton v-model="showContent" :text="appearNote.text" :renote="appearNote.renote" :files="appearNote.files" :poll="appearNote.poll" style="margin: 4px 0;"/>
 				</p>
-				<div v-show="!hasCw || showContent" data-preview-scope :data-expanded-note="isLong && !collapsed ? true : undefined" :data-comment-body="compact ? appearNote.id : undefined">
+				<div v-show="!hasCw || showContent" data-preview-scope :data-expanded-note="(isLong || openedBrief) && !collapsed ? true : undefined" :data-comment-body="compact ? appearNote.id : undefined">
 					<div :class="[$style.text, { [$style.folded]: isLong && collapsed }]" :style="isLong && collapsed ? foldStyle : undefined">
 						<div :class="{ [$style.contentCollapsed]: isLong && collapsed }">
 							<div ref="bodyText" @focusin="revealFocusedLink">
@@ -122,7 +126,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 								</div>
 							</div>
 						</div>
-						<button v-if="isLong" ref="foldButton" type="button" class="_button" :class="$style.fold" :aria-expanded="!collapsed" @click.stop="toggleBody">
+						<button v-if="canFold" ref="foldButton" type="button" class="_button" :class="$style.fold" :aria-expanded="!collapsed" @click.stop="toggleBody">
 							{{ collapsed ? i18n.ts._communityContent.expandText : i18n.ts._kuping.collapseDetails }}
 						</button>
 					</div>
@@ -158,7 +162,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<span v-if="appearNote.channel && !inChannel" :class="$style.channel"><i class="ti ti-device-tv"></i> {{ appearNote.channel.name }}</span>
 			</div>
 			<MkReactionsViewer
-				v-if="!archived && appearNote.reactionAcceptance !== 'likeOnly' && Object.keys(extraReactions).length > 0"
+				v-if="!headline && !archived && appearNote.reactionAcceptance !== 'likeOnly' && Object.keys(extraReactions).length > 0"
 				:class="[$style.reactions, { [$style.standard]: visitorPreview || prefer.s.reactionsDisplaySize === 'medium' }]"
 				:reactions="extraReactions"
 				:reactionEmojis="$appearNote.reactionEmojis"
@@ -175,7 +179,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkA v-if="discussionLink" :class="$style.newReplies" :to="discussionLink" @click.stop>
 				<i class="ti ti-messages" aria-hidden="true"></i> {{ i18n.ts._communityLayout.openReplies }} <i class="ti ti-chevron-right" aria-hidden="true"></i>
 			</MkA>
-			<footer :class="$style.footer" :inert="visitorPreview">
+			<footer v-if="!headline" :class="$style.footer" :inert="visitorPreview">
 
 				<span v-if="appearNote.canFederate" :title="i18n.ts._communityViewing.limited" :aria-label="i18n.ts._communityViewing.limited" role="img"><i class="ti ti-world" aria-hidden="true"></i></span>
 				<span v-if="archived" :class="$style.archive">{{ i18n.ts._communityViewing.archive }} · {{ i18n.ts._communityViewing.readOnly }}</span>
@@ -329,6 +333,7 @@ import MkInstanceTicker from '@/components/MkInstanceTicker.vue';
 const props = withDefaults(defineProps<{
 	note: Misskey.entities.Note;
 	windowed?: boolean;
+	newsBrief?: boolean;
 	pinned?: boolean;
 	initiallySaved?: boolean;
 	locateReply?: boolean;
@@ -445,7 +450,8 @@ function timelineSnapshot() {
 	return isRenote ? { ...note, renote: current } : current;
 }
 
-const keepMenuState = computed(() => menuOpen.value || translating.value || !!translation.value);
+const openedBrief = ref(false);
+const keepMenuState = computed(() => openedBrief.value || menuOpen.value || translating.value || !!translation.value);
 defineExpose({ rootEl, timelineSnapshot, keepMenuState });
 
 if (!props.replyPreview) observeDiscovery(rootEl, note, hidden);
@@ -463,6 +469,7 @@ const overflows = ref(true);
 const foldButton = useTemplateRef('foldButton');
 const foldStyle = shallowRef<Record<string, string>>({});
 const isLong = computed(() => longCandidate.value && overflows.value);
+const canFold = computed(() => isLong.value || (openedBrief.value && !collapsed.value));
 watch([bodyText, longCandidate, collapsed, foldButton], ([body, candidate, folded, button], _, cleanup) => {
 	if (!body || !candidate) return;
 	let frame: number | undefined;
@@ -546,10 +553,35 @@ function toggleBody() {
 		}
 	}
 	collapsed.value = !collapsed.value;
+	if (collapsed.value && openedBrief.value && !translation.value && !translating.value) {
+		openedBrief.value = false;
+		rootEl.value?.focus({ preventScroll: true });
+	}
 }
 
 const canPreviewReply = computed(() => !hasCw.value && !appearNote.isHidden && !appearNote.deletedAt
 	&& !appearNote.hasReplyVisibleContent && !appearNote.channel?.isSensitive && !appearNote.files?.some(file => file.isSensitive));
+
+const headline = computed(() => {
+	if (!props.newsBrief || openedBrief.value || !canPreviewReply.value || props.discussion || props.discussionLink ||
+		appearNote.userId === $i?.id || appearNote.poll || appearNote.repliesCount || appearNote.privateAudience ||
+		appearNote.visibility !== 'public' || appearNote.renoteId || appearNote.replyId || appearNote.channelId) return '';
+	const first = displayText.value?.trim().split(/\r?\n/u, 1)[0].trim() ?? '';
+	return first.length >= 12 && !/https?:\/\/|\$\[/iu.test(first) ? first : '';
+});
+
+if (props.homeCard) watch([translating, translation], ([pending, result]) => {
+	if (headline.value && (pending || result)) {
+		openedBrief.value = true;
+		collapsed.value = false;
+	}
+});
+
+function expandBrief() {
+	openedBrief.value = true;
+	collapsed.value = false;
+	rootEl.value?.focus({ preventScroll: true });
+}
 
 const replyTarget = computed(() => props.showReplyTarget && appearNote.replyId && appearNote.reply && !appearNote.reply.isHidden && !appearNote.reply.deletedAt ? appearNote.reply.user : null);
 const bodyNodes = computed(() => {
@@ -686,11 +718,13 @@ const keymap = {
 		galleryEl.value?.openGallery();
 	},
 	'v': () => {
-		if (renoteCollapsed.value) {
+		if (headline.value) {
+			expandBrief();
+		} else if (renoteCollapsed.value) {
 			renoteCollapsed.value = false;
 		} else if (hasCw.value) {
 			showContent.value = !showContent.value;
-		} else if (isLong.value) {
+		} else if (canFold.value) {
 			toggleBody();
 		}
 	},
@@ -1363,6 +1397,39 @@ const keymap = {
 		height: 44px;
 		margin: -11px -12px -11px 1px;
 	}
+}
+
+.root.homeCard .article.brief {
+	padding-block: 14px 10px;
+
+	.avatar { width: 34px; height: 34px; }
+	.main > .cardHeader { margin-bottom: 2px; font-size: .96rem; }
+}
+
+.headline {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	text-align: start;
+	width: 100%;
+	min-height: var(--MI-touchTarget);
+	line-height: 1.6;
+
+	> span:first-child {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		overflow: hidden;
+		overflow-wrap: anywhere;
+	}
+
+	> span:last-child {
+		flex: none;
+		color: var(--MI_THEME-accent);
+		font-size: var(--MI-captionSize);
+	}
+
+	&:hover > span:last-child { text-decoration: underline; }
 }
 
 .miniReply {

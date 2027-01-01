@@ -104,7 +104,17 @@ useGlobalEvent('communityTopicPreferencesChanged', () => {
 });
 const activity = shallowRef<TopicActivity[]>([]);
 const hidden = computed(() => new Set(prefs.value.hidden));
-const trends = computed(() => topicBoards(activity.value, prefs.value.hidden).hot.filter(item => !matchesTopic(item.tag, hidden.value)).slice(0, 5));
+const trends = computed(() => {
+	// Tags sharing the same sole post should not take over the sidebar.
+	const singlePosts = new Set<number>();
+	return topicBoards(activity.value, prefs.value.hidden).hot.filter(item => {
+		if (matchesTopic(item.tag, hidden.value)) return false;
+		if (item.posts !== 1 || !item.latest) return true;
+		if (singlePosts.has(item.latest)) return false;
+		singlePosts.add(item.latest);
+		return true;
+	}).slice(0, 5);
+});
 const offset = ref(0);
 
 function nextBatch() {
@@ -144,13 +154,25 @@ const interests = computed<string[]>(previous => {
 });
 const { people, busy: pending, error, recommend } = useCreatorSuggestions(() => loading.value ? null : interests.value);
 const authors = computed(() => {
-	// Prefer a member's actual post over a repeated news desk in the initial
-	// trio, without promoting unrelated accounts past matching suggestions.
 	const eligible = people.value.filter(item => !item.note?.tags?.some(tag => matchesTopic(tag, hidden.value)) &&
 		(!item.tag || !matchesTopic(item.tag, hidden.value)));
-	const matches = eligible.filter(item => item.tag && item.note && item.user.verification?.kind !== 'official');
-	if (matches.length < 3) return eligible;
-	const first = matches.slice(0, 3);
+	// Keep relevant member posts first. Move a second desk to the next
+	// batch when another creator is available, without dropping anyone.
+	const members = eligible.filter(item => item.user.verification?.kind !== 'official');
+	const first = members.filter(item => item.tag && item.note).slice(0, 3);
+	// No topic match: use the API's recent creator order rather than
+	// advertising the same desks that already dominate the timeline.
+	if (!eligible.some(item => item.tag)) first.push(...members.filter(item => item.user.notesCount > 0).slice(0, 3));
+	let desk = false;
+	for (const item of eligible) {
+		if (first.length === 3) break;
+		if (first.includes(item)) continue;
+		if (item.user.verification?.kind === 'official') {
+			if (desk) continue;
+			desk = true;
+		}
+		first.push(item);
+	}
 	return [...first, ...eligible.filter(item => !first.includes(item))];
 });
 watch(authors, list => { if (offset.value >= list.length) offset.value = 0; });

@@ -57,15 +57,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div :class="$style.date">
 						{{ getDateText(new Date(note.createdAt)) }}
 					</div>
-					<MkTimelineItem :class="$style.note" :note="note" :visitorPreview="visitorPreview" :homeCard="homeCard" :withHardMute="true" :groupReplies="groupReplies" :discussion="discussions.get(note.id)" :discussionLink="discussionLinks?.get(note.id)"/>
+					<MkTimelineItem :class="$style.note" :note="note" :newsBrief="briefs.has(note.id)" :visitorPreview="visitorPreview" :homeCard="homeCard" :withHardMute="true" :groupReplies="groupReplies" :discussion="discussions.get(note.id)" :discussionLink="discussionLinks?.get(note.id)"/>
 				</div>
 				<div v-else-if="note._shouldInsertAd_" :data-scroll-anchor="note.id">
-					<MkTimelineItem :class="$style.note" :note="note" :visitorPreview="visitorPreview" :homeCard="homeCard" :withHardMute="true" :groupReplies="groupReplies" :discussion="discussions.get(note.id)" :discussionLink="discussionLinks?.get(note.id)"/>
+					<MkTimelineItem :class="$style.note" :note="note" :newsBrief="briefs.has(note.id)" :visitorPreview="visitorPreview" :homeCard="homeCard" :withHardMute="true" :groupReplies="groupReplies" :discussion="discussions.get(note.id)" :discussionLink="discussionLinks?.get(note.id)"/>
 					<div :class="$style.ad">
 						<MkAd :preferForms="['horizontal', 'horizontal-big']"/>
 					</div>
 				</div>
-				<MkTimelineItem v-else :class="$style.note" :note="note" :visitorPreview="visitorPreview" :homeCard="homeCard" :withHardMute="true" :groupReplies="groupReplies" :discussion="discussions.get(note.id)" :discussionLink="discussionLinks?.get(note.id)" :data-scroll-anchor="note.id"/>
+				<MkTimelineItem v-else :class="$style.note" :note="note" :newsBrief="briefs.has(note.id)" :visitorPreview="visitorPreview" :homeCard="homeCard" :withHardMute="true" :groupReplies="groupReplies" :discussion="discussions.get(note.id)" :discussionLink="discussionLinks?.get(note.id)" :data-scroll-anchor="note.id"/>
 				<slot v-if="i === breakIndex" name="plazaDiscussion" :notes="visibleNotes" :suggest="suggestAt >= 0"/>
 			</template>
 		</component>
@@ -91,13 +91,13 @@ import { toast } from '@/utility/feedback.js';
 import { useLiveFeed } from '@/composables/use-live-feed.js';
 import { getScrollContainer } from '@@/js/scroll.js';
 import { getNoteSummary } from '@/utility/get-note-summary.js';
-import { plazaBreak } from '@/utility/discussion-picks.js';
-import { provideDiscovery } from '@/composables/use-discovery-exposure.js';
+import { editorialRun, newsBriefs, plazaBreak, plazaOrder, plazaPageSize } from '@/utility/discussion-picks.js';
+import { provideDiscovery, recentDiscovery } from '@/composables/use-discovery-exposure.js';
 import { useEventVisibility } from '@/composables/use-event-visibility.js';
 import { useRelationshipRefresh } from '@/pages/user/relationship-cache.js';
 import { canRemember, needsAccessRefresh, viewedPosts } from '@/utility/community-history.js';
 import { catchUp } from '@/utility/discussion-picks.js';
-import { discussionPreferences } from '@/utility/discussion-selection.js';
+import { discussionPreferences, selectDiscussions } from '@/utility/discussion-selection.js';
 import { parseEpisode } from '@/utility/watchlist.js';
 import { dismissCatchUp, feedState, provideFeedUpdates } from '@/composables/use-feed-updates.js';
 import { useStream } from '@/stream.js';
@@ -144,6 +144,8 @@ provide('inTimeline', true);
 provide('tl_withSensitive', computed(() => props.withSensitive));
 provide(DI.inChannel, computed(() => props.src === 'channel' ? props.channel ?? null : null));
 
+const communityFeed = !!$i && props.homeCard && !props.visitorPreview && !props.onlyFiles;
+const plaza = communityFeed && props.src === 'local' && !props.withReplies;
 let paginator: IPaginator<Misskey.entities.Note>;
 
 if (props.src === 'antenna') {
@@ -163,6 +165,7 @@ if (props.src === 'antenna') {
 	}));
 } else if (props.src === 'local') {
 	paginator = markRaw(new Paginator('notes/local-timeline', {
+		limit: plaza ? plazaPageSize : undefined,
 		computedParams: computed(() => ({
 			groupReplies: props.groupReplies,
 			withRenotes: props.withRenotes,
@@ -236,9 +239,34 @@ function inScope(note: Misskey.entities.Note) {
 }
 
 const queued = computed(() => paginator.countQueued?.(inScope) ?? paginator.queuedAheadItemsCount.value);
-const visibleNotes = computed(() => paginator.items.value.filter(inScope));
-const suggestAt = computed(() => props.src === 'local' && props.homeCard && !props.visitorPreview ? plazaBreak(visibleNotes.value) : -1);
-const breakIndex = computed(() => Math.max(0, suggestAt.value));
+const rowsInScope = computed(() => paginator.items.value.filter(inScope));
+const featuredMember = ref<{ id: string; anchor: string }>();
+// Freeze the choice at refresh. Pagination and exposure tracking must not
+// shuffle a post while the reader is interacting with it.
+if (plaza) {
+	watch(paginator.fetching, loading => {
+		if (loading || paginator.fetchNewerFailed.value) return;
+		featuredMember.value = undefined;
+		const rows = rowsInScope.value.slice(0, plazaPageSize);
+		if (!editorialRun(rows)) return;
+		const prefs = discussionPreferences();
+		const recent = viewedPosts(prefs.personalize ? $i?.id : undefined);
+		if (prefs.personalize) for (const id of recentDiscovery()) recent.add(id);
+		const candidates = rows.slice(4).filter(post => post.user.verification?.kind !== 'official' &&
+			Date.now() - Date.parse(post.createdAt) < 86400000 && !post.poll &&
+			(post.files?.length || (post.text ?? '').replace(/https?:\/\/\S+|[#＃]\S+|\s/giu, '').length >= 8));
+		const pick = selectDiscussions(candidates, rows.slice(0, 4), prefs, undefined, recent)[0];
+		if (pick) featuredMember.value = { id: pick.id, anchor: rows[0].id };
+	});
+}
+// On preference changes stop promoting until the next refresh.
+useGlobalEvent('communityTopicPreferencesChanged', () => { featuredMember.value = undefined; });
+const visibleNotes = computed(() => plazaOrder(rowsInScope.value, featuredMember.value?.id, featuredMember.value?.anchor));
+const briefs = computed(() => newsBriefs(plaza || (communityFeed && props.src === 'home') ? visibleNotes.value : []));
+const suggestAt = computed(() => props.src === 'local' && props.homeCard && !props.visitorPreview ? plazaBreak(rowsInScope.value) : -1);
+const breakIndex = computed(() => visibleNotes.value !== rowsInScope.value
+	? visibleNotes.value.findIndex(note => note.id === featuredMember.value?.id)
+	: Math.max(0, suggestAt.value));
 // Bound automatic lookahead when the first page contains only excluded authors.
 let lookahead = 0;
 watch([visibleNotes, paginator.fetching, paginator.fetchingOlder, paginator.canFetchOlder], ([rows, loading, older, more]) => {

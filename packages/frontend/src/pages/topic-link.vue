@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<MkA :to="topicPath(target)" class="_link">
 		<i class="ti ti-hash" aria-hidden="true"></i>
 		<span class="_nowrap" :title="target">{{ target }}</span>
-		{{ discussion ? i18n.ts._community.topicTitle : i18n.ts._kuping.discussion }} <i class="ti ti-chevron-right" aria-hidden="true"></i>
+		{{ i18n.ts._community.topicTitle }} <i class="ti ti-chevron-right" aria-hidden="true"></i>
 	</MkA>
 	<button v-if="$i && canonical" type="button" class="_button" :class="feed.pill" :aria-pressed="following" :disabled="saving || loading || failed" :aria-label="(following ? labels.stopFollowingTopic : labels.followTopic) + ' #' + target" @click="toggle(target)">
 		<i class="ti" :class="following ? 'ti-check' : 'ti-plus'" aria-hidden="true"></i>

@@ -72,6 +72,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 							</MkA>
 							<MkWorkInterest v-if="$i" :key="work.id" :work="work"/>
 						</div>
+						<MkA v-else-if="seriesLink" :to="seriesLink" :class="$style.workLink">
+							<i class="ti ti-list-search" aria-hidden="true"></i> {{ i18n.ts._communityGuide.findWork }} <i class="ti ti-chevron-right" aria-hidden="true"></i>
+						</MkA>
 						<MkA v-else-if="!$i && !prefer.s.devMode" :class="$style.more" to="/explore#topics">{{ labels.findTopics }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 						<button v-else-if="prefer.s.devMode" class="_textButton" :class="$style.more" :aria-label="i18n.ts.more" @click="more">{{ match?.category.name ?? cover?.label ?? i18n.ts._community.topic }} <i class="ti ti-chevron-down" aria-hidden="true"></i></button>
 					</template>
@@ -209,7 +212,7 @@ import { useGlobalEvent } from '@/events.js';
 import { i18n } from '@/i18n.js';
 import { $i, iAmAdmin } from '@/i.js';
 import { useTopicSubscriptions } from '@/composables/use-topic-subscriptions.js';
-import { topicName, topicNames, topicPath, topicQuery } from '@/utility/community-topics.js';
+import { roomTopic, seriesRoomTopic, topicName, topicNames, topicPath, topicQuery } from '@/utility/community-topics.js';
 import * as os from '@/os.js';
 import { prefer } from '@/preferences.js';
 import { genEmbedCode } from '@/utility/get-embed-code.js';
@@ -240,11 +243,12 @@ const match = computed(() => {
 	return findWork(rows, tagName.value);
 });
 const episode = computed(() => (!match.value || part.value?.work === match.value.tags[0]) ? part.value?.number : undefined);
+const overview = shallowRef<entities.HashtagsOverviewResponse>();
 const groups = useInterestRooms(() => {
 	const tag = tagName.value;
 	if ($i?.policies.chatAvailability !== 'available' || props.role || part.value || match.value?.character || !tag || [...tag].length < 2 || tag.length > 100) return null;
 	return tag;
-});
+}, undefined, () => tagName.value && overview.value?.canonical === tagName.value ? seriesRoomTopic(tagName.value, overview.value.work) : null);
 const tags = computed<string[]>(previous => {
 	const next = match.value && !episode.value && !match.value.character ? match.value.tags : [tagName.value ?? props.tag];
 	return previous?.length === next.length && previous.every((tag, i) => tag === next[i]) ? previous : next;
@@ -264,7 +268,6 @@ function changed(target?: string) {
 	}
 }
 
-const overview = shallowRef<entities.HashtagsOverviewResponse>();
 const revision = ref(0);
 const router = useRouter();
 let deferredCanonical: string | undefined;
@@ -298,6 +301,12 @@ watch([tagName, followed, revision], async ([tag], _, onCleanup) => {
 }, { immediate: true });
 watch(tagName, () => { managing.value = false; overview.value = undefined; });
 const work = computed(() => overview.value?.work);
+// An explicitly named club is a search hint, never a guess at a particular season.
+const seriesLink = computed(() => {
+	const tag = tagName.value;
+	return tag && overview.value?.canonical === tag && !work.value && !match.value && groups.value.some(group => roomTopic(group.name) === tag)
+		? '/works?q=' + encodeURIComponent(tag) : null;
+});
 const description = computed(() => overview.value?.description || work.value?.description || (!match.value?.character && !episode.value && (match.value?.work.description || cover.value?.description)));
 const topicRail = inject('topicRail', ref(false));
 const related = computed(() => {

@@ -69,6 +69,7 @@ function keys(post: Post, allSources = false) {
 		: text.match(/https?:\/\/[^\s<>]+/giu) ?? [];
 	// Official posts often include both the source and a catalogue link.
 	const sources: string[] = [];
+	let storePage: string | undefined;
 	if (!allSources && links.length !== 1 && !newsDesk(post)) return result;
 	for (const link of links) {
 		try {
@@ -79,18 +80,52 @@ function keys(post: Post, allSources = false) {
 				if (/^(utm_.+|fbclid|gclid)$/i.test(key)) url.searchParams.delete(key);
 			}
 			url.searchParams.sort();
-			if (url.pathname !== '/' || url.search) sources.push('url:' + url.href);
+			// A store listing is shared by previews, release news and patches.
+			if (newsDesk(post) && url.hostname === 'store.steampowered.com' && /^\/app\/\d+(?:\/|$)/u.test(url.pathname)) {
+				storePage ??= 'url:' + url.href;
+			} else if (url.pathname !== '/' || url.search) sources.push('url:' + url.href);
 		} catch { /* Ignore malformed links. */ }
 	}
-	if (allSources || sources.length === 1) result.push(...sources);
+	if (!sources.length && storePage) sources.push(storePage);
+	// Two films can share the same release calendar. For known desks,
+	// scope the lead source to the work and edition. A shared trailer
+	// or series page alone cannot suppress a different article.
+	const title = newsDesk(post) && storyTitle((post.text ?? '').normalize('NFKC'));
+	if (title && sources.length) {
+		// When multiple sources document separate updates on a shared
+		// landing page, keep independent combinations of evidence.
+		result.push(sources[0] + '\n' + JSON.stringify([title, ...sources.slice(1).sort()]));
+	} else if (allSources || sources.length === 1) result.push(...sources);
 	return result;
+}
+
+// A plain share matches any story at its URL. Two named works on the
+// same release calendar match only when their editions agree. URL.href
+// never contains a literal newline.
+function storyIndex(initial: string[]) {
+	const seen = new Set<string>();
+	const sources = new Set<string>();
+
+	function add(key: string) {
+		seen.add(key);
+		if (key.startsWith('url:')) sources.add(key.split('\n', 1)[0]);
+	}
+
+	function has(key: string) {
+		if (seen.has(key)) return true;
+		if (!key.startsWith('url:')) return false;
+		return key.includes('\n') ? seen.has(key.split('\n', 1)[0]) : sources.has(key);
+	}
+
+	initial.forEach(add);
+	return { has, add, get size() { return seen.size; } };
 }
 
 // Within the current candidate pool only. Do not persist text or URLs, or
 // treat different stories about the same title as already read.
 export function includeViewedCopies(posts: readonly Post[], viewed: Set<string>) {
 	if (!viewed.size) return viewed;
-	const seen = new Set(posts.filter(post => viewed.has(post.id)).flatMap(post => keys(post)));
+	const seen = storyIndex(posts.filter(post => viewed.has(post.id)).flatMap(post => keys(post)));
 	if (!seen.size) return viewed;
 	const result = new Set(viewed);
 	for (const post of posts) {
@@ -107,7 +142,7 @@ function newsDesk(post: Post) {
 // Keep the API's order within each group. Only promote alternatives when available.
 export function discussionPicks<T extends Post>(pool: readonly T[], { displayed = [], hidden = [], viewed, reduced, limit }: Options): T[] {
 	const excluded = new Set(hidden.map(normalizeTag));
-	const seen = new Set(displayed.flatMap(post => keys(post)));
+	const seen = storyIndex(displayed.flatMap(post => keys(post)));
 	const pending = pool.map(post => ({
 		post, news: newsDesk(post), keys: keys(post), tags: post.tags?.map(normalizeTag) ?? [],
 		priority: (viewed?.has(post.id) ? 16 : 0) + (post.tags?.some(tag => matchesTopic(tag, reduced)) ? 8 : 0),
@@ -159,6 +194,35 @@ export function editorialRun(notes: readonly TimelinePost[]) {
 	return notes.length >= 4 && notes.slice(0, 4).every(n => isEditorial(n.user) && !n.renoteId && !n.replyId);
 }
 
+// A prefix-only decision: fetching the next page must not shrink cards
+// above the reader. A reply, repost or member starts a new run.
+export function newsBriefs(notes: readonly (TimelinePost & { id: string; visibility: string; channelId?: string | null })[]) {
+	const ids = new Set<string>();
+	let run = 0;
+	for (const post of notes) {
+		if (post.visibility !== 'public' || post.channelId || post.renoteId || post.replyId || !isEditorial(post.user)) {
+			run = 0;
+		} else if (++run > 2) {
+			ids.add(post.id);
+		}
+	}
+	return ids;
+}
+
+export const plazaPageSize = 20;
+
+// Only move a single already delivered post within its own date section.
+// Retain the original cursor, latest item, and relative order of every desk.
+export function plazaOrder<T extends TimelinePost & { id: string; createdAt: string }>(notes: T[], pick?: string, anchor = notes[0]?.id) {
+	if (!pick || !anchor) return notes;
+	// Never split a batch of newer posts when the live queue is released.
+	const start = notes.findIndex(row => row.id === anchor);
+	if (start < 0 || !editorialRun(notes.slice(start, start + 4))) return notes;
+	const index = notes.findIndex(row => row.id === pick);
+	if (index < start + 4 || index >= start + plazaPageSize || new Date(notes[start].createdAt).toDateString() !== new Date(notes[index].createdAt).toDateString()) return notes;
+	return [...notes.slice(0, start + 1), notes[index], ...notes.slice(start + 1, index), ...notes.slice(index + 1)];
+}
+
 // One compact break near the top, even when a member has just posted.
 // Never count a reply, a repost or a remote namesake as a desk article.
 export function plazaBreak(notes: readonly TimelinePost[]) {
@@ -181,7 +245,7 @@ export function recommendationFeed<T extends Post>(popular: T[], discussions: T[
 	})).sort((a, b) => a.rank - b.rank);
 	// Supplement sparse charts without crowding out community discussions.
 	const primary = ranked.map(row => row.post).filter(post => !post.tags?.some(tag => matchesTopic(tag, hidden)));
-	const seen = new Set(subscribed.length ? [...primary, ...subscribed.filter(post => preferences.viewed.has(post.id))].flatMap(storyKeys) : []);
+	const seen = storyIndex(subscribed.length ? [...primary, ...subscribed.filter(post => preferences.viewed.has(post.id))].flatMap(storyKeys) : []);
 	const extra = discussionPicks(subscribed.filter(post => !preferences.viewed.has(post.id) &&
 		!post.tags?.some(tag => matchesTopic(tag, preferences.reduced))), {
 		hidden: preferences.hidden, limit: subscribed.length,
@@ -209,13 +273,14 @@ export function recommendationFeed<T extends Post>(popular: T[], discussions: T[
 function storyKeys(post: Post) {
 	if (post.user?.verification?.kind !== 'official') return keys(post);
 	const result = keys(post, true);
-	const text = (post.text ?? '').normalize('NFKC');
-	const title = /《([^《》\n]{1,100})》/u.exec(text);
-	if (title) {
-		const edition = editionTitle(title[1], text.slice(title.index + title[0].length));
-		result.push('title:' + edition.toLowerCase().replace(/\s+/gu, ''));
-	}
+	const title = storyTitle((post.text ?? '').normalize('NFKC'));
+	if (title) result.push('title:' + title);
 	return result;
+}
+
+function storyTitle(text: string) {
+	const title = /《([^《》\n]{1,100})》/u.exec(text);
+	return title && editionTitle(title[1], text.slice(title.index + title[0].length)).toLowerCase().replace(/\s+/gu, '');
 }
 
 export const discoveryMinimum = 5;
@@ -230,7 +295,7 @@ export function fillRecommendations<T extends Post>(primary: T[], rows: T[], pre
 	const { hidden, viewed } = preferences;
 	const preferred = unreadRecommendations(primary, preferences);
 	if (preferred.length >= discoveryMinimum) return primary;
-	const seen = new Set([...primary, ...rows.filter(post => viewed.has(post.id))].flatMap(storyKeys));
+	const seen = storyIndex([...primary, ...rows.filter(post => viewed.has(post.id))].flatMap(storyKeys));
 	const candidates = discussionPicks(unreadRecommendations(rows, preferences), {
 		hidden, limit: rows.length,
 	}).map(post => ({ post, keys: storyKeys(post), news: post.user?.verification?.kind === 'official' }))

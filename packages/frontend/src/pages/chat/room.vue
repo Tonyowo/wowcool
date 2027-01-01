@@ -92,7 +92,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 								</MkButton>
 								<MkA v-if="discussion" :to="topicPath(discussion)" class="_link" :class="$style.discussion">
 									<i class="ti ti-hash" aria-hidden="true"></i><span class="_nowrap">{{ discussion }}</span>
-									{{ i18n.ts._kuping.discussion }} <i class="ti ti-chevron-right" aria-hidden="true"></i>
+									{{ i18n.ts._community.topicTitle }} <i class="ti ti-chevron-right" aria-hidden="true"></i>
 								</MkA>
 							</div>
 						</div>
@@ -164,7 +164,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<p v-if="room.description">{{ room.description }}</p>
 				<MkA v-if="discussion" :to="topicPath(discussion)" class="_link" :class="$style.discussion">
 					<i class="ti ti-hash" aria-hidden="true"></i><span class="_nowrap">{{ discussion }}</span>
-					{{ i18n.ts._kuping.discussion }} <i class="ti ti-chevron-right" aria-hidden="true"></i>
+					{{ i18n.ts._community.topicTitle }} <i class="ti ti-chevron-right" aria-hidden="true"></i>
 				</MkA>
 				<template v-if="room.isJoined && room.announcement">
 					<b>{{ i18n.ts._messageCenter.bulletin }}</b>

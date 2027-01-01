@@ -4,7 +4,7 @@
  */
 
 import { expect, test } from 'vitest';
-import { fillRecommendations, recommendationFeed, editorialRun, plazaBreak, includeViewedCopies, catchUp, discussionPicks, rankInterests } from '@/utility/discussion-picks.js';
+import { newsBriefs, plazaOrder, fillRecommendations, recommendationFeed, editorialRun, plazaBreak, includeViewedCopies, catchUp, discussionPicks, rankInterests } from '@/utility/discussion-picks.js';
 
 const pool = ['film', 'film', 'anime', 'game'].map((tag, i) => ({ id: String(i), userId: String(i), tags: [tag] }));
 
@@ -232,4 +232,57 @@ test('only collapse short standalone repeats from one author in recommendations'
 	]) {
 		expect(includeViewedCopies([a, { ...copy, ...extra }], new Set([a.id]))).toEqual(new Set([a.id]));
 	}
+});
+
+const deskPost = (id: string, username = 'anime') => ({
+	id, userId: username, createdAt: '2027-01-01T10:00:00Z', visibility: 'public',
+	user: { username, host: null, verification: { kind: 'official' } },
+});
+
+test('a plaza break keeps first place, authors, episodes, cursor and date sections intact', () => {
+	const news = Array.from({ length: 16 }, (_, i) => deskPost(String(i)));
+	const second = { ...deskPost('ep2', 'artist'), user: { username: 'artist', host: null } };
+	const first = { ...second, id: 'ep1' };
+	const rows = [...news, second, first];
+	expect(plazaOrder(rows, second.id)).toEqual([news[0], second, ...news.slice(1), first]);
+	const incoming = [deskPost('newest'), deskPost('newer')];
+	expect(plazaOrder([...incoming, ...rows], second.id, news[0].id)).toEqual([...incoming, ...plazaOrder(rows, second.id)]);
+	expect(plazaOrder(rows, second.id, 'removed')).toBe(rows);
+	expect(rows[16]).toBe(second);
+	expect(plazaOrder(rows, 'deleted')).toBe(rows);
+	expect(plazaOrder(rows.slice(13), second.id)).toEqual(rows.slice(13));
+	expect(plazaOrder([...news, { ...second, createdAt: '2026-12-29T10:00:00Z' }], second.id)[1]).toBe(news[1]);
+	expect(plazaOrder([...news, ...news.slice(0, 4), second], second.id)[1]).toBe(news[1]);
+});
+
+test('briefs start with the third consecutive local public news original and never retroactively shrink earlier rows', () => {
+	const rows = ['anime', 'movie', 'game', 'game'].map((name, i) => deskPost(String(i), name));
+	expect([...newsBriefs(rows)]).toEqual(['2', '3']);
+	expect([...newsBriefs(rows.slice(0, 3))]).toEqual(['2']);
+	for (const change of [{ user: { ...rows[1].user, host: 'other.example' } }, { user: { username: 'game', host: null } },
+		{ visibility: 'followers' }, { replyId: 'reply' }, { renoteId: 'post' }, { channelId: 'room' }]) {
+		expect(newsBriefs([rows[0], { ...rows[1], ...change }, ...rows.slice(2)]).size).toBe(0);
+	}
+});
+
+test('a shared calendar preserves different works and editions while bare links and multi-source copies match', () => {
+	const link = 'https://news.test/releases';
+	const a = { ...deskPost('a'), text: '《月光》第1季 ' + link + '?utm_source=social https://example.net/trailer' };
+	const b = { ...deskPost('b'), text: '《月光》第2季 ' + link };
+	const c = { ...deskPost('c'), text: '《花火》 ' + link };
+	const copy = { ...deskPost('copy'), text: '《月光》第1季 ' + link + ' https://example.net/trailer' };
+	const bare = { ...pool[0], text: link };
+	const rows = [a, b, copy, c, bare];
+	expect(discussionPicks(rows, { limit: 5 })).toEqual([a, b, c]);
+	expect(includeViewedCopies(rows, new Set(['a']))).toEqual(new Set(['a', 'copy', bare.id]));
+	expect(discussionPicks([a], { displayed: [bare], limit: 1 })).toEqual([]);
+});
+
+test('keeps new reports about a game even when both posts lead with the Steam store listing', () => {
+	const store = 'https://store.steampowered.com/app/1234/';
+	const preview = { ...deskPost('preview', 'game'), text: '《踢罐子》即将发售 ' + store + ' https://press.test/preview' };
+	const release = { ...deskPost('release', 'game'), text: '《踢罐子》今日发售 ' + store + ' https://press.test/release' };
+	const copy = { ...deskPost('copy', 'game'), text: '《踢罐子》发售 https://press.test/release?utm_source=feed' };
+	expect(discussionPicks([release, preview, copy], { limit: 3 })).toEqual([release, preview]);
+	expect(includeViewedCopies([release, preview, copy], new Set(['preview']))).toEqual(new Set(['preview']));
 });
