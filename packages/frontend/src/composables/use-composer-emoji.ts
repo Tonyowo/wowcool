@@ -6,6 +6,8 @@
 import { computed, defineAsyncComponent, nextTick, onDeactivated, ref, watch } from 'vue';
 import type { Ref } from 'vue';
 import type MkPostFormTextEditor from '@/components/MkPostFormTextEditor.vue';
+import { customEmojisMap } from '@/custom-emojis.js';
+import { EMOJI_JOINER, isFollowedByAsciiAlphanumeric, tokenizePostFormCustomEmojis } from '@/utility/post-form-custom-emojis.js';
 import { prefer } from '@/preferences.js';
 
 export const ComposerEmojiPicker = defineAsyncComponent(() => import('@/components/MkEmojiPicker.vue'));
@@ -19,7 +21,6 @@ export function useComposerEmoji(editor: Readonly<Ref<InstanceType<typeof MkPost
 	});
 	let start = 0;
 	let end = 0;
-	let addedSpace = false;
 
 	function dismissEmoji() {
 		if (!emojiOpen.value) return false;
@@ -31,9 +32,9 @@ export function useComposerEmoji(editor: Readonly<Ref<InstanceType<typeof MkPost
 
 	function toggleEmoji() {
 		if (dismissEmoji() || !editor.value) return;
-		({ start, end } = editor.value.getSelectionRange());
-		addedSpace = false;
+		// Blur may commit a pending IME candidate and adjust the caret.
 		editor.value.blur();
+		({ start, end } = editor.value.getSelectionRange());
 		emojiOpen.value = true;
 		nextTick(() => editor.value?.getRootEl()?.scrollIntoView({ block: 'nearest' }));
 	}
@@ -41,21 +42,24 @@ export function useComposerEmoji(editor: Readonly<Ref<InstanceType<typeof MkPost
 	// Keep the keyboard closed while inserting, including after replacing a selection.
 	function chooseEmoji(emoji: string) {
 		if (!emojiOpen.value) return;
-		const caret = start + emoji.length;
-		// MFM treats :name:ABC as literal text. Leave the caret before the
-		// separator so consecutive picks stay together, including in chat.
-		const after = text.value.slice(addedSpace ? end + 1 : end);
-		const needsSpace = emoji.startsWith(':') && /^[a-zA-Z0-9]/.test(after);
-		text.value = text.value.slice(0, start) + emoji + (needsSpace ? ' ' : '') + after;
-		start = end = caret;
-		addedSpace = needsSpace;
-		if (needsSpace) editor.value?.rememberEmojiSpace(text.value, caret);
+		let before = text.value.slice(0, start);
+		const after = text.value.slice(end);
+		const joiner = emoji.startsWith(':') && isFollowedByAsciiAlphanumeric(after, 0) ? EMOJI_JOINER : '';
+		// Keycap emojis start with an ASCII digit. Protect the previous
+		// custom emoji as well, even when inserting into existing text.
+		if (before.endsWith(':' + EMOJI_JOINER)) before = before.slice(0, -1);
+		if (isFollowedByAsciiAlphanumeric(emoji, 0) && before.endsWith(':') &&
+			tokenizePostFormCustomEmojis(before, name => customEmojisMap.has(name)).at(-1)?.type === 'customEmoji') {
+			before += EMOJI_JOINER;
+		}
+		const prefix = before + emoji + joiner;
+		text.value = prefix + after;
+		start = end = prefix.length;
 	}
 
 	watch(text, value => {
 		if (emojiOpen.value) {
 			start = end = value.length;
-			addedSpace = false;
 		}
 	}, { flush: 'sync' });
 	onDeactivated(() => {

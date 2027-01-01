@@ -12,10 +12,13 @@ export type PostFormCustomEmojiSegment = {
 	value: string;
 };
 
-const CUSTOM_EMOJI_CODE_REGEX = /:([a-zA-Z0-9_+\-]+):/g;
+// MFM treats :name:ABC as literal text. A WORD JOINER has zero width and
+// travels with the emoji as a single caret stop, including in restored drafts.
+export const EMOJI_JOINER = '\u2060';
+const CUSTOM_EMOJI_CODE_REGEX = /:([a-zA-Z0-9_+\-]+):\u2060?/g;
 const ASCII_ALPHANUMERIC_REGEX = /^[a-zA-Z0-9]$/;
 
-function isFollowedByAsciiAlphanumeric(text: string, index: number): boolean {
+export function isFollowedByAsciiAlphanumeric(text: string, index: number): boolean {
 	return ASCII_ALPHANUMERIC_REGEX.test(text[index] ?? '');
 }
 
@@ -49,7 +52,7 @@ export function tokenizePostFormCustomEmojis(
 			pushTextSegment(segments, text.slice(lastIndex, index));
 		}
 
-		if (hasCustomEmoji(name) && !isFollowedByAsciiAlphanumeric(text, index + matchText.length)) {
+		if (hasCustomEmoji(name) && (matchText.endsWith(EMOJI_JOINER) || !isFollowedByAsciiAlphanumeric(text, index + matchText.length))) {
 			segments.push({
 				type: 'customEmoji',
 				name,

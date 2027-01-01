@@ -45,7 +45,7 @@ import type { PostFormCustomEmojiSegment } from '@/utility/post-form-custom-emoj
 import { customEmojis, customEmojisMap } from '@/custom-emojis.js';
 import { getProxiedImageUrl, getStaticImageUrl } from '@/utility/media-proxy.js';
 import { prefer } from '@/preferences.js';
-import { tokenizePostFormCustomEmojis } from '@/utility/post-form-custom-emojis.js';
+import { EMOJI_JOINER, isFollowedByAsciiAlphanumeric, tokenizePostFormCustomEmojis } from '@/utility/post-form-custom-emojis.js';
 import { workPath } from '@/utility/work-path.js';
 import { i18n } from '@/i18n.js';
 
@@ -244,17 +244,43 @@ function adjacentCaret(offset: number, backwards: boolean) {
 	return backwards ? part.index : part.index + part.segment.length;
 }
 
-// Keep this marker local to an unchanged edit. A user-entered space, an
-// existing draft or pasted text must never be consumed with the emoji.
-let emojiSpace: { text: string; offset: number } | null = null;
+// Keep the shortcode valid when typing, pasting or joining lines. Do not
+// reinterpret a literal :name:ABC pasted as a whole or loaded from a draft.
+function normalizeEmojiBoundary(text: string, selection: SelectionRange, editStart?: number) {
+	const previous = renderedText.value;
+	let start = editStart ?? 0;
+	if (editStart == null && previous.includes(':')) {
+		// Native edits (including composition commits) arrive as a DOM snapshot.
+		while (start < previous.length && previous[start] === text[start]) start++;
+	}
+	const shift = (at: number, delta: number) => {
+		const move = (offset: number) => offset >= at ? offset + delta : offset;
+		selection = { start: move(selection.start), end: move(selection.end) };
+	};
+	if (text[start - 1] === EMOJI_JOINER && !isFollowedByAsciiAlphanumeric(text, start) && getTokenBefore(start)?.type === 'customEmoji') {
+		text = text.slice(0, start - 1) + text.slice(start);
+		shift(start, -1);
+		start--;
+	}
 
-function rememberEmojiSpace(text: string, offset: number | null) {
-	emojiSpace = offset == null ? null : { text, offset };
+	const needsJoiner = (at: number) => text[at - 1] === ':' && isFollowedByAsciiAlphanumeric(text, at);
+	const join = (at: number) => {
+		text = text.slice(0, at) + EMOJI_JOINER + text.slice(at);
+		shift(at, 1);
+	};
+	if (needsJoiner(start) && getTokenBefore(start)?.type === 'customEmoji') join(start);
+	if (editStart != null && selection.start > start && needsJoiner(selection.start)) {
+		// A pasted or autocompleted emoji can end just before existing text.
+		const before = text.slice(0, selection.start);
+		if (tokenizePostFormCustomEmojis(before, name => customEmojisMap.has(name)).at(-1)?.type === 'customEmoji') {
+			join(selection.start);
+		}
+	}
+	return { text, selection };
 }
 
 watch(() => props.modelValue, (value) => {
 	const next = value ?? '';
-	if (emojiSpace?.text !== next) emojiSpace = null;
 	if (composing.value || next === renderedText.value) return;
 
 	const selection = focused.value ? getSelectionRange() : null;
@@ -325,8 +351,7 @@ function createCustomEmojiNode(name: string, raw: string): HTMLSpanElement {
 	const img = window.document.createElement('img');
 	img.dataset.editorToken = 'customEmojiImage';
 	img.src = getCustomEmojiImageUrl(name);
-	img.alt = raw;
-	img.title = raw;
+	img.alt = img.title = `:${name}:`;
 	img.decoding = 'async';
 	img.draggable = false;
 	img.style.setProperty('-webkit-user-drag', 'none');
@@ -812,14 +837,10 @@ function replaceSelection(value: string, options: ApplyTextUpdateOptions = {}) {
 }
 
 function replaceRange(start: number, end: number, value: string, options: ApplyTextUpdateOptions = {}) {
-	const removesEmoji = value === '' && end > start && emojiSpace?.text === renderedText.value && emojiSpace.offset === end;
-	// Retain a single separator while consecutive custom emoji still need it.
-	const retainSpace = removesEmoji && getTokenBefore(start)?.type === 'customEmoji';
-	const after = renderedText.value.slice(removesEmoji && !retainSpace ? end + 1 : end);
-	const nextText = renderedText.value.slice(0, start) + value + after;
-	rememberEmojiSpace(nextText, retainSpace ? start : null);
-	const nextCursor = start + value.length;
-	applyTextUpdate(nextText, nextCursor, nextCursor, options);
+	const nextText = renderedText.value.slice(0, start) + value + renderedText.value.slice(end);
+	const cursor = start + value.length;
+	const update = normalizeEmojiBoundary(nextText, { start: cursor, end: cursor }, start);
+	applyTextUpdate(update.text, update.selection.start, update.selection.end, options);
 }
 
 function deleteBackward(options: ApplyTextUpdateOptions = {}) {
@@ -846,19 +867,21 @@ function deleteForward(options: ApplyTextUpdateOptions = {}) {
 
 function normalizeFromDom(afterComposition = false) {
 	const selection = focused.value ? getSelectionRange() : lastSelectionRange.value;
-	const nextText = getCurrentText();
+	const raw = getCurrentText();
+	const { text: nextText, selection: caret } = normalizeEmojiBoundary(raw, selection);
 	renderedText.value = nextText;
+	lastSelectionRange.value = caret;
 	emit('update:modelValue', nextText);
 
 	// Commit the model immediately, but let the browser finish placing the IME caret.
-	if (afterComposition) {
+	if (afterComposition && raw === nextText) {
 		requestAnimationFrame(() => {
 			if (focused.value && !composing.value && renderedText.value === nextText && getCurrentText() === nextText) {
 				renderEditorContent(getSelectionRange());
 			}
 		});
 	} else {
-		nextTick(() => renderEditorContent(selection));
+		nextTick(() => renderEditorContent(caret));
 	}
 }
 
@@ -896,7 +919,10 @@ function getAutocompleteTarget(): AutocompleteTarget {
 		},
 		focus,
 		setSelectionRange,
-		applyTextUpdate,
+		applyTextUpdate(value, start, end = start) {
+			const update = normalizeEmojiBoundary(value, { start, end }, 0);
+			applyTextUpdate(update.text, update.selection.start, update.selection.end);
+		},
 		getCaretCoordinates() {
 			if (editorEl.value == null) return { left: 0, top: 0 };
 
@@ -985,6 +1011,9 @@ function onBeforeInput(ev: InputEvent) {
 	const start = Math.min(selection.start, selection.end);
 	const end = Math.max(selection.start, selection.end);
 
+	// Native deletion can erase the zero-width caret anchor instead of its
+	// newline, then insert a placeholder BR. Delete the model range instead.
+	const multiline = renderedText.value.includes('\n');
 	switch (ev.inputType) {
 		case 'insertText':
 		case 'insertReplacementText':
@@ -1003,14 +1032,14 @@ function onBeforeInput(ev: InputEvent) {
 			return;
 
 		case 'deleteContentBackward':
-			if ((start !== end && rangeIntersectsToken(start, end)) || getTokenBefore(start) != null) {
+			if (multiline || (start !== end && rangeIntersectsToken(start, end)) || getTokenBefore(start) != null) {
 				ev.preventDefault();
 				deleteBackward({ skipNextInputNormalization: true });
 			}
 			return;
 
 		case 'deleteContentForward':
-			if ((start !== end && rangeIntersectsToken(start, end)) || getTokenAfter(end) != null) {
+			if (multiline || (start !== end && rangeIntersectsToken(start, end)) || getTokenAfter(end) != null) {
 				ev.preventDefault();
 				deleteForward({ skipNextInputNormalization: true });
 			}
@@ -1113,7 +1142,6 @@ defineExpose({
 	getRootEl: () => editorEl.value,
 	focus,
 	blur,
-	rememberEmojiSpace,
 	rememberSelection,
 	getSelectionRange,
 	setSelectionRange,
