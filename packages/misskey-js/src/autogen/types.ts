@@ -4794,6 +4794,16 @@ export type paths = {
          */
         post: operations['works___replies'];
     };
+    '/works/report-subtitle-link': {
+        /**
+         * works/report-subtitle-link
+         * @description No description provided.
+         *
+         *     **Internal Endpoint**: This endpoint is an API for the misskey mainframe and is not intended for use by third parties.
+         *     **Credential required**: *Yes*
+         */
+        post: operations['works___report-subtitle-link'];
+    };
     '/works/request-import': {
         /**
          * works/request-import
@@ -46403,6 +46413,80 @@ export interface operations {
             };
         };
     };
+    'works___report-subtitle-link': {
+        requestBody: {
+            content: {
+                'application/json': {
+                    id: string;
+                    revision: string;
+                    episode: number;
+                    index: number;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (without any results) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
     'works___request-import': {
         requestBody: {
             content: {
@@ -46499,6 +46583,12 @@ export interface operations {
                     url?: string;
                     note?: string;
                     accessCode?: string;
+                    channels?: {
+                        url: string;
+                        accessCode?: string;
+                        label?: string;
+                        resolved?: boolean;
+                    }[];
                     confirmed?: boolean;
                 };
             };
@@ -47074,6 +47164,7 @@ export interface operations {
                         revision: string;
                         state: string;
                         updatedAt: string;
+                        reportedEpisode?: number;
                         language: string;
                         format: string;
                         source: string;
@@ -47098,6 +47189,12 @@ export interface operations {
                             accessCode?: string;
                             note: string;
                             date: string;
+                            channels: {
+                                url: string;
+                                accessCode?: string;
+                                label?: string;
+                                reported?: boolean;
+                            }[];
                         }[];
                     }[];
                 };

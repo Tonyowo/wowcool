@@ -23,6 +23,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<span>{{ subtitleFormatLabel(row.format) }}</span>
 					<span v-if="row.source">{{ row.source }}</span>
 				</span>
+				<small v-if="!workId && row.reportedEpisode != null" :class="$style.issue"><i class="ti ti-link-off" aria-hidden="true"></i> {{ l.linkIssue }} {{ isStandaloneSubtitle(row.work) ? '' : row.reportedEpisode ? i18n.tsx._watchlist.episode({ n: row.reportedEpisode }) : l.batch }}</small>
 				<small v-if="selectedEpisode && !row.selectedEpisode && row.latest && row.latest !== selectedEpisode">{{ i18n.tsx._kuping.otherSubtitle({ n: selectedEpisode }) }}</small>
 				<small><span v-if="!isStandaloneSubtitle(row.work) || row.latest > 1">{{ episodeLabel(row) }}</span> <MkTime :time="row.updatedAt"/></small>
 			</div>
@@ -80,7 +81,7 @@ function episodeLabel(row: entities.WorksSubtitlesResponse[number]) {
 }
 
 function editionPath(row: entities.WorksSubtitlesResponse[number], editing: boolean) {
-	return base + (editing ? 'edit/' : '') + row.id + '?episode=' + (row.selectedEpisode ?? row.latest);
+	return base + (editing ? 'edit/' : '') + row.id + '?episode=' + ((!props.workId ? row.reportedEpisode : undefined) ?? row.selectedEpisode ?? row.latest);
 }
 
 async function load(replace = false) {
@@ -192,6 +193,7 @@ onBeforeUnmount(() => {
 </script>
 
 <style lang="scss" module>
+.metadata .issue { color: var(--MI_THEME-error); }
 .panel { padding: 0 clamp(12px, 4vw, 20px); }
 .tools, .toolbar {
 	display: flex;

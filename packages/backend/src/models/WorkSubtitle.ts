@@ -8,6 +8,8 @@ import { id } from './util/id.js';
 import { MiUser } from './User.js';
 import { MiCommunityWork } from './CommunityWork.js';
 
+export type SubtitleChannel = { url: string; accessCode?: string; label?: string; reported?: boolean };
+
 @Entity('work_subtitle')
 @Index('IDX_subtitle_edition', ['workId', 'userId', 'language', 'format', 'source'], { unique: true })
 @Index('IDX_subtitle_owner', ['userId', 'updatedAt'])
@@ -48,5 +50,5 @@ export class MiWorkSubtitle {
 	public updatedAt: Date;
 
 	@Column('jsonb')
-	public entries: { episode: number; version: string; url: string; accessCode?: string; note: string; date: string }[];
+	public entries: { episode: number; version: string; url: string; accessCode?: string; channels?: SubtitleChannel[]; note: string; date: string }[];
 }

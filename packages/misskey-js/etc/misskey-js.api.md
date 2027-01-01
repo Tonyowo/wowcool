@@ -2614,6 +2614,7 @@ declare namespace entities {
         WorksRecommendationsResponse,
         WorksRepliesRequest,
         WorksRepliesResponse,
+        WorksReportSubtitleLinkRequest,
         WorksRequestImportRequest,
         WorksRequestImportResponse,
         WorksSaveSubtitleRequest,
@@ -4399,6 +4400,9 @@ type WorksRepliesRequest = operations['works___replies']['requestBody']['content
 
 // @public (undocumented)
 type WorksRepliesResponse = operations['works___replies']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type WorksReportSubtitleLinkRequest = operations['works___report-subtitle-link']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
 type WorksRequestImportRequest = operations['works___request-import']['requestBody']['content']['application/json'];

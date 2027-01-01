@@ -49,17 +49,33 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<strong>{{ l.note }}</strong>
 					<div :class="$style.note">{{ entry.note }}</div>
 				</div>
-				<button v-if="entry.accessCode" class="_button" :class="$style.code" @click="copyToClipboard(entry.accessCode)">
-					<i class="ti ti-copy" aria-hidden="true"></i> {{ l.copyCode }} <bdi>{{ entry.accessCode }}</bdi>
-				</button>
-				<small v-if="hostname"><i class="ti ti-link" aria-hidden="true"></i> <bdi>{{ hostname }}</bdi></small>
+				<div :class="$style.channels">
+					<strong>{{ l.channels }}</strong>
+					<div v-for="(channel, index) in displayed" :key="index" :class="[$style.channel, channel.accessCode && $style.withCode]">
+						<div :class="$style.provider">
+							<i :class="['ti', channel.icon]" aria-hidden="true"></i>
+							<div>
+								<strong><bdi>{{ channel.name }}</bdi></strong>
+								<bdi v-if="channel.label"> · {{ channel.label }}</bdi>
+								<small v-if="channel.name !== channel.host"><bdi>{{ channel.host }}</bdi></small>
+								<small v-if="channel.reported" :class="$style.error">{{ l.linkIssue }}</small>
+							</div>
+						</div>
+						<button v-if="channel.accessCode" type="button" class="_button" :class="$style.code" :aria-label="l.copyCode + ' · ' + channel.name + ' ' + (channel.label || '')" @click="copyToClipboard(channel.accessCode)">
+							<i class="ti ti-copy" aria-hidden="true"></i> {{ l.copyCode }} <bdi>{{ channel.accessCode }}</bdi>
+						</button>
+						<a :class="$style.open" :aria-label="(video ? l.openVideo : l.get) + ' · ' + channel.name + ' ' + (channel.label || '')" :href="channel.url" target="_blank" rel="noopener noreferrer nofollow ugc">{{ video ? l.openVideo : l.get }} <i class="ti ti-external-link" aria-hidden="true"></i></a>
+						<button v-if="row.user.id !== $i?.id" type="button" class="_button" :class="$style.feedback" :disabled="reporting || sent.has(reportKey(index))" :aria-label="(sent.has(reportKey(index)) ? l.linkReported : l.reportLink) + ' · ' + channel.name + ' ' + (index + 1)" :title="sent.has(reportKey(index)) ? l.linkReported : l.reportLink" @click="reportLink(index)">
+							<i :class="['ti', sent.has(reportKey(index)) ? 'ti-check' : 'ti-link-off']" aria-hidden="true"></i>
+						</button>
+					</div>
+				</div>
 				<div :class="$style.actions">
-					<a :class="$style.primary" :href="entry.url" target="_blank" rel="noopener noreferrer nofollow ugc">{{ video ? l.openVideo : l.get }} <i class="ti ti-external-link" aria-hidden="true"></i></a>
 					<button type="button" class="_button" :disabled="sharing" :aria-busy="sharing" @click="share"><i class="ti ti-share" aria-hidden="true"></i> {{ l.share }}</button>
 				</div>
 			</section>
 			<form v-else class="_panel _gaps" :class="$style.panel" @submit.prevent="save('public')">
-				<fieldset :disabled="saving" class="_gaps">
+				<fieldset ref="editor" :disabled="saving" class="_gaps">
 					<div v-if="row && row.state !== 'draft'" :class="$style.tags">
 						<span v-for="(tag, index) in editionTags" :key="index">{{ tag }}</span>
 					</div>
@@ -107,23 +123,45 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</label>
 						<label>{{ l.version }}<input v-model="resource.version" maxlength="32" placeholder="v1"></label>
 					</div>
-					<div :class="$style.shareFields">
-						<label>
-							{{ video ? l.videoLink : l.link }}
-							<input v-model="resource.link" required autocomplete="off" type="url" placeholder="https://" :aria-invalid="invalidLink || resource.multiple" @paste="pasteShare" @input="linkChanged" @blur="resource.codeLink = resource.link"/>
-							<small v-if="resource.multiple || invalidLink" role="status" :class="$style.error">{{ resource.multiple ? l.pasteOne : l.invalidLink }}</small>
-							<small v-else>{{ l.shareHint }}</small>
-						</label>
-						<label>{{ l.accessCode }}
-							<input v-model="resource.accessCode" type="text" autocapitalize="none" autocomplete="off" :spellcheck="false" :aria-invalid="invalidCode" @input="resource.codeLink = resource.link"/>
-							<small v-if="invalidCode" role="status" :class="$style.error">{{ l.invalidCode }}</small>
-						</label>
+					<div :class="$style.channels">
+						<div :class="$style.row"><strong>{{ video ? l.videoLink : l.link }}</strong><small>{{ resource.channels.length }} / 10</small></div>
+						<small>{{ l.shareHint }}</small>
+						<div v-for="(channel, index) in resource.channels" :key="resource.channels.length === 1 ? 0 : channel.key" :data-channel="channel.key" :class="$style.editor">
+							<div :class="$style.controls">
+								<strong :class="$style.provider">
+									<i :class="['ti', providers[index].icon]" aria-hidden="true"></i>
+									<bdi>{{ providers[index].name || l.channels + ' ' + (index + 1) }}{{ !channel.naming && channel.label ? ' · ' + channel.label : '' }}</bdi>
+								</strong>
+								<button type="button" class="_button" :title="l.channelName" :aria-label="l.channelName + ' ' + (index + 1)" :aria-expanded="channel.naming" @click="channel.naming = !channel.naming"><i class="ti ti-pencil" aria-hidden="true"></i></button>
+								<template v-if="resource.channels.length > 1">
+									<button type="button" class="_button" :disabled="index === 0" :title="i18n.ts._reviewUi.moveUp" :aria-label="i18n.ts._reviewUi.moveUp + ' ' + (index + 1)" data-move="-1" @click="move(index, -1)"><i class="ti ti-arrow-up" aria-hidden="true"></i></button>
+									<button type="button" class="_button" :disabled="index === resource.channels.length - 1" :title="i18n.ts._reviewUi.moveDown" :aria-label="i18n.ts._reviewUi.moveDown + ' ' + (index + 1)" data-move="1" @click="move(index, 1)"><i class="ti ti-arrow-down" aria-hidden="true"></i></button>
+									<button type="button" class="_button" :title="i18n.ts.remove" :aria-label="i18n.ts.remove + ' ' + (index + 1)" @click="removeChannel(channel)"><i class="ti ti-trash" aria-hidden="true"></i></button>
+								</template>
+							</div>
+							<label v-if="channel.naming">{{ l.channelName }}<input v-model="channel.label" maxlength="32" :placeholder="l.channelHint"></label>
+							<div :class="$style.shareFields">
+								<label>
+									<span :class="$style.visuallyHidden">{{ video ? l.videoLink : l.link }} {{ index + 1 }}</span>
+									<input v-model="channel.url" required maxlength="2048" autocomplete="off" type="url" placeholder="https://" :aria-invalid="!!linkErrors[index]" @paste="pasteShare($event, channel)" @input="linkChanged($event, channel)" @blur="channel.codeLink = channel.url"/>
+									<small v-if="linkErrors[index]" role="status" :class="$style.error">{{ linkErrors[index] }}</small>
+								</label>
+								<label>
+									<span :class="$style.visuallyHidden">{{ l.accessCode }}</span>
+									<i v-if="channel.accessCode" class="ti ti-key" :class="$style.codeCaption" aria-hidden="true"></i>
+									<input v-model="channel.accessCode" type="text" :placeholder="l.accessCode" autocapitalize="none" autocomplete="off" :spellcheck="false" :aria-invalid="invalidCode(channel)" @input="channel.codeLink = channel.url"/>
+									<small v-if="invalidCode(channel)" role="status" :class="$style.error">{{ l.invalidCode }}</small>
+								</label>
+							</div>
+							<label v-if="channel.reported" :class="$style.issue"><span>{{ l.linkIssue }}</span><span><input v-model="channel.resolved" type="checkbox"> {{ l.checkedLink }}</span></label>
+						</div>
+						<button v-if="resource.channels.length < 10" type="button" :class="$style.link" class="_button" @click="addChannel()"><i class="ti ti-plus" aria-hidden="true"></i> {{ l.addLink }}</button>
 					</div>
 					<label>{{ l.note }}<textarea v-model="resource.note" rows="2" maxlength="500"></textarea></label>
 					<small>{{ l.publishHint }}</small>
 					<div :class="$style.actions">
 						<button v-if="!row || row.state === 'draft'" type="button" class="_button" :disabled="!validEdition" @click="save('draft')">{{ l.save }}</button>
-						<button type="submit" class="_button" :class="$style.primary" :disabled="!resource.link.trim() || !validEdition">{{ row?.state === 'hidden' ? l.restore : heading }}</button>
+						<button type="submit" class="_button" :class="$style.primary" :disabled="!complete || !validEdition">{{ row?.state === 'hidden' ? l.restore : heading }}</button>
 					</div>
 				</fieldset>
 			</form>
@@ -140,11 +178,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { editionTitle } from './kuping-media.js';
-import { computed, onActivated, onBeforeUnmount, onDeactivated, reactive, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, reactive, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import type { entities } from 'misskey-js';
 import { url } from '@@/js/config.js';
 import { topicNames } from '@/utility/community-topics.js';
-import { isStandaloneSubtitle, isSubtitleLink, parseSubtitleShare, isVideoFormat, subtitleFormatLabel, videoFormats } from '@/utility/subtitle-format.js';
+import { isStandaloneSubtitle, isSubtitleLink, parseSubtitleShare, subtitleProvider, isVideoFormat, subtitleFormatLabel, videoFormats } from '@/utility/subtitle-format.js';
 import { i18n } from '@/i18n.js';
 import { $i } from '@/i.js';
 import { settingsSession } from '@/pages/settings/session.js';
@@ -173,7 +211,6 @@ const sorted = computed(() => [...row.value?.entries ?? []].sort((a, b) => a.epi
 const choices = computed(() => Math.min(99999, work.value?.total || Math.max(100, (sorted.value.at(-1)?.episode ?? 0) + 1)));
 // Unknown-length series can have a late selected episode. Avoid rendering thousands of options.
 const extraEpisode = computed(() => !work.value?.total && Number(props.selected) > choices.value ? Number(props.selected) : undefined);
-const hostname = computed(() => entry.value?.url ? new URL(entry.value.url).hostname : '');
 const available = computed(() => {
 	const used = new Set(sorted.value.map(item => item.episode));
 	const options: number[] = [];
@@ -182,11 +219,12 @@ const available = computed(() => {
 	if (!used.has(0)) options.push(0);
 	return options;
 });
+let channelKey = 0;
 const video = ref(false);
 let switchedType = false;
 
 function initialResource(isVideo: boolean) {
-	return { episode: 1, language: '', format: isVideo ? videoFormats[0] : 'ASS', source: isVideo ? '' : 'WEB-DL', link: '', accessCode: '', codeLink: '', multiple: false, note: '', version: 'v1' };
+	return { episode: 1, language: '', format: isVideo ? videoFormats[0] : 'ASS', source: isVideo ? '' : 'WEB-DL', channels: [newChannel()], note: '', version: 'v1' };
 }
 
 const file = reactive(initialResource(false));
@@ -201,34 +239,133 @@ const episode = computed(() => resource.value.episode);
 // Keep old editions with more than one entry individually reachable.
 const standalone = computed(() => work.value && isStandaloneSubtitle(work.value) && sorted.value.length <= 1 && (sorted.value[0]?.episode ?? 1) <= 1);
 const entry = computed(() => row.value?.entries.find(e => e.episode === episode.value));
-const entryChanged = computed(() => resource.value.accessCode !== (entry.value?.accessCode ?? '') || resource.value.link !== (entry.value?.url ?? '') ||
-	resource.value.note !== (entry.value?.note ?? '') || resource.value.version !== (entry.value?.version ?? 'v1'));
-const editionTags = computed(() => row.value ? [row.value.language, subtitleFormatLabel(row.value.format), row.value.source] : []);
-const invalidLink = computed(() => !!resource.value.link.trim() && !isSubtitleLink(resource.value.link.trim()));
-const invalidCode = computed(() => !/^[a-zA-Z0-9_-]{0,32}$/.test(resource.value.accessCode.trim()));
+type Channel = Edition['entries'][number]['channels'][number];
 
-function linkChanged(event: Event) {
-	resource.value.multiple = false;
-	// A replaced link must not carry the previous share's code with it.
-	if (resource.value.codeLink && (event.target as HTMLInputElement).value !== resource.value.codeLink) resource.value.accessCode = '';
+function newChannel(channel?: Channel) {
+	return {
+		key: ++channelKey,
+		url: channel?.url ?? '', codeLink: channel?.url ?? '', accessCode: channel?.accessCode ?? '',
+		label: channel?.label ?? '', naming: !!channel?.label, multiple: false,
+		reported: !!channel?.reported, resolved: false,
+	};
 }
 
-function pasteShare(event: ClipboardEvent) {
+type Input = ReturnType<typeof newChannel>;
+const existing = computed<Channel[]>(() => entry.value?.channels ?? (entry.value ? [{ url: entry.value.url, accessCode: entry.value.accessCode }] : []));
+const displayed = computed(() => {
+	const links = existing.value.map(item => ({ ...item, ...subtitleProvider(item.url) }));
+	return links.map(item => {
+		const same = links.filter(other => other.name === item.name);
+		if (same.length > 1 && (!item.label || same.some(other => other !== item && other.label === item.label))) {
+			return { ...item, name: item.name + ' ' + (same.indexOf(item) + 1) };
+		}
+		return item;
+	});
+});
+const entryChanged = computed(() => resource.value.channels.length !== (existing.value.length || 1) ||
+	resource.value.channels.some((channel, index) => {
+		const saved = existing.value[index];
+		return channel.multiple || channel.resolved || channel.url !== (saved?.url ?? '') ||
+			channel.label !== (saved?.label ?? '') || channel.accessCode !== (saved?.accessCode ?? '');
+	}) || resource.value.note !== (entry.value?.note ?? '') || resource.value.version !== (entry.value?.version ?? 'v1'));
+const editionTags = computed(() => row.value ? [row.value.language, subtitleFormatLabel(row.value.format), row.value.source] : []);
+const providers = computed(() => resource.value.channels.map(item => subtitleProvider(item.url.trim())));
+const linkErrors = computed(() => {
+	const seen = new Set<string>();
+	return resource.value.channels.map(item => {
+		const link = item.url.trim();
+		if (item.multiple) return l.pasteOne;
+		if (!link) return '';
+		if (!isSubtitleLink(link)) return l.invalidLink;
+		const normalized = new URL(link).href;
+		if (seen.has(normalized)) return l.duplicateLink;
+		seen.add(normalized);
+		return '';
+	});
+});
+const complete = computed(() => resource.value.channels.every(channel => channel.url.trim()));
+
+function invalidCode(channel: Input) {
+	return !/^[a-zA-Z0-9_-]{0,32}$/.test(channel.accessCode.trim());
+}
+
+const editor = useTemplateRef('editor');
+
+async function focusChannel(channel: Input, by = 0) {
+	await nextTick();
+	const container = editor.value?.querySelector('[data-channel="' + channel.key + '"]');
+	const control = by ? container?.querySelector<HTMLButtonElement>('[data-move="' + by + '"]:enabled') : null;
+	(control ?? container?.querySelector<HTMLInputElement>('input[type=url]'))?.focus();
+}
+
+function addChannel() {
+	if (resource.value.channels.length >= 10) return;
+	const channel = newChannel();
+	resource.value.channels.push(channel);
+	void focusChannel(channel);
+}
+
+function move(index: number, by: number) {
+	const list = resource.value.channels;
+	list.splice(index + by, 0, ...list.splice(index, 1));
+	void focusChannel(list[index + by], by);
+}
+
+async function removeChannel(channel: Input) {
+	if ((channel.url || channel.accessCode || channel.label) && (await os.confirm({ type: 'warning', text: l.removeLink })).canceled) return;
+	const list = resource.value.channels;
+	const index = list.indexOf(channel);
+	if (index >= 0 && list.length > 1 && !saving.value) {
+		list.splice(index, 1);
+		void focusChannel(list[Math.min(index, list.length - 1)]);
+	}
+}
+
+function linkChanged(event: Event, channel: Input) {
+	channel.multiple = false;
+	if (channel.codeLink && (event.target as HTMLInputElement).value !== channel.codeLink) channel.accessCode = '';
+}
+
+function pasteShare(event: ClipboardEvent, channel: Input) {
 	const text = event.clipboardData?.getData('text/plain');
 	if (!text) return;
 	const share = parseSubtitleShare(text);
 	if (!share) return;
 	event.preventDefault();
-	resource.value.multiple = share === 'multiple';
+	channel.multiple = share === 'multiple';
 	if (share === 'multiple') return;
-	if (share.accessCode || (resource.value.link && resource.value.link !== share.link)) resource.value.accessCode = share.accessCode;
-	resource.value.link = share.link;
-	resource.value.codeLink = share.link;
+	if (share.accessCode || (channel.url && channel.url !== share.link)) channel.accessCode = share.accessCode;
+	channel.url = share.link;
+	channel.codeLink = share.link;
+}
+
+const reporting = ref(false);
+const sent = ref(new Set<string>());
+
+function reportKey(index: number) {
+	return [row.value?.revision, episode.value, index].join('/');
+}
+
+async function reportLink(index: number) {
+	const edition = row.value;
+	const key = reportKey(index);
+	if (!edition || reporting.value || sent.value.has(key) || !checkSession?.()) return;
+	reporting.value = true;
+	try {
+		if ((await os.confirm({ type: 'question', text: l.reportPrompt })).canceled) return;
+		if (!active || key !== reportKey(index) || !checkSession()) return;
+		await os.apiWithDialog('works/report-subtitle-link', {
+			id: edition.id, revision: edition.revision, episode: episode.value, index,
+		}, undefined, { SUBTITLE_CONFLICT: { text: l.conflict } });
+		sent.value.add(key);
+	} catch { /* apiWithDialog displays the error. */ } finally {
+		reporting.value = false;
+	}
 }
 
 const validEdition = computed(() => {
 	if (row.value && row.value.state !== 'draft' && (adding.value ? !available.value.includes(episode.value) : !entry.value)) return false;
-	if (invalidLink.value || invalidCode.value || resource.value.multiple) return false;
+	if (linkErrors.value.some(Boolean) || resource.value.channels.some(invalidCode) || (resource.value.channels.length > 1 && !complete.value)) return false;
 	const format = resource.value.format.trim();
 	return !!resource.value.language.trim() && !!resource.value.source.trim() && !!format && video.value === isVideoFormat(format);
 });
@@ -299,11 +436,8 @@ async function switchTo(n: number) {
 function select(n: number) {
 	resource.value.episode = n;
 	resource.value.version = entry.value?.version ?? 'v1';
-	resource.value.link = entry.value?.url ?? '';
+	resource.value.channels = existing.value.length ? existing.value.map(newChannel) : [newChannel()];
 	resource.value.note = entry.value?.note ?? '';
-	resource.value.codeLink = resource.value.link;
-	resource.value.accessCode = entry.value?.accessCode ?? '';
-	resource.value.multiple = false;
 }
 
 async function load(background = false) {
@@ -374,7 +508,7 @@ async function load(background = false) {
 
 async function save(state: 'public' | 'draft') {
 	if (!$i?.canPublishSubtitles || props.subtitleId || (props.editionId && (row.value?.id !== props.editionId || row.value.user.id !== $i.id))) return;
-	if (!work.value || saving.value || !validEdition.value || (state === 'public' && !resource.value.link.trim())) return;
+	if (!work.value || saving.value || !validEdition.value || (state === 'public' && !complete.value)) return;
 	if (!checkSession?.()) return;
 	saving.value = true;
 	const current = request;
@@ -382,7 +516,10 @@ async function save(state: 'public' | 'draft') {
 		const result = await os.apiWithDialog('works/save-subtitle', {
 			workId: work.value.id, id: row.value?.id, revision: row.value?.revision,
 			language: resource.value.language, format: resource.value.format, source: resource.value.source,
-			state, episode: episode.value, note: resource.value.note, version: resource.value.version, url: resource.value.link.trim(), accessCode: resource.value.accessCode.trim(),
+			state, episode: episode.value, note: resource.value.note, version: resource.value.version, url: resource.value.channels[0].url.trim(), accessCode: resource.value.channels[0].accessCode.trim(),
+			channels: resource.value.channels.map(({ url: link, label: name, accessCode, resolved }) => ({
+				url: link.trim(), label: name.trim(), accessCode: accessCode.trim(), resolved,
+			})),
 		}, undefined, {
 			SUBTITLE_CONFLICT: { text: l.conflict }, SUBTITLE_DENIED: { text: l.denied }, INVALID_SUBTITLE: { text: l.invalid },
 		});
@@ -595,7 +732,81 @@ definePage(() => ({ title: heading.value, icon: 'ti ti-badge-cc' }));
 	.primary { background: var(--MI_THEME-accent); color: var(--MI_THEME-fgOnAccent); font-weight: 600; }
 	button:disabled { opacity: .5; }
 }
+.channels {
+	display: grid;
+	gap: 6px;
+	grid-template-columns: minmax(0, 1fr);
+	> .link { justify-self: start; font-weight: 600; }
+}
+.controls, .channel, .provider, .open {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+.controls, .channel {
+	> .provider {
+		flex: 1;
+		min-width: 0;
+		> i { color: var(--MI_THEME-accent); font-size: 1.2em; }
+		> div, bdi { min-width: 0; overflow-wrap: anywhere; }
+		small { display: block; }
+	}
+}
+.controls > button, .feedback {
+	min-width: var(--MI-touchTarget);
+	min-height: var(--MI-touchTarget);
+	border-radius: 12px;
+	color: var(--MI_THEME-muted);
+	&:disabled { opacity: .4; }
+	&:hover:not(:disabled) { color: var(--MI_THEME-accent); background: var(--MI_THEME-accentedBg); }
+}
+.controls { gap: 0; }
+.editor {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 6px;
+	& + .editor { border-top: 1px solid var(--MI_THEME-divider); padding-top: 4px; }
+	.issue { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; min-height: 44px; }
+}
+.channel {
+	border-top: 1px solid var(--MI_THEME-divider);
+	padding: 8px 0;
+	flex-wrap: wrap;
+	.code { font-size: var(--MI-captionSize); min-width: 0; flex-wrap: wrap; overflow-wrap: anywhere; }
+	.open {
+		font-weight: 600;
+		min-height: var(--MI-touchTarget);
+		color: var(--MI_THEME-accent);
+		background: var(--MI_THEME-accentedBg);
+		padding-inline: 14px;
+		border-radius: 24px;
+	}
+	@media (max-width: 640px) {
+		&:not(.withCode) > .provider { flex-basis: min(150px, 100%); }
+		&.withCode > .provider { flex-basis: calc(100% - var(--MI-touchTarget) - 8px); }
+		&.withCode .feedback { order: 1; }
+		&.withCode .code, &.withCode .open { order: 2; }
+		.open { margin-inline-start: auto; }
+	}
+}
+.visuallyHidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+}
+.codeCaption {
+	position: absolute;
+	inset-inline-end: 10px;
+	top: 12px;
+	color: var(--MI_THEME-muted);
+	font-size: var(--MI-captionSize);
+	pointer-events: none;
+}
 .shareFields {
+	> label { position: relative; }
+	.codeCaption + input { padding-inline-end: 32px; }
 	display: grid;
 	gap: 12px;
 	grid-template-columns: minmax(0, 2fr) minmax(140px, 1fr);

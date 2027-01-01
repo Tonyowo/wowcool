@@ -693,3 +693,56 @@ test('late add links for series without a known total keep their selected episod
 	await fireEvent.update(view.getByPlaceholderText('https://'), 'https://example.org/150');
 	expect(view.container.querySelector<HTMLButtonElement>('[type=submit]')?.disabled).toBe(false);
 });
+
+test('multiple sources retain their own share codes and names across reorder, removal and submission', async () => {
+	const view = openPage({ editionId: row.id, selected: '1' });
+	await view.findByDisplayValue('https://example.org/1');
+	const urls = () => view.getAllByPlaceholderText('https://') as HTMLInputElement[];
+	await fireEvent.click(view.getByText(labels.addLink));
+	expect(document.activeElement).toBe(urls()[1]);
+	await fireEvent.update(urls()[1], 'https://EXAMPLE.org/1');
+	expect(view.getByText(labels.duplicateLink)).toBeTruthy();
+	await fireEvent.submit(view.container.querySelector('form')!);
+	expect(write).not.toHaveBeenCalled();
+	await fireEvent.paste(urls()[1], { clipboardData: { getData: () => '链接：https://pan.baidu.com/s/abc 提取码：Q123' } });
+	await fireEvent.click(view.getByRole('button', { name: labels.channelName + ' 2' }));
+	await fireEvent.update(view.getByPlaceholderText(labels.channelHint), 'Backup');
+	await fireEvent.click(view.getByRole('button', { name: i18n.ts._reviewUi.moveUp + ' 2' }));
+	expect(urls()[0].value).toBe('https://pan.baidu.com/s/abc');
+	expect(document.activeElement).toBe(urls()[0]);
+	await fireEvent.click(view.getByText(labels.addLink));
+	await fireEvent.click(view.getByRole('button', { name: i18n.ts.remove + ' 3' }));
+	expect(urls()).toHaveLength(2);
+	write.mockResolvedValueOnce({ id: row.id });
+	await fireEvent.submit(view.container.querySelector('form')!);
+	expect(write.mock.calls[0][1]).toMatchObject({
+		episode: 1, url: 'https://pan.baidu.com/s/abc', accessCode: 'Q123',
+		channels: [{ label: 'Backup', url: 'https://pan.baidu.com/s/abc', accessCode: 'Q123' }, { url: 'https://example.org/1', accessCode: '' }],
+	});
+	expect(post).not.toHaveBeenCalled();
+});
+
+test('same drive mirrors have distinct names, and a different episode has its own links', async () => {
+	const view = openPage({ subtitleId: row.id, selected: '1' }, {
+		...row, entries: row.entries.map(item => item.episode === 1 ? { ...item, channels: [
+			{ url: 'https://pan.quark.cn/s/a', accessCode: 'code1' }, { url: 'https://pan.quark.cn/s/b', accessCode: 'code2' },
+			{ url: 'https://pan.baidu.com.example.net/share' },
+		] } : item),
+	});
+	await view.findByText(labels.quark + ' 1');
+	expect(view.getByText(labels.quark + ' 2')).toBeTruthy();
+	expect(view.getByText('pan.baidu.com.example.net')).toBeTruthy();
+	expect(view.queryByText(labels.baidu)).toBeNull();
+	await fireEvent.click(view.getByText(labels.batch));
+	expect(view.queryByText('code2')).toBeNull();
+	expect(view.getByText(labels.get).getAttribute('href')).toBe('https://example.org/0');
+});
+
+test('a publisher can open the reported episode from the management row or edit button', async () => {
+	api.mockResolvedValueOnce([{ ...row, latest: 3, reportedEpisode: 0 }]);
+	const view = openPage({}, { ...row });
+	await view.findByText(new RegExp(labels.linkIssue));
+	const actions = view.getAllByRole('link').map(a => a.getAttribute('href'));
+	expect(actions).toContain('/works/subtitles/edition?episode=0');
+	expect(actions).toContain('/works/subtitles/edit/edition?episode=0');
+});

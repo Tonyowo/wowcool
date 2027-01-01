@@ -34,14 +34,21 @@ export const meta = {
 	res: {
 		type: 'array', items: {
 			type: 'object', properties: {
-				id: text, revision: text, state: text, updatedAt: text,
+				id: text, revision: text, state: text, updatedAt: text, reportedEpisode: { ...number, optional: true },
 				language: text, format: text, source: text, latest: number, nextEpisode: { ...number, optional: true }, selectedEpisode: { ...number, optional: true },
 				work: { type: 'object', optional: false, nullable: false, properties: {
 					id: text, title: text, cover: text, category: text, parent: text, mediaInfo: { ...text, optional: true }, year: number, total: number,
 				} },
 				user: { type: 'object', ref: 'UserLite', optional: false, nullable: false },
 				entries: { type: 'array', optional: false, nullable: false, items: {
-					type: 'object', properties: { episode: number, version: text, url: text, accessCode: { ...text, optional: true }, note: text, date: text },
+					type: 'object', properties: { episode: number, version: text, url: text, accessCode: { ...text, optional: true }, note: text, date: text,
+						channels: { type: 'array', optional: false, nullable: false, items: {
+							type: 'object', optional: false, nullable: false, properties: {
+								url: text, accessCode: { ...text, optional: true }, label: { ...text, optional: true },
+								reported: { type: 'boolean', optional: true, nullable: false },
+							},
+						} },
+					},
 				} },
 			},
 		},
@@ -88,7 +95,12 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				latest: entries.some(e => !e.episode) ? 0 : Math.max(...entries.map(e => e.episode)),
 				nextEpisode: userId === me.id && state === 'public' ? nextEpisode(work, entries) : undefined,
 				selectedEpisode: ps.episode && entries.some(e => e.episode === ps.episode) ? ps.episode : undefined,
-				entries: ps.id ? entries : [],
+				reportedEpisode: ps.mine ? entries.find(e => e.channels?.some(link => link.reported))?.episode : undefined,
+				entries: ps.id ? entries.map(e => ({
+					...e,
+					channels: (e.channels ?? [{ url: e.url, accessCode: e.accessCode }]).map(({ url, accessCode, label, reported }) =>
+						({ url, accessCode, label, reported: userId === me.id ? reported : undefined })),
+				})) : [],
 			}));
 		});
 	}

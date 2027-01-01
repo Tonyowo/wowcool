@@ -17147,6 +17147,78 @@ export interface Locale extends ILocale {
     };
     "_subtitles": {
         /**
+         * 共有リンク
+         */
+        "channels": string;
+        /**
+         * 補足名（任意）
+         */
+        "channelName": string;
+        /**
+         * 例：予備
+         */
+        "channelHint": string;
+        /**
+         * リンクを追加
+         */
+        "addLink": string;
+        /**
+         * 同じリンクがあります。
+         */
+        "duplicateLink": string;
+        /**
+         * この共有リンクを削除しますか？
+         */
+        "removeLink": string;
+        /**
+         * リンク切れを報告
+         */
+        "reportLink": string;
+        /**
+         * このリンクが使えないことを投稿者に知らせますか？
+         */
+        "reportPrompt": string;
+        /**
+         * 報告済み
+         */
+        "linkReported": string;
+        /**
+         * リンク切れの報告あり
+         */
+        "linkIssue": string;
+        /**
+         * 確認済みにする
+         */
+        "checkedLink": string;
+        /**
+         * Baidu Netdisk
+         */
+        "baidu": string;
+        /**
+         * Quark Drive
+         */
+        "quark": string;
+        /**
+         * Aliyun Drive
+         */
+        "aliyun": string;
+        /**
+         * 115 Drive
+         */
+        "drive115": string;
+        /**
+         * Xunlei Drive
+         */
+        "xunlei": string;
+        /**
+         * Tianyi Cloud
+         */
+        "ctyun": string;
+        /**
+         * 123 Drive
+         */
+        "drive123": string;
+        /**
          * 字幕ファイル
          */
         "file": string;

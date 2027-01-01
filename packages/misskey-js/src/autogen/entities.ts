@@ -804,6 +804,7 @@ export type WorksRecommendationsRequest = operations['works___recommendations'][
 export type WorksRecommendationsResponse = operations['works___recommendations']['responses']['200']['content']['application/json'];
 export type WorksRepliesRequest = operations['works___replies']['requestBody']['content']['application/json'];
 export type WorksRepliesResponse = operations['works___replies']['responses']['200']['content']['application/json'];
+export type WorksReportSubtitleLinkRequest = operations['works___report-subtitle-link']['requestBody']['content']['application/json'];
 export type WorksRequestImportRequest = operations['works___request-import']['requestBody']['content']['application/json'];
 export type WorksRequestImportResponse = operations['works___request-import']['responses']['200']['content']['application/json'];
 export type WorksSaveSubtitleRequest = operations['works___save-subtitle']['requestBody']['content']['application/json'];

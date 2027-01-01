@@ -279,6 +279,7 @@ export * as 'works/preference' from './endpoints/works/preference.js';
 export * as 'works/peers' from './endpoints/works/peers.js';
 export * as 'works/ratings' from './endpoints/works/ratings.js';
 export * as 'works/subtitles' from './endpoints/works/subtitles.js';
+export * as 'works/report-subtitle-link' from './endpoints/works/report-subtitle-link.js';
 export * as 'works/save-subtitle' from './endpoints/works/save-subtitle.js';
 export * as 'works/awards' from './endpoints/works/awards.js';
 export * as 'works/award-vote' from './endpoints/works/award-vote.js';
