@@ -10,6 +10,17 @@ import { basename } from 'node:path';
 import { wowcoolVersion } from './version.mjs';
 
 const read = file => readFileSync(file, 'utf8');
+const prerelease = wowcoolVersion.includes('-');
+for (const path of ['components/MkVisitorDashboard', 'pages/about.overview', 'pages/contact']) {
+	const source = read('packages/frontend/src/' + path + '.vue');
+	assert(source.includes("wowcoolVersion.includes('-')"), path + ' missing release stage check');
+}
+if (!prerelease) {
+	const docs = JSON.parse(read('packages/frontend/src/utility/community-documents.json'));
+	for (const [lang, doc] of Object.entries(docs)) {
+		assert.doesNotMatch(doc.terms.flat().join(' '), /公测|公測|\bbeta\b|テスト中/i, lang + ' outdated beta terms');
+	}
+}
 const timeline = read('packages/frontend/src/pages/timeline.vue');
 const tabs = timeline.split('const communityTabs = computed(() => {')[1].split('\n});')[0];
 assert.deepEqual([...tabs.matchAll(/key: '([^']+)'/g)].map(m => m[1]), ['local', 'home']);
@@ -48,7 +59,10 @@ for (const [lang, [local, home]] of Object.entries(labels)) {
 	const group = js.slice(js.lastIndexOf('=[]', pos), pos + 260).match(/^=\[\].*?\.homeFirstFeed\.value===`home`\?[\w$]+\.reverse\(\):[\w$]+\}\),/)?.[0] ?? '';
 	assert(group.length > 0 && group.length < 260 && group.includes('key:`home`,title:"' + home + '"'), lang);
 	assert.deepEqual([...group.matchAll(/key:`([^`]+)`/g)].map(m => m[1]), ['local', 'home']);
-	if (lang === 'zh-CN') for (const label of ['公开测试中，功能未完善', '新用户注册', '社区新帖']) assert(js.includes(label), label);
+	if (lang === 'zh-CN') {
+		for (const label of ['新用户注册', '社区新帖']) assert(js.includes(label), label);
+		if (prerelease) assert(js.includes('公开测试中，功能未完善'));
+	}
 }
 const backend = 'packages/backend/built/';
 assert(readdirSync(backend).some(f => f.endsWith('.js') && read(backend + f).includes('WOWCOOL_LIMITED_FEDERATION')));

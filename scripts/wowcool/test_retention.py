@@ -75,6 +75,50 @@ class Retention(unittest.TestCase):
     def trim(self, days=1, apply=True):
         return r.run(self.p, self.v, lambda _: 123, self.anchor, apply, self.now + days * r.DAY, trim=True)
 
+    def reuse(self, index):
+        d = self.p / 'backend-only'
+        c = d / 'candidate'
+        c.mkdir(parents=True)
+        src = self.releases[index] / 'candidate'
+        for dest in (d / 'previous-manifest.json', c / 'manifest.json'):
+            dest.write_bytes((src / 'manifest.json').read_bytes())
+        for dest in ('old.json', 'new.json'):
+            (c / dest).write_bytes((src / 'new.json').read_bytes())
+        log = d / 'activation.log'
+        log.write_bytes((src.parent / 'activation.log').read_bytes())
+        t = (src.parent / 'activation.log').stat().st_mtime + 10
+        os.utime(log, (t, t))
+        return d
+
+    def test_reuse_keeps_three_distinct_builds(self):
+        d = self.reuse(3)
+        self.assertEqual(self.collect(), 1)
+        self.assertIn(d.name, json.loads((self.state / 'catalog.json').read_bytes()))
+        self.assertTrue((self.v / 'scripts/v1.js').exists())
+        self.assertEqual(self.collect(), 0)
+
+    def test_reuse_preserves_pin_and_first_observation(self):
+        d = self.reuse(0)
+        self.assertEqual(self.collect(), 0)
+        (d / '.keep').touch()
+        self.assertEqual(self.trim(), 0)
+        self.assertEqual(self.collect(), 0)
+        (d / '.keep').unlink()
+        self.assertEqual(self.collect(), 1)
+
+    def test_reuse_cannot_hide_rollback_or_drift(self):
+        d = self.reuse(0)
+        log = d / 'activation.log'
+        original = log.stat().st_mtime
+        os.utime(log, (self.now, self.now))
+        with self.assertRaisesRegex(RuntimeError, 'reuse order'):
+            self.collect()
+        os.utime(log, (original, original))
+        (d / 'candidate/old.json').write_text('{}')
+        with self.assertRaisesRegex(RuntimeError, 'inventory mismatch'):
+            self.collect()
+        self.assertTrue((self.v / self.old).exists())
+
     def test_optional_compression(self):
         side = self.v / (self.old + '.gz')
         with patch.object(r, "COMPRESSED_GRACE", 2 * r.DAY + 1):

@@ -382,6 +382,7 @@ def run(root, vite, live, anchor, apply=False, now=None, *,
         require(digest(listing.encode()) == legacy_hash, 'legacy inventory changed')
     known = json.loads(read(catalog)) if catalog.exists() else {}
     records = {}
+    reuses = []
     identities = {}
     protected = set()
     for f in snapshot:
@@ -401,9 +402,15 @@ def run(root, vite, live, anchor, apply=False, now=None, *,
                 and 'reverted' not in lines, f'ambiguous activation: {d.name}')
         prev = digest(read(d / 'previous-manifest.json'))
         key = files['manifest.json']
+        activated = snapshot[log][3]
+        identities[d.name] = [fingerprint, prev, key, activated]
+        if prev == key:
+            # A backend-only release can reuse the active build. It must not
+            # consume one of the three distinct frontend rollback slots.
+            reuses.append(d)
+            continue
         require(key not in records, 'duplicate version')
-        records[key] = (d, prev, log.stat().st_mtime, entry)
-        identities[d.name] = [fingerprint, prev, key, log.stat().st_mtime_ns]
+        records[key] = (d, prev, activated / 1e9, entry)
     require(all(identities.get(k) == v for k, v in known.items()), 'deployment history changed')
     order = []
     key = current
@@ -424,6 +431,20 @@ def run(root, vite, live, anchor, apply=False, now=None, *,
             elif name != 'manifest.json':
                 require(digest(read(vite / name)) == expected, f'baseline file mismatch: {name}')
     require(len(order) + int(baseline is not None) >= 3 and len(order) == len(records), 'unexpected rollback or branch')
+    # A reuse is valid only inside the original activation interval, with
+    # identical old and new inventories. Never infer history from timestamps alone.
+    for d in reuses:
+        fingerprint, _, key, activated = identities[d.name]
+        require(key in records, 'missing reused version')
+        original = identities[records[key][0].name]
+        i = order.index(key)
+        require(original[3] < activated <= now * 1e9 and
+                (not i or activated < identities[records[order[i - 1]][0].name][3]),
+                'invalid reuse order')
+        require(fingerprint == original[0] == digest(read(d / 'candidate/old.json')),
+                'reused inventory mismatch')
+        if d.name not in known or os.path.lexists(d / '.keep'):
+            protected.update(inventory(d)[0])
     entry = records[current][3]
     pid = live(entry)
 
