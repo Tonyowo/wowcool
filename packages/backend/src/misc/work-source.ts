@@ -236,14 +236,13 @@ export function discoveryFeed(provider: Provider, cursor: number, now = Date.now
 	return { url: 'https://neodb.social/api/trending/' + path + '/', category, year: null };
 }
 
-// Reuse only offsets that can contain a new row. Cold-start on page one
-// for the current year, which can have as few as one ranked work in January.
-export function rankedPage(url: string, total: number | undefined, currentYear: boolean) {
+// Reuse only offsets that can contain a new row, including short archive years.
+export function rankedPage(url: string, total: number, currentYear: boolean) {
 	const page = new URL(url);
 	const offset = Number(page.searchParams.get('offset'));
-	if (total == null && !currentYear) return url;
+	if (!Number.isSafeInteger(total) || total < 0) total = 0;
 	const step = currentYear ? 12 : 4;
-	const windows = Math.max(1, Math.ceil(((total ?? 0) - 36) / step) + 1);
+	const windows = Math.max(1, Math.ceil((total - 36) / step) + 1);
 	page.searchParams.set('offset', String(offset % (windows * step)));
 	return page.href;
 }

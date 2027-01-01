@@ -14,9 +14,17 @@ import { archiveFeed, classifySeason, discoveryFeed, editorialGames, feedCandida
 describe('catalogue source normalization', () => {
 	test('resets an out-of-range January ranking without changing the year', () => {
 		const page = discoveryFeed('bangumi', 370, Date.UTC(2027, 0, 1));
-		for (const total of [undefined, 0, 1, 36]) expect(rankedPage(page.url, total, true)).toContain('offset=0&year=2027');
+		for (const total of [NaN, 0, 1, 36]) expect(rankedPage(page.url, total, true)).toContain('offset=0&year=2027');
 		expect(rankedPage(page.url, 400, true)).toBe(page.url);
 		expect(rankedPage(page.url, 48, true)).toContain('offset=12&year=2027');
+	});
+
+	test('clamps a short archive even after a worker restart', () => {
+		const { url } = archiveFeed(372, Date.UTC(2027, 0, 1));
+		expect(url).toContain('offset=144&year=2002');
+		expect(rankedPage(url, 0, false)).toContain('offset=0&year=2002');
+		expect(rankedPage(url, 127, false)).toContain('offset=48&year=2002');
+		expect(rankedPage(url, 271, false)).toBe(url);
 	});
 
 	test('uses all archive years and skips known films without excluding other seasons', () => {

@@ -153,20 +153,25 @@ export class WorkSyncService {
 		return response.json();
 	}
 
-	private readonly rankingSizes = new Map<number, number>();
-
 	private async ranking(feed: { url: string; year: number | null }) {
 		const year = feed.year;
 		if (!year) return this.json(feed.url);
 		const current = new Date(Date.now() + 8 * 3600000).getUTCFullYear();
-		feed.url = rankedPage(feed.url, this.rankingSizes.get(year), year === current);
-		const result = await this.json(feed.url).catch(err => {
+		// Share small year counts across workers and deployments. Unknown years
+		// start at zero, never at an offset carried over from another year.
+		const key = 'wowcool:ranking-size:v1:' + year;
+		const size = await this.redis.get(key).catch(() => null);
+		const cached = size == null ? 0 : Number(size);
+		feed.url = rankedPage(feed.url, cached, year === current);
+		const result = await this.json(feed.url).catch(async err => {
 			// Do not retry a bad offset or a rate-limited provider within this run.
-			if (err instanceof StatusError && err.statusCode === 400) this.rankingSizes.set(year, 0);
+			if (err instanceof StatusError && err.statusCode === 400) await this.redis.del(key).catch(() => {});
 			throw err;
 		});
 		const total = record(result).total;
-		if (typeof total === 'number' && Number.isSafeInteger(total) && total >= 0) this.rankingSizes.set(year, total);
+		if (typeof total === 'number' && Number.isSafeInteger(total) && total >= 0) {
+			await this.redis.set(key, String(total), 'EX', 60 * 86400).catch(() => {});
+		}
 		return result;
 	}
 
