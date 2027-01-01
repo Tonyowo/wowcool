@@ -103,7 +103,7 @@ export function mediaProfile(text: string, title = '') {
 // Search assistance only. Titles, records and links always use the exact work ID.
 export function gameVersionSearch(title: string) {
 	const unwrapped = title.trim().replace(/(?:（([^（）]+)）|\(([^()]+)\)|【([^【】]+)】|\[([^\]]+)\])$/u, ' $1$2$3$4').trim();
-	const stem = unwrapped.replace(/(?:[\s:：·-]+|(?<=[\p{Script=Han}\d]))(?:重制版|重製版|复刻版|復刻版|豪华版|豪華版|年度版|终极版|終極版|完整版|高清版|完全版|remake|remaster(?:ed)?|(?:deluxe|ultimate|complete|definitive|game of the year) edition|dlc)$/iu, '').trim();
+	const stem = unwrapped.replace(/(?:[\s:：·-]+|(?<=[\p{Script=Han}\d]))(?:皇家版|携带版|攜帶版|黄金版|黃金版|特别版|特別版|加强版|加強版|增强版|增強版|决定版|決定版|导演剪辑版|導演剪輯版|重制版|重製版|复刻版|復刻版|豪华版|豪華版|年度版|终极版|終極版|完整版|高清版|完全版|remake|remaster(?:ed)?|(?:deluxe|ultimate|complete|definitive|special|enhanced|game of the year) edition|dlc)$/iu, '').trim();
 	return stem !== unwrapped && stem.length >= 2 ? stem : title;
 }
 
@@ -118,8 +118,12 @@ export function editionTitle(work: { title: string; mediaInfo?: string }) {
 
 export function seriesSearch(title: string, mediaInfo: string) {
 	const name = title.normalize('NFKC').trim();
-	const stem = name
-		.replace(/(?:第\s*[一二三四五六七八九十0-9]+\s*(?:部分|章|篇)|(?<![a-z])part\s*\d+|(?<=(?<![a-z])s\s*\d+)\s*p\s*\d+)$/iu, '').trim()
+	// Theatre subtitles are search hints only, never work identities.
+	const movie = /^(?:剧场版|劇場版)\s*[:·-]?\s*(.+)$/u.exec(name);
+	const family = movie ? movie[1].split(/\s+(?=代[号號]|code\b|第[一二三四五六七八九十0-9]+[章节篇]|[^ ]+篇(?: |$))|\s*[:：]\s*/iu)[0].trim()
+		: /^(.+?)\s*(?:剧场版|劇場版)(?:$|[ :·-])/u.exec(name)?.[1].trim();
+	const stem = (family && family.length >= 2 ? family : name)
+		.replace(/(?:第\s*[一二三四五六七八九十0-9]+\s*(?:部分|章|篇)|(?<![a-z])part[ ._-]*\d+|(?<=(?<![a-z])s\s*\d+)\s*p\s*\d+)$/iu, '').trim()
 		.replace(/(?:第\s*[一二三四五六七八九十0-9]+\s*[季期]|(?<![a-z])(?:season|s)\s*\d+)$/iu, '').trim();
 	return stem.length >= 2 && (stem !== name || seasonLabel({ title, mediaInfo })) ? stem : '';
 }

@@ -6,12 +6,40 @@
 import { describe, expect, test } from 'vitest';
 import { alreadyKnown, approvedNewsDetail, newsNameKeys, newsTitle, uniqueNewsHit } from '@/misc/editorial-discovery.js';
 import { admissionIssue, editionTags, promotionalTitle, repairFields } from '@/misc/work-quality.js';
-import { archiveHits, archiveQuality, safeRequest } from '@/misc/work-archive.js';
+import { archiveFilmTitles, archiveSeed, archiveHits, archiveQuality, safeRequest } from '@/misc/work-archive.js';
 import { catalogueQuery, editionQuery, workQuery } from '@/misc/work-query.js';
 import { bangumiSchedule } from '@/misc/work-schedule.js';
-import { classifySeason, discoveryFeed, editorialGames, feedCandidates, gameSuggestions, matchesWorkTerm, readWork, reviewedGame, trendingShows, trendingSeasons } from '@/misc/work-source.js';
+import { archiveFeed, classifySeason, discoveryFeed, editorialGames, feedCandidates, gameSuggestions, matchesWorkTerm, rankedPage, readWork, reviewedGame, trendingShows, trendingSeasons } from '@/misc/work-source.js';
 
 describe('catalogue source normalization', () => {
+	test('resets an out-of-range January ranking without changing the year', () => {
+		const page = discoveryFeed('bangumi', 370, Date.UTC(2027, 0, 1));
+		for (const total of [undefined, 0, 1, 36]) expect(rankedPage(page.url, total, true)).toContain('offset=0&year=2027');
+		expect(rankedPage(page.url, 400, true)).toBe(page.url);
+		expect(rankedPage(page.url, 48, true)).toContain('offset=12&year=2027');
+	});
+
+	test('uses all archive years and skips known films without excluding other seasons', () => {
+		const now = Date.UTC(2027, 0, 1);
+		const pages = Array.from({ length: 30 }, (_, i) => archiveFeed(i, now));
+		expect(new Set(pages.map(page => page.year)).size).toBe(30);
+		expect(archiveFeed(30, now).url).not.toBe(pages[0].url);
+		const known = new Set(archiveFilmTitles().slice(0, -1));
+		expect(archiveSeed(1, known).title).toBe(archiveFilmTitles().at(-1));
+		expect(archiveSeed(0, known).category).toBe('tv');
+		expect(new Set(Array.from({ length: 120 }, (_, i) => archiveSeed(i).title)).size).toBe(120);
+	});
+
+	test('keeps explicit edition markers across alternate titles', () => {
+		expect(editionTags('anime', '星海s02p02')).toContain('星海第二季第二部分');
+		expect(editionTags('anime', '星海第二期第二部分')).toContain('星海s02p02');
+		expect(editionTags('anime', '星海s02p02')).not.toContain('星海第二季');
+		expect(editionTags('anime', '星海劇場版')).toContain('剧场版星海');
+		expect(editionTags('anime', '剧场版星海')).not.toContain('星海');
+		expect('星海 s02 part.2').toMatch(new RegExp(catalogueQuery('星海 S02P02').part!));
+		expect('星海2:重制版').toMatch(new RegExp(catalogueQuery('星海2：重制版').edition!));
+	});
+
 	test('screens archive submissions and distinguishes chapter, season, year and parent', () => {
 		expect(safeRequest('  星海 Ｓ２ ')).toBe('星海 S2');
 		for (const value of ['a@example.org', 'https://example.org', '123456789', '星海 预告片']) expect(safeRequest(value)).toBeNull();

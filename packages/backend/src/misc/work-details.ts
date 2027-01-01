@@ -17,7 +17,7 @@ function attribute(text: string, key: string) {
 }
 
 export function titleSeason(title: string) {
-	return title.normalize('NFKC').toLowerCase().match(/第\s*([一二三四五六七八九十0-9]+)\s*[季期]|第\s*([一二三四五六七八九十0-9]+)\s*部(?!分)|(?:season|(?<![a-z])s)\s*0*(\d+)(?=$|[^a-z0-9]|e\d)/);
+	return title.normalize('NFKC').toLowerCase().match(/第\s*([一二三四五六七八九十0-9]+)\s*[季期]|第\s*([一二三四五六七八九十0-9]+)\s*部(?!分)|(?:season|(?<![a-z])s)\s*0*(\d+)(?=$|[^a-z0-9]|[ep]\d)/);
 }
 
 function seasonNumbers(work: Edition) {
@@ -26,7 +26,7 @@ function seasonNumbers(work: Edition) {
 	return values.flatMap(value => {
 		if (!value) return [];
 		const digit = value.length === 1 ? '一二三四五六七八九十'.indexOf(value) : -1;
-		return digit >= 0 ? String(digit + 1) : value;
+		return digit >= 0 ? String(digit + 1) : value.replace(/^0+(?=\d)/, '');
 	});
 }
 
@@ -34,7 +34,7 @@ function seasonNumbers(work: Edition) {
 // even if a provider points both at the same series.
 function segment(title: string) {
 	const text = title.normalize('NFKC').toLowerCase();
-	const part = text.match(/(?:part|cour)[ ._-]*0*(\d+)(?!\d)|第\s*([一二三四五六七八九十0-9]+)\s*部分/u);
+	const part = text.match(/(?:part|cour|(?<=(?<![a-z])s\d{1,3})p)[ ._-]*0*(\d+)(?!\d)|第\s*([一二三四五六七八九十0-9]+)\s*部分/u);
 	const n = part?.[1] ?? part?.[2] ?? '';
 	const digit = n.length === 1 ? '一二三四五六七八九十'.indexOf(n) : -1;
 	return [
@@ -51,6 +51,11 @@ function segment(title: string) {
 
 // A shared year or platform is not evidence that two game releases are interchangeable.
 const gameMarkers = {
+	royal: /皇家版/u,
+	portable: /携带版|攜帶版/u,
+	golden: /黄金版|黃金版/u,
+	special: /特别版|特別版|\bspecial edition\b/u,
+	early: /抢先版|搶先版|\bearly access\b/u,
 	remake: /重制|重製|リメイク|\bremake\b/u,
 	remaster: /重置版|高清版|高清复刻|復刻|复刻|リマスター|\bremaster(?:ed)?\b/u,
 	dlc: /资料片|資料片|扩展包|擴充包|追加内容|\b(?:dlc|expansion)\b/u,
@@ -61,7 +66,7 @@ const gameMarkers = {
 	demo: /试玩版|試玩版|体験版|\bdemo\b/u,
 	definitive: /决定版|決定版|\bdefinitive edition\b/u,
 	directorsCut: /导演剪辑版|導演剪輯版|\bdirector['’]?s cut\b/u,
-	enhanced: /增强版|增強版|\benhanced edition\b/u,
+	enhanced: /加强版|加強版|增强版|增強版|\benhanced edition\b/u,
 };
 
 export function gameEdition(title: string) {

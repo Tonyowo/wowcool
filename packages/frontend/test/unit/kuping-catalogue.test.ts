@@ -83,6 +83,11 @@ test('related searches preserve game sequels and only remove explicit edition ma
 		expect(seriesSearch(title, '')).toBe('星海');
 	}
 	expect(seriesSearch('长夜来信', '季：2')).toBe('长夜来信');
+	expect(seriesSearch('剧场版 间谍过家家 代号：白', '')).toBe('间谍过家家');
+	expect(seriesSearch('间谍过家家 第一季 Part.2', '')).toBe('间谍过家家');
+	expect(seriesSearch('星海 劇場版：黎明', '')).toBe('星海');
+	expect(gameVersionSearch('女神异闻录5 皇家版')).toBe('女神异闻录5');
+	expect(gameVersionSearch('星海 3：特别版')).toBe('星海 3');
 	expect(seriesSearch('星海 2', '')).toBe('');
 	expect(seriesSearch('星海 无限篇', '')).toBe('');
 });

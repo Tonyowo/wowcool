@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-// Public catalogue only. Historical records and community interests stay intact.
+// Shared scope for discovery, directory imports and public listings.
 export const catalogueIds = ['film', 'tv', 'anime', 'game'] as const;
 export const catalogueSql = '(' + catalogueIds.map(id => "'" + id + "'").join(', ') + ')';
 export const inCatalogue = (id: string) => catalogueIds.some(category => category === id);

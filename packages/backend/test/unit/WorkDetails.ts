@@ -15,6 +15,17 @@ function work(fields: Partial<MiCommunityWork> = {}) {
 }
 
 describe('linked catalogue details', () => {
+	test('compares combined seasons, parts and game editions independently', () => {
+		const second = work({ title: '星海 S02P02' });
+		expect(compatibleEdition(second, work({ title: '星海 第二季 第二部分' }))).toBe(true);
+		for (const title of ['星海 S02P01', '星海 S03P02', '星海 S02', '星海 剧场版']) {
+			expect(compatibleEdition(second, work({ title }))).toBe(false);
+		}
+		for (const edition of ['皇家版', '黄金版', '加强版', '携带版', '特别版']) {
+			expect(compatibleEdition(work({ category: 'game' }), work({ category: 'game', title: '星月' + edition }))).toBe(false);
+		}
+	});
+
 	test('keeps film chapters, specials and distinct cuts apart', () => {
 		for (const [a, b] of [['第一章', '第一篇'], ['无限城篇', '游郭篇'], ['OVA', 'OAD'], ['第一章', '第二章'], ['前編', '後編'], ['OVA', ''], ['Part 1', 'Part 2'], ['S2', 'S3']]) {
 			expect(compatibleEdition(work({ title: '星海 ' + a }), work({ title: '星海 ' + b }))).toBe(false);

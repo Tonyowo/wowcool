@@ -43,7 +43,7 @@ function chineseNumber(value: number) {
 }
 
 const chineseNumbers = new Map(Array.from({ length: 99 }, (_, i) => [chineseNumber(i + 1), i + 1]));
-const ordinal = /(?:第\s*(0?[1-9]\d?|[一二三四五六七八九]?十[一二三四五六七八九]?|[一二三四五六七八九])\s*(季|期|章|篇|部分)|(?<![a-z])(season|s|part|p)\s*0?([1-9]\d?))$/u;
+const ordinal = /(?:第\s*(0?[1-9]\d?|[一二三四五六七八九]?十[一二三四五六七八九]?|[一二三四五六七八九])\s*(季|期|章|篇|部分)|(?<![a-z])(season|s|part|p)[ ._-]*0?([1-9]\d?))$/u;
 
 function suffix(title: string) {
 	const match = ordinal.exec(title);
@@ -60,12 +60,12 @@ function suffix(title: string) {
 	const cn = '第 *' + digits + ' *' + (season ? '[季期]' : unit);
 	const en = season ? '(season|s)' : unit === '部分' ? 'part' : '';
 	const compact = unit === '部分' ? '|(^|[^a-z])s *[0-9]+ *p *0?' + number + '([^0-9]|$)' : '';
-	const marker = en ? '(' + cn + '|(^|[^a-z])' + en + ' *0?' + number + '([^0-9]|$)' + compact + ')' : cn;
+	const marker = en ? '(' + cn + '|(^|[^a-z])' + en + '[ ._-]*0?' + number + '([^0-9]|$)' + compact + ')' : cn;
 	return { base, season, marker, number };
 }
 
-const editionNames = '重制版|重製版|复刻版|復刻版|豪华版|豪華版|完整版|标准版|標準版|终极版|終極版|remake|remastered|deluxe edition|ultimate edition';
-const editionSuffix = new RegExp('^(.+?)(?:\\s*\\((' + editionNames + ')\\)|\\s+(' + editionNames + '))$', 'u');
+const editionNames = '皇家版|携带版|攜帶版|黄金版|黃金版|特别版|特別版|加强版|加強版|增强版|增強版|决定版|決定版|年度版|高清版|完全版|导演剪辑版|導演剪輯版|definitive edition|special edition|enhanced edition|complete edition|重制版|重製版|复刻版|復刻版|豪华版|豪華版|完整版|标准版|標準版|终极版|終極版|remake|remastered|deluxe edition|ultimate edition';
+const editionSuffix = new RegExp('^(.+?)(?:\\s*\\((' + editionNames + ')\\)|(?:[ :·-]+|(?<=[\\p{Script=Han}0-9]))(' + editionNames + '))$', 'u');
 
 export function catalogueQuery(input: string) {
 	const term = workQuery(input);
@@ -82,7 +82,7 @@ export function catalogueQuery(input: string) {
 		: last ? workQuery('《' + name + '》').words : term.words;
 	return {
 		...term, words,
-		edition: edition ? (sequel ? '(^|[^0-9])' + sequel + ' *' : '') + '[(]?' + edition + '[)]?$' : null,
+		edition: edition ? (sequel ? '(^|[^0-9])' + sequel + '[ :·-]*' : '') + '[(]?' + edition + '[)]?$' : null,
 		part: last && !last.season ? last.marker : null,
 		season: season?.marker ?? null,
 		seasonField: season ? '(^| · )季：0?' + season.number + '( · |$)' : null,
@@ -91,8 +91,8 @@ export function catalogueQuery(input: string) {
 
 // Share the same precedence for search and the private library. A stale alias
 // or a metadata field must not override an explicit season in the primary title.
-const explicitPart = '第 *[一二三四五六七八九十0-9]+ *(部分|章|篇)|(^|[^a-z])(part|s *[0-9]+ *p) *[0-9]+';
-const explicitSeason = '第 *[一二三四五六七八九十0-9]+ *[季期]|(^|[^a-z])(season|s) *[0-9]+';
+const explicitPart = '第 *[一二三四五六七八九十0-9]+ *(部分|章|篇)|(^|[^a-z])(part|s *[0-9]+ *p)[ ._-]*[0-9]+';
+const explicitSeason = '第 *[一二三四五六七八九十0-9]+ *[季期]|(^|[^a-z])(season|s)[ ._-]*[0-9]+';
 
 export function catalogueFilter(table: 'work' | 'latest', part: string, season: string, field: string, edition: string) {
 	const title = `lower(normalize(${table}.title, NFKC))`;

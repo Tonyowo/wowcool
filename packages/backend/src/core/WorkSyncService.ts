@@ -31,10 +31,10 @@ import { indexPeople, personSearchText, profileFromRow, readPerson } from '@/mis
 import { catalogueIds, inCatalogue } from '@/misc/work-catalogue.js';
 import { bangumiSchedule } from '@/misc/work-schedule.js';
 import { admissionIssue, editionTags, promotionalTitle, repairFields } from '@/misc/work-quality.js';
-import { archiveAge, archiveHits, archiveQueue, archiveQuality, archiveSeed, safeRequest } from '@/misc/work-archive.js';
+import { archiveAge, archiveFilmTitles, archiveHits, archiveQueue, archiveQuality, archiveSeed, safeRequest } from '@/misc/work-archive.js';
 import type { ArchiveRequest } from '@/misc/work-archive.js';
 import { editionQuery } from '@/misc/work-query.js';
-import { classifySeason, discoveryFeed, editorialGames, feedCandidates, gameSuggestions, matchesWorkTerm, readWork, record, reviewedGame, trendingSeasons, trendingShows } from '@/misc/work-source.js';
+import { archiveFeed, classifySeason, discoveryFeed, editorialGames, feedCandidates, gameSuggestions, matchesWorkTerm, rankedPage, readWork, record, reviewedGame, trendingSeasons, trendingShows } from '@/misc/work-source.js';
 import { HttpRequestService } from './HttpRequestService.js';
 
 const minute = 60000;
@@ -82,6 +82,7 @@ export function verifiedPair(item: Item | MiCommunityWork, other: MiCommunityWor
 }
 
 async function storeCandidate(manager: EntityManager, item: Item, category: { name: string; parent: string }) {
+	if (!inCatalogue(item.category)) return null;
 	const works = manager.getRepository(MiCommunityWork);
 	const query = works.createQueryBuilder('work').addSelect(['work.visible', 'work.matchId', 'work.matchState', 'work.bangumiRef'])
 		.where('work.sourceUrl = :url OR work.tag = :tag OR work.bangumiRef = :url', { url: item.sourceUrl, tag: item.tag });
@@ -150,6 +151,23 @@ export class WorkSyncService {
 		});
 		if (response.ok === false) throw new Error('Catalogue request failed');
 		return response.json();
+	}
+
+	private readonly rankingSizes = new Map<number, number>();
+
+	private async ranking(feed: { url: string; year: number | null }) {
+		const year = feed.year;
+		if (!year) return this.json(feed.url);
+		const current = new Date(Date.now() + 8 * 3600000).getUTCFullYear();
+		feed.url = rankedPage(feed.url, this.rankingSizes.get(year), year === current);
+		const result = await this.json(feed.url).catch(err => {
+			// Do not retry a bad offset or a rate-limited provider within this run.
+			if (err instanceof StatusError && err.statusCode === 400) this.rankingSizes.set(year, 0);
+			throw err;
+		});
+		const total = record(result).total;
+		if (typeof total === 'number' && Number.isSafeInteger(total) && total >= 0) this.rankingSizes.set(year, total);
+		return result;
 	}
 
 	private async detail(provider: Provider, source: string) {
@@ -535,14 +553,18 @@ export class WorkSyncService {
 		const [queued] = await this.redis.zrangebyscore(archiveQueue, Date.now() - archiveAge, '+inf', 'LIMIT', 0, 1);
 		// Reserve every third batch for the rotating archive even under sustained demand.
 		const raw = cursor % 3 === 0 ? undefined : queued;
-		const request: ArchiveRequest = raw ? JSON.parse(raw) : archiveSeed(cursor % 3 === 0 ? Math.floor(cursor / 3) : cursor);
+		const index = Math.floor(cursor / 3) + (cursor % 3) * 40;
+		const knownFilms = !raw && index % 2 === 1 ? await this.db.getRepository(MiCommunityWork).find({
+			select: { title: true }, where: { category: 'film', title: In(archiveFilmTitles()) },
+		}) : [];
+		const request: ArchiveRequest = raw ? JSON.parse(raw) : archiveSeed(index, new Set(knownFilms.map(work => work.title)));
 		const query = editionQuery(request.title);
 		const term = query.base;
 		await setTimeout(350);
 		const data = await this.json('https://neodb.social/api/catalog/search?query=' + encodeURIComponent(term));
 		const hits = archiveHits(request, data);
-		if (hits.length > 2) {
-			const start = (Math.floor(cursor / 24) * 2) % hits.length;
+		if (hits.length > 4) {
+			const start = (Math.floor(cursor / 120) * 4) % hits.length;
 			hits.push(...hits.splice(0, start));
 		}
 		return { raw, request, hits };
@@ -608,22 +630,21 @@ export class WorkSyncService {
 			return [];
 		});
 		const feed = discoveryFeed(row.provider, row.cursor);
-		const archive = bgm && row.cursor % 4 === 3 && feed.year ? {
-			archiveYear: feed.year, archiveOffset: Number(new URL(feed.url).searchParams.get('offset')),
-		} : {};
+		let canProbe = false;
 		const parents = new Map<string, string>();
 		const shows = new Map<string, unknown>();
 		const candidates: string[] = [];
 		if (row.enabled) {
 			const meta = await this.db.manager.findOneOrFail(MiMeta, { where: {}, select: { id: true, interestCategories: true } });
 			if (publicCategory(meta, feed.category)) {
+				canProbe = bgm;
 				await setTimeout(350);
-				const data = await this.json(feed.url).catch(() => null);
+				const data = await this.ranking(feed).catch(() => null);
 				if (!Array.isArray(bgm ? record(data).data : data)) report.failed++;
 				if (!bgm && feed.category === 'game') candidates.push(...gameSuggestions(row.cursor));
 				candidates.push(...feedCandidates(row.provider, row.cursor, data, feed));
 				if (feed.category === 'tv') {
-					for (const id of trendingShows(data, row.cursor)) {
+					for (const id of trendingShows(data, row.cursor).slice(0, 3)) {
 						await setTimeout(350);
 						const show = await this.json('https://neodb.social/api/tv/' + id).catch(() => null);
 						shows.set(id, show);
@@ -636,6 +657,9 @@ export class WorkSyncService {
 				}
 			}
 		}
+		const archive = bgm && row.cursor % 4 === 3 && feed.year ? {
+			archiveYear: feed.year, archiveOffset: Number(new URL(feed.url).searchParams.get('offset')),
+		} : {};
 		// Filter before taking slots. The FIFO refresh below remains independent of discovery.
 		const pending = new Map<string, WorkRetry>();
 		for (const entry of row.enabled ? row.history[0]?.retry ?? [] : []) {
@@ -658,10 +682,33 @@ export class WorkSyncService {
 			if (!visible.has(source) && (retry.kind === 'refresh' || seen.has(source))) pending.delete(source);
 		}
 		const discovered = new Set([...primary, ...candidates, ...targets.keys()]);
+		// Reuse idle detail slots instead of increasing parallelism or the per-batch cap.
+		// Track each source's year through retries, including when a page overlaps.
+		const extraYears = new Map<string, number>();
+		if (canProbe && !discoveryFailed && !report.failed && !row.failures && !pending.size &&
+			[...discovered].filter(url => !seen.has(url)).length < 8) {
+			const extra = archiveFeed(row.cursor);
+			if (extra.url !== feed.url) {
+				await setTimeout(350);
+				const page = await this.ranking(extra).catch(() => null);
+				// An optional page must never trigger a rapid retry of the primary feed.
+				if (Array.isArray(record(page).data)) {
+					const more = feedCandidates('bangumi', row.cursor, page, extra).filter(url => !discovered.has(url));
+					const stored = more.length ? await worksRepo.find({ where: { sourceUrl: In(more) }, select: { sourceUrl: true } }) : [];
+					for (const item of stored) if (item.sourceUrl) seen.add(item.sourceUrl);
+					for (const url of more) {
+						discovered.add(url);
+						extraYears.set(url, extra.year);
+						candidates.push(url);
+					}
+					report.archiveChecked = more.length;
+				}
+			}
+		}
 		const outstanding = [...targets.keys()].filter(url => !seen.has(url) && !pending.has(url));
-		const historical = outstanding.slice(0, 2);
+		const historical = outstanding.slice(0, 4);
 		report.requested = backfill?.raw ? 1 : 0;
-		report.archiveChecked = targets.size;
+		report.archiveChecked += targets.size;
 		report.candidates = discovered.size;
 		report.known = [...discovered].filter(url => seen.has(url)).length;
 		const fresh = [...new Set(primary)].filter(url => !seen.has(url));
@@ -691,7 +738,7 @@ export class WorkSyncService {
 			const context: WorkRetry = visible.has(source) || existing.some(work => work.sourceUrl === source)
 				? { source, attempts: attemptsSoFar, kind: 'refresh' }
 				: prior ?? (supplemental.has(source)
-					? { source, attempts: 0, kind: 'ranking', category: feed.category, year: feed.year, parent: parents.get(source) }
+					? { source, attempts: 0, kind: 'ranking', category: feed.category, year: extraYears.get(source) ?? feed.year, parent: parents.get(source) }
 					: bgm ? { source, attempts: 0, kind: 'calendar' } : { source, attempts: 0, kind: 'keyword', term });
 			attempts.push(source);
 			await setTimeout(350);
@@ -739,6 +786,9 @@ export class WorkSyncService {
 		if (bgm && row.enabled) {
 			for (const item of items) {
 				if (item.category !== 'anime') continue;
+				// A completed one-off movie has no upcoming episode to schedule.
+				if (item.total === 1 && item.releaseDate && item.releaseDate < new Date().toISOString().slice(0, 10) &&
+					record(responses.get(item.sourceUrl)).platform === '剧场版' && !seen.has(item.sourceUrl) && !existing.some(work => work.sourceUrl === item.sourceUrl)) continue;
 				defer({ source: item.sourceUrl, kind: 'refresh', attempts: retries.get(item.sourceUrl)?.attempts ?? 0 });
 				if (report.scheduleFailed >= 3) continue;
 				try {
@@ -833,7 +883,7 @@ export class WorkSyncService {
 						if (result === 'pending') report.review++;
 						if (result !== 'pending' && await works.existsBy({ id: result, sourceUrl: item.sourceUrl })) {
 							report.added++;
-							if (historical.includes(item.sourceUrl)) report.archiveAdded++;
+							if (historical.includes(item.sourceUrl) || extraYears.has(item.sourceUrl)) report.archiveAdded++;
 						} else report.skipped++;
 					} else {
 						report.skipped++;
@@ -853,7 +903,7 @@ export class WorkSyncService {
 			});
 			return true;
 		});
-		if (committed && backfill?.raw && !report.failed && (outstanding.length <= 2 || report.archiveAdded === 0)) {
+		if (committed && backfill?.raw && !report.failed && (outstanding.length <= historical.length || report.archiveAdded === 0)) {
 			await this.redis.zrem(archiveQueue, backfill.raw).catch(() => {});
 		}
 	}

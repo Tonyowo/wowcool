@@ -6,6 +6,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { In, IsNull, Not } from 'typeorm';
 import { MiCommunityWork, workFields } from '@/models/CommunityWork.js';
+import { inCatalogue } from '@/misc/work-catalogue.js';
 import { normalizeTag } from '@/misc/normalize-tag.js';
 import type { InterestCategory } from '@/models/Meta.js';
 import type { EntityManager } from 'typeorm';
@@ -32,7 +33,9 @@ export async function syncCommunityWorks(manager: EntityManager, categories: Int
 		select: { tag: true, episodes: true, episodeDay: true }, where: { sourceUrl: IsNull() },
 	})).map(item => [item.tag, item]));
 	const today = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
-	const works = categories.flatMap(category => (category.works ?? []).map(work => ({
+	// Other interests remain valid topics, but never create catalogue entries.
+	const supported = categories.filter(c => inCatalogue(c.id) || inCatalogue(c.parent));
+	const works = supported.flatMap(category => (category.works ?? []).map(work => ({
 		tag: normalizeTag(work.tag),
 		category: category.id,
 		parent: category.parent,
@@ -60,7 +63,7 @@ export async function syncCommunityWorks(manager: EntityManager, categories: Int
 	});
 	// Imported titles follow the visibility of their configured directory.
 	await repo.update({ visible: true, sourceUrl: Not(IsNull()) }, { visible: false });
-	for (const row of categories.filter(c => !c.hidden && (!c.parent || roots.has(c.parent)))) {
+	for (const row of supported.filter(c => !c.hidden && (!c.parent || roots.has(c.parent)))) {
 		await repo.update({ category: row.id, adminHidden: false, sourceBlocked: false, sourceUrl: Not(IsNull()) }, { visible: true, categoryName: row.name, parent: row.parent });
 	}
 	await repo.update({ visible: true, sourceUrl: IsNull() }, { visible: false });

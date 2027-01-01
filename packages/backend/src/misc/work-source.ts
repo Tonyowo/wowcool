@@ -236,6 +236,26 @@ export function discoveryFeed(provider: Provider, cursor: number, now = Date.now
 	return { url: 'https://neodb.social/api/trending/' + path + '/', category, year: null };
 }
 
+// Reuse only offsets that can contain a new row. Cold-start on page one
+// for the current year, which can have as few as one ranked work in January.
+export function rankedPage(url: string, total: number | undefined, currentYear: boolean) {
+	const page = new URL(url);
+	const offset = Number(page.searchParams.get('offset'));
+	if (total == null && !currentYear) return url;
+	const step = currentYear ? 12 : 4;
+	const windows = Math.max(1, Math.ceil(((total ?? 0) - 36) / step) + 1);
+	page.searchParams.set('offset', String(offset % (windows * step)));
+	return page.href;
+}
+
+// A low-yield page gets at most one deeper probe. Walk all 30 years before
+// moving the window, independently of the regular calendar/ranking rotation.
+export function archiveFeed(cursor: number, now = Date.now()) {
+	const year = new Date(now + 8 * 3600000).getUTCFullYear() - 1 - (cursor * 7) % 30;
+	const offset = Math.floor(cursor / 30) % 32 * 12;
+	return { url: 'https://api.bgm.tv/v0/subjects?type=2&sort=rank&limit=36&offset=' + offset + '&year=' + year, category: 'anime', year };
+}
+
 export function gameSuggestions(cursor: number) {
 	const games = [...editorialGames.keys()];
 	const offset = Math.floor(cursor / trends.length) % games.length;
