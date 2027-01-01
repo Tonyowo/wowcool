@@ -8,6 +8,18 @@ import { prefer } from '@/preferences.js';
 import { getInitialPrefValue } from '@/preferences/manager.js';
 
 let ctx: AudioContext;
+let leaving = false;
+
+// WebKit refuses new fetches while the outgoing page can still receive events.
+// A cancelled navigation may never fire pagehide or pageshow.
+if (typeof window !== 'undefined') {
+	window.addEventListener('beforeunload', () => {
+		leaving = true;
+		window.setTimeout(() => { leaving = false; }, 1500);
+	});
+	window.addEventListener('pageshow', () => { leaving = false; });
+}
+
 const cache = new Map<string, AudioBuffer>();
 let canPlay = true;
 
@@ -92,13 +104,15 @@ export type OperationType = typeof operationTypes[number];
  * @param options `useCache`: デフォルトは`true` 一度再生した音声はキャッシュする
  */
 export async function loadAudio(url: string, options?: { useCache?: boolean; }) {
+	if (leaving) return;
 	// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-	if (ctx == null) {
+	if (ctx == null || ctx.state === 'closed') {
 		ctx = new AudioContext();
 
-		window.addEventListener('beforeunload', () => {
-			ctx.close();
-		});
+		const current = ctx;
+		window.addEventListener('pagehide', () => {
+			void current.close().catch(() => undefined);
+		}, { once: true });
 	}
 	if (options?.useCache ?? true) {
 		if (cache.has(url)) {
