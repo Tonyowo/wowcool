@@ -30,7 +30,7 @@ export type AutocompleteTarget = {
 	focus: () => void;
 	setSelectionRange: (start: number, end: number) => void;
 	applyTextUpdate?: (value: string, selectionStart: number, selectionEnd?: number) => void;
-	getCaretCoordinates?: () => { left: number; top: number };
+	getCaretCoordinates?: () => { left: number; top: number; height?: number };
 };
 
 type CompleteProps<T extends keyof CompleteInfo> = {
@@ -52,6 +52,7 @@ export class Autocomplete {
 	private suggestion: {
 		x: Ref<number>;
 		y: Ref<number>;
+		caretHeight: Ref<number>;
 		q: Ref<any>;
 		close: () => void;
 	} | null;
@@ -266,17 +267,20 @@ export class Autocomplete {
 
 		const x = rect.left + caretPosition.left - this.textarea.scrollLeft;
 		const y = rect.top + caretPosition.top - this.textarea.scrollTop;
+		const caretHeight = ('height' in caretPosition && Number(caretPosition.height)) || 20;
 		//#endregion
 
 		if (this.suggestion) {
 			this.suggestion.x.value = x;
 			this.suggestion.y.value = y;
+			this.suggestion.caretHeight.value = caretHeight;
 			this.suggestion.q.value = q;
 
 			this.opening = false;
 		} else {
 			const _x = ref(x);
 			const _y = ref(y);
+			const _caretHeight = ref(caretHeight);
 			const _q = ref(q);
 
 			const { dispose } = popup(defineAsyncComponent(() => import('@/components/MkAutocomplete.vue')), {
@@ -289,6 +293,7 @@ export class Autocomplete {
 				includeMentionAll: this.options.includeMentionAll,
 				x: _x,
 				y: _y,
+				caretHeight: _caretHeight,
 			}, {
 				done: (res) => {
 					this.complete(res);
@@ -299,6 +304,7 @@ export class Autocomplete {
 				q: _q,
 				x: _x,
 				y: _y,
+				caretHeight: _caretHeight,
 				close: () => dispose(),
 			};
 

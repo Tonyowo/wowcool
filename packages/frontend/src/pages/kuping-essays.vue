@@ -31,6 +31,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import { provideRelatedDiscovery } from '@/composables/use-discovery-exposure.js';
 import { editionTitle } from './kuping-media.js';
 import { computed, onUnmounted, ref, shallowRef, watch } from 'vue';
 import type { entities } from 'misskey-js';
@@ -51,6 +52,7 @@ import { appendUnique, essayFooter, essayQuery, discussionQuery, isEssay, isRevi
 import feed from './community-feed.module.scss';
 
 const emit = defineEmits<{ ready: [] }>();
+provideRelatedDiscovery();
 const props = defineProps<{ work?: entities.WorksShowResponse; discussion?: boolean; order?: 'latest' | 'hot' | 'following' }>();
 const discussionTag = computed(() => props.discussion && props.work ? topicName(props.work.tag) : null);
 const groups = useInterestRooms(
@@ -72,6 +74,7 @@ const limit = 8;
 let cursor: entities.Note | undefined;
 let request: AbortController | undefined;
 let disposed = false;
+const removed = new Set<string>();
 
 onUnmounted(() => {
 	disposed = true;
@@ -87,6 +90,11 @@ function refreshFollowing() {
 }
 
 defineExpose({ write, refreshFollowing });
+
+useGlobalEvent('noteDeleted', id => {
+	if (busy.value) removed.add(id);
+	if (notes.value.some(note => note.id === id)) notes.value = notes.value.filter(note => note.id !== id);
+});
 
 useGlobalEvent('notePosted', note => {
 	if (props.discussion && !isEssay(note.tags) && props.work && note.tags?.includes(props.work.tag.normalize('NFKC').toLowerCase()) && note.visibility === 'public') changeSort('latest');
@@ -107,6 +115,7 @@ function changeSort(mode: typeof modes[number]) {
 
 async function load() {
 	request?.abort();
+	removed.clear();
 	const current = request = new AbortController();
 	const timer = window.setTimeout(() => current.abort(), 15000);
 	busy.value = true;
@@ -132,6 +141,7 @@ async function load() {
 				const followed = new Set((Array.isArray(relations) ? relations : [relations]).filter(r => r.isFollowing).map(r => r.id));
 				visible = visible.filter(note => followed.has(note.userId));
 			}
+			visible = visible.filter(note => !note.deletedAt && !removed.has(note.id));
 			more.value = hasNext;
 			cursor = batch.at(-1);
 			if (visible.length) notes.value = appendUnique(notes.value, visible, note => note.id);

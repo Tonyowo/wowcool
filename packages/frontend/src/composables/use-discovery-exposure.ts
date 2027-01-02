@@ -6,10 +6,13 @@
 import { pulseDay, recordExposure, recordSignal } from '@/utility/community-pulse.js';
 import { computed, inject, onActivated, onDeactivated, provide, ref, watch } from 'vue';
 import type { entities } from 'misskey-js';
+import { discussionPreferences } from '@/utility/discussion-preferences.js';
+import { useGlobalEvent } from '@/events.js';
+import { canRemember } from '@/utility/community-history.js';
 import { visibleModals } from '@/utility/feedback.js';
 import type { InjectionKey, ObjectDirective, Ref } from 'vue';
 
-type Surface = 'home' | 'explore' | 'plaza' | 'topics';
+type Surface = 'home' | 'explore' | 'plaza' | 'topics' | 'related';
 
 // Keep recent screen impressions in memory. Never count a prefetched card as viewed.
 const recent = new Set<string>();
@@ -53,6 +56,12 @@ export function provideDiscovery(surfaceFor: (id: string) => Surface | null) {
 			hidden: Math.round(100 * list.filter(item => item.hidden).length / (list.length || 1)),
 		};
 	});
+}
+
+export function provideRelatedDiscovery() {
+	let enabled = discussionPreferences().personalize;
+	useGlobalEvent('communityTopicPreferencesChanged', () => { enabled = discussionPreferences().personalize; });
+	provideDiscovery(() => enabled ? 'related' : null);
 }
 
 // A prefetch, a glimpse while scrolling or time behind a dialog is not a view.
@@ -149,9 +158,11 @@ export function observeDiscovery(element: Readonly<Ref<Element | null>>, note: e
 			const location = surfaceFor(note.id);
 			if (!location || hidden.value) return;
 			counted = true;
+			// Explicit searches and discussion pages contribute public IDs only.
+			if (location === 'related' && !canRemember(note)) return;
 			rememberCard(note.id);
 			// Cross-tab deduplication only. Keep home/recommendation counters comparable.
-			if (location === 'topics') return;
+			if (location === 'topics' || location === 'related') return;
 			if (location === 'explore') {
 				recordSignal(note.id, 'overlaps');
 				explored.value.add(note.id);

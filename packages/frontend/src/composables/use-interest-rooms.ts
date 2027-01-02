@@ -7,7 +7,7 @@ import type { Ref } from 'vue';
 import { computed, inject, onActivated, onDeactivated, ref, shallowRef, watch, watchEffect } from 'vue';
 import type { entities } from 'misskey-js';
 import { parseEpisode } from '@/utility/watchlist.js';
-import { roomTopic } from '@/utility/community-topics.js';
+import { roomTopic, seasonFamily, seriesRoomTopic } from '@/utility/community-topics.js';
 import { hiddenTopics } from '@/composables/use-search-suggestions.js';
 import { DI } from '@/di.js';
 import { $i } from '@/i.js';
@@ -134,9 +134,11 @@ function useRoomCandidates(source: () => boolean | string | null | undefined, lo
 	return computed(() => candidates.value.filter(isVisibleRoom));
 }
 
-export function useInterestRooms(source: () => boolean | string | null | undefined, loading = ref(false), series?: () => string | null) {
+export function useInterestRooms(source: () => boolean | string | null | undefined, loading = ref(false), series?: () => string | null | undefined) {
 	const related = inject(DI.relatedRoomIds, null);
-	const candidates = useRoomCandidates(source, loading);
+	const exactLoading = ref(false);
+	const parentLoading = ref(false);
+	const candidates = useRoomCandidates(source, exactLoading);
 	const exact = computed(() => {
 		const tag = source();
 		return typeof tag === 'string' ? candidates.value.filter(room => roomMatchesTopic(room.name, tag)) : [];
@@ -144,13 +146,44 @@ export function useInterestRooms(source: () => boolean | string | null | undefin
 	// Resolving an edition must not restart the exact query or hide matching groups.
 	const excluded = ref<string[]>(series && $i ? hiddenTopics() : []);
 	if (series) useGlobalEvent('communityTopicPreferencesChanged', () => { excluded.value = hiddenTopics(); });
-	const parent = computed(() => {
+	// null means there is no match. Only topic-only searches may request a
+	// lookup (undefined), after the tag exists and no exact group was found.
+	const lookup = ref<string | null>(null);
+	const lookupLoading = ref(false);
+	const candidate = computed(() => {
 		const tag = source();
-		if (typeof tag !== 'string' || !tag || tag.length > 100 || parseEpisode(tag) || loading.value || exact.value.length) return null;
-		const family = series?.();
-		return family && !excluded.value.includes(family) && !excluded.value.includes(tag) ? family : null;
+		if (typeof tag !== 'string' || !tag || tag.length > 100 || parseEpisode(tag) || exactLoading.value || exact.value.length) return null;
+		if (!series || excluded.value.includes(tag)) return null;
+		const known = series();
+		if (known !== undefined) return known && !excluded.value.includes(known) ? { family: known } : null;
+		const family = seasonFamily(tag);
+		return family && !excluded.value.includes(family) ? { query: tag } : null;
 	});
-	const relatives = series ? useRoomCandidates(() => parent.value ? '《' + parent.value + '》' : null, ref(false)) : null;
+	watch(() => candidate.value?.query, async (query, _, cleanup) => {
+		lookup.value = null;
+		lookupLoading.value = !!query;
+		if (!query) return;
+		const controller = new AbortController();
+		const timer = window.setTimeout(() => controller.abort(), 5000);
+		let current = true;
+		cleanup(() => {
+			current = false;
+			controller.abort();
+			window.clearTimeout(timer);
+		});
+		try {
+			const rows = await misskeyApi('works/search', { query, limit: 2 }, undefined, controller.signal);
+			if (current && !controller.signal.aborted && rows.length === 1 && rows[0].tag === query) {
+				lookup.value = seriesRoomTopic(query, rows[0]);
+			}
+		} catch { /* An unavailable catalogue must not block topic results. */ } finally {
+			window.clearTimeout(timer);
+			if (current) lookupLoading.value = false;
+		}
+	}, { immediate: true });
+	const parent = computed(() => candidate.value?.family ?? (candidate.value?.query ? lookup.value : null));
+	const relatives = series ? useRoomCandidates(() => parent.value ? '《' + parent.value + '》' : null, parentLoading) : null;
+	watchEffect(() => { loading.value = exactLoading.value || lookupLoading.value || parentLoading.value; }, { flush: 'sync' });
 	const rooms = computed(() => {
 		const key = source();
 		if (!key) return [];

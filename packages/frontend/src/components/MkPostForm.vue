@@ -117,12 +117,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<input ref="cwInputEl" v-model="cw" :class="$style.cw" :placeholder="cwInputPlaceholder" :aria-label="cwInputPlaceholder" :aria-invalid="cwTextLength > maxCwTextLength" required @keydown="onKeydown">
 			<div v-if="maxCwTextLength - cwTextLength < 20" :class="['_acrylic', $style.cwTextCount, { [$style.cwTextOver]: cwTextLength > maxCwTextLength }]">{{ maxCwTextLength - cwTextLength }}</div>
 		</div>
-		<div :class="[$style.textOuter, { [$style.withCw]: useCw, [$style.withExtras]: attachmentCount > 0 || withHashtags, [$style.fill]: dialogMode && !withHashtags && !poll && !attachmentCount }]">
+		<div :class="[$style.textOuter, { [$style.withCw]: useCw, [$style.withExtras]: attachmentCount > 0 || withHashtags || attachedWorks.length, [$style.fill]: dialogMode && !attachedWorks.length && !withHashtags && !poll && !attachmentCount }]">
 			<div v-if="targetChannel" :class="$style.colorBar" :style="{ background: targetChannel.color }"></div>
 			<MkPostFormTextEditor ref="textEditorEl" v-model="text" :class="$style.text" :disabled="posting || posted" :readonly="restoringDraft || restoreFailed" :placeholder="placeholder" :aria-label="placeholder" :aria-invalid="textLength > maxTextLength" :aria-describedby="dialogMode || textLength ? textCountId : undefined" data-testid="post-form-text" @keydown="onKeydown" @paste="onPaste" @compositionupdate="onCompositionUpdate" @replyVisibleEdit="editReplyVisible"/>
 		</div>
-		<div v-if="dialogMode && withHashtags && !editingTopics && canShowChips && visibleTopics.length" :class="$style.topicChips">
-			<button v-for="tag in visibleTopics" :key="tag" class="_button" :aria-label="i18n.ts.remove + ' #' + discussionLabel(tag)" @click="removeTopic(tag)">#{{ discussionLabel(tag) }} <i class="ti ti-x" aria-hidden="true"></i></button>
+		<div v-if="attachedWorks.length || visibleTopics.length" :class="$style.topicChips">
+			<button v-for="work in attachedWorks" :key="work.id" class="_button" :disabled="toolsLocked" :aria-label="i18n.ts.remove + ' ' + work.title" @click="removeWork(work.id)">
+				<i :class="postIcons.matchWork" aria-hidden="true"></i> {{ work.title }} <i class="ti ti-x" aria-hidden="true"></i>
+			</button>
+			<button v-for="tag in visibleTopics" :key="tag" class="_button" :disabled="toolsLocked" :aria-label="i18n.ts.remove + ' #' + discussionLabel(tag)" @click="removeTopic(tag)">#{{ discussionLabel(tag) }} <i class="ti ti-x" aria-hidden="true"></i></button>
 		</div>
 		<div @focusout="onTopicBlur">
 			<div v-show="showTopicField" :class="{ [$style.topicEdit]: dialogMode }">
@@ -571,8 +574,24 @@ const postAccount = ref<Misskey.entities.UserDetailed | null>(null);
 // Never silently publish it as the signed-in user or reselect a different account.
 const confirmDraftAuthor = ref(false);
 const draftStatus = ref<'saved' | 'failed' | null>(null);
-const draftText = computed(() => withEssayFooter(authoredText.value, props.workEssay?.footer));
-const composedText = computed(() => appendTopics(draftText.value, withHashtags.value ? hashtags.value : ''));
+// Preserve the exact body and selection. Store links separately on screen and
+// serialize them as ordinary standalone URLs for existing clients and drafts.
+type AttachedWork = NonNullable<StoredDrafts[string]['data']['attachedWorks']>[number];
+const attachedWorks = shallowRef<AttachedWork[]>([]);
+const bodyWorkIds = computed(() => linkedWorkIds(authoredText.value + (props.workEssay?.footer ?? ''), url));
+const generatedWorks = computed(() => attachedWorks.value.filter(work => !bodyWorkIds.value.includes(work.id)));
+const workLinks = computed(() => generatedWorks.value.map(work => url + '/works/' + work.id));
+
+function withWorks(body: string) {
+	return [body, ...workLinks.value].filter(Boolean).join('\n');
+}
+
+const draftText = computed(() => withEssayFooter(withWorks(authoredText.value), props.workEssay?.footer));
+const composedText = computed(() => {
+	const tags = withHashtags.value ? hashtags.value : '';
+	if (!workLinks.value.length) return appendTopics(draftText.value, tags);
+	return withEssayFooter(withWorks(appendTopics(authoredText.value, tags)), props.workEssay?.footer);
+});
 const hasDraftContent = computed(() => !!draftText.value.trim() || files.value.length > 0 || poll.value != null);
 // A topic shortcut preselects its tags and spoiler warning. Clearing the body
 // should not leave a draft containing only those defaults.
@@ -628,6 +647,7 @@ const canPost = computed((): boolean => {
 	return !confirmDraftAuthor.value && !restoringDraft.value && !restoreFailed.value && !props.mock && !submitting.value && !publishUnknown.value && !posting.value && !posted.value && !uploader.uploading.value && (uploader.items.value.length === 0 || uploader.readyForUpload.value) &&
 		(
 			1 <= text.value.trim().length ||
+			(!isConversation.value && workLinks.value.length > 0) ||
 			1 <= files.value.length ||
 			1 <= uploader.items.value.length ||
 			poll.value != null ||
@@ -662,9 +682,21 @@ const selectedTopics = computed(() => topicNames(topicTokens.value));
 const canShowChips = computed(() => selectedTopics.value.length > 0 && selectedTopics.value.length === topicTokens.value.length);
 const showTopicField = computed(() => withHashtags.value && (!props.dialogMode || editingTopics.value || !canShowChips.value));
 const bodyTopics = computed(() => bodyTopicNames(draftText.value));
-const visibleTopics = computed(() => selectedTopics.value.filter(tag => !bodyTopics.value.has(tag)));
+const visibleTopics = computed(() => props.dialogMode && withHashtags.value && !editingTopics.value && canShowChips.value
+	? selectedTopics.value.filter(tag => !bodyTopics.value.has(tag))
+	: []);
 const usedTopics = computed(() => new Set([...selectedTopics.value, ...bodyTopics.value]));
-const suggestions = computed(() => trends.value.filter(tag => !usedTopics.value.has(tag) && !parseEpisode(tag)).slice(0, 4));
+const confirmedTail = ref('');
+const topicQuery = computed(() => {
+	const last = topicTokens.value.at(-1);
+	if (!last || /[\s,，、；#＃]$/u.test(hashtags.value) || last === confirmedTail.value) return '';
+	return topicName(last) ?? '';
+});
+const suggestions = computed(() => {
+	const query = topicQuery.value;
+	return topicNames([...recentHashtags.value, ...trends.value])
+		.filter(tag => !usedTopics.value.has(tag) && !parseEpisode(tag) && (!query || tag.startsWith(query))).slice(0, 4);
+});
 
 async function toggleTopics() {
 	textAutocomplete?.dismiss();
@@ -679,6 +711,7 @@ async function toggleTopics() {
 		return;
 	}
 	withHashtags.value = true;
+	confirmedTail.value = topicTokens.value.at(-1) ?? '';
 	editingTopics.value = true;
 	await nextTick();
 	hashtagsInputEl.value?.focus();
@@ -723,6 +756,7 @@ function confirmTopics(event?: Event) {
 }
 
 function removeTopic(tag: string) {
+	attachedWorks.value = attachedWorks.value.map(work => work.autoTopic === tag ? { ...work, autoTopic: undefined } : work);
 	hashtags.value = topicTokens.value.filter(value => !topicNames([value]).includes(tag)).join(' ');
 	if (!hashtags.value.trim()) withHashtags.value = false;
 }
@@ -740,7 +774,11 @@ function addTopic(tag: string) {
 	choosingTopic.value = false;
 	withHashtags.value = true;
 	editingTopics.value = false;
-	if (!usedTopics.value.has(tag)) hashtags.value = appendTopics(hashtags.value, tag);
+	if (!usedTopics.value.has(tag)) {
+		const tokens = topicTokens.value;
+		const replacePartial = topicQuery.value && tag.startsWith(topicQuery.value);
+		hashtags.value = appendTopics(replacePartial ? tokens.slice(0, -1).join(' ') : hashtags.value, tag);
+	}
 	if (props.dialogMode) finishTopics();
 }
 
@@ -777,7 +815,7 @@ if (prefer.s.keepCw && replyTargetNote.value && replyTargetNote.value.cw) {
 
 function watchForDraft() {
 	watch([hashtags, withHashtags], () => saveDraft());
-	watch([text, essayTitle], () => saveDraft());
+	watch([text, essayTitle, attachedWorks], () => saveDraft());
 	watch(useCw, () => saveDraft());
 	watch(cw, () => saveDraft());
 	watch(poll, () => saveDraft(), { deep: true });
@@ -1295,6 +1333,10 @@ function removeVisibleUser(id: string) {
 function clear(options: { resetHashtags?: boolean } = {}) {
 	emojiOpen.value = false;
 	essayTitle.value = '';
+	for (const work of attachedWorks.value) {
+		if (work.autoTopic) removeTopic(work.autoTopic);
+	}
+	attachedWorks.value = [];
 	text.value = '';
 	cw.value = null;
 	files.value = [];
@@ -1552,6 +1594,7 @@ function writeDraft(drafts: StoredDrafts, publicationId?: string) {
 			cloudRevision: serverRevision.value,
 			hashtags: withHashtags.value ? hashtags.value : '',
 			text: draftText.value,
+			attachedWorks: generatedWorks.value.length ? generatedWorks.value : undefined,
 			essayTitle: essayTitle.value || undefined,
 			useCw: useCw.value,
 			cw: cw.value,
@@ -1970,25 +2013,27 @@ function openReplyVisibleDialog(defaultValue: string): Promise<{ canceled: true 
 	});
 }
 
+function removeWork(id: string) {
+	const tag = attachedWorks.value.find(work => work.id === id)?.autoTopic;
+	attachedWorks.value = attachedWorks.value.filter(work => work.id !== id);
+	if (tag && !attachedWorks.value.some(work => work.autoTopic === tag)) removeTopic(tag);
+}
+
 function insertWork() {
 	if (!textEditorEl.value || toolsLocked.value) return;
-	let resume = getTextSelectionRange();
-	const { end } = resume;
+	const resume = getTextSelectionRange();
 	const before = text.value;
-	let expected = before;
-	const linkedIds = linkedWorkIds(before + (props.workEssay?.footer ?? ''), url);
+	const linkedIds = [...bodyWorkIds.value, ...attachedWorks.value.map(work => work.id)];
 	const { dispose } = os.popup(defineAsyncComponent(() => import('@/components/MkPostWorkPicker.vue')), { linkedIds }, {
 		selected: work => {
 			if (before !== text.value || toolsLocked.value || linkedIds.includes(work.id)) return;
-			const link = url + '/works/' + work.id;
-			const tag = topicNames([work.tag])[0];
-			if (tag && !usedTopics.value.has(tag)) addTopic(tag);
-			const title = editionTitle(work).replace(/[\[\]\r\n]/g, '') || i18n.ts._kuping.name;
-			const insert = (end && before[end - 1] !== '\n' ? '\n' : '') + '[' + title + '](' + link + ')' + (before[end] === '\n' ? '' : '\n');
-			expected = before.slice(0, end) + insert + before.slice(end);
-			text.value = expected;
-			const caret = end + insert.length + (before[end] === '\n' ? 1 : 0);
-			resume = { start: caret, end: caret };
+			const tag = topicName(work.tag ?? '');
+			const autoTopic = tag && (!usedTopics.value.has(tag) || attachedWorks.value.some(item => item.autoTopic === tag)) ? tag : undefined;
+			if (autoTopic) {
+				withHashtags.value = true;
+				hashtags.value = appendTopics(hashtags.value, autoTopic);
+			}
+			attachedWorks.value = [...attachedWorks.value, { id: work.id, title: editionTitle(work), autoTopic }];
 		},
 		closed: async () => {
 			// The modal restores focus on close and can reset an earlier DOM selection.
@@ -1996,7 +2041,7 @@ function insertWork() {
 			await nextTick();
 			const editor = textEditorEl.value;
 			const root = editor?.getRootEl();
-			if (!editor || !root?.isConnected || root.closest('[inert]') || toolsLocked.value || text.value !== expected) return;
+			if (!editor || !root?.isConnected || root.closest('[inert]') || toolsLocked.value || text.value !== before) return;
 			editor.focus();
 			editor.setSelectionRange(resume.start, resume.end);
 			revealCaret();
@@ -2109,6 +2154,14 @@ async function restoreDeviceDraft({ data }: StoredDrafts[string]) {
 	const restored = restoreEssay(data.text, props.workEssay?.footer, data.essayTitle);
 	essayTitle.value = restored.title ?? '';
 	text.value = restored.body;
+	// Strip only an exact generated suffix. A legacy client may have edited it.
+	const savedWorks = data.attachedWorks ?? [];
+	const suffix = savedWorks.map(work => url + '/works/' + work.id).join('\n');
+	attachedWorks.value = [];
+	if (suffix && (restored.body === suffix || restored.body.endsWith('\n' + suffix))) {
+		text.value = restored.body.slice(0, -suffix.length - 1);
+		attachedWorks.value = savedWorks;
+	}
 	hashtags.value = data.hashtags ?? '';
 	withHashtags.value = !!data.hashtags;
 	useCw.value = data.useCw;
@@ -2134,15 +2187,17 @@ async function restoreCloudDraft(draft: Misskey.entities.NoteDraft) {
 	if (!isRestorableDraft(draft, $i.id) || isEditing.value || draft.fileIds.some((id, index) => draft.files?.[index]?.id !== id)) throw new Error('Unavailable draft');
 	const source = await chooseDraftSource(draft, async () =>
 		!(await os.confirm({ type: 'question', text: i18n.ts._community.draftConflict })).canceled);
-	if (source.local) {
+	const copy = source.local ?? (source.baseline?.data.attachedWorks?.length ? source.baseline : undefined);
+	if (copy) {
 		// A newer cloud revision must never redirect local text to a different conversation.
-		if (!matchesCloudTargets(source.local, draft)) throw new Error('Draft target changed');
-		await restoreDeviceDraft(source.local);
+		if (!matchesCloudTargets(copy, draft)) throw new Error('Draft target changed');
+		await restoreDeviceDraft(copy);
 	} else {
 		visibleUsers.value = await resolveRecipients(draft.visibleUserIds);
 		confirmDraftAuthor.value = false;
 		publishUnknown.value = source.publishUnknown;
 		essayTitle.value = '';
+		attachedWorks.value = [];
 		text.value = draft.text ?? '';
 		useCw.value = draft.cw != null;
 		cw.value = draft.cw ?? null;
@@ -2744,7 +2799,7 @@ defineExpose({
 	border-radius: 0;
 	background: transparent;
 	color: var(--MI_THEME-fg);
-	font-family: inherit;
+	font-family: var(--MI-inputFont, inherit);
 
 	&:focus {
 		outline: none;
@@ -3051,7 +3106,7 @@ defineExpose({
 			strong { font-weight: 500; }
 		}
 	}
-	.text, .cw, .hashtags { padding-inline: var(--compose-pad); font-size: 16px; line-height: 1.75; }
+	.text, .cw, .hashtags { padding-inline: var(--compose-pad); font-size: 16px; line-height: 1.6875; }
 	.text {
 		min-height: 130px;
 		max-height: none;

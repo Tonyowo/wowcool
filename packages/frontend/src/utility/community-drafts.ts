@@ -19,6 +19,7 @@ export type StoredDrafts = {
 		data: {
 			text: string;
 			essayTitle?: string;
+			attachedWorks?: { id: string; title: string; autoTopic?: string }[];
 			hashtags?: string;
 			useCw: boolean;
 			cw: string | null;

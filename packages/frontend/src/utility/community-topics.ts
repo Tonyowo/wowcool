@@ -39,6 +39,10 @@ export function seriesRoomTopic(tag: string, work?: { title: string; category: s
 	if (!['anime', 'tv'].includes(work.category) && !['anime', 'tv'].includes(work.parent ?? '')) return null;
 	const name = work.title.normalize('NFKC').toLowerCase().replace(/\s+/gu, '');
 	if (name !== tag || parseEpisode(tag)) return null;
+	return seasonFamily(name);
+}
+
+export function seasonFamily(name: string) {
 	const stem = /^(.{2,})第[一二三四五六七八九十1-9][一二三四五六七八九十0-9]?季$/u.exec(name)?.[1];
 	return stem && !/(?:剧场版|劇場版|电影版|第[\d一二三四五六七八九十]+[季期篇章集部]|_ep\d+|part\d+)/iu.test(stem) ? topicName(stem) : null;
 }
@@ -60,12 +64,16 @@ export type TopicActivity = {
 	participated: boolean;
 };
 
+export function singleDeskTopic(row: TopicActivity) {
+	return row.authors === 1 && /^(?:番剧|游戏|电影)资讯$/u.test(row.tag);
+}
+
 export function topicBoards(rows: readonly TopicActivity[], hidden: readonly string[]) {
 	const excluded = new Set(hidden);
 	const visible = rows.filter(row => !excluded.has(row.tag));
 	// Keep multi-author conversations first. For ties, generic one-desk
 	// labels yield to more specific topics without changing server rotation.
-	const desk = (row: TopicActivity) => Number(row.authors === 1 && /^(?:番剧|游戏|电影)资讯$/u.test(row.tag));
+	const desk = (row: TopicActivity) => Number(singleDeskTopic(row));
 	const hot = [...visible].sort((a, b) => b.authors - a.authors || desk(a) - desk(b));
 	const active = [...visible].sort((a, b) => b.latest - a.latest);
 	const fresh = visible.filter(row => row.created != null).sort((a, b) => (b.created ?? 0) - (a.created ?? 0));

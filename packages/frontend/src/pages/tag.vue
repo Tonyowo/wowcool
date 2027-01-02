@@ -175,6 +175,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import { provideRelatedDiscovery } from '@/composables/use-discovery-exposure.js';
 import XDiscoveryCover from './discovery-cover.vue';
 import { topicGallery } from './gallery/portfolio.js';
 import XArt from './gallery/discovery.vue';
@@ -218,6 +219,7 @@ import { prefer } from '@/preferences.js';
 import { genEmbedCode } from '@/utility/get-embed-code.js';
 import { Paginator } from '@/utility/paginator.js';
 
+provideRelatedDiscovery();
 const props = defineProps<{
 	tag: string;
 	origin?: entities.WorksShowResponse;

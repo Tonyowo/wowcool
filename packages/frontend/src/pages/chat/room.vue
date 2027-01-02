@@ -90,10 +90,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 								>
 									<i :class="roomJoinCta.icon"></i> {{ roomJoinCta.text }}
 								</MkButton>
-								<MkA v-if="discussion" :to="topicPath(discussion)" class="_link" :class="$style.discussion">
-									<i class="ti ti-hash" aria-hidden="true"></i><span class="_nowrap">{{ discussion }}</span>
-									{{ i18n.ts._community.topicTitle }} <i class="ti ti-chevron-right" aria-hidden="true"></i>
-								</MkA>
+								<div v-if="discussion" :class="$style.related">
+									<MkA :to="topicPath(discussion)" class="_link" :class="$style.discussion">
+										<i class="ti ti-hash" aria-hidden="true"></i><span class="_nowrap">{{ discussion }}</span>
+										{{ i18n.ts._community.topicTitle }} <i class="ti ti-chevron-right" aria-hidden="true"></i>
+									</MkA>
+									<MkA :to="'/works?q=' + encodeURIComponent(discussion)" class="_link" :class="$style.discussion">
+										<i class="ti ti-list-search" aria-hidden="true"></i>{{ i18n.ts._communityGuide.findWork }}
+									</MkA>
+								</div>
 							</div>
 						</div>
 					</div>
@@ -162,10 +167,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 				<p>{{ i18n.ts._messageCenter.groupOwner }} · <MkUserName :user="room.owner"/><span v-if="room.myRole === 'admin'"> · {{ i18n.ts.you }} · {{ i18n.ts._groupChat.admin }}</span></p>
 				<p v-if="room.description">{{ room.description }}</p>
-				<MkA v-if="discussion" :to="topicPath(discussion)" class="_link" :class="$style.discussion">
-					<i class="ti ti-hash" aria-hidden="true"></i><span class="_nowrap">{{ discussion }}</span>
-					{{ i18n.ts._community.topicTitle }} <i class="ti ti-chevron-right" aria-hidden="true"></i>
-				</MkA>
+				<div v-if="discussion" :class="$style.related">
+					<MkA :to="topicPath(discussion)" class="_link" :class="$style.discussion">
+						<i class="ti ti-hash" aria-hidden="true"></i><span class="_nowrap">{{ discussion }}</span>
+						{{ i18n.ts._community.topicTitle }} <i class="ti ti-chevron-right" aria-hidden="true"></i>
+					</MkA>
+					<MkA :to="'/works?q=' + encodeURIComponent(discussion)" class="_link" :class="$style.discussion">
+						<i class="ti ti-list-search" aria-hidden="true"></i>{{ i18n.ts._communityGuide.findWork }}
+					</MkA>
+				</div>
 				<template v-if="room.isJoined && room.announcement">
 					<b>{{ i18n.ts._messageCenter.bulletin }}</b>
 					<p>{{ room.announcement }}</p>
@@ -1537,6 +1547,9 @@ async function toggleMute() {
 
 const tab = ref('chat');
 const discussion = ref<string | null>(null);
+useGlobalEvent('communityTopicPreferencesChanged', () => {
+	if (discussion.value && hiddenTopics().includes(discussion.value)) discussion.value = null;
+});
 // Group descriptions are free text. Confirm the explicit title against the
 // viewer's public topics before offering a way out of the approval queue.
 watch(() => {
@@ -1983,6 +1996,14 @@ definePage(computed(() => {
 		color-mix(in srgb, var(--MI_THEME-panel) 82%, var(--MI_THEME-bg) 18%);
 }
 
+.related {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: center;
+	gap: 0 18px;
+	max-width: 100%;
+}
 .discussion {
 	display: inline-flex;
 	align-items: center;

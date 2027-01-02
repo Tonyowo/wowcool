@@ -57,7 +57,9 @@ const avatarUrl = computed(() => prefer.s.disableShowingAnimatedImages || prefer
 
 .root {
 	display: inline-block;
-	padding: 4px 8px 4px 4px;
+	padding: 2px 8px 2px 4px;
+	line-height: 1.5;
+	font-family: var(--MI-inputFont, inherit);
 	border-radius: 999px;
 	color: var(--MI_THEME-mention);
 	background: color(from var(--MI_THEME-mention) srgb r g b / 0.1);
@@ -69,11 +71,11 @@ const avatarUrl = computed(() => prefer.s.disableShowingAnimatedImages || prefer
 }
 
 .icon {
-	width: 1.5em;
-	height: 1.5em;
+	width: 1.3em;
+	height: 1.3em;
 	object-fit: cover;
 	margin: 0 0.2em 0 0;
-	vertical-align: bottom;
+	vertical-align: -0.275em;
 	border-radius: 100%;
 }
 

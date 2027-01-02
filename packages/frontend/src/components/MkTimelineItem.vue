@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div v-if="parked && !deleted" ref="spacer" :data-scroll-anchor="$attrs['data-scroll-anchor']" :style="{ height: height + 'px' }" tabindex="0" @focus="focusCard"></div>
+<div v-if="parked && !deleted" ref="spacer" :class="$attrs.class" :data-news-item="wasNewsItem || undefined" :data-scroll-anchor="$attrs['data-scroll-anchor']" :style="{ height: height + 'px' }" tabindex="0" @focus="focusCard"></div>
 <MkNote v-else-if="!deleted" ref="card" :fresh="fresh" :windowed="windowed" v-bind="$attrs" :note="snapshot ?? note"/>
 </template>
 
@@ -37,6 +37,7 @@ const deleted = ref(false);
 const parked = ref(false);
 const snapshot = shallowRef<Misskey.entities.Note>();
 let height = 0;
+let wasNewsItem = false;
 
 onActivated(() => active.value = true);
 onDeactivated(() => active.value = false);
@@ -75,6 +76,7 @@ watch([() => card.value?.rootEl, spacer, active, () => card.value?.keepMenuState
 			parked.value = false;
 		} else if (root && !entry.isIntersecting && entry.boundingClientRect.height > 0 && card.value) {
 			if (root.contains(window.document.activeElement) || root.querySelector('video, audio, iframe')) return;
+			wasNewsItem = root.hasAttribute('data-news-item');
 			height = entry.boundingClientRect.height;
 			snapshot.value = card.value.timelineSnapshot();
 			parked.value = true;

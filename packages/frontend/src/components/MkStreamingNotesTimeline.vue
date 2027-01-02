@@ -53,19 +53,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 			tag="div"
 		>
 			<template v-for="(note, i) in visibleNotes" :key="note.id">
-				<div v-if="i > 0 && isSeparatorNeeded(visibleNotes[i - 1].createdAt, note.createdAt)" :data-scroll-anchor="note.id">
+				<div v-if="i > 0 && isSeparatorNeeded(visibleNotes[i - 1].createdAt, note.createdAt)" :class="$style.dayStart" :data-scroll-anchor="note.id">
 					<div :class="$style.date">
 						{{ getDateText(new Date(note.createdAt)) }}
 					</div>
-					<MkTimelineItem :class="$style.note" :note="note" :newsBrief="briefs.has(note.id)" :visitorPreview="visitorPreview" :homeCard="homeCard" :withHardMute="true" :groupReplies="groupReplies" :discussion="discussions.get(note.id)" :discussionLink="discussionLinks?.get(note.id)"/>
+					<MkTimelineItem :class="$style.note" :note="note" :plaza="plaza" :newsRow="groupedNews.has(note.id)" :visitorPreview="visitorPreview" :homeCard="homeCard" :withHardMute="true" :groupReplies="groupReplies" :discussion="discussions.get(note.id)" :discussionLink="discussionLinks?.get(note.id)"/>
 				</div>
-				<div v-else-if="note._shouldInsertAd_" :data-scroll-anchor="note.id">
-					<MkTimelineItem :class="$style.note" :note="note" :newsBrief="briefs.has(note.id)" :visitorPreview="visitorPreview" :homeCard="homeCard" :withHardMute="true" :groupReplies="groupReplies" :discussion="discussions.get(note.id)" :discussionLink="discussionLinks?.get(note.id)"/>
+				<div v-else-if="note._shouldInsertAd_ && instance.ads.length" :data-scroll-anchor="note.id">
+					<MkTimelineItem :class="$style.note" :note="note" :plaza="plaza" :newsRow="groupedNews.has(note.id)" :visitorPreview="visitorPreview" :homeCard="homeCard" :withHardMute="true" :groupReplies="groupReplies" :discussion="discussions.get(note.id)" :discussionLink="discussionLinks?.get(note.id)"/>
 					<div :class="$style.ad">
 						<MkAd :preferForms="['horizontal', 'horizontal-big']"/>
 					</div>
 				</div>
-				<MkTimelineItem v-else :class="$style.note" :note="note" :newsBrief="briefs.has(note.id)" :visitorPreview="visitorPreview" :homeCard="homeCard" :withHardMute="true" :groupReplies="groupReplies" :discussion="discussions.get(note.id)" :discussionLink="discussionLinks?.get(note.id)" :data-scroll-anchor="note.id"/>
+				<MkTimelineItem v-else :class="$style.note" :note="note" :plaza="plaza" :newsRow="groupedNews.has(note.id)" :visitorPreview="visitorPreview" :homeCard="homeCard" :withHardMute="true" :groupReplies="groupReplies" :discussion="discussions.get(note.id)" :discussionLink="discussionLinks?.get(note.id)" :data-scroll-anchor="note.id"/>
 				<slot v-if="i === breakIndex" name="plazaDiscussion" :notes="visibleNotes" :suggest="suggestAt >= 0"/>
 			</template>
 		</component>
@@ -91,7 +91,7 @@ import { toast } from '@/utility/feedback.js';
 import { useLiveFeed } from '@/composables/use-live-feed.js';
 import { getScrollContainer } from '@@/js/scroll.js';
 import { getNoteSummary } from '@/utility/get-note-summary.js';
-import { editorialRun, newsBriefs, plazaBreak, plazaOrder, plazaPageSize } from '@/utility/discussion-picks.js';
+import { editorialRun, newsRows, plazaBreak, plazaOrder, plazaPageSize } from '@/utility/discussion-picks.js';
 import { provideDiscovery, recentDiscovery } from '@/composables/use-discovery-exposure.js';
 import { useEventVisibility } from '@/composables/use-event-visibility.js';
 import { useRelationshipRefresh } from '@/pages/user/relationship-cache.js';
@@ -240,33 +240,56 @@ function inScope(note: Misskey.entities.Note) {
 
 const queued = computed(() => paginator.countQueued?.(inScope) ?? paginator.queuedAheadItemsCount.value);
 const rowsInScope = computed(() => paginator.items.value.filter(inScope));
-const featuredMember = ref<{ id: string; anchor: string }>();
-// Freeze the choice at refresh. Pagination and exposure tracking must not
-// shuffle a post while the reader is interacting with it.
+// Freeze one choice per delivered page. Never move a row from the next
+// response into a page the reader has already seen, or change API cursors.
+const featuredMembers = shallowRef(new Map<string, { id: string; size: number }>());
+
+function featureMember(rows: Misskey.entities.Note[]) {
+	if (!editorialRun(rows)) return;
+	const prefs = discussionPreferences();
+	const recent = viewedPosts(prefs.personalize ? $i?.id : undefined);
+	if (prefs.personalize) for (const id of recentDiscovery()) recent.add(id);
+	const date = new Date(rows[0].createdAt).toDateString();
+	const candidates = rows.slice(4).filter(post => post.user.verification?.kind !== 'official' &&
+		new Date(post.createdAt).toDateString() === date && !post.poll &&
+		(post.files?.length || (post.text ?? '').replace(/https?:\/\/\S+|[#＃]\S+|\s/giu, '').length >= 8));
+	const pick = selectDiscussions(candidates, rows.slice(0, 4), prefs, undefined, recent)[0];
+	if (pick) featuredMembers.value = new Map(featuredMembers.value).set(rows[0].id, { id: pick.id, size: rows.length });
+}
+
 if (plaza) {
+	let cursor: string | undefined;
 	watch(paginator.fetching, loading => {
+		cursor = undefined;
 		if (loading || paginator.fetchNewerFailed.value) return;
-		featuredMember.value = undefined;
-		const rows = rowsInScope.value.slice(0, plazaPageSize);
-		if (!editorialRun(rows)) return;
-		const prefs = discussionPreferences();
-		const recent = viewedPosts(prefs.personalize ? $i?.id : undefined);
-		if (prefs.personalize) for (const id of recentDiscovery()) recent.add(id);
-		const candidates = rows.slice(4).filter(post => post.user.verification?.kind !== 'official' &&
-			Date.now() - Date.parse(post.createdAt) < 86400000 && !post.poll &&
-			(post.files?.length || (post.text ?? '').replace(/https?:\/\/\S+|[#＃]\S+|\s/giu, '').length >= 8));
-		const pick = selectDiscussions(candidates, rows.slice(0, 4), prefs, undefined, recent)[0];
-		if (pick) featuredMember.value = { id: pick.id, anchor: rows[0].id };
+		featuredMembers.value = new Map();
+		featureMember(rowsInScope.value.slice(0, plazaPageSize));
+	});
+	watch(paginator.fetchingOlder, loading => {
+		const rows = rowsInScope.value;
+		if (loading) {
+			cursor = rows.at(-1)?.id;
+			return;
+		}
+		const last = rows.findIndex(note => note.id === cursor);
+		cursor = undefined;
+		if (last >= 0 && !paginator.fetchOlderFailed.value) featureMember(rows.slice(last + 1));
 	});
 }
-// On preference changes stop promoting until the next refresh.
-useGlobalEvent('communityTopicPreferencesChanged', () => { featuredMember.value = undefined; });
-const visibleNotes = computed(() => plazaOrder(rowsInScope.value, featuredMember.value?.id, featuredMember.value?.anchor));
-const briefs = computed(() => newsBriefs(plaza || (communityFeed && props.src === 'home') ? visibleNotes.value : []));
+useGlobalEvent('communityTopicPreferencesChanged', () => { featuredMembers.value = new Map(); });
+const visibleNotes = computed(() => {
+	let notes = rowsInScope.value;
+	for (const [anchor, pick] of featuredMembers.value) notes = plazaOrder(notes, pick.id, anchor, pick.size);
+	return notes;
+});
 const suggestAt = computed(() => props.src === 'local' && props.homeCard && !props.visitorPreview ? plazaBreak(rowsInScope.value) : -1);
-const breakIndex = computed(() => visibleNotes.value !== rowsInScope.value
-	? visibleNotes.value.findIndex(note => note.id === featuredMember.value?.id)
-	: Math.max(0, suggestAt.value));
+const breakIndex = computed(() => {
+	const first = rowsInScope.value[0];
+	const pick = first && featuredMembers.value.get(first.id)?.id;
+	if (pick && visibleNotes.value[1]?.id === pick) return 1;
+	return props.discussionLinks?.size ? Math.max(0, suggestAt.value) : suggestAt.value;
+});
+const groupedNews = computed(() => newsRows(plaza ? visibleNotes.value : [], $i?.id, breakIndex.value, instance.ads.length > 0));
 // Bound automatic lookahead when the first page contains only excluded authors.
 let lookahead = 0;
 watch([visibleNotes, paginator.fetching, paginator.fetchingOlder, paginator.canFetchOlder], ([rows, loading, older, more]) => {
@@ -715,6 +738,19 @@ function loadOnAppear() {
 		border: 0;
 		border-radius: var(--MI-radius);
 		box-shadow: var(--home-shadow, 0 5px 20px color-mix(in srgb, var(--MI_THEME-fgOnWhite) 12%, transparent));
+	}
+
+	// Visually join siblings without replacing their individual scroll anchors.
+	> .note:has(+ .note[data-news-item]),
+	> .dayStart:has(+ .note[data-news-item]) > .note {
+		border-end-start-radius: 0;
+		border-end-end-radius: 0;
+	}
+
+	> :is(.note, .dayStart) + .note[data-news-item] {
+		margin-top: 0;
+		border-start-start-radius: 0;
+		border-start-end-radius: 0;
 	}
 
 	.date {

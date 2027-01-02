@@ -18,7 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span class="_nowrap">#{{ tag }}</span><i class="ti ti-chevron-right" aria-hidden="true"></i>
 		</MkA>
 	</section>
-	<section v-else-if="!embedded && !searching && trends.length" class="_panel" :class="$style.panel">
+	<section v-else-if="!embedded && !discovering && trends.length" class="_panel" :class="$style.panel">
 		<header>
 			<i class="ti ti-flame" aria-hidden="true"></i>
 			<strong>{{ i18n.ts._communityContent.trending }}</strong>
@@ -124,8 +124,13 @@ function nextBatch() {
 const router = useRouter();
 const searching = computed(() => router.currentRef.value.route.path === '/search');
 
-// Search owns its own trending list. Reuse the sidebar data on return.
-watch(() => !props.embedded && !searching.value, async (visible, _, onCleanup) => {
+const discovering = computed(() => {
+	const route = router.currentRef.value;
+	return searching.value || (route.route.path === '/explore' && route.props.get('initialTab') === 'topics');
+});
+
+// Search and Topics own their rankings. Reuse the sidebar data on return.
+watch(() => !props.embedded && !discovering.value, async (visible, _, onCleanup) => {
 	if (!visible || !$i || activity.value.length) return;
 	const controller = new AbortController();
 	const timeout = window.setTimeout(() => controller.abort(), 10000);
@@ -141,10 +146,6 @@ watch(() => !props.embedded && !searching.value, async (visible, _, onCleanup) =
 	}
 }, { immediate: true });
 
-const discovering = computed(() => {
-	const route = router.currentRef.value;
-	return searching.value || (route.route.path === '/explore' && route.props.get('initialTab') === 'topics');
-});
 const { topics, loading, failed, refresh } = useTopicSubscriptions();
 const visibleTopics = computed(() => topics.value.filter(tag => !matchesTopic(tag, hidden.value)));
 const interests = computed<string[]>(previous => {

@@ -70,7 +70,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkA v-if="work.tag" :to="'/works/' + work.id + '?section=discussion'" :aria-label="editionTitle(work) + ' · ' + i18n.ts._kuping.discussion" :class="$style.discuss">{{ i18n.ts._kuping.discussion }} <i class="ti ti-chevron-right" aria-hidden="true"></i></MkA>
 			</div>
 		</template>
-		<XTopicLink v-if="combined && section.key === 'works'" :tag="combined" :subscriptions="subscriptions"/>
+		<XTopicLink v-if="combined && section.key === 'works'" :tag="combined" :subscriptions="subscriptions" compact/>
 		<XInterestRooms v-if="section.key === (combined ? 'works' : 'topics')" :rooms="rooms"/>
 		<MkError v-if="!mixed && section.error" @retry="section.load"/>
 		<MkButton v-else-if="!mixed && section.more" rounded center :disabled="section.busy" @click="section.load">{{ section.key !== 'notes' ? i18n.ts.loadMore : labels.morePosts }}</MkButton>
@@ -79,6 +79,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import { provideRelatedDiscovery } from '@/composables/use-discovery-exposure.js';
 import XTopicLink from './topic-link.vue';
 import XInterestRooms from './interest-room-links.vue';
 import XDiscoveryCover from './discovery-cover.vue';
@@ -98,6 +99,7 @@ import { catalogueName } from '@/utility/interest-directory.js';
 import MkFollowButton from '@/components/MkFollowButton.vue';
 import { useTopicSubscriptions } from '@/composables/use-topic-subscriptions.js';
 import { useInterestRooms } from '@/composables/use-interest-rooms.js';
+import { searchHighlights } from '@/utility/discussion-picks.js';
 import { searchTerms } from '@/utility/search-session.js';
 import { seriesRoomTopic, topicNames, topicQuery, topicPath } from '@/utility/community-topics.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -108,6 +110,7 @@ import { i18n } from '@/i18n.js';
 
 // The parent keys each search by term and tab so delayed responses stay in their original page.
 const communityHome = inject('communityHome', ref(false));
+provideRelatedDiscovery();
 const props = defineProps<{ constraints?: { userId?: string; rangeStartAt?: number; rangeEndAt?: number }; covers?: Map<string, TopicCover>; topicFeed?: boolean; topicTags?: string[]; query: string; tab: string; filter: SearchFilter; session?: string; tabs: { key: string; title: string }[] }>();
 const emit = defineEmits<{ select: [tab: string]; filter: [filter: SearchFilter] }>();
 const labels = i18n.ts._communitySearch;
@@ -178,7 +181,7 @@ const tags = section('topics', async (signal, offset) => {
 const notes = section<entities.Note>('notes', (signal, _, last) => {
 	const searchMode = mixed ? 'latest' : props.filter;
 	const params = {
-		limit, searchMode, untilId: last?.id,
+		limit: mixed && !explicitUser ? 8 : limit, searchMode, untilId: last?.id,
 		untilScore: searchMode === 'popular' ? last?.searchScore : undefined,
 	};
 	return explicitTopic && tag
@@ -186,17 +189,7 @@ const notes = section<entities.Note>('notes', (signal, _, last) => {
 		: misskeyApi('notes/search', {
 			query, ...params, ...(mixed ? {} : props.constraints), host: instance.noteSearchableScope === 'local' || instance.federation === 'none' ? '.' : undefined,
 		}, undefined, signal);
-}, page => {
-	// Keep every post in the full results. Use the spare third hit for a distinct preview.
-	const seen = new Set<string>();
-	return page.filter(note => {
-		if (!note.text || note.fileIds?.length || note.files?.length || note.poll || note.renoteId || note.replyId || note.cw != null) return true;
-		const key = JSON.stringify([note.userId, note.text.trim()]);
-		if (seen.has(key)) return false;
-		seen.add(key);
-		return true;
-	});
-});
+}, rows => searchHighlights(rows, explicitUser));
 const works = section('works', (signal, offset) => misskeyApi('works/search', { query: workQuery, limit, offset }, undefined, signal));
 const results = explicitUser ? [users, notes, tags, works] : explicitTopic ? [tags, works, notes, users] : [works, tags, users, notes];
 // Only combine a one-to-one result. A common title or a substring is not an edition identifier.
@@ -205,7 +198,10 @@ const combined = computed(() => mixed && tag && works.items.length === 1 && !wor
 const rooms = useInterestRooms(
 	() => (mixed || props.tab === 'topics') && !props.topicFeed && $i?.policies?.chatAvailability === 'available' ? tag : null,
 	roomsLoading,
-	() => tag && works.items.length === 1 && works.items[0].tag === tag ? seriesRoomTopic(tag, works.items[0]) : null,
+	() => {
+		if (tag && (props.tab === 'topics' || explicitTopic) && tags.items.includes(tag)) return undefined;
+		return tag && works.items.length === 1 && works.items[0].tag === tag ? seriesRoomTopic(tag, works.items[0]) : null;
+	},
 );
 const sections = computed(() => results.filter(s => s.key === 'topics' ? !combined.value && (s.items.length || rooms.value.length) : s.items.length));
 const failures = computed(() => results.filter(s => s.error));

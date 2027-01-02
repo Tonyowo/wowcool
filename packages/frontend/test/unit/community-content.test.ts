@@ -64,6 +64,7 @@ test('formats paired hashtags without changing body whitespace', () => {
 	expect(appendTopics('《原文》', '《迷宫饭》《夏目友人帐 第七季》 《迷宫饭》')).toBe('《原文》 #迷宫饭 #夏目友人帐第七季');
 	expect(appendTopics('原文', '《你好，世界》 #作品（第二季）')).toBe('原文 #你好世界 #作品(第二季)');
 	expect(appendTopics('你好', '读书')).toBe('你好 #读书');
+	expect(appendTopics('原文\nhttps://example.org/works/id-1', '动漫')).toBe('原文\nhttps://example.org/works/id-1\n#动漫');
 	expect(appendTopics('周末，返图 #漫展', '＃动漫＃，摄影、 #摄影 #漫展#；动画,动漫')).toBe('周末，返图 #漫展 #动漫 #摄影 #动画');
 	expect(appendTopics('玩过', 'STEINS;GATE')).toBe('玩过 #STEINS;GATE');
 	expect(appendTopics('你好', '  ')).toBe('你好');

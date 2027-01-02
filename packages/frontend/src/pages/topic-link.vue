@@ -5,14 +5,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div :class="$style.linked" :data-scroll-anchor="'topic-' + tag">
-	<MkA :to="topicPath(target)" class="_link">
+	<MkA :to="topicPath(target)" class="_link" :aria-label="compact ? labels.topicTitle + ' #' + target : undefined">
 		<i class="ti ti-hash" aria-hidden="true"></i>
-		<span class="_nowrap" :title="target">{{ target }}</span>
+		<span v-if="!compact" class="_nowrap" :title="target">{{ target }}</span>
 		{{ i18n.ts._community.topicTitle }} <i class="ti ti-chevron-right" aria-hidden="true"></i>
 	</MkA>
 	<button v-if="$i && canonical" type="button" class="_button" :class="feed.pill" :aria-pressed="following" :disabled="saving || loading || failed" :aria-label="(following ? labels.stopFollowingTopic : labels.followTopic) + ' #' + target" @click="toggle(target)">
 		<i class="ti" :class="following ? 'ti-check' : 'ti-plus'" aria-hidden="true"></i>
-		{{ following ? labels.followingTopic : labels.followTopic }}
+		{{ following ? labels.followingTopic : compact || discussion ? labels.subscriptions : labels.followTopic }}
 	</button>
 </div>
 <div v-if="failed" role="alert">
@@ -29,7 +29,7 @@ import { topicName, topicPath } from '@/utility/community-topics.js';
 import { i18n } from '@/i18n.js';
 import { $i } from '@/i.js';
 
-const props = defineProps<{ tag: string; discussion?: boolean; subscriptions?: ReturnType<typeof useTopicSubscriptions> }>();
+const props = defineProps<{ tag: string; compact?: boolean; discussion?: boolean; subscriptions?: ReturnType<typeof useTopicSubscriptions> }>();
 const { topics, failed, saving, loading, refresh, toggle } = props.subscriptions ?? useTopicSubscriptions();
 // Search results already use the canonical tag. Work records can retain a
 // merged alias. Never write a second subscription while that lookup is pending.

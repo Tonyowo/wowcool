@@ -4,11 +4,14 @@
  */
 
 import { extract, parse } from 'mfm-js';
+import { parseEpisode } from './watchlist.js';
 import { editionTitle } from './work-path.js';
 
 type Post = {
 	id: string; userId: string; tags?: string[]; text?: string | null; fileIds?: string[]; repliesCount?: number;
 	replyId?: string | null; renoteId?: string | null; hasReplyVisibleContent?: boolean;
+	visibility?: string; privateAudience?: unknown; isHidden?: boolean; deletedAt?: string | null;
+	files?: readonly { isSensitive?: boolean }[];
 	cw?: string | null; poll?: unknown; channelId?: string | null;
 	user?: { host?: string | null; username?: string; isBot?: boolean; verification?: { kind: string } | null };
 };
@@ -139,6 +142,52 @@ function newsDesk(post: Post) {
 	return !!user?.username && user.host === null && isEditorial({ ...user, username: user.username, host: user.host });
 }
 
+// A discovery preview is not a timeline. Give one nearby public original a
+// chance to lead a run of news, without overriding an explicit preference.
+function memberOriginal(post: Post) {
+	if (post.user?.host !== null || post.user.isBot || post.user.verification?.kind === 'official' ||
+		post.visibility !== 'public' || post.replyId || post.renoteId || post.channelId || post.privateAudience ||
+		post.hasReplyVisibleContent || post.cw != null || post.deletedAt || post.isHidden || post.tags?.some(tag => parseEpisode(tag)) || post.files?.some(file => file.isSensitive)) return false;
+	const body = (post.text ?? '').replace(/(?:https?:\/\/|[#@＃])\S+|\s/giu, '');
+	return !!post.fileIds?.length || (body.length >= 8 && new Set(body).size >= 6);
+}
+
+export function leadWithDiscussion<T extends Post>(posts: T[], interests: readonly string[] = []) {
+	if (!posts.length || !newsDesk(posts[0])) return posts;
+	const preferred = new Set(interests.map(normalizeTag));
+	const match = (post: T) => post.tags?.some(tag => matchesTopic(tag, preferred));
+	const subscribed = match(posts[0]);
+	const index = posts.slice(1, 8).findIndex(post => memberOriginal(post) && (!subscribed || match(post)));
+	if (index < 0) return posts;
+	const result = posts.slice();
+	result.unshift(...result.splice(index + 1, 1));
+	return result;
+}
+
+// Mixed search offers two complementary previews. Keep chronology, filtering
+// and pagination in the full Posts tab independent of this selection.
+export function searchHighlights<T extends Post>(rows: T[], byAuthor = false) {
+	const seen = storyIndex([]);
+	const unique = rows.filter(post => {
+		if (post.fileIds?.length || post.files?.length || post.poll || post.renoteId || post.replyId || post.cw != null || post.hasReplyVisibleContent || !post.text) return true;
+		const identities = keys(post);
+		identities.push('exact:' + JSON.stringify([post.userId, post.text.trim()]));
+		if (identities.some(key => seen.has(key))) return false;
+		identities.forEach(key => seen.add(key));
+		return true;
+	});
+	return byAuthor ? unique : leadWithDiscussion(unique);
+}
+
+// Only skip previously displayed cards when there is a useful alternative.
+// Two new items fill the lead slots. Older reading history needs a full page.
+export function freshDiscovery<T extends Post>(rows: T[], preferences: Feedback, recent: Set<string>) {
+	const fresh = unreadRecommendations(rows, preferences);
+	if (fresh.length >= discoveryMinimum) return rows.filter(post => !preferences.viewed.has(post.id));
+	if (fresh.length < 2 || !recent.size) return rows;
+	return rows.filter(post => !recent.has(post.id));
+}
+
 // Keep the API's order within each group. Only promote alternatives when available.
 export function discussionPicks<T extends Post>(pool: readonly T[], { displayed = [], hidden = [], viewed, reduced, limit }: Options): T[] {
 	const excluded = new Set(hidden.map(normalizeTag));
@@ -194,32 +243,57 @@ export function editorialRun(notes: readonly TimelinePost[]) {
 	return notes.length >= 4 && notes.slice(0, 4).every(n => isEditorial(n.user) && !n.renoteId && !n.replyId);
 }
 
-// A prefix-only decision: fetching the next page must not shrink cards
-// above the reader. A reply, repost or member starts a new run.
-export function newsBriefs(notes: readonly (TimelinePost & { id: string; visibility: string; channelId?: string | null })[]) {
-	const ids = new Set<string>();
-	let run = 0;
-	for (const post of notes) {
-		if (post.visibility !== 'public' || post.channelId || post.renoteId || post.replyId || !isEditorial(post.user)) {
-			run = 0;
-		} else if (++run > 2) {
-			ids.add(post.id);
+type NewsPost = TimelinePost & Post & {
+	createdAt: string; visibility: string; privateAudience?: unknown; isHidden?: boolean;
+	deletedAt?: string | null; _shouldInsertAd_?: boolean;
+};
+
+// Keep a complete sentence, even on a narrow screen. Don't print markup as a title.
+export function newsTitle(text?: string | null) {
+	const first = text?.trim().split(/\r?\n/u, 1)[0].trim() ?? '';
+	if (first.length < 8 || /https?:\/\/|\$\[|[#＃@＠`]|:[\w+-]+:/iu.test(first)) return '';
+	const sentence = first.match(/^.{8,}?[。！](?![」』”》])/u)?.[0] ?? first;
+	return sentence.length <= 110 ? sentence : '';
+}
+
+// Keep one anchor per post. Appending an older page cannot change an existing
+// item's presentation. Keep short bursts together, never across a calendar day.
+export function newsRows(notes: readonly NewsPost[], viewer?: string, breakAfter = -1, hasAds = false) {
+	const rows = new Set<string>();
+	let lead: NewsPost | undefined;
+	let count = 0;
+	for (const [index, note] of notes.entries()) {
+		if (!isEditorial(note.user) || note.userId === viewer || note.visibility !== 'public' ||
+			note.channelId || note.renoteId || note.replyId || note.cw != null || note.hasReplyVisibleContent ||
+			note.privateAudience || note.isHidden || note.deletedAt || note.poll || note.fileIds?.length ||
+			note.repliesCount || (hasAds && note._shouldInsertAd_) || !newsTitle(note.text)) {
+			lead = undefined;
+			continue;
+		}
+		const elapsed = lead ? Date.parse(lead.createdAt) - Date.parse(note.createdAt) : NaN;
+		if (lead && count < 5 && index !== breakAfter + 1 &&
+			elapsed >= 0 && elapsed <= 120 * 60000 && new Date(lead.createdAt).toDateString() === new Date(note.createdAt).toDateString()) {
+			rows.add(note.id);
+			count++;
+		} else {
+			lead = note;
+			count = 1;
 		}
 	}
-	return ids;
+	return rows;
 }
 
 export const plazaPageSize = 20;
 
 // Only move a single already delivered post within its own date section.
 // Retain the original cursor, latest item, and relative order of every desk.
-export function plazaOrder<T extends TimelinePost & { id: string; createdAt: string }>(notes: T[], pick?: string, anchor = notes[0]?.id) {
+export function plazaOrder<T extends TimelinePost & { id: string; createdAt: string }>(notes: T[], pick?: string, anchor = notes[0]?.id, size = plazaPageSize) {
 	if (!pick || !anchor) return notes;
 	// Never split a batch of newer posts when the live queue is released.
 	const start = notes.findIndex(row => row.id === anchor);
 	if (start < 0 || !editorialRun(notes.slice(start, start + 4))) return notes;
 	const index = notes.findIndex(row => row.id === pick);
-	if (index < start + 4 || index >= start + plazaPageSize || new Date(notes[start].createdAt).toDateString() !== new Date(notes[index].createdAt).toDateString()) return notes;
+	if (index < start + 4 || index >= start + size || new Date(notes[start].createdAt).toDateString() !== new Date(notes[index].createdAt).toDateString()) return notes;
 	return [...notes.slice(0, start + 1), notes[index], ...notes.slice(start + 1, index), ...notes.slice(index + 1)];
 }
 

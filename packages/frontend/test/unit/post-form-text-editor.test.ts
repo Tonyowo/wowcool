@@ -204,7 +204,7 @@ describe('MkPostFormTextEditor', () => {
 		view.getByRole('textbox').focus();
 		const el = view.getByRole('textbox');
 		el.dispatchEvent(new CompositionEvent('compositionstart'));
-		const anchor = el.querySelector('[data-caret-anchor]')!.firstChild!;
+		const anchor = el.querySelector('[data-raw] + [data-caret-anchor]')!.firstChild!;
 		anchor.textContent += typed;
 		window.getSelection()!.collapse(anchor, 1 + typed.length);
 		panel!.toggleEmoji();
@@ -303,6 +303,22 @@ describe('MkPostFormTextEditor', () => {
 		assert.isTrue(backspace.defaultPrevented);
 		await nextTick();
 		assert.deepEqual(view.emitted()['update:modelValue'], [[prefix]]);
+	});
+
+	test.each([':miku:', '😀'])('backspacing the last character before %s leaves no phantom newline', async token => {
+		const { default: Editor } = await import('@/components/MkPostFormTextEditor.vue');
+		const view = render(Editor, { props: { modelValue: '好' + token } });
+		const editor = view.getByRole('textbox');
+		editor.focus();
+		window.getSelection()!.collapse(editor.firstChild, 1);
+		const backspace = new InputEvent('beforeinput', { inputType: 'deleteContentBackward', cancelable: true });
+		editor.dispatchEvent(backspace);
+		assert.isTrue(backspace.defaultPrevented);
+		await nextTick();
+		assert.deepEqual(view.emitted()['update:modelValue'], [[token]]);
+		assert.equal(window.getSelection()!.anchorNode, editor.firstChild!.firstChild);
+		editor.dispatchEvent(new InputEvent('beforeinput', { inputType: 'deleteContentForward', cancelable: true }));
+		assert.deepEqual(view.emitted()['update:modelValue'].at(-1), ['']);
 	});
 
 	test('removing the last character and newline joins the lines without a placeholder break', async () => {
@@ -511,19 +527,42 @@ describe('MkPostFormTextEditor', () => {
 		await nextTick();
 
 		const editor = view.getByRole('textbox') as HTMLDivElement;
-		assert.strictEqual(editor.childNodes.length, 2);
-		assert.instanceOf(editor.childNodes[1], HTMLSpanElement);
-		assert.strictEqual((editor.childNodes[1] as HTMLElement).dataset.caretAnchor, 'true');
-		assert.strictEqual(editor.childNodes[1].textContent, '\u200b');
+		const trailing = editor.querySelector('[data-raw] + [data-caret-anchor]')!;
+		assert.strictEqual(trailing.textContent, '\u200b');
 
 		assert.exists(editorRef.value);
 		editorRef.value!.setSelectionRange(':miku:'.length, ':miku:'.length);
 
 		const selection = window.getSelection();
 		assert.exists(selection);
+		assert.strictEqual(selection!.anchorNode, trailing.firstChild);
 		assert.instanceOf(selection!.anchorNode, Text);
 		assert.strictEqual(selection!.anchorNode?.textContent, '\u200b');
 		assert.strictEqual(selection!.anchorOffset, 1);
+	});
+
+	test.each(['😀', ':miku:'])('keeps a text caret before a leading %s without changing the message', async token => {
+		const { default: Editor } = await import('@/components/MkPostFormTextEditor.vue');
+		const editorRef = ref<InstanceType<typeof Editor> | null>(null);
+		const text = ref(token);
+		const view = render(defineComponent({
+			components: { Editor },
+			setup: () => ({ editorRef, text }),
+			template: '<Editor ref="editorRef" v-model="text" />',
+		}));
+		const editor = view.getByRole('textbox');
+		editor.focus();
+		editorRef.value!.setSelectionRange(token.length, token.length);
+		editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', cancelable: true }));
+		const start = editor.querySelector('[data-raw]')!.previousSibling!.firstChild!;
+		assert.instanceOf(start, Text);
+		assert.equal(window.getSelection()!.anchorNode, start);
+		assert.deepEqual(editorRef.value!.getSelectionRange(), { start: 0, end: 0 });
+		editor.dispatchEvent(new CompositionEvent('compositionstart'));
+		start.textContent += '你好';
+		window.getSelection()!.collapse(start, 3);
+		editor.dispatchEvent(new CompositionEvent('compositionend'));
+		assert.equal(text.value, '你好' + token);
 	});
 
 	test('renders unicode emoji as Fluent Emoji by default while keeping custom emoji images', async () => {
@@ -682,7 +721,7 @@ describe('MkPostFormTextEditor', () => {
 
 		assert.strictEqual(text.value, '😀8😀');
 		assert.strictEqual(editor.querySelectorAll('img').length, 2);
-		assert.strictEqual(editor.textContent, '\u200b8\u200b');
+		assert.strictEqual(editor.textContent, '\u200b\u200b8\u200b');
 	});
 
 	test('places the caret between rendered unicode emoji from pointer position', async () => {

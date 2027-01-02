@@ -76,9 +76,9 @@ import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { toast } from '@/os.js';
-import { suggestedTopics, topicBoards, topicNames, topicPath, topicQuery } from '@/utility/community-topics.js';
+import { singleDeskTopic, suggestedTopics, topicBoards, topicNames, topicPath, topicQuery } from '@/utility/community-topics.js';
 import { useEventVisibility } from '@/composables/use-event-visibility.js';
-import { discussionPicks, includeViewedCopies, rankInterests } from '@/utility/discussion-picks.js';
+import { discussionPicks, freshDiscovery, leadWithDiscussion, unreadRecommendations, includeViewedCopies, rankInterests } from '@/utility/discussion-picks.js';
 import { provideDiscovery, recentDiscovery } from '@/composables/use-discovery-exposure.js';
 import { recommendationReturnOrder } from '@/composables/use-reading-position.js';
 import { authorFilter } from '@/utility/author-filter.js';
@@ -157,7 +157,8 @@ useGlobalEvent('noteDeleted', id => {
 const suggestions = computed(() => {
 	const related = posts.value.filter(n => n.tags?.some(t => interests.value.includes(t))).flatMap(n => n.tags ?? []);
 	const adjacent = related.filter(tag => !interests.value.includes(tag));
-	return suggestedTopics([...adjacent, ...recent.value, ...interests.value], hidden.value, props.subscribed, hot.value);
+	const desks = boards.value.active.filter(row => singleDeskTopic(row) && !interests.value.includes(row.tag));
+	return suggestedTopics([...adjacent, ...recent.value, ...interests.value], hidden.value, props.subscribed, [...hot.value, ...desks]);
 });
 const count = ref(12);
 const pending = ref(true);
@@ -201,8 +202,11 @@ async function load() {
 		const skipped = new Set(feedback.map(rule => rule.post));
 		const reduced = new Set(feedback.flatMap(rule => rule.tag ? [rule.tag] : []));
 		const viewed = personal.value && $i ? viewedPosts($i.id) : new Set<string>();
-		if (personal.value && $i) for (const id of recentDiscovery()) viewed.add(id);
-		const mixed = topicMix(matches, trending, hidden.value).filter(post => !removed.has(post.id) && !post.deletedAt && !skipped.has(post.id) && allowed(post) && !authorFilter.excludes(post.userId));
+		const session = personal.value && $i ? recentDiscovery() : new Set<string>();
+		for (const id of session) viewed.add(id);
+		const pool = topicMix(matches, trending, hidden.value).filter(post => !removed.has(post.id) && !post.deletedAt && allowed(post) && !authorFilter.excludes(post.userId));
+		const ignored = includeViewedCopies(pool, skipped);
+		const mixed = pool.filter(post => !ignored.has(post.id));
 		const rankedPosts = personal.value && $i
 			? rankInterests(mixed.filter(post => post.userId !== $i?.id), props.preferred, interests.value)
 			: mixed;
@@ -210,11 +214,15 @@ async function load() {
 		const order = new Map(restore.map((id, index) => [id, index]));
 		const byAnchor = (a: entities.Note, b: entities.Note) => (order.get(a.id) ?? order.size) - (order.get(b.id) ?? order.size);
 		if (order.size) rankedPosts.sort(byAnchor);
-		const next = discussionPicks(rankedPosts, {
-			limit: mixed.length, hidden: hidden.value, viewed: includeViewedCopies(rankedPosts, viewed), reduced,
-		});
-		if (order.size) next.sort(byAnchor);
-		candidates.value = next;
+		const preferences = { hidden: hidden.value, viewed: includeViewedCopies(rankedPosts, viewed), reduced };
+		const next = discussionPicks(rankedPosts, { limit: mixed.length, ...preferences });
+		if (order.size) {
+			candidates.value = next.sort(byAnchor);
+		} else {
+			const rows = freshDiscovery(next, preferences, includeViewedCopies(rankedPosts, session));
+			const fresh = unreadRecommendations(rows, preferences);
+			candidates.value = [...leadWithDiscussion(fresh, interests.value), ...rows.slice(fresh.length)];
+		}
 		count.value = restore.length ? Math.max(count.value, restore.length) : 12;
 	} catch {
 		if (controller === request) failed.value = true;

@@ -97,6 +97,15 @@ html {
 
 	&:lang(zh) {
 		font-family: system-ui, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+
+		// Use one set of font metrics for Han characters, @handles and the native caret.
+		&:not(.useSystemFont) {
+			--MI-inputFont: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+		}
+
+		&:lang(zh-TW):not(.useSystemFont) {
+			--MI-inputFont: "PingFang TC", "Microsoft JhengHei", "Noto Sans CJK TC", system-ui, sans-serif;
+		}
 	}
 
 	&.useSystemFont {

@@ -9,6 +9,7 @@ import { inject, ref, reactive, computed, watch, onScopeDispose } from 'vue';
 import * as mfm from 'mfm-js';
 import * as Misskey from 'misskey-js';
 import { isLink } from '@@/js/is-link.js';
+import { isEditorial } from '@/utility/discussion-picks.js';
 import { shouldCollapsed } from '@@/js/collapsed.js';
 import { host } from '@@/js/config.js';
 import type { Ref } from 'vue';
@@ -46,6 +47,7 @@ import { isLikeReaction, countLikes, getEmojiReactions } from '@/utility/like-re
 import { notePage } from '@@/js/note.js';
 
 export interface UseNoteProps {
+	plaza?: boolean;
 	compact?: boolean;
 	homeCard?: boolean;
 	workEssayFooter?: string;
@@ -217,7 +219,9 @@ export function useNote(
 	const editorialTopics = computed(() => content.value.topics);
 	// A dense paragraph can fill a phone screen well before the default 500 characters.
 	// MkNote measures these candidates and folds only overflowing text.
-	const isLong = computed(() => appearNote.cw == null && ((displayText.value?.length ?? 0) > 200 || shouldCollapsed(appearNote, [], false)));
+	const plazaNews = computed(() => props.plaza && !isRenote && editorial.value && !appearNote.channelId &&
+		!appearNote.privateAudience && !appearNote.hasReplyVisibleContent && isEditorial(appearNote.user));
+	const isLong = computed(() => appearNote.cw == null && (plazaNews.value || (displayText.value?.length ?? 0) > 200 || shouldCollapsed(appearNote, [], false)));
 	const collapsed = ref(appearNote.cw == null && isLong.value);
 	const canRenote = computed(() => !isDeleted.value && !archived.value && !appearNote.deletedAt && !appearNote.isHidden &&
 		(!isRenote || rawNote.renote?.id === appearNote.id) &&
@@ -585,7 +589,7 @@ export function useNote(
 		displayText,
 		parsed,
 		previews, previewReady, editorialTopics, editorialLinks,
-		isLong,
+		isLong, plazaNews,
 		showTicker,
 		canRenote,
 

@@ -80,7 +80,9 @@ export function appendTopics(text: string, input: string) {
 		return true;
 	});
 	if (!tags.length) return text;
-	return text + (/\S$/u.test(text) ? ' ' : '') + tags.map(tag => '#' + tag).join(' ');
+	// Keep a restored draft's standalone work URL eligible for card rendering.
+	const separator = /(?:^|\n)https?:\/\/[^/\s]+\/works\/[\w-]+$/u.test(text) ? '\n' : /\S$/u.test(text) ? ' ' : '';
+	return text + separator + tags.map(tag => '#' + tag).join(' ');
 }
 
 export function isTallImage({ width, height }: { width?: number | null; height?: number | null }) {

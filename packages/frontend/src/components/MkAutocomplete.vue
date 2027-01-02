@@ -183,6 +183,7 @@ type PropsType<T extends keyof CompleteInfo> = {
 	close: () => void;
 	x: number;
 	y: number;
+	caretHeight?: number;
 	chatRoomId?: string;
 	includeMentionAll?: boolean;
 };
@@ -230,18 +231,17 @@ function complete<T extends keyof CompleteInfo>(type: T, value: CompleteInfo[T][
 
 function setPosition() {
 	if (!rootEl.value) return;
-	if (props.x + rootEl.value.offsetWidth > window.innerWidth) {
-		rootEl.value.style.left = (window.innerWidth - rootEl.value.offsetWidth) + 'px';
-	} else {
-		rootEl.value.style.left = `${props.x}px`;
-	}
-	if (props.y + rootEl.value.offsetHeight > window.innerHeight) {
-		rootEl.value.style.top = (props.y - rootEl.value.offsetHeight) + 'px';
-		rootEl.value.style.marginTop = '0';
-	} else {
-		rootEl.value.style.top = props.y + 'px';
-		rootEl.value.style.marginTop = 'calc(1em + 8px)';
-	}
+	const viewport = window.visualViewport;
+	const top = viewport?.offsetTop ?? 0;
+	const bottom = top + (viewport?.height ?? window.innerHeight);
+	const below = props.y + (props.caretHeight ?? 20) + 4;
+	const above = props.y - 4;
+	const list = rootEl.value.firstElementChild;
+	const space = Math.max(0, Math.max(bottom - below, above - top));
+	if (list instanceof HTMLElement) list.style.maxHeight = `min(190px, ${space}px)`;
+	const { offsetHeight, offsetWidth } = rootEl.value;
+	rootEl.value.style.left = Math.max(0, Math.min(props.x, window.innerWidth - offsetWidth)) + 'px';
+	rootEl.value.style.top = (below + offsetHeight <= bottom ? below : Math.max(top, above - offsetHeight)) + 'px';
 }
 
 function exec() {
@@ -253,11 +253,13 @@ function exec() {
 	}
 	if (props.type === 'user') {
 		if (props.chatRoomId != null) {
+			const query = props.q;
 			misskeyApi('chat/rooms/mentionable-users' as never, {
 				roomId: props.chatRoomId,
 				query: props.q,
 				limit: 10,
 			} as never).then(searchedUsers => {
+				if (props.type !== 'user' || props.q !== query) return;
 				users.value = searchedUsers as Misskey.entities.User[];
 				fetching.value = false;
 			});
@@ -303,21 +305,26 @@ function exec() {
 			hashtags.value = $i ? recentTopics($i.id) : [];
 			fetching.value = false;
 		} else {
-			const cacheKey = `autocomplete:hashtag:${props.q}`;
+			const term = props.q;
+			const cacheKey = `autocomplete:hashtag:${term}`;
 			const cache = sessionStorage.getItem(cacheKey);
 			if (cache) {
-				const hashtags = JSON.parse(cache);
-				hashtags.value = hashtags;
+				hashtags.value = JSON.parse(cache);
 				fetching.value = false;
 			} else {
 				misskeyApi('hashtags/search', {
-					query: props.q,
+					query: term,
 					limit: 30,
 				}).then(searchedHashtags => {
+					if (props.type !== 'hashtag' || props.q !== term) return;
 					hashtags.value = searchedHashtags;
 					fetching.value = false;
 					// キャッシュ
 					sessionStorage.setItem(cacheKey, JSON.stringify(searchedHashtags));
+				}).catch(() => {
+					if (props.type !== 'hashtag' || props.q !== term) return;
+					hashtags.value = [];
+					fetching.value = false;
 				});
 			}
 		}
@@ -352,6 +359,13 @@ function onMousedown(event: MouseEvent) {
 	if (!elementContains(rootEl.value, event.target as Element) && (rootEl.value !== event.target)) props.close();
 }
 
+function onBeforeInput(event: InputEvent) {
+	// The editor can handle a deletion itself. No native input event will then
+	// refresh the saved replacement range before the next emoji.
+	if (event.isComposing) return;
+	if (event.defaultPrevented || event.inputType === 'insertLineBreak' || event.inputType === 'insertParagraph') props.close();
+}
+
 function onKeydown(event: KeyboardEvent) {
 	if (event.isComposing || event.keyCode === 229 || event.defaultPrevented) return;
 	const cancel = () => {
@@ -360,6 +374,13 @@ function onKeydown(event: KeyboardEvent) {
 	};
 
 	switch (event.key) {
+		case 'ArrowLeft':
+		case 'ArrowRight':
+		case 'Home':
+		case 'End':
+			props.close();
+			break;
+
 		case 'Enter':
 			if (select.value !== -1) {
 				cancel();
@@ -403,8 +424,10 @@ function onKeydown(event: KeyboardEvent) {
 			break;
 
 		default:
-			event.stopPropagation();
-			props.textarea.focus();
+			if (event.currentTarget instanceof HTMLLIElement) {
+				event.stopPropagation();
+				props.textarea.focus();
+			}
 	}
 }
 
@@ -446,7 +469,9 @@ onUpdated(() => {
 onMounted(() => {
 	setPosition();
 
-	props.textarea.addEventListener('keydown', onKeydown);
+	// The rich editor handles Enter itself, so dismiss stale results before it edits the line.
+	props.textarea.addEventListener('keydown', onKeydown, true);
+	props.textarea.addEventListener('beforeinput', onBeforeInput);
 
 	window.document.body.addEventListener('mousedown', onMousedown);
 
@@ -462,7 +487,8 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
-	props.textarea.removeEventListener('keydown', onKeydown);
+	props.textarea.removeEventListener('keydown', onKeydown, true);
+	props.textarea.removeEventListener('beforeinput', onBeforeInput);
 
 	window.document.body.removeEventListener('mousedown', onMousedown);
 });
@@ -472,13 +498,13 @@ onBeforeUnmount(() => {
 .root {
 	position: fixed;
 	max-width: 100%;
-	margin-top: calc(1em + 8px);
 	overflow: clip;
 	transition: top 0.1s ease, left 0.1s ease;
 }
 
 .list {
 	display: block;
+	box-sizing: border-box;
 	margin: 0;
 	padding: 4px 0;
 	max-height: 190px;

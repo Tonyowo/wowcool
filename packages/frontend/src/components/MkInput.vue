@@ -247,6 +247,19 @@ defineExpose({
 	}
 }
 
+.inputCore,
+.prefix,
+.suffix {
+	font: inherit;
+	font-family: var(--MI-inputFont, inherit);
+	font-weight: normal;
+	font-size: var(--MI-formFontSize, 1em);
+
+	@media (pointer: coarse) {
+		font-size: max(16px, var(--MI-formFontSize, 1em));
+	}
+}
+
 .inputCore {
 	appearance: none;
 	-webkit-appearance: none;
@@ -255,9 +268,6 @@ defineExpose({
 	width: 100%;
 	margin: 0;
 	padding: 0 12px;
-	font: inherit;
-	font-weight: normal;
-	font-size: var(--MI-formFontSize, 1em);
 	color: var(--MI_THEME-fg);
 	background: var(--MI-formFieldBg, var(--MI_THEME-panel));
 	border: solid 1px var(--MI-formBorder, var(--MI_THEME-inputBorder));
@@ -274,10 +284,6 @@ defineExpose({
 		opacity: 1;
 	}
 
-	@media (pointer: coarse) {
-		font-size: max(16px, 1em);
-	}
-
 	&:hover {
 		border-color: var(--MI_THEME-inputBorderHover) !important;
 	}
@@ -291,7 +297,6 @@ defineExpose({
 	z-index: 1;
 	top: 0;
 	padding: 0 12px;
-	font-size: 1em;
 	height: var(--MI-formHeight, v-bind("height + 'px'"));
 	min-width: 16px;
 	max-width: 150px;

@@ -11,10 +11,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkResult v-if="!visible.length" class="_panel" type="empty" emptyIcon="ti-sparkles" :text="i18n.ts.noNotes">
 			<MkA class="_link" to="/explore#topics">{{ i18n.ts._community.findTopics }}</MkA>
 		</MkResult>
-		<MkNote v-for="post in visible.slice(0, 2)" :key="post.id" :data-scroll-anchor="post.id" :note="post" :newsBrief="briefs.has(post.id)" class="_panel" :homeCard="homeCard" withHardMute/>
+		<MkNote v-for="post in visible.slice(0, 2)" :key="post.id" :data-scroll-anchor="post.id" :note="post" class="_panel" :homeCard="homeCard" withHardMute/>
 		<XArt :interests="interests" :notes="visible"/>
 		<slot/>
-		<MkNote v-for="post in visible.slice(2)" :key="post.id" :data-scroll-anchor="post.id" :note="post" :newsBrief="briefs.has(post.id)" class="_panel" :homeCard="homeCard" withHardMute/>
+		<MkNote v-for="post in visible.slice(2)" :key="post.id" :data-scroll-anchor="post.id" :note="post" class="_panel" :homeCard="homeCard" withHardMute/>
 	</template>
 </div>
 </template>
@@ -25,7 +25,7 @@ import { computed, inject, provide, onActivated, onDeactivated, onUnmounted, ref
 import type { entities } from 'misskey-js';
 import MkNote from '@/components/MkNote.vue';
 import { discussionPreferences } from '@/utility/discussion-selection.js';
-import { newsBriefs, discoveryMinimum, fillRecommendations, includeViewedCopies, matchesTopic, recommendationFeed, unreadRecommendations } from '@/utility/discussion-picks.js';
+import { discoveryMinimum, freshDiscovery, leadWithDiscussion, fillRecommendations, includeViewedCopies, matchesTopic, recommendationFeed, unreadRecommendations } from '@/utility/discussion-picks.js';
 import { useGlobalEvent } from '@/events.js';
 import { readProgress } from '@/utility/watchlist.js';
 import { watchlist } from '@/composables/use-watchlist.js';
@@ -53,7 +53,6 @@ const visible = computed(() => {
 	const skipped = new Set(feedback.items.value.map(item => item.post));
 	return posts.value.filter(post => !skipped.has(post.id) && allowed(post) && !authorFilter.excludes(post.userId));
 });
-const briefs = computed(() => newsBriefs(props.homeCard && $i ? visible.value : []));
 const labels = i18n.ts._communityGrowth;
 
 function skip(id: string, tag?: string) {
@@ -185,9 +184,12 @@ async function load(order: string[] = [], manual = false) {
 		if (request !== controller) return;
 		const { topics, matches } = subscriptions.status === 'fulfilled' && subscriptions.value ? subscriptions.value : { topics: [], matches: [] };
 		const history = personalize ? viewedPosts($i?.id) : new Set<string>();
-		if (personalize) for (const id of recentDiscovery()) history.add(id);
+		const session = personalize ? recentDiscovery() : new Set<string>();
+		for (const id of session) history.add(id);
 		feedback.refresh();
-		const skipped = new Set(feedback.items.value.map(item => item.post));
+		const ignored = new Set(feedback.items.value.map(item => item.post));
+		const pool = [...(chart.status === 'fulfilled' ? chart.value : []), ...(discussion.status === 'fulfilled' ? discussion.value : []), ...matches];
+		const skipped = includeViewedCopies(pool, ignored);
 		const reduced = new Set(feedback.items.value.flatMap(item => item.tag ? [item.tag] : []));
 		const eligible = (post: entities.Note) => !removed.has(post.id) && !skipped.has(post.id) && post.userId !== $i?.id && !post.deletedAt && allowed(post) && !authorFilter.excludes(post.userId);
 		const rank = new Map(order.map((id, index) => [id, index]));
@@ -212,11 +214,15 @@ async function load(order: string[] = [], manual = false) {
 			{ interests: topics, hidden, viewed, reduced, returnRank: rank },
 			subscribed,
 		);
-		const fresh = unreadRecommendations(next, { hidden, reduced, viewed });
+		const preferences = { hidden, reduced, viewed };
+		const fresh = unreadRecommendations(next, preferences);
+		if (!order.length && fresh.length) {
+			next = [...leadWithDiscussion(fresh, topics), ...next.slice(fresh.length)];
+		}
 		if ($i && fresh.length < discoveryMinimum) {
 			// Render the leading cards immediately. Only append below them.
 			if (!order.length && !posts.value.length && fresh.length) {
-				posts.value = fresh;
+				posts.value = next.slice(0, fresh.length);
 				interests.value = topics;
 			}
 			const rows = await optional(signal, async deadline => {
@@ -226,7 +232,10 @@ async function load(order: string[] = [], manual = false) {
 				return fetchTags(tags.slice(0, 16), 30, deadline);
 			});
 			if (request !== controller) return;
-			if (rows?.length) next = fillRecommendations(next, candidates(rows, viewed), { hidden, reduced, viewed });
+			if (rows?.length) {
+				const excluded = includeViewedCopies([...pool, ...rows], ignored);
+				next = fillRecommendations(next, candidates(rows.filter(row => !excluded.has(row.id)), viewed), preferences);
+			}
 		}
 		if (!next.length && (discussion.status === 'rejected' || chart.status === 'rejected')) {
 			failed();
@@ -235,9 +244,7 @@ async function load(order: string[] = [], manual = false) {
 		next = next.filter(eligible);
 		// Avoid replaying recently visible home cards on a fresh visit.
 		// Keep a sparse feed usable and never discard a return anchor.
-		if (!order.length && unreadRecommendations(next, { hidden, reduced, viewed }).length >= discoveryMinimum) {
-			next = next.filter(post => !viewed.has(post.id));
-		}
+		if (!order.length) next = freshDiscovery(next, preferences, includeViewedCopies(pool, session));
 		if (order.length) {
 			next.sort((a, b) => (rank.get(a.id) ?? order.length) - (rank.get(b.id) ?? order.length));
 		}

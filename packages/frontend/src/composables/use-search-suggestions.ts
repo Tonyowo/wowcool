@@ -7,15 +7,14 @@ import { computed, shallowRef, watch } from 'vue';
 import type { entities } from 'misskey-js';
 import { $i } from '@/i.js';
 import { instance } from '@/instance.js';
-import { miLocalStorage } from '@/local-storage.js';
+import { discussionPreferences } from '@/utility/discussion-preferences.js';
 import { usersSearchAvailable } from '@/utility/check-permissions.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { topicNames } from '@/utility/community-topics.js';
 import { searchTerms } from '@/utility/search-session.js';
 
 export function hiddenTopics() {
-	const hidden = $i && miLocalStorage.getItemAsJson(`topicPicks:${$i.id}`)?.hidden;
-	return Array.isArray(hidden) ? topicNames(hidden) : [];
+	return $i ? discussionPreferences().hidden : [];
 }
 
 export function useSearchSuggestions(input: () => string, scope: () => string, trends: () => string[]) {

@@ -265,7 +265,7 @@ describe('community home sidebar', () => {
 		expect(view.queryByText('Drawing')).toBeNull();
 		route.value = { route: { path: '/explore' }, props: new Map([['initialTab', 'topics']]) };
 		await nextTick();
-		expect(view.getByText('art')).toBeTruthy();
+		expect(view.queryByText('art')).toBeNull();
 		expect(view.queryByText(i18n.ts._community.myTopics)).toBeNull();
 		route.value = { route: { path: '/' }, props: new Map() };
 		await nextTick();
@@ -511,4 +511,56 @@ test('a series fallback uses a public named group once, and stops when membershi
 	globalEvents.emit('chatRoomUpdated', { roomId: parent.id, patch: { discoverability: 'private' } });
 	await nextTick();
 	expect(view.container.textContent).toBe('');
+});
+
+test('topic-only searches load the exact public season before suggesting its parent group', async () => {
+	const loading = ref(false);
+	const parent = room('《迷宫饭》同好群');
+	const other = room('《迷宫饭第一季》同好群');
+	const result = Promise.withResolvers<typeof parent[]>();
+	getUsers.mockResolvedValueOnce([]).mockResolvedValueOnce([{ tag: '迷宫饭第二季', title: '迷宫饭 第二季', category: 'anime' }])
+		.mockReturnValueOnce(result.promise);
+	const view = render({
+		setup: () => ({ rooms: useInterestRooms(() => '迷宫饭第二季', loading, () => undefined) }),
+		template: '<div v-for="r in rooms" :key="r.id">{{ r.name }}</div>',
+	});
+	await vi.waitFor(() => expect(getUsers).toHaveBeenCalledTimes(3));
+	expect(loading.value).toBe(true);
+	expect(getUsers.mock.calls[1].slice(0, 2)).toEqual(['works/search', { query: '迷宫饭第二季', limit: 2 }]);
+	result.resolve([parent, other]);
+	await view.findByText(parent.name);
+	expect(loading.value).toBe(false);
+	expect(view.queryByText(other.name)).toBeNull();
+});
+
+test('ambiguous season names never suggest a guessed family', async () => {
+	const name = '迷宫饭第二季';
+	const work = { tag: name, title: name, category: 'anime' };
+	const loading = ref(false);
+	getUsers.mockResolvedValueOnce([]).mockResolvedValueOnce([work, { ...work, category: 'game' }]);
+	render({
+		setup: () => ({ rooms: useInterestRooms(() => name, loading, () => undefined) }),
+		template: '<div v-for="r in rooms" :key="r.id">{{ r.name }}</div>',
+	});
+	await vi.waitFor(() => expect(getUsers).toHaveBeenCalledTimes(2));
+	await nextTick();
+	expect(loading.value).toBe(false);
+	expect(getUsers).toHaveBeenCalledTimes(2);
+});
+
+test('unreadable topic preferences do not break room discovery', async () => {
+	const key = 'topicPicks:viewer';
+	localStorage.setItem(key, '{');
+	try {
+		const exact = room('《迷宫饭第二季》交流群');
+		getUsers.mockResolvedValueOnce([exact]);
+		const view = render({
+			setup: () => ({ rooms: useInterestRooms(() => '迷宫饭第二季', undefined, () => undefined) }),
+			template: '<div v-for="r in rooms" :key="r.id">{{ r.name }}</div>',
+		});
+		await view.findByText(exact.name);
+		expect(getUsers).toHaveBeenCalledTimes(1);
+	} finally {
+		localStorage.removeItem(key);
+	}
 });

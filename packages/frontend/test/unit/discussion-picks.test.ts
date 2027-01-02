@@ -4,7 +4,7 @@
  */
 
 import { expect, test } from 'vitest';
-import { newsBriefs, plazaOrder, fillRecommendations, recommendationFeed, editorialRun, plazaBreak, includeViewedCopies, catchUp, discussionPicks, rankInterests } from '@/utility/discussion-picks.js';
+import { freshDiscovery, leadWithDiscussion, searchHighlights, newsTitle, newsRows, plazaOrder, fillRecommendations, recommendationFeed, editorialRun, plazaBreak, includeViewedCopies, catchUp, discussionPicks, rankInterests } from '@/utility/discussion-picks.js';
 
 const pool = ['film', 'film', 'anime', 'game'].map((tag, i) => ({ id: String(i), userId: String(i), tags: [tag] }));
 
@@ -255,14 +255,51 @@ test('a plaza break keeps first place, authors, episodes, cursor and date sectio
 	expect(plazaOrder([...news, ...news.slice(0, 4), second], second.id)[1]).toBe(news[1]);
 });
 
-test('briefs start with the third consecutive local public news original and never retroactively shrink earlier rows', () => {
-	const rows = ['anime', 'movie', 'game', 'game'].map((name, i) => deskPost(String(i), name));
-	expect([...newsBriefs(rows)]).toEqual(['2', '3']);
-	expect([...newsBriefs(rows.slice(0, 3))]).toEqual(['2']);
-	for (const change of [{ user: { ...rows[1].user, host: 'other.example' } }, { user: { username: 'game', host: null } },
-		{ visibility: 'followers' }, { replyId: 'reply' }, { renoteId: 'post' }, { channelId: 'room' }]) {
-		expect(newsBriefs([rows[0], { ...rows[1], ...change }, ...rows.slice(2)]).size).toBe(0);
+const article = (id: string, desk = 'game') => ({ ...deskPost(id, desk), text: '《星空》今日发布了新预告。下周上线。' });
+
+test('news entries retain the complete opening sentence, including the work name after a question', () => {
+	expect(newsTitle(article('1').text)).toBe('《星空》今日发布了新预告。');
+	expect(newsTitle('如果星星会说话，会发生什么？《星空》开播。\n#星空')).toBe('如果星星会说话，会发生什么？《星空》开播。');
+	expect(newsTitle('《今天也很可爱！》今日公映。下周上线。')).toBe('《今天也很可爱！》今日公映。');
+	for (const text of [null, '短讯', 'https://example.org', '$[x2 星星亮晶晶]', '一'.repeat(111), ':smile: 作品上线了']) {
+		expect(newsTitle(text)).toBe('');
 	}
+});
+
+test('a plaza card keeps up to four labelled links, without shrinking earlier posts on pagination', () => {
+	const rows = ['game', 'anime', 'movie', 'movie', 'game', 'game', 'game'].map((name, i) => article(String(i), name));
+	expect([...newsRows(rows)]).toEqual(['1', '2', '3', '4', '6']);
+	expect([...newsRows(rows.slice(0, 3))]).toEqual(['1', '2']);
+	expect([...newsRows(rows, undefined, 1)]).toEqual(['1', '3', '4', '5', '6']);
+	expect([...newsRows(rows, 'movie')]).toEqual(['1', '5', '6']);
+	const now = new Date(2027, 0, 2, 11).getTime();
+	const at = (minutes: number) => ({ ...article(String(minutes)), createdAt: new Date(now - minutes * 60000).toISOString() });
+	expect([...newsRows([at(0), at(120), at(121), at(119)])]).toEqual(['120']);
+	expect(newsRows([at(650), at(670)]).size).toBe(0);
+});
+
+test('members, protected posts, active conversations and ad slots break an editorial run', () => {
+	const a = article('a');
+	const b = article('b');
+	const c = article('c');
+	for (const change of [{ user: { ...b.user, host: 'other.example' } }, { user: { username: 'game', host: null } },
+		{ visibility: 'followers' }, { replyId: 'reply' }, { renoteId: 'post' }, { channelId: 'room' }, { cw: '' },
+		{ privateAudience: 'friends' }, { isHidden: true }, { hasReplyVisibleContent: true }, { deletedAt: 'now' },
+		{ fileIds: ['image'] }, { repliesCount: 1 }, { poll: {} }, { text: null }, { _shouldInsertAd_: true }]) {
+		expect(newsRows([a, { ...b, ...change }, c], undefined, -1, true).size).toBe(0);
+	}
+	expect(newsRows([a, { ...b, _shouldInsertAd_: true }]).has('b')).toBe(true);
+});
+
+test('featuring an original in the next page preserves the preceding page and every individual id', () => {
+	const page = Array.from({ length: 20 }, (_, i) => article(String(i)));
+	const member = deskPost('m', 'artist');
+	const next = [...page, ...Array.from({ length: 29 }, (_, i) => article('n' + i)), member];
+	expect(plazaOrder(next, member.id, 'n0')).toBe(next);
+	const displayed = plazaOrder(next, member.id, 'n0', 30);
+	expect(displayed.slice(0, 20)).toEqual(page);
+	expect(displayed[21]).toBe(member);
+	expect(new Set(displayed.map(post => post.id))).toEqual(new Set(next.map(post => post.id)));
 });
 
 test('a shared calendar preserves different works and editions while bare links and multi-source copies match', () => {
@@ -285,4 +322,47 @@ test('keeps new reports about a game even when both posts lead with the Steam st
 	const copy = { ...deskPost('copy', 'game'), text: '《踢罐子》发售 https://press.test/release?utm_source=feed' };
 	expect(discussionPicks([release, preview, copy], { limit: 3 })).toEqual([release, preview]);
 	expect(includeViewedCopies([release, preview, copy], new Set(['preview']))).toEqual(new Set(['preview']));
+});
+
+const animeReport = {
+	id: 'press', userId: 'desk', user: { username: 'anime', host: null, verification: { kind: 'official' } },
+	visibility: 'public', tags: ['动画'], text: '《迷宫饭》第二季公布新消息。 https://example.org/news/2',
+};
+const peerPost = {
+	id: 'original', userId: 'fan', user: { username: 'fan', host: null },
+	visibility: 'public', tags: ['游戏'], text: '有人也在试四角农场吗？想看看大家怎么分区。',
+};
+
+test('discovery opens with a nearby member but respects subscribed interests and leaves source order intact', () => {
+	const rows = [animeReport, peerPost];
+	expect(leadWithDiscussion(rows)).toEqual([peerPost, animeReport]);
+	expect(leadWithDiscussion(rows, ['动画'])).toEqual([animeReport, peerPost]);
+	expect(leadWithDiscussion([animeReport, { ...peerPost, tags: ['动画'] }], ['动画'])[0].id).toBe(peerPost.id);
+	expect(rows[0]).toBe(animeReport);
+	expect(leadWithDiscussion([animeReport, { ...peerPost, text: '', fileIds: ['art'] }])[0].id).toBe(peerPost.id);
+});
+
+test('never boosts private, gated, reposted, automated, or bare link results as original discussion', () => {
+	for (const patch of [
+		{ visibility: 'followers' }, { privateAudience: {} }, { isHidden: true }, { hasReplyVisibleContent: true },
+		{ replyId: 'reply' }, { renoteId: 'quote' }, { tags: ['动画_ep3'] }, { channelId: 'channel' }, { cw: '' }, { files: [{ isSensitive: true }] },
+		{ user: { ...peerPost.user, isBot: true } }, { user: { ...peerPost.user, host: 'remote.example' } },
+		{ text: 'https://example.org #游戏' },
+	]) expect(leadWithDiscussion([animeReport, { ...peerPost, ...patch }])[0]).toBe(animeReport);
+});
+
+test('mixed previews avoid repeated sources while retaining distinct seasons and separate member perspectives', () => {
+	const duplicate = { ...animeReport, id: 'again', text: animeReport.text + '?utm_source=test' };
+	const other = { ...animeReport, id: 'other', text: animeReport.text.replace('第二季', '第一季') };
+	expect(searchHighlights([animeReport, duplicate, other, peerPost])).toEqual([peerPost, animeReport, other]);
+});
+
+test('fresh discovery avoids recent copies while keeping sparse, reduced and all-read fallbacks usable', () => {
+	const rows = [peerPost, animeReport, { ...peerPost, id: 'recent' }];
+	const recent = new Set(['recent']);
+	const prefs = { hidden: [], viewed: recent, reduced: new Set<string>() };
+	expect(freshDiscovery(rows, prefs, recent)).toEqual(rows.slice(0, 2));
+	expect(freshDiscovery(rows, prefs, new Set())).toEqual(rows);
+	expect(freshDiscovery(rows, { ...prefs, reduced: new Set(['游戏']) }, recent)).toEqual(rows);
+	expect(freshDiscovery(rows, { ...prefs, viewed: new Set(rows.map(row => row.id)) }, recent)).toEqual(rows);
 });

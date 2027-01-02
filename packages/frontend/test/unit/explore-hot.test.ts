@@ -98,9 +98,10 @@ test('mixes both lists, deduplicates and prioritizes subscriptions over viewed p
 		.mockResolvedValueOnce([{ id: 'seen' }, { id: 'new' }, { id: 'music', tags: ['music'] }])
 		.mockResolvedValueOnce({ music: 'music' });
 	const view = show();
-	await view.findByText('seen');
-	expect(view.getAllByText('seen')).toHaveLength(1);
-	expect(view.container.textContent).toBe('musicnewseen');
+	await view.findByText('music');
+	await waitFor(() => expect(view.emitted().busy?.at(-1)).toEqual([false]));
+	expect(view.queryByText('seen')).toBeNull();
+	expect(view.container.textContent).toBe('musicnew');
 });
 
 test('a failed source does not drop the other one, refresh can recover', async () => {

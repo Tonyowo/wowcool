@@ -695,8 +695,9 @@ test.each([true, false])('work picker restores the insertion point after focus r
 	await events.closed();
 	expect(document.activeElement).toBe(view.editor);
 	await fireEvent.keyDown(view.editor, { key: 'Enter' });
-	const link = selected ? '\n[星海旅人](' + url + '/works/' + id + ')\n' : '';
-	expect(readDrafts()['note:me'].data.text).toBe('前文' + link + '\n后文');
+	const link = selected ? '\n' + url + '/works/' + id : '';
+	expect(readDrafts()['note:me'].data.text).toBe('前文\n后文' + link);
+	expect(view.editor.textContent).not.toContain('/works/');
 });
 
 test('work essays already link their subject and another season uses its own title and ID', async () => {
@@ -712,6 +713,7 @@ test('work essays already link their subject and another season uses its own tit
 	await events.selected({ id: first, title: '星海旅人', tag: '星海旅人' });
 	await events.selected({ id: second, title: '星海旅人', tag: '星海旅人2', mediaInfo: '季：2' });
 	const body = readDrafts()['note:me'].data.text;
-	expect(body).toContain('[星海旅人 · ' + i18n.tsx._kuping.mediaSeasonNumber({ n: 2 }) + '](' + url + '/works/' + second + ')');
+	expect(body).toContain('\n' + url + '/works/' + second + '\n');
+	expect(view.getByText('星海旅人 · ' + i18n.tsx._kuping.mediaSeasonNumber({ n: 2 }))).toBeTruthy();
 	expect(body.split(first)).toHaveLength(2);
 });

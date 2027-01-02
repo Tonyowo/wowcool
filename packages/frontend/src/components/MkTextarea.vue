@@ -178,6 +178,7 @@ onUnmounted(() => {
 	margin: 0;
 	padding: 12px;
 	font: inherit;
+	font-family: var(--MI-inputFont, inherit);
 	font-weight: normal;
 	font-size: var(--MI-formFontSize, 1em);
 	line-height: 1.55;

@@ -173,8 +173,12 @@ const searchFailed = ref(false);
 // Wait for the debounced query. The discovery board and the subscription feed never issue room searches.
 const resolvedTerm = ref<string | null>(null);
 const roomsLoading = ref(false);
-const groups = useInterestRooms(() => !props.discover && !props.subscriptions && $i?.policies?.chatAvailability === 'available' ? resolvedTerm.value : null, roomsLoading);
 const results = ref<string[]>([]);
+const groups = useInterestRooms(
+	() => !props.discover && !props.subscriptions && $i?.policies?.chatAvailability === 'available' ? resolvedTerm.value : null,
+	roomsLoading,
+	() => resolvedTerm.value && results.value.includes(resolvedTerm.value) ? undefined : null,
+);
 const showTopicLink = computed(() => !!$i && !searching.value && !searchFailed.value && !roomsLoading.value && !results.value.length && !groups.value.length);
 const activity = ref<TopicActivity[]>([]);
 const workIndex = computed(() => {

@@ -527,10 +527,11 @@ function renderEditorContent(selection: SelectionRange | null = focused.value ? 
 	// A final newline alone has no visible caret position in contenteditable.
 	// Reuse the zero-length token anchor so serialization and offsets stay in sync.
 	if (renderedText.value.endsWith('\n')) fragment.append(createTokenCaretAnchorNode());
-	// Chromium cannot start an IME session against a non-editable token at line start.
+	// A block boundary before a non-editable token gives Chromium a full-line
+	// caret and no text range for the IME, including on the very first line.
 	for (const token of fragment.querySelectorAll('[data-raw]')) {
 		const previous = token.previousSibling;
-		if (previous?.textContent?.endsWith('\n')) token.before(createTokenCaretAnchorNode());
+		if (!previous || previous.textContent?.endsWith('\n')) token.before(createTokenCaretAnchorNode());
 	}
 
 	const scrollLeft = editorEl.value.scrollLeft;
@@ -945,6 +946,7 @@ function getAutocompleteTarget(): AutocompleteTarget {
 			return {
 				left: rect.left - editorRect.left + editorEl.value.scrollLeft,
 				top: rect.top - editorRect.top + editorEl.value.scrollTop,
+				height: rect.height,
 			};
 		},
 	};
@@ -1011,9 +1013,6 @@ function onBeforeInput(ev: InputEvent) {
 	const start = Math.min(selection.start, selection.end);
 	const end = Math.max(selection.start, selection.end);
 
-	// Native deletion can erase the zero-width caret anchor instead of its
-	// newline, then insert a placeholder BR. Delete the model range instead.
-	const multiline = renderedText.value.includes('\n');
 	switch (ev.inputType) {
 		case 'insertText':
 		case 'insertReplacementText':
@@ -1032,16 +1031,13 @@ function onBeforeInput(ev: InputEvent) {
 			return;
 
 		case 'deleteContentBackward':
-			if (multiline || (start !== end && rangeIntersectsToken(start, end)) || getTokenBefore(start) != null) {
-				ev.preventDefault();
-				deleteBackward({ skipNextInputNormalization: true });
-			}
-			return;
-
 		case 'deleteContentForward':
-			if (multiline || (start !== end && rangeIntersectsToken(start, end)) || getTokenAfter(end) != null) {
+			// Native deletion next to either side of a token can leave a placeholder
+			// BR behind when the last editable character on that side disappears.
+			if (renderedText.value.includes('\n') || getTokenBoundaries().some(token => token.start <= end && token.end >= start)) {
 				ev.preventDefault();
-				deleteForward({ skipNextInputNormalization: true });
+				const remove = ev.inputType === 'deleteContentBackward' ? deleteBackward : deleteForward;
+				remove({ skipNextInputNormalization: true });
 			}
 			return;
 
@@ -1154,6 +1150,7 @@ defineExpose({
 <style lang="scss" module>
 .editor {
 	display: block;
+	font-family: var(--MI-inputFont, inherit);
 	width: 100%;
 	white-space: pre-wrap;
 	overflow-wrap: break-word;

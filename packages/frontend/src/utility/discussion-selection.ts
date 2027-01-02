@@ -5,23 +5,15 @@
 
 import type { entities } from 'misskey-js';
 import { $i } from '@/i.js';
-import { miLocalStorage } from '@/local-storage.js';
+import { discussionPreferences } from './discussion-preferences.js';
 import { discussionPicks, includeViewedCopies } from '@/utility/discussion-picks.js';
 import { canRemember } from '@/utility/community-history.js';
-import { topicNames } from '@/utility/community-topics.js';
 import { authorFilter } from '@/utility/author-filter.js';
 import { parseEpisode } from '@/utility/watchlist.js';
 import { recommendationFeedback } from '@/utility/recommendation-feedback.js';
 import { useEventVisibility } from '@/composables/use-event-visibility.js';
 
-export function discussionPreferences() {
-	try {
-		const saved = miLocalStorage.getItemAsJson(`topicPicks:${$i?.id ?? 'guest'}`);
-		return { personalize: !!$i && saved?.personal !== false, hidden: Array.isArray(saved?.hidden) ? topicNames(saved.hidden) : [] };
-	} catch {
-		return { personalize: false, hidden: [] };
-	}
-}
+export { discussionPreferences };
 
 export function selectDiscussions(candidates: entities.Note[], list: entities.Note[], { personalize, hidden }: ReturnType<typeof discussionPreferences>, topics: readonly string[] | undefined, recent: ReadonlySet<string>) {
 	if (!$i || !candidates.length) return [];

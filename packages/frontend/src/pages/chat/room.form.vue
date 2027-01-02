@@ -623,9 +623,9 @@ defineExpose({
 	min-width: 0;
 	min-height: 44px;
 	max-height: min(140px, 32dvh);
-	padding: 10px 0;
+	padding: 10px 0 9px;
 	font-size: 16px;
-	line-height: 24px;
+	line-height: 25px;
 	background: transparent;
 	color: var(--MI_THEME-fg);
 	box-sizing: border-box;
@@ -693,7 +693,7 @@ defineExpose({
 }
 
 @container chat-pane (max-height: 510px) {
-	.editor { max-height: 20cqh; }
+	.editor { max-height: max(69px, 20cqh); }
 	.file img { width: 32px; height: 32px; }
 	.file, .reply { margin-bottom: 3px; }
 }
@@ -703,7 +703,6 @@ defineExpose({
 		padding-block: 4px max(4px, env(safe-area-inset-bottom, 0px));
 		padding-inline: max(10px, env(safe-area-inset-left, 0px)) max(10px, env(safe-area-inset-right, 0px));
 	}
-	.editor { max-height: 68px; }
 }
 
 @container chat-pane (max-height: 300px) and (min-width: 540px) {
