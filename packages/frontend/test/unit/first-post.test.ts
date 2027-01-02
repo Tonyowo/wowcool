@@ -665,6 +665,40 @@ test('topic editing can be closed from the toolbar, with deduplicated removable 
 	expect(toggle.getAttribute('aria-expanded')).toBe('false');
 });
 
+test('a topic added to the body hides the matching chip without losing the prior choice', async () => {
+	const view = await openForm({});
+	await typePost(view.editor, '看完了');
+	await fireEvent.click(view.getByRole('button', { name: i18n.ts._community.topic }));
+	const input = view.container.querySelector<HTMLInputElement>('input[list]')!;
+	await fireEvent.input(input, { target: { value: '影评' } });
+	await fireEvent.click(view.getByRole('button', { name: i18n.ts.done }));
+	const chip = () => view.queryByRole('button', { name: i18n.ts.remove + ' #影评' });
+	expect(chip()).toBeTruthy();
+	await typePost(view.editor, '看完了 #影评');
+	expect(chip()).toBeNull();
+	await typePost(view.editor, '看完了');
+	expect(chip()).toBeTruthy();
+});
+
+test.each([true, false])('work picker restores the insertion point after focus returns (selected %s)', async selected => {
+	const view = await openForm({});
+	await typePost(view.editor, '前文后文');
+	view.editor.focus();
+	window.getSelection()!.collapse(view.editor.firstChild, 2);
+	popup.mockReturnValueOnce({ dispose: vi.fn() });
+	await fireEvent.click(view.getByRole('button', { name: i18n.ts._communityLayout.workTool }));
+	const [, , events] = popup.mock.calls[0];
+	view.editor.blur();
+	const id = '00000000-1234-5678-9000-000000000002';
+	if (selected) await events.selected({ id, title: '星海旅人', tag: '星海旅人' });
+	window.getSelection()!.collapse(view.editor, 0);
+	await events.closed();
+	expect(document.activeElement).toBe(view.editor);
+	await fireEvent.keyDown(view.editor, { key: 'Enter' });
+	const link = selected ? '\n[星海旅人](' + url + '/works/' + id + ')\n' : '';
+	expect(readDrafts()['note:me'].data.text).toBe('前文' + link + '\n后文');
+});
+
 test('work essays already link their subject and another season uses its own title and ID', async () => {
 	const first = '00000000-1234-5678-9000-000000000001';
 	const second = '00000000-1234-5678-9000-000000000002';

@@ -219,7 +219,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</footer>
 		</article>
-		<p v-if="hasCw && !showContent && appearNote.tags?.some(tag => parseEpisode(tag))" class="_margin">{{ i18n.ts._communityEvent.episodeGuard }}</p>
+		<p v-if="episodeCollapsed" class="_margin">{{ i18n.ts._communityEvent.episodeGuard }}</p>
 		<template v-else>
 			<div ref="interactionBar" :class="[$style.tabs, { [$style.single]: commentsOnly }]">
 				<strong v-if="commentsOnly" :class="$style.tab">
@@ -239,7 +239,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</template>
 				</button>
 				<div v-if="tab === 'replies' && showFilters" :class="$style.commentFilters">
-					<label :class="$style.sort">
+					<label v-if="commentCount > 1 || commentOrder !== 'newest' || authorOnly" :class="$style.sort">
 						<select v-model="commentOrder" :aria-label="i18n.ts.sort" @keydown.stop>
 							<option v-for="order in commentOrders" :key="order" :value="order">{{ order === 'hot' ? i18n.ts._communityContent.hot : i18n.ts._community[order] }}</option>
 						</select>
@@ -251,32 +251,34 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div>
 				<div v-if="openedComments" v-show="tab === 'replies'">
 					<small v-if="commentOrder === 'hot'" :class="$style.hotHint">{{ i18n.ts._communityContent.hotHint }}</small>
-					<section v-if="commentId && !authorOnly" ref="targetEl" :class="$style.located" :aria-label="i18n.ts._communityContent.locatedReply">
+					<section v-if="commentId" v-show="!authorOnly" ref="targetEl" :class="$style.located" :aria-label="i18n.ts._communityContent.locatedReply">
 						<div :class="$style.context">
 							<strong>{{ i18n.ts._communityContent.locatedReply }}</strong>
 							<MkA v-if="located" class="_link" :to="resumeReplyId ? '/notes/' + resumeReplyId : notePage(located)">{{ i18n.ts._communityContent.viewComment }}</MkA>
 						</div>
 						<MkError v-if="targetError" @retry="loadTarget()"/>
 						<MkLoading v-else-if="located === undefined"/>
-						<MkCommentThread v-else-if="located" :key="located.id + ':' + commentOrder" :note="located" :resumeReplyId="resumeReplyId" :postAuthorId="appearNote.userId" :popular="commentOrder === 'hot'" :oldestFirst="commentOrder === 'oldest'"/>
+						<MkCommentThread v-else-if="located" :key="located.id + ':' + commentOrder" :inactive="authorOnly" :note="located" :resumeReplyId="resumeReplyId" :postAuthorId="appearNote.userId" :popular="commentOrder === 'hot'" :oldestFirst="commentOrder === 'oldest'"/>
 						<div v-else :class="$style.context">{{ i18n.ts._communityContent.replyMissing }}</div>
 					</section>
 					<MkCommentThread v-if="authorOnly" :key="commentOrder" :excludedId="located === null ? commentId : undefined" :resumeReplyId="resumeReplyId" :popular="commentOrder === 'hot'" :note="appearNote" :postAuthorId="appearNote.userId" :oldestFirst="commentOrder === 'oldest'" authorOnly/>
-					<MkPagination v-else-if="loadComments" :key="commentOrder" :paginator="repliesPaginator" :forceDisableInfiniteScroll="true">
-						<template #empty>
-							<MkCommentThread v-if="pinnedReply && pinnedReply.id !== commentId" :key="pinnedReply.id" :note="pinnedReply" :postAuthorId="appearNote.userId" :popular="commentOrder === 'hot'" :oldestFirst="commentOrder === 'oldest'"/>
-							<span v-else-if="commentId" hidden></span>
-							<div v-else-if="archived" :class="$style.deleted">{{ i18n.ts._communityViewing.archivedEmpty }}</div>
-							<div v-else :class="$style.startDiscussion">
-								<span :class="$style.emptyDiscussion" role="status">{{ i18n.ts._communityContent.firstComment }}</span>
-								<XNewsTopic v-if="standalone && relatedTopic && !inlineTopic" :key="relatedTopic" :tag="relatedTopic"/>
-								<MkA v-else-if="!standalone && relatedTopic" class="_link" :to="topicPath(relatedTopic)">#{{ relatedTopic }} · {{ i18n.ts._communityContent.discussion }}</MkA>
-							</div>
-						</template>
-						<template #default="{ items }">
-							<MkCommentThread v-for="(comment, index) in discussionComments(items, commentOrder === 'hot', pinnedReply, commentId)" :key="comment.id" :preview="index === 0 && !commentId" :popular="commentOrder === 'hot'" :note="comment" :postAuthorId="appearNote.userId" :oldestFirst="commentOrder === 'oldest'"/>
-						</template>
-					</MkPagination>
+					<div v-if="openedAll && loadComments" v-show="!authorOnly">
+						<MkPagination :key="commentOrder" :paginator="repliesPaginator" :forceDisableInfiniteScroll="true">
+							<template #empty>
+								<MkCommentThread v-if="pinnedReply && pinnedReply.id !== commentId" :key="pinnedReply.id" :inactive="authorOnly" :note="pinnedReply" :postAuthorId="appearNote.userId" :popular="commentOrder === 'hot'" :oldestFirst="commentOrder === 'oldest'"/>
+								<span v-else-if="commentId" hidden></span>
+								<div v-else-if="archived" :class="$style.deleted">{{ i18n.ts._communityViewing.archivedEmpty }}</div>
+								<div v-else :class="$style.startDiscussion">
+									<span :class="$style.emptyDiscussion" role="status">{{ i18n.ts._communityContent.firstComment }}</span>
+									<XNewsTopic v-if="standalone && relatedTopic && !inlineTopic" :key="relatedTopic" :tag="relatedTopic"/>
+									<MkA v-else-if="!standalone && relatedTopic" class="_link" :to="topicPath(relatedTopic)">#{{ relatedTopic }} · {{ i18n.ts._communityContent.discussion }}</MkA>
+								</div>
+							</template>
+							<template #default="{ items }">
+								<MkCommentThread v-for="(comment, index) in discussionComments(items, commentOrder === 'hot', pinnedReply, commentId)" :key="comment.id" :preview="index === 0 && !commentId" :popular="commentOrder === 'hot'" :inactive="authorOnly" :note="comment" :postAuthorId="appearNote.userId" :oldestFirst="commentOrder === 'oldest'"/>
+							</template>
+						</MkPagination>
+					</div>
 					<div v-if="!standalone && !archived" :class="$style.quickComment">
 						<button class="_button" aria-haspopup="dialog" @click="reply(undefined, $event.currentTarget)"><i class="ti ti-message-circle" aria-hidden="true"></i> {{ i18n.ts._community.writeComment }}</button>
 					</div>
@@ -284,14 +286,23 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div v-if="tab === 'renotes'" :class="$style.tab_renotes">
 					<MkPagination :paginator="renotesPaginator" :pullToRefresh="false" :forceDisableInfiniteScroll="true">
 						<template #default="{ items }">
-							<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(270px, 100%), 1fr)); grid-gap: 12px;">
-								<MkA v-for="item in items" :key="item.id" :to="userPage(item.user)">
-									<MkUserCardMini :user="item.user" :withChart="false">
-										<template #trailing>
-											<MkTime :class="$style.repostTime" :time="item.createdAt" mode="post"/>
-										</template>
-									</MkUserCardMini>
-								</MkA>
+							<div :class="$style.participants">
+								<div v-for="item in items" :key="item.id" :class="$style.repost">
+									<MkA :to="userPage(item.user)" :class="$style.repostAuthor">
+										<MkAvatar :user="item.user" :class="$style.repostAvatar" indicator/>
+										<div :class="$style.repostName">
+											<MkUserName :user="item.user" :interactiveBadge="false"/>
+											<MkAcct :user="item.user"/>
+										</div>
+									</MkA>
+									<div :class="$style.repostMeta">
+										<MkA v-if="!item.isHidden && !item.deletedAt && !Misskey.note.isPureRenote(item)" :class="$style.quoteLink" :to="notePage(item)">
+											{{ i18n.ts.quote }} <i class="ti ti-chevron-right" aria-hidden="true"></i>
+										</MkA>
+										<span v-else-if="!item.isHidden && !item.deletedAt">{{ i18n.ts._communityViewing.directRepost }}</span>
+										<MkTime :time="item.createdAt" mode="post"/>
+									</div>
+								</div>
 							</div>
 						</template>
 					</MkPagination>
@@ -299,17 +310,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div v-else-if="tab === 'reactions'" :class="$style.tab_reactions">
 					<div v-if="reactionTypes.length > 1" :class="$style.reactionTabs">
 						<button class="_button" :class="$style.reactionTab" :aria-pressed="reactionTabType === null" @click="reactionTabType = null">{{ i18n.ts.all }}</button>
-						<button v-for="reaction in reactionTypes" :key="reaction" :class="$style.reactionTab" :aria-pressed="reactionTabType === reaction" class="_button" @click="reactionTabType = reaction">
-							<MkReactionIcon :reaction="reaction"/>
+						<button v-for="reaction in reactionTypes" :key="reaction" :class="$style.reactionTab" :aria-pressed="reactionTabType === reaction" :aria-label="getEmojiNameFromReaction(reaction) + ' · ' + $appearNote.reactions[reaction]" class="_button" @click="reactionTabType = reaction">
+							<MkReactionIcon :reaction="reaction" :emojiUrl="$appearNote.reactionEmojis?.[getEmojiNameFromReaction(reaction)]"/>
 							<span style="margin-left: 4px;">{{ $appearNote.reactions[reaction] }}</span>
 						</button>
 					</div>
 					<MkPagination v-if="reactionTypes.length" :key="reactionTabType ?? 'all'" :paginator="reactionsPaginator" :pullToRefresh="false" :forceDisableInfiniteScroll="true">
 						<template #default="{ items }">
-							<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(270px, 100%), 1fr)); grid-gap: 12px;">
+							<div :class="$style.participants">
 								<MkA v-for="item in items" :key="item.id" :to="userPage(item.user)">
 									<MkUserCardMini :user="item.user" :withChart="false">
-										<template #trailing><MkReactionIcon :reaction="item.type"/></template>
+										<template #trailing><MkReactionIcon :reaction="item.type" :emojiUrl="$appearNote.reactionEmojis?.[getEmojiNameFromReaction(item.type)]"/></template>
 									</MkUserCardMini>
 								</MkA>
 							</div>
@@ -338,6 +349,7 @@ import { useEpisodeWarning } from '@/composables/use-watchlist.js';
 import { inject, provide, ref, shallowRef, useTemplateRef, markRaw, computed, watch, onActivated, onDeactivated, onBeforeUnmount } from 'vue';
 import * as Misskey from 'misskey-js';
 import * as os from '@/os.js';
+import { normalizeReaction, noteEvents } from '@/composables/use-note-capture.js';
 import { useNote } from '@/composables/use-note.js';
 import { prefer } from '@/preferences.js';
 import { useStream } from '@/stream.js';
@@ -350,6 +362,7 @@ import { audienceLabel, audienceIcon } from '@/utility/audience-label.js';
 import { i18n } from '@/i18n.js';
 import { parseEpisode } from '@/utility/watchlist.js';
 import { userPage } from '@@/js/user.js';
+import { getEmojiNameFromReaction } from '@@/js/emoji-name.js';
 import { notePage } from '@@/js/note.js';
 import { Paginator } from '@/utility/paginator.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -453,6 +466,7 @@ const visible = computed(() => !hidden.value && !muted.value && !hideByPlugin &&
 
 const episodeWarning = useEpisodeWarning(() => appearNote.tags, showContent);
 const hasCw = computed(() => episodeWarning.value || appearNote.cw != null);
+const episodeCollapsed = computed(() => hasCw.value && !showContent.value && appearNote.tags?.some(tag => parseEpisode(tag)));
 const publicNews = computed(() => $i && !archived.value && visible.value && !appearNote.user.host && appearNote.user.verification?.kind === 'official' &&
 	appearNote.visibility === 'public' && !appearNote.replyId && !appearNote.renoteId && !appearNote.channelId &&
 	!appearNote.hasReplyVisibleContent && !hasCw.value && !appearNote.tags?.some(tag => /_ep\d+$/iu.test(tag)));
@@ -531,13 +545,14 @@ function prepareDiscussionRefresh() {
 	const version = countVersion;
 	return (updated: Misskey.entities.Note) => {
 		if (!likePending.value) apply(updated);
+		if (openRoster.value) rosterRevision.value++;
 		void loadPin();
 		if (version !== countVersion) return;
 		countVersion++;
 		// An edit or a replacement can leave the total unchanged. Recheck the
 		// loaded window in place, within the replies endpoint's 100 item limit.
 		const replies = repliesPaginator.value;
-		if (openedComments.value && loadComments.value && !authorOnly.value &&
+		if (openedComments.value && openedAll.value && loadComments.value &&
 			(updated.repliesCount > 0 || replies.items.value.length || replies.error.value)) {
 			if (replies.items.value.length <= 100) {
 				void replies.init({ keepUntilSuccess: true, preservePages: true });
@@ -561,6 +576,7 @@ async function refreshCounts() {
 	repostCount.value = updated.renoteCount;
 }
 
+let inactive = false;
 const tab = ref(props.resumeReplyId ? 'replies' : props.initialTab);
 // Keep expanded threads mounted across the three tabs, but don't fetch them
 // when opening a direct link to a list of reactions or reposts.
@@ -592,12 +608,69 @@ const reactionsPaginator = computed(() => markRaw(new Paginator('notes/reactions
 	params: { noteId: appearNote.id, type: reactionTabType.value },
 })));
 
-// A filter change or the first reaction mounts a new list. Refresh an existing
-// list only for our own change. Paginator drops any older in-flight response.
-watch([() => $appearNote.myReaction, reactionTabType, () => tab.value === 'reactions' && reactionTypes.value.length > 0],
-	([current, filter, showing], [previous, oldFilter, wasShowing]) => {
-		if (showing && wasShowing && current !== previous && filter === oldFilter) void reactionsPaginator.value.reload();
+// A new tab or filter already fetches its own first page. Coalesce remote
+// reactions while the same roster is visible, without dropping loaded pages.
+const openRoster = computed(() => visible.value && !episodeCollapsed.value && tab.value === 'reactions' && reactionTypes.value.length ? reactionsPaginator.value : null);
+const rosterRevision = ref(0);
+watch(openRoster, (page, _, cleanup) => {
+	if (!page) return;
+	let pending: number | undefined;
+	let ownChange = false;
+	const due = ref(false);
+	const refresh = () => {
+		window.clearTimeout(pending);
+		pending = undefined;
+		due.value = false;
+		if (inactive || window.document.hidden) return;
+		// The API accepts at most 100. Keep a deep list on incoming events,
+		// but rebase it on our own edit so a removed reaction cannot linger.
+		const withinLimit = page.items.value.length <= 100;
+		if (withinLimit || ownChange) void page.init({ keepUntilSuccess: true, preservePages: withinLimit });
+		else void page.fetchNewer();
+		ownChange = false;
+	};
+	// Newer pages alone cannot delete an old entry. A delayed undo must
+	// only remove the matching emoji, never its replacement.
+	type RosterChange = { userId: string; reaction: string; removing: boolean };
+	const changes: RosterChange[] = [];
+	const busy = computed(() => page.fetching.value || page.fetchingOlder.value || page.fetchingNewer.value);
+	const dropPrevious = ({ userId, reaction, removing }: RosterChange) => {
+		const row = page.items.value.find(item => item.user.id === userId);
+		if (row && (normalizeReaction(row.type) === normalizeReaction(reaction)) === removing) page.removeItem(row.id);
+	};
+	// An in-flight page can cross the API limit and contain stale rows.
+	// Reconcile after it lands, without disturbing its pagination cursor.
+	const reconcile = (event: RosterChange) => {
+		if (busy.value) changes.push(event);
+		else dropPrevious(event);
+	};
+	const onAdd = (event: { userId: string; reaction: string }) => reconcile({ ...event, removing: false });
+	const onRemove = (event: { userId: string; reaction: string }) => reconcile({ ...event, removing: true });
+	noteEvents.on(`reacted:${appearNote.id}`, onAdd);
+	noteEvents.on(`unreacted:${appearNote.id}`, onRemove);
+	const stop = watch([
+		() => $appearNote.myReaction,
+		() => reactionTabType.value ? $appearNote.reactions[reactionTabType.value] : JSON.stringify($appearNote.reactions),
+		rosterRevision,
+	], ([mine], [previous]) => {
+		ownChange ||= mine !== previous;
+		if (ownChange && !page.fetchingOlder.value) refresh();
+		else pending ??= window.setTimeout(() => { due.value = true; }, 300);
 	});
+	const stopWaiting = watch([due, busy], ([ready, loading]) => {
+		if (loading) return;
+		for (const change of changes) dropPrevious(change);
+		changes.length = 0;
+		if (ready) refresh();
+	});
+	cleanup(() => {
+		noteEvents.off(`reacted:${appearNote.id}`, onAdd);
+		noteEvents.off(`unreacted:${appearNote.id}`, onRemove);
+		stop();
+		stopWaiting();
+		window.clearTimeout(pending);
+	});
+}, { immediate: true });
 
 const interactionBar = useTemplateRef('interactionBar');
 const loadComments = ref(!props.visitorPage || !!props.commentId || !!props.resumeReplyId || typeof IntersectionObserver === 'undefined');
@@ -617,6 +690,11 @@ const commentOrders = ['newest', 'hot', 'oldest'] as const;
 const commentOrder = ref<typeof commentOrders[number]>('newest');
 // In the author's view the thread is rooted at the post itself.
 const authorOnly = ref(!!props.resumeReplyId && !props.commentId);
+// Keep expanded replies and pagination when toggling the author filter.
+const openedAll = ref(!authorOnly.value);
+watch(authorOnly, only => {
+	if (!only) openedAll.value = true;
+});
 const showFilters = computed(() => commentCount.value > 1 || authorOnly.value || commentOrder.value !== 'newest' ||
 	(commentCount.value === 1 && ((located.value?.repliesCount ?? 0) > 0 || repliesPaginator.value.items.value.some(item => item.repliesCount > 0))));
 const targetEl = useTemplateRef('targetEl');
@@ -709,10 +787,9 @@ watch(() => props.commentId, id => {
 watch([targetEl, () => props.commentId], ([el]) => {
 	if (el?.isConnected) el.scrollIntoView({ block: 'nearest' });
 }, { flush: 'post' });
+
 // A reconnect can skip a deletion or a change in visibility. Only recheck
 // the pinned and selected replies. Do not reload the thread or move the reader's position.
-let inactive = false;
-
 function recheckTarget() {
 	if (inactive || window.document.hidden) return;
 	void loadPin();
@@ -766,7 +843,11 @@ const repliesPaginator = computed(() => markRaw(new Paginator('notes/replies', {
 useGlobalEvent('notePosted', note => {
 	if (note.replyId !== appearNote.id && note.renoteId !== appearNote.id) return;
 	void refreshCounts();
-	if (note.replyId === appearNote.id && !authorOnly.value && openedComments.value && loadComments.value) {
+	if (note.replyId === appearNote.id && $i && note.userId === $i.id && !inactive) {
+		tab.value = 'replies';
+		if (appearNote.userId !== $i.id) authorOnly.value = false;
+	}
+	if (note.replyId === appearNote.id && openedAll.value && openedComments.value && loadComments.value) {
 		const page = repliesPaginator.value;
 		// A different posting account may see private data the reader cannot.
 		// Only reuse our own receipt, preserving loaded pages and open threads.
@@ -1164,6 +1245,8 @@ const keymap = {
 	font-size: .9em;
 	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 
+	button:only-child { margin-inline-start: auto; }
+
 	button, select {
 		min-height: 44px;
 		padding-inline: 10px;
@@ -1248,19 +1331,77 @@ const keymap = {
 	font-weight: 600;
 }
 
-.tab_renotes {
+.tab_renotes, .tab_reactions {
 	padding: 16px;
 }
 
-.repostTime {
+.participants {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(270px, 100%), 1fr));
+	gap: 12px;
+}
+
+.repost, .repostAuthor {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-width: 0;
+}
+
+.repost {
+	padding: 12px 16px;
+	border-radius: var(--MI-controlRadius);
+	background: var(--MI_THEME-panel);
+}
+
+.repostAuthor {
+	flex: 1;
+	min-height: 44px;
+}
+
+.repostAvatar {
+	flex: none;
+	width: 34px;
+	height: 34px;
+}
+
+.repostName {
+	display: grid;
+	min-width: 0;
+	line-height: 1.4;
+
+	> * {
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+
+	> :first-child { font-weight: 600; }
+	> :last-child {
+		color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+		font-size: var(--MI-captionSize);
+	}
+}
+
+.repostMeta {
+	display: grid;
+	justify-items: end;
 	max-width: 45%;
 	text-align: end;
 	font-size: .88rem;
 	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
 }
 
-.tab_reactions {
-	padding: 16px;
+.quoteLink {
+	position: relative;
+	color: var(--MI_THEME-accent);
+	font-weight: 600;
+
+	&::after {
+		content: "";
+		position: absolute;
+		inset: -10px -8px -14px;
+	}
 }
 
 .reactionTabs {

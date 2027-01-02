@@ -117,12 +117,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<input ref="cwInputEl" v-model="cw" :class="$style.cw" :placeholder="cwInputPlaceholder" :aria-label="cwInputPlaceholder" :aria-invalid="cwTextLength > maxCwTextLength" required @keydown="onKeydown">
 			<div v-if="maxCwTextLength - cwTextLength < 20" :class="['_acrylic', $style.cwTextCount, { [$style.cwTextOver]: cwTextLength > maxCwTextLength }]">{{ maxCwTextLength - cwTextLength }}</div>
 		</div>
-		<div :class="[$style.textOuter, { [$style.withCw]: useCw, [$style.withGallery]: attachmentCount >= 4, [$style.fill]: dialogMode && !withHashtags && !poll && !attachmentCount }]">
+		<div :class="[$style.textOuter, { [$style.withCw]: useCw, [$style.withExtras]: attachmentCount > 0 || withHashtags, [$style.fill]: dialogMode && !withHashtags && !poll && !attachmentCount }]">
 			<div v-if="targetChannel" :class="$style.colorBar" :style="{ background: targetChannel.color }"></div>
 			<MkPostFormTextEditor ref="textEditorEl" v-model="text" :class="$style.text" :disabled="posting || posted" :readonly="restoringDraft || restoreFailed" :placeholder="placeholder" :aria-label="placeholder" :aria-invalid="textLength > maxTextLength" :aria-describedby="dialogMode || textLength ? textCountId : undefined" data-testid="post-form-text" @keydown="onKeydown" @paste="onPaste" @compositionupdate="onCompositionUpdate" @replyVisibleEdit="editReplyVisible"/>
 		</div>
-		<div v-if="dialogMode && withHashtags && !editingTopics && canShowChips" :class="$style.topicChips">
-			<button v-for="tag in selectedTopics" :key="tag" class="_button" :aria-label="i18n.ts.remove + ' #' + discussionLabel(tag)" @click="removeTopic(tag)"># {{ discussionLabel(tag) }} <i class="ti ti-x" aria-hidden="true"></i></button>
+		<div v-if="dialogMode && withHashtags && !editingTopics && canShowChips && visibleTopics.length" :class="$style.topicChips">
+			<button v-for="tag in visibleTopics" :key="tag" class="_button" :aria-label="i18n.ts.remove + ' #' + discussionLabel(tag)" @click="removeTopic(tag)">#{{ discussionLabel(tag) }} <i class="ti ti-x" aria-hidden="true"></i></button>
 		</div>
 		<div @focusout="onTopicBlur">
 			<div v-show="showTopicField" :class="{ [$style.topicEdit]: dialogMode }">
@@ -281,7 +281,7 @@ import * as os from '@/os.js';
 import { essayText, restoreEssay, withEssayFooter } from '@/utility/work-essay.js';
 import { editionTitle } from '@/pages/kuping-media.js';
 import { linkedWorkIds } from '@/utility/extract-url-from-mfm.js';
-import { appendTopics, postTextLength, recentTopics, splitTopics } from '@/utility/community-content.js';
+import { appendTopics, bodyTopicNames, postTextLength, recentTopics, splitTopics } from '@/utility/community-content.js';
 import { parseEpisode } from '@/utility/watchlist.js';
 import { discussionLabel, pastedNoteId } from '@/utility/discussion-post.js';
 import { topicName, topicNames, topicBoards } from '@/utility/community-topics.js';
@@ -661,15 +661,9 @@ const invalidTopics = computed(() => withHashtags.value && topicTokens.value.som
 const selectedTopics = computed(() => topicNames(topicTokens.value));
 const canShowChips = computed(() => selectedTopics.value.length > 0 && selectedTopics.value.length === topicTokens.value.length);
 const showTopicField = computed(() => withHashtags.value && (!props.dialogMode || editingTopics.value || !canShowChips.value));
-const usedTopics = computed(() => {
-	const used = new Set(selectedTopics.value);
-	if (draftText.value.includes('#')) {
-		for (const node of mfm.parse(draftText.value)) {
-			if (node.type === 'hashtag') used.add(node.props.hashtag.normalize('NFKC').toLowerCase());
-		}
-	}
-	return used;
-});
+const bodyTopics = computed(() => bodyTopicNames(draftText.value));
+const visibleTopics = computed(() => selectedTopics.value.filter(tag => !bodyTopics.value.has(tag)));
+const usedTopics = computed(() => new Set([...selectedTopics.value, ...bodyTopics.value]));
 const suggestions = computed(() => trends.value.filter(tag => !usedTopics.value.has(tag) && !parseEpisode(tag)).slice(0, 4));
 
 async function toggleTopics() {
@@ -1167,11 +1161,12 @@ function showOtherSettings() {
 		if (props.dialogMode && !retiredDestination.value && $i.policies.scheduledNoteLimit > 0) {
 			menuItems.push({ icon: 'ti ti-calendar-time', text: i18n.ts.schedulePost, action: schedule });
 		}
-		if (!props.dialogMode || canSaveAsServerDraft.value) menuItems.push({
+		if (!offline.value && (!props.dialogMode || canSaveAsServerDraft.value)) menuItems.push({
 			type: 'button',
 			text: i18n.ts._communityViewing.saveCloud,
 			icon: 'ti ti-cloud-upload',
 			action: async () => {
+				if (offline.value) return;
 				if (postAccount.value) return os.alert({ type: 'warning', text: labels.switchDraftAccount });
 				if (!canSaveAsServerDraft.value) {
 					return os.alert({
@@ -1190,7 +1185,7 @@ function showOtherSettings() {
 						],
 						default: 'upload',
 					});
-					if (choice.canceled || key !== draftKey.value || !canSaveAsServerDraft.value) return;
+					if (choice.canceled || offline.value || key !== draftKey.value || !canSaveAsServerDraft.value) return;
 					upload = choice.result === 'upload';
 				}
 				submitting.value = true;
@@ -1976,24 +1971,36 @@ function openReplyVisibleDialog(defaultValue: string): Promise<{ canceled: true 
 }
 
 function insertWork() {
-	if (!textEditorEl.value || submitting.value || posted.value || restoringDraft.value || restoreFailed.value) return;
-	const { end } = getTextSelectionRange();
+	if (!textEditorEl.value || toolsLocked.value) return;
+	let resume = getTextSelectionRange();
+	const { end } = resume;
 	const before = text.value;
+	let expected = before;
 	const linkedIds = linkedWorkIds(before + (props.workEssay?.footer ?? ''), url);
 	const { dispose } = os.popup(defineAsyncComponent(() => import('@/components/MkPostWorkPicker.vue')), { linkedIds }, {
-		selected: async work => {
-			if (before !== text.value || submitting.value || posted.value || linkedIds.includes(work.id)) return;
+		selected: work => {
+			if (before !== text.value || toolsLocked.value || linkedIds.includes(work.id)) return;
 			const link = url + '/works/' + work.id;
 			const tag = topicNames([work.tag])[0];
 			if (tag && !usedTopics.value.has(tag)) addTopic(tag);
 			const title = editionTitle(work).replace(/[\[\]\r\n]/g, '') || i18n.ts._kuping.name;
 			const insert = (end && before[end - 1] !== '\n' ? '\n' : '') + '[' + title + '](' + link + ')' + (before[end] === '\n' ? '' : '\n');
-			text.value = before.slice(0, end) + insert + before.slice(end);
-			await nextTick();
+			expected = before.slice(0, end) + insert + before.slice(end);
+			text.value = expected;
 			const caret = end + insert.length + (before[end] === '\n' ? 1 : 0);
-			textEditorEl.value?.setSelectionRange(caret, caret);
+			resume = { start: caret, end: caret };
 		},
-		closed: () => dispose(),
+		closed: async () => {
+			// The modal restores focus on close and can reset an earlier DOM selection.
+			dispose();
+			await nextTick();
+			const editor = textEditorEl.value;
+			const root = editor?.getRootEl();
+			if (!editor || !root?.isConnected || root.closest('[inert]') || toolsLocked.value || text.value !== expected) return;
+			editor.focus();
+			editor.setSelectionRange(resume.start, resume.end);
+			revealCaret();
+		},
 	});
 }
 
@@ -3016,7 +3023,7 @@ defineExpose({
 		flex-grow: 1;
 		.text { flex: 1 0 auto; }
 	}
-	.textOuter.withGallery .text { min-height: 72px; }
+	.textOuter.withExtras .text { min-height: 72px; }
 	.identity {
 		float: inline-start;
 		max-width: 47%;

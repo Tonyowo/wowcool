@@ -58,15 +58,20 @@ export function splitTopics(input: string) {
 		.split(/[\s,，、；]+/u).filter(Boolean);
 }
 
-export function appendTopics(text: string, input: string) {
-	if (!input.trim()) return text;
-	// Only deduplicate the appended tags. Never rewrite body text, URLs or code samples.
+export function bodyTopicNames(text: string) {
 	const used = new Set<string>();
 	if (text.includes('#')) {
 		for (const node of parse(text)) {
 			if (node.type === 'hashtag') used.add(node.props.hashtag.normalize('NFKC').toLowerCase());
 		}
 	}
+	return used;
+}
+
+export function appendTopics(text: string, input: string) {
+	if (!input.trim()) return text;
+	// Only deduplicate the appended tags. Never rewrite body text, URLs or code samples.
+	const used = bodyTopicNames(text);
 	const tags = splitTopics(input).map(tag => tag.replace(/^[#＃]/u, '').replace(/[#＃]$/u, '').normalize('NFKC')).filter(tag => {
 		const key = topicName(tag);
 		if (!key) return !!tag;

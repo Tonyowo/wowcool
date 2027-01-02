@@ -39,7 +39,7 @@ const pollingQueue = new Map<string, {
 }>();
 
 // Match the server's local emoji names and preserve variation selectors inside joined emoji.
-function normalizeReaction(name: string): string {
+export function normalizeReaction(name: string): string {
 	if (name.startsWith(':')) return name.replace(/^:([\w+-]+):$/, ':$1@.:');
 	return name.includes('\u200d') ? name : name.replace(/[\ufe0e\ufe0f]/g, '');
 }

@@ -431,9 +431,15 @@ describe('menu and uploader regressions', () => {
 			await fireEvent.click(view.getByRole('button', { name: i18n.ts.menu }));
 			const items = menu.mock.calls[0][0].map(entry => entry && 'text' in entry ? entry.text : null);
 			assert.notInclude(items, i18n.ts.preview);
-			assert.include(items, i18n.ts.attachCancel);
+			assert.notInclude(items, i18n.ts.attachCancel);
+			assert.notInclude(items, i18n.ts.deleteFile);
 			await fireEvent.click(view.getByRole('button', { name: i18n.ts.remove + ' ' + file.name }));
 			assert.deepEqual(view.emitted('detach'), [[file.id]]);
+			await view.rerender({ composer: false });
+			await fireEvent.click(view.getByRole('button', { name: i18n.ts.menu }));
+			const legacy = menu.mock.calls[1][0].map(entry => entry && 'text' in entry ? entry.text : null);
+			assert.include(legacy, i18n.ts.attachCancel);
+			assert.include(legacy, i18n.ts.deleteFile);
 		} finally {
 			menu.mockRestore();
 		}

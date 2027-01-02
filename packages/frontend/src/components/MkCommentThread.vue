@@ -70,7 +70,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script setup lang="ts">
-import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, useId, useTemplateRef, watch } from 'vue';
+import { computed, inject, provide, nextTick, onBeforeUnmount, onMounted, ref, useId, useTemplateRef, watch } from 'vue';
 import type { entities } from 'misskey-js';
 import { DI } from '@/di.js';
 import { discussionComments, otherComments } from '@/utility/community-content.js';
@@ -90,12 +90,17 @@ const props = defineProps<{
 	note: entities.Note;
 	postAuthorId?: string;
 	authorOnly?: boolean;
+	inactive?: boolean;
 	excludedId?: string;
 	preview?: boolean;
 	resumeReplyId?: string;
 	oldestFirst?: boolean;
 	popular?: boolean;
 }>();
+// The author filter keeps ordinary threads mounted. Pause their embedded
+// players just as when switching away from the discussion tab.
+const discussionActive = inject(DI.commentsActive, null);
+provide(DI.commentsActive, computed(() => !props.inactive && discussionActive?.value !== false));
 const thread = useTemplateRef('thread');
 const toggle = useTemplateRef('toggle');
 const replyList = useTemplateRef('replyList');

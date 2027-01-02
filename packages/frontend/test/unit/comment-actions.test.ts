@@ -9,6 +9,7 @@ import { nextTick, reactive, ref } from 'vue';
 import type { entities } from 'misskey-js';
 import { preferReactive, preferState } from '../setup.unit.js';
 import { note as fakeNote } from '../../.storybook/fakes.js';
+import { noteEvents } from '@/composables/use-note-capture.js';
 import { hotkeyDirective } from '@/directives/hotkey.js';
 import { conversationPath } from '@/utility/comment-branches.js';
 import MkCommentThread from '@/components/MkCommentThread.vue';
@@ -686,6 +687,109 @@ describe('detail interaction tabs', () => {
 		note.myReaction = null;
 		await nextTick();
 		expect(calls('notes/reactions')).toBe(2);
+	});
+
+	test('coalesces other users’ responses and cancels a pending refresh when leaving the list', async () => {
+		const note = reactive({ ...fakeNote(), reactions: { '❤': 1 }, reactionCount: 1 });
+		api.mockResolvedValue([]);
+		const view = render(MkNoteDetailed, { props: { note, standalone: true, initialTab: 'reactions' }, global: detailOptions });
+		const requests = () => api.mock.calls.filter(([path]) => path === 'notes/reactions');
+		expect(requests()).toHaveLength(1);
+		note.reactions['❤']++;
+		await nextTick();
+		note.reactions['❤']++;
+		await waitFor(() => expect(requests()).toHaveLength(2));
+		note.reactions['❤']--;
+		await nextTick();
+		await fireEvent.click(view.getByRole('button', { pressed: false, name: i18n.ts._community.comment }));
+		await new Promise(resolve => window.setTimeout(resolve, 350));
+		expect(requests()).toHaveLength(2);
+	});
+
+	test('keeps the expanded thread through the author filter and skips a redundant sort', async () => {
+		const note = { ...fakeNote(), repliesCount: 1 };
+		api.mockImplementation(async (endpoint, params) => {
+			if (endpoint === 'notes/replies-thread') return response([{ ...comment(), id: 'child', replyId: 'comment', text: 'still open' }]);
+			return endpoint === 'notes/replies' && !params.pinnedOnly ? [comment()] : [];
+		});
+		const view = render(MkNoteDetailed, { props: { note, standalone: true }, global: detailOptions });
+		const toggle = await view.findByRole('button', { name: i18n.ts._community.authorOnly });
+		expect(view.queryByRole('combobox', { name: i18n.ts.sort })).toBeNull();
+		await fireEvent.click(view.getByRole('button', { name: i18n.tsx._community.expandReplies({ count: 1 }) }));
+		const child = await view.findByText('still open');
+		await fireEvent.click(toggle);
+		await fireEvent.click(toggle);
+		expect(view.getByText('still open')).toBe(child);
+		expect(api.mock.calls.filter(([path, params]) => path === 'notes/replies' && !params.pinnedOnly)).toHaveLength(1);
+	});
+
+	test('only a new comment by the active reader switches back to the discussion', async () => {
+		const note = { ...fakeNote(), id: 'parent', renoteCount: 1, repliesCount: 0 };
+		api.mockImplementation(async path => path === 'notes/show' ? note : []);
+		const view = render(MkNoteDetailed, { props: { note, standalone: true, initialTab: 'renotes' }, global: detailOptions });
+		const posted = handlers.get('notePosted')!;
+		posted({ ...comment(), userId: 'other' });
+		await nextTick();
+		expect(api.mock.calls.some(([path]) => path === 'notes/replies')).toBe(false);
+		posted({ ...comment(), userId: 'me' });
+		await waitFor(() => expect(api.mock.calls.some(([path]) => path === 'notes/replies')).toBe(true));
+		expect(view.container.querySelector('[aria-pressed=true]')?.textContent).toContain(i18n.ts._community.comment);
+	});
+
+	test('distinguishes plain reposts and links to text and media-only quotes', async () => {
+		const base = { ...comment(), replyId: null, renoteId: 'parent', fileIds: [], text: null };
+		api.mockImplementation(async path => path === 'notes/renotes' ? [
+			{ ...base, id: 'plain' },
+			{ ...base, id: 'text', text: 'quote' },
+			{ ...base, id: 'image', fileIds: ['image'] },
+			{ ...base, id: 'hidden', text: 'hidden quote', isHidden: true },
+		] : []);
+		const view = render(MkNoteDetailed, {
+			props: { note: { ...fakeNote(), renoteCount: 4 }, standalone: true, initialTab: 'renotes' },
+			global: { ...detailOptions, stubs: { ...detailOptions.stubs, MkA: { props: ['to'], template: '<a :href="to"><slot/></a>' } } },
+		});
+		await view.findByText(i18n.ts._communityViewing.directRepost);
+		expect(view.getAllByRole('link', { name: i18n.ts.quote }).map(link => link.getAttribute('href'))).toEqual(['/notes/text', '/notes/image']);
+	});
+
+	test('keeps a deep roster within the API limit when removing our own reaction', async () => {
+		const note = reactive({ ...fakeNote(), myReaction: '❤' as string | null, reactions: { '❤': 120 }, reactionCount: 120 });
+		const rows = Array.from({ length: 105 }, (_, index) => ({ id: String(200 - index), user: { ...note.user, id: String(index) }, type: '❤' }));
+		let finish!: () => void;
+		const lastPage = new Promise<void>(resolve => { finish = resolve; });
+		api.mockImplementation(async (path, params) => {
+			if (path !== 'notes/reactions') return [];
+			if (rows.length === 30) await lastPage;
+			return rows.splice(0, params.limit);
+		});
+		const view = render(MkNoteDetailed, {
+			props: { note, standalone: true, initialTab: 'reactions' },
+			global: { ...detailOptions, stubs: { ...detailOptions.stubs, MkUserCardMini: { template: '<span data-reaction-user/>' } } },
+		});
+		const size = () => view.container.querySelectorAll('[data-reaction-user]').length;
+		for (const expected of [15, 45, 75]) {
+			await waitFor(() => expect(size()).toBe(expected));
+			if (expected === 75) {
+				noteEvents.emit(`unreacted:${note.id}`, { userId: '6', reaction: '❤' });
+				await nextTick();
+				expect(size()).toBe(74);
+			}
+			await fireEvent.click(await view.findByText(i18n.ts.loadMore));
+		}
+		// A response for rows 76–105 can predate removals in both the
+		// already rendered page and the one still in flight.
+		noteEvents.emit(`unreacted:${note.id}`, { userId: '5', reaction: '❤' });
+		noteEvents.emit(`reacted:${note.id}`, { userId: '100', reaction: '🎉' });
+		finish();
+		await waitFor(() => expect(size()).toBe(102));
+		noteEvents.emit(`unreacted:${note.id}`, { userId: '4', reaction: '🎉' });
+		await nextTick();
+		expect(size()).toBe(102);
+		noteEvents.emit(`unreacted:${note.id}`, { userId: '4', reaction: '❤️' });
+		await waitFor(() => expect(size()).toBe(101));
+		note.myReaction = null;
+		await waitFor(() => expect(size()).toBe(0));
+		expect(api.mock.calls.filter(([path]) => path === 'notes/reactions').map(([, params]) => params.limit)).toEqual([15, 30, 30, 30, 15]);
 	});
 
 	test('opens a repost permalink without loading comments until requested', async () => {

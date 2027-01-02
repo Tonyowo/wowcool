@@ -292,26 +292,28 @@ function showFileMenu(file: Misskey.entities.DriveFile, ev: MouseEvent | Pointer
 		action: () => { describe(file); },
 	});
 
-	if (!props.composer && isPreviewable(file.type)) {
+	if (!props.composer) {
+		if (isPreviewable(file.type)) {
+			menuItems.push({
+				text: i18n.ts.preview,
+				icon: 'ti ti-photo-search',
+				action: () => { openPreview(file); },
+			});
+		}
+
 		menuItems.push({
-			text: i18n.ts.preview,
-			icon: 'ti ti-photo-search',
-			action: () => { openPreview(file); },
+			type: 'divider',
+		}, {
+			text: i18n.ts.attachCancel,
+			icon: 'ti ti-circle-x',
+			action: () => { detachMedia(file.id); },
+		}, {
+			text: i18n.ts.deleteFile,
+			icon: 'ti ti-trash',
+			danger: true,
+			action: () => { detachAndDeleteMedia(file); },
 		});
 	}
-
-	menuItems.push({
-		type: 'divider',
-	}, {
-		text: i18n.ts.attachCancel,
-		icon: 'ti ti-circle-x',
-		action: () => { detachMedia(file.id); },
-	}, {
-		text: i18n.ts.deleteFile,
-		icon: 'ti ti-trash',
-		danger: true,
-		action: () => { detachAndDeleteMedia(file); },
-	});
 
 	if (prefer.s.devMode) {
 		menuItems.push({ type: 'divider' }, {
