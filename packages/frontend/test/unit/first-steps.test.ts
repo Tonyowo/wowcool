@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { isSetupEntry, normalizeSigninIdentifier, signupIssue } from '@/utility/first-steps.js';
+import { isSetupEntry, normalizeEmailInput, normalizeSigninIdentifier, signupIssue } from '@/utility/first-steps.js';
 
 describe('first visit', () => {
 	it('defers setup until browsing', () => {
@@ -20,6 +20,24 @@ describe('first visit', () => {
 		expect(normalizeSigninIdentifier('＠①')).toBe('＠①');
 		expect(normalizeSigninIdentifier(' a+b@example.org ')).toBe('a+b@example.org');
 		expect(normalizeSigninIdentifier('@a@example.org')).toBe('@a@example.org');
+	});
+
+	it('normalizes Chinese keyboard separators without folding the mailbox or a remote handle', () => {
+		expect(normalizeSigninIdentifier(' Ａlice．a+b＠example。org ')).toBe('Ａlice．a+b@example.org');
+		expect(normalizeSigninIdentifier('alice@example．org')).toBe('alice@example.org');
+		expect(normalizeSigninIdentifier('@alice＠example．org')).toBe('@alice＠example．org');
+	});
+
+	it('waits for IME commit and keeps the cursor when correcting separators', () => {
+		const field = document.createElement('input');
+		field.addEventListener('input', normalizeEmailInput);
+		field.value = 'rain＠example。org';
+		field.setSelectionRange(5, 5);
+		field.dispatchEvent(new InputEvent('input', { isComposing: true }));
+		expect(field.value).toBe('rain＠example。org');
+		field.dispatchEvent(new Event('input'));
+		expect(field.value).toBe('rain@example.org');
+		expect(field.selectionStart).toBe(5);
 	});
 
 	it('keeps retry advice specific to the registration failure', () => {

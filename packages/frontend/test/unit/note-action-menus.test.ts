@@ -18,9 +18,9 @@ vi.mock('@/utility/please-login.js', () => ({ pleaseLogin: async () => true }));
 vi.mock('@/os.js', () => mocks);
 vi.mock('@/utility/reaction-picker.js', () => ({ reactionPicker: { show: mocks.pick } }));
 vi.mock('@/i.js', () => ({ $i: { id: 'me' } }));
-vi.mock('@/instance.js', () => ({ instance: { federation: 'none' } }));
+vi.mock('@/instance.js', () => ({ instance: { federation: 'none', enableUrlPreview: true } }));
 vi.mock('@/events.js', () => ({ useGlobalEvent: vi.fn() }));
-vi.mock('@/preferences.js', () => ({ prefer: { s: { useReactionPickerForContextMenu: true } } }));
+vi.mock('@/preferences.js', () => ({ prefer: { s: { useReactionPickerForContextMenu: true }, r: { dataSaver: { value: { disableUrlPreview: false } } } } }));
 vi.mock('@/plugin.js', () => ({ getPluginHandlers: () => [] }));
 vi.mock('@/utility/get-note-menu.js', () => ({
 	getNoteMenu: () => [],
@@ -51,6 +51,24 @@ function mount(options: Partial<UseNoteProps> = {}) {
 	});
 	return card;
 }
+
+test.each([true, false])('comments keep their inline links without loading cards (compact: %s)', compact => {
+	const target = note();
+	target.replyId = 'parent';
+	target.text = 'https://example.org/season?episode=1';
+	const card = mount({ compact, note: target });
+	expect(card.previews.value).toEqual([]);
+	expect(card.parsed.value).toMatchObject([{ type: 'url', props: { url: target.text } }]);
+});
+
+test('a compact standalone post in the inbox still has its preview', () => {
+	const target = note();
+	target.replyId = null;
+	target.renoteId = null;
+	target.text = 'https://example.org/story';
+	const card = mount({ compact: true, note: target });
+	expect(card.previews.value.map(item => item.link)).toEqual([target.text]);
+});
 
 test('right-click never toggles a like on a like-only post', async () => {
 	const card = mount();

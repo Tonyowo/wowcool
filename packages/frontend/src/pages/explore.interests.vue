@@ -219,7 +219,7 @@ const postTopics = computed(() => [...topics.value].sort((a, b) => Number(catego
 const choices = computed(() => {
 	if (!input.value.trim() && props.step) return categoryChoices;
 	return (input.value.trim() ? matches.value : starterTopics.value).filter(tag => !visibleWorks.value.some(work => work.tag === tag))
-		.map(tag => ({ id: tag, tag, label: discussionLabel(tag) }));
+		.map(tag => ({ id: tag, tag, label: (props.step ? '#' : '') + discussionLabel(tag) }));
 });
 const hiddenSelections = computed(() => {
 	if (searching.value) return topics.value;

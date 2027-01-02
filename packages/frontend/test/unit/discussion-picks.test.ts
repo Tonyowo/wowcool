@@ -4,7 +4,7 @@
  */
 
 import { expect, test } from 'vitest';
-import { freshDiscovery, leadWithDiscussion, searchHighlights, newsTitle, newsRows, plazaOrder, fillRecommendations, recommendationFeed, editorialRun, plazaBreak, includeViewedCopies, catchUp, discussionPicks, rankInterests } from '@/utility/discussion-picks.js';
+import { freshDiscovery, leadWithDiscussion, searchHighlights, plazaOrder, fillRecommendations, recommendationFeed, editorialRun, plazaBreak, includeViewedCopies, catchUp, discussionPicks, rankInterests } from '@/utility/discussion-picks.js';
 
 const pool = ['film', 'film', 'anime', 'game'].map((tag, i) => ({ id: String(i), userId: String(i), tags: [tag] }));
 
@@ -256,40 +256,6 @@ test('a plaza break keeps first place, authors, episodes, cursor and date sectio
 });
 
 const article = (id: string, desk = 'game') => ({ ...deskPost(id, desk), text: '《星空》今日发布了新预告。下周上线。' });
-
-test('news entries retain the complete opening sentence, including the work name after a question', () => {
-	expect(newsTitle(article('1').text)).toBe('《星空》今日发布了新预告。');
-	expect(newsTitle('如果星星会说话，会发生什么？《星空》开播。\n#星空')).toBe('如果星星会说话，会发生什么？《星空》开播。');
-	expect(newsTitle('《今天也很可爱！》今日公映。下周上线。')).toBe('《今天也很可爱！》今日公映。');
-	for (const text of [null, '短讯', 'https://example.org', '$[x2 星星亮晶晶]', '一'.repeat(111), ':smile: 作品上线了']) {
-		expect(newsTitle(text)).toBe('');
-	}
-});
-
-test('a plaza card keeps up to four labelled links, without shrinking earlier posts on pagination', () => {
-	const rows = ['game', 'anime', 'movie', 'movie', 'game', 'game', 'game'].map((name, i) => article(String(i), name));
-	expect([...newsRows(rows)]).toEqual(['1', '2', '3', '4', '6']);
-	expect([...newsRows(rows.slice(0, 3))]).toEqual(['1', '2']);
-	expect([...newsRows(rows, undefined, 1)]).toEqual(['1', '3', '4', '5', '6']);
-	expect([...newsRows(rows, 'movie')]).toEqual(['1', '5', '6']);
-	const now = new Date(2027, 0, 2, 11).getTime();
-	const at = (minutes: number) => ({ ...article(String(minutes)), createdAt: new Date(now - minutes * 60000).toISOString() });
-	expect([...newsRows([at(0), at(120), at(121), at(119)])]).toEqual(['120']);
-	expect(newsRows([at(650), at(670)]).size).toBe(0);
-});
-
-test('members, protected posts, active conversations and ad slots break an editorial run', () => {
-	const a = article('a');
-	const b = article('b');
-	const c = article('c');
-	for (const change of [{ user: { ...b.user, host: 'other.example' } }, { user: { username: 'game', host: null } },
-		{ visibility: 'followers' }, { replyId: 'reply' }, { renoteId: 'post' }, { channelId: 'room' }, { cw: '' },
-		{ privateAudience: 'friends' }, { isHidden: true }, { hasReplyVisibleContent: true }, { deletedAt: 'now' },
-		{ fileIds: ['image'] }, { repliesCount: 1 }, { poll: {} }, { text: null }, { _shouldInsertAd_: true }]) {
-		expect(newsRows([a, { ...b, ...change }, c], undefined, -1, true).size).toBe(0);
-	}
-	expect(newsRows([a, { ...b, _shouldInsertAd_: true }]).has('b')).toBe(true);
-});
 
 test('featuring an original in the next page preserves the preceding page and every individual id', () => {
 	const page = Array.from({ length: 20 }, (_, i) => article(String(i)));

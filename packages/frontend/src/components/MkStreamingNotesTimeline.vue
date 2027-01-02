@@ -57,15 +57,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div :class="$style.date">
 						{{ getDateText(new Date(note.createdAt)) }}
 					</div>
-					<MkTimelineItem :class="$style.note" :note="note" :plaza="plaza" :newsRow="groupedNews.has(note.id)" :visitorPreview="visitorPreview" :homeCard="homeCard" :withHardMute="true" :groupReplies="groupReplies" :discussion="discussions.get(note.id)" :discussionLink="discussionLinks?.get(note.id)"/>
+					<MkTimelineItem :class="$style.note" :note="note" :visitorPreview="visitorPreview" :homeCard="homeCard" :withHardMute="true" :groupReplies="groupReplies" :discussion="discussions.get(note.id)" :discussionLink="discussionLinks?.get(note.id)"/>
 				</div>
 				<div v-else-if="note._shouldInsertAd_ && instance.ads.length" :data-scroll-anchor="note.id">
-					<MkTimelineItem :class="$style.note" :note="note" :plaza="plaza" :newsRow="groupedNews.has(note.id)" :visitorPreview="visitorPreview" :homeCard="homeCard" :withHardMute="true" :groupReplies="groupReplies" :discussion="discussions.get(note.id)" :discussionLink="discussionLinks?.get(note.id)"/>
+					<MkTimelineItem :class="$style.note" :note="note" :visitorPreview="visitorPreview" :homeCard="homeCard" :withHardMute="true" :groupReplies="groupReplies" :discussion="discussions.get(note.id)" :discussionLink="discussionLinks?.get(note.id)"/>
 					<div :class="$style.ad">
 						<MkAd :preferForms="['horizontal', 'horizontal-big']"/>
 					</div>
 				</div>
-				<MkTimelineItem v-else :class="$style.note" :note="note" :plaza="plaza" :newsRow="groupedNews.has(note.id)" :visitorPreview="visitorPreview" :homeCard="homeCard" :withHardMute="true" :groupReplies="groupReplies" :discussion="discussions.get(note.id)" :discussionLink="discussionLinks?.get(note.id)" :data-scroll-anchor="note.id"/>
+				<MkTimelineItem v-else :class="$style.note" :note="note" :visitorPreview="visitorPreview" :homeCard="homeCard" :withHardMute="true" :groupReplies="groupReplies" :discussion="discussions.get(note.id)" :discussionLink="discussionLinks?.get(note.id)" :data-scroll-anchor="note.id"/>
 				<slot v-if="i === breakIndex" name="plazaDiscussion" :notes="visibleNotes" :suggest="suggestAt >= 0"/>
 			</template>
 		</component>
@@ -91,7 +91,7 @@ import { toast } from '@/utility/feedback.js';
 import { useLiveFeed } from '@/composables/use-live-feed.js';
 import { getScrollContainer } from '@@/js/scroll.js';
 import { getNoteSummary } from '@/utility/get-note-summary.js';
-import { editorialRun, newsRows, plazaBreak, plazaOrder, plazaPageSize } from '@/utility/discussion-picks.js';
+import { editorialRun, plazaBreak, plazaOrder, plazaPageSize } from '@/utility/discussion-picks.js';
 import { provideDiscovery, recentDiscovery } from '@/composables/use-discovery-exposure.js';
 import { useEventVisibility } from '@/composables/use-event-visibility.js';
 import { useRelationshipRefresh } from '@/pages/user/relationship-cache.js';
@@ -289,7 +289,6 @@ const breakIndex = computed(() => {
 	if (pick && visibleNotes.value[1]?.id === pick) return 1;
 	return props.discussionLinks?.size ? Math.max(0, suggestAt.value) : suggestAt.value;
 });
-const groupedNews = computed(() => newsRows(plaza ? visibleNotes.value : [], $i?.id, breakIndex.value, instance.ads.length > 0));
 // Bound automatic lookahead when the first page contains only excluded authors.
 let lookahead = 0;
 watch([visibleNotes, paginator.fetching, paginator.fetchingOlder, paginator.canFetchOlder], ([rows, loading, older, more]) => {
@@ -738,19 +737,6 @@ function loadOnAppear() {
 		border: 0;
 		border-radius: var(--MI-radius);
 		box-shadow: var(--home-shadow, 0 5px 20px color-mix(in srgb, var(--MI_THEME-fgOnWhite) 12%, transparent));
-	}
-
-	// Visually join siblings without replacing their individual scroll anchors.
-	> .note:has(+ .note[data-news-item]),
-	> .dayStart:has(+ .note[data-news-item]) > .note {
-		border-end-start-radius: 0;
-		border-end-end-radius: 0;
-	}
-
-	> :is(.note, .dayStart) + .note[data-news-item] {
-		margin-top: 0;
-		border-start-start-radius: 0;
-		border-start-end-radius: 0;
 	}
 
 	.date {

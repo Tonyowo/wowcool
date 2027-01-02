@@ -38,6 +38,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				autofocus
 				required
 				data-testid="signin-username"
+				@input.capture="normalizeEmailInput"
 				@change="incorrect = false"
 			>
 				<template #label>{{ i18n.ts._communityLayout.identifier }}</template>
@@ -62,7 +63,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script setup lang="ts">
-import { normalizeSigninIdentifier } from '@/utility/first-steps.js';
+import { normalizeEmailInput, normalizeSigninIdentifier } from '@/utility/first-steps.js';
 import { computed, onMounted, ref, useTemplateRef } from 'vue';
 import { browserSupportsWebAuthn } from '@simplewebauthn/browser';
 import { getAccounts } from '@/accounts.js';

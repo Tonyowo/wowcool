@@ -199,11 +199,22 @@ def readback(db, desk, key, row):
     return report("hold_do_not_resend", nid)
 
 
+def screen(source, text, desk):
+    reason = policy.quality(source, text)
+    if reason or not isinstance(desk, str) or desk not in policy.LABEL:
+        return reason, None
+    work = lookup(desk, text)
+    if desk == "game":
+        reason = policy.game_listing_reason(urllib.parse.urlsplit(source), text, work)
+    return reason, work
+
+
 def main(args):
     os.umask(0o077)
     if args == ["screen"]:
         data = json.load(sys.stdin)
-        reason = policy.quality(data.get("source"), data.get("text"))
+        source, text, desk = data.get("source"), data.get("text"), data.get("desk")
+        reason = screen(source, text, desk)[0]
         return report("needs_review" if reason else "clear", reason=reason)
     if args == ["retry"]:
         return retry()
@@ -270,7 +281,7 @@ def main(args):
         or not source.startswith("https://")
     ):
         return report("invalid_draft")
-    reason = policy.quality(source, draft)
+    reason, work = screen(source, draft, desk)
     if reason:
         return report("needs_review", reason=reason)
     token = token_for(desk)
@@ -285,7 +296,6 @@ def main(args):
         for url in re.findall(r"https://[^\s]+", x.get("text") or "")
     ):
         return report("hold_source_already_used")
-    work = lookup(desk, draft)
     if (
         len(policy.enrich(desk, draft, work)) > 3000
         or len(re.findall(r"(?<!\S)#\w+", draft)) > 29

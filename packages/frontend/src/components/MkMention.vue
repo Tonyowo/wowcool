@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <MkA v-if="commentName != null" v-user-preview="canonical" :class="$style.inline" :to="url" :title="canonical" :behavior="navigationBehavior">
 	<bdi>@{{ commentName }}<template v-if="host !== localHost">@{{ toUnicode(host) }}</template></bdi>
 </MkA>
-<MkA v-else v-user-preview="canonical" :class="[$style.root, { [$style.isMe]: isMe }]" :to="url" :behavior="navigationBehavior">
+<MkA v-else v-user-preview="canonical" data-inline-mention :class="[$style.root, { [$style.isMe]: isMe }]" :to="url" :behavior="navigationBehavior">
 	<img :class="$style.icon" :src="avatarUrl" alt="">
 	<span>
 		<span>@{{ username }}</span>

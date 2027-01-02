@@ -369,7 +369,44 @@ def grams(text):
     return {text[i : i + 4] for i in range(len(text) - 3)}
 
 
-def quality(source, text):
+def game_listing_reason(url, text, work):
+    """Only screen routine Steam store listings, never announcements or news feeds."""
+    if url.hostname != "store.steampowered.com" or not re.fullmatch(
+        r"/app/\d+(?:/[^/]+)?/?", url.path
+    ) or work is not None:
+        return None
+    # A separate announcement deserves normal editorial review.
+    for link in re.findall(r"https://[^\s]+", text):
+        try:
+            host = urllib.parse.urlsplit(link).hostname
+        except ValueError:
+            continue
+        if host and host not in ("store.steampowered.com", "wowcool.moe"):
+            return None
+    # Don't infer importance from a hashtag, a URL slug or words in the title.
+    body = TITLE.sub("", re.sub(r"https?://\S+|(?<!\S)[#＃]\w+", "", text))
+    lead = body.strip().split("\n", 1)[0]
+    if not re.search(
+        r"试玩|体验版|\bdemo\b|发售|发行|上架|登陆|登录|解锁|上线|推出|开放抢先体验",
+        lead, re.I,
+    ):
+        return None
+    if re.search(
+        r"停服|停运|关服|下架|退款|延期|延迟发售|跳票|撤回|存档损坏|紧急修复|"
+        r"免费领取|限时免费|限免|转为免费|免费入库|新增.{0,5}中文|追加.{0,5}中文|"
+        r"结束抢先体验|脱离抢先体验|正式版.{0,6}上线|大型更新|重大更新|资料片|"
+        r"新章节|联动|重制版|续作|动画改编|漫画|动漫|改编自|同人游戏|视觉小说|二次元|乙女游戏|美少女游戏|galgame|"
+        r"新增.{0,6}配音|动画化|公测|跨平台联机|推出.{0,8}DLC|销量突破|抢先体验.{0,5}结束",
+        body, re.I,
+    ):
+        return None
+    # A concurrent console launch or a substantial trial is more than a new SKU.
+    if re.search(r"Switch|PS[45]|Xbox|全平台|试玩.{0,12}(全部|完整)单人", lead, re.I):
+        return None
+    return "game_store_listing"
+
+
+def quality(source, text, desk=None, work=None):
     """Reject unverifiable or thin copy before it can consume a slot."""
     if not isinstance(source, str) or not isinstance(text, str):
         return "invalid"
@@ -400,4 +437,6 @@ def quality(source, text):
         text[:90],
     ) and not re.search(r"首映|定档|开播|正式发售|正式上线|免费领取|限免", text[:90]):
         return "merchandise"
+    if desk == "game":
+        return game_listing_reason(u, text, work)
     return None

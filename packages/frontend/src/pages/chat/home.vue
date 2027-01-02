@@ -160,6 +160,7 @@ const q = ref(props.q ?? '');
 const groupsFocusTarget = ref<GroupFocusTarget>(parseChatHomeFocus(props.focus));
 const taskTarget = computed(() => groupsFocusTarget.value === 'discover' ? null : groupsFocusTarget.value);
 const offline = useComposerOffline();
+const active = ref(false);
 const summaryFailed = ref(false);
 const summary = ref<entities.ChatSummaryResponse>({
 	invitations: 0,
@@ -213,11 +214,11 @@ const listKey = computed(() => tab.value === 'notifications' ? systemCategory.va
 const offsets = new Map<string, number>();
 watch(listKey, (key, previous) => {
 	const page = bar.value?.closest<HTMLElement>('._pageScrollable');
-	if (!page || !active) return;
+	if (!page || !active.value) return;
 	offsets.set(previous, page.scrollTop);
 	page.scrollTop = 0;
 	void nextTick(() => {
-		if (listKey.value === key && active) page.scrollTop = offsets.get(key) ?? 0;
+		if (listKey.value === key && active.value) page.scrollTop = offsets.get(key) ?? 0;
 	});
 });
 
@@ -243,6 +244,7 @@ function retryCounts() {
 
 const headerActions = computed<PageHeaderItem[]>(() => {
 	const actions: PageHeaderItem[] = [];
+	if (offline.value) return actions;
 	const chat = tab.value === 'conversation';
 	if (isTimeline.value && breakdownFailed.value) {
 		return [{ icon: 'ti ti-refresh', text: i18n.ts.retry, handler: retryCounts }];
@@ -259,7 +261,7 @@ const headerActions = computed<PageHeaderItem[]>(() => {
 });
 
 async function readAll(chat: boolean) {
-	if (reading.value) return;
+	if (reading.value || offline.value) return;
 	reading.value = true;
 	const ids = scopedIds.value;
 	const system = tab.value === 'notifications';
@@ -273,7 +275,7 @@ async function readAll(chat: boolean) {
 				: !scoped ? i18n.ts._messageCenter.activityReadScope
 				: system ? i18n.ts._messageCenter.systemScope : i18n.ts._messageCenter.interactionScope,
 		});
-		if (canceled) return;
+		if (canceled || offline.value) return;
 		if (chat) {
 			await os.apiWithDialog('chat/read-all', {});
 			requestId++;
@@ -309,9 +311,26 @@ async function startChat() {
 	router.push('/chat/user/:userId', { params: { userId: user.id } });
 }
 
+// A narrow conversation hides the inbox. Recheck when its container becomes wide again.
+const inboxVisible = ref(!props.side);
+watch([bar, () => props.side], ([element, side], _, onCleanup) => {
+	if (!side || !element) {
+		inboxVisible.value = !side;
+		return;
+	}
+	const measure = () => { inboxVisible.value = element.getClientRects().length > 0; };
+	measure();
+	if (typeof ResizeObserver === 'undefined') return;
+	const observer = new ResizeObserver(measure);
+	observer.observe(element);
+	onCleanup(() => observer.disconnect());
+}, { flush: 'post' });
+
 // Only split the global unread total if the snapshot accounts for every receipt.
 const countsByTab = ref<ReturnType<typeof unreadGroups>>(null);
-watch(() => [$i?.hasUnreadNotification, $i?.unreadNotificationsCount, prefer.s.useGroupedNotifications, revision.value] as const, ([hasUnread, total], _, onCleanup) => {
+watch(() => [$i?.hasUnreadNotification, $i?.unreadNotificationsCount, prefer.s.useGroupedNotifications, revision.value, inboxVisible.value, offline.value, active.value] as const, ([hasUnread, total], _, onCleanup) => {
+	checking.value = false;
+	if (!active.value || !inboxVisible.value || offline.value) return;
 	breakdownFailed.value = false;
 	snapshot.value = null;
 	countsByTab.value = null;
@@ -379,7 +398,7 @@ defineExpose({
 });
 
 function syncRoute() {
-	if (syncingRoute || !active) return;
+	if (syncingRoute || !active.value) return;
 	if (props.side) {
 		if (tab.value !== 'conversation') navigateToInbox(tab.value);
 		return;
@@ -431,21 +450,19 @@ function openGroups(target: GroupFocusTarget) {
 	else tab.value = 'groups';
 }
 
-let active = false;
-
 function activate() {
-	if (!active) void fetchCounts();
-	active = true;
+	if (!active.value) void fetchCounts();
+	active.value = true;
 }
 
 // Match the history fallback when the stream is unavailable or disabled.
 useInterval(() => {
-	if (active && !window.document.hidden && (!props.side || bar.value?.getClientRects().length)) void fetchCounts();
+	if (active.value && !window.document.hidden && inboxVisible.value) void fetchCounts();
 }, 30000, { immediate: false, afterMounted: true });
 
 function onVisible() {
-	if (active && !window.document.hidden && breakdownFailed.value) retryCounts();
-	if (active && !window.document.hidden) emitChatHomeInvalidated({ reason: 'visible' });
+	if (active.value && !window.document.hidden && breakdownFailed.value) retryCounts();
+	if (active.value && !window.document.hidden) emitChatHomeInvalidated({ reason: 'visible' });
 }
 
 onMounted(activate);
@@ -453,7 +470,7 @@ onUnmounted(onAppResume(onVisible));
 onActivated(activate);
 
 function deactivate() {
-	active = false;
+	active.value = false;
 	requestId++;
 }
 
@@ -461,7 +478,7 @@ onDeactivated(deactivate);
 onUnmounted(deactivate);
 
 useGlobalEvent('chatHomeInvalidated', () => {
-	if (active) void fetchCounts();
+	if (active.value) void fetchCounts();
 });
 
 watch([() => props.tab, chatAvailable], ([value, available]) => {
@@ -470,7 +487,7 @@ watch([() => props.tab, chatAvailable], ([value, available]) => {
 
 watch(chatAvailable, available => {
 	if (!available) requestId++;
-	if (available && active) void fetchCounts();
+	if (available && active.value) void fetchCounts();
 });
 
 watch(() => props.filter, (value) => {

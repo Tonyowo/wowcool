@@ -24,7 +24,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<template v-if="!token">
 		<p role="status">{{ sent ? labels.resetSent : instance.enableEmail ? labels.recoverHint : i18n.ts._forgotPassword.contactAdmin }}</p>
 		<form v-if="instance.enableEmail && !sent" :class="$style.form" @submit.prevent="onSubmit">
-			<MkInput v-model="email" type="email" large autocomplete="email" autocapitalize="none" :ariaLabel="i18n.ts.email" :spellcheck="false" autofocus required :disabled="processing" data-testid="recover-email">
+			<MkInput v-model="email" type="email" large autocomplete="email" autocapitalize="none" :ariaLabel="i18n.ts.email" :spellcheck="false" autofocus required :disabled="processing" data-testid="recover-email" @input.capture="normalizeEmailInput">
 				<template #label>{{ i18n.ts.email }}</template>
 			</MkInput>
 			<MkButton type="submit" full large rounded primary :disabled="processing || !email.trim()" :wait="processing" data-testid="recover-submit">{{ labels.sendLink }}</MkButton>
@@ -41,6 +41,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { ref } from 'vue';
 import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
+import { normalizeEmailInput } from '@/utility/first-steps.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { instance } from '@/instance.js';
 import { i18n } from '@/i18n.js';

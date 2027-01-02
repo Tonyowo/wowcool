@@ -26,7 +26,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 				</template>
 			</MkInput>
-			<MkInput v-if="instance.emailRequiredForSignup" v-model="email" :disabled="submitting" large :ariaLabel="i18n.ts.email" :debounce="450" autocomplete="email" autocapitalize="none" type="email" :spellcheck="false" required data-testid="signup-email" @change="onInputEmail" @update:modelValue="onChangeEmail">
+			<MkInput v-if="instance.emailRequiredForSignup" v-model="email" :disabled="submitting" large :ariaLabel="i18n.ts.email" :debounce="450" autocomplete="email" autocapitalize="none" type="email" :spellcheck="false" required data-testid="signup-email" @input.capture="normalizeEmailInput" @change="onInputEmail" @update:modelValue="onChangeEmail">
 				<template #label>{{ i18n.ts.email }}</template>
 				<template #caption>
 					<div role="status">
@@ -87,7 +87,7 @@ import { ref, computed, onBeforeUnmount } from 'vue';
 import * as Misskey from 'misskey-js';
 import * as config from '@@/js/config.js';
 import MkButton from './MkButton.vue';
-import { normalizeSigninIdentifier, signupIssue } from '@/utility/first-steps.js';
+import { normalizeEmailInput, normalizeSigninIdentifier, signupIssue } from '@/utility/first-steps.js';
 import MkInput from './MkInput.vue';
 import type { Captcha } from '@/components/MkCaptcha.vue';
 import MkCaptcha from '@/components/MkCaptcha.vue';

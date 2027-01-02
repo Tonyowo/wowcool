@@ -35,7 +35,8 @@ def simulate(rows, catalog, end):
         while i < len(rows) and rows[i][0] <= now:
             t, d, k, s, b = rows[i]
             i += 1
-            gate = policy.quality(s, b)
+            work = policy.match(d, b, idx)
+            gate = policy.quality(s, b, d, work)
             if gate:
                 screened[gate] += 1
                 continue
@@ -44,7 +45,7 @@ def simulate(rows, catalog, end):
                 reasons[reason] += 1
                 continue
             history.append((k, s, b))
-            pending.append((t, d, k, s, b, policy.match(d, b, idx)))
+            pending.append((t, d, k, s, b, work))
         fresh = [x for x in pending if policy.expiry(x[0], x[4]) > now]
         expired += len(pending) - len(fresh)
         pending = fresh

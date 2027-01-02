@@ -182,6 +182,21 @@ class Rules(unittest.TestCase):
         self.assertIsNone(q.subject("最终季《作品》"))
         self.assertEqual(q.match("anime", "《作品 第二季》发布", cat), ("a", "作品"))
 
+    def test_steam_listings_only_affect_routine_game_stories(self):
+        url = "https://store.steampowered.com/app/12345/Sky/?l=schinese"
+        body = "《新章节》今天在 Steam 开放免费试玩。玩家收集各色弹珠，用手指弹跳和整理物品，支持单人游玩和简体中文。"
+        def check(extra="", source=url, desk="game", work=None):
+            return q.quality(source, body + extra + "\n" + source + "\n#游戏资讯 #联动", desk, work)
+        self.assertEqual(check(), "game_store_listing")
+        self.assertEqual(check(source="https://store.steampowered.com/app/12345/"), "game_store_listing")
+        for d in ["movie", "anime", None]:
+            self.assertIsNone(check(desk=d))
+        self.assertIsNone(check(work={"id": "exact-match"}))
+        self.assertIsNone(check(source="https://store.steampowered.com/news/app/123/view/123"))
+        for event in ["\n正式版延期。", "漫画改编。", "动漫风格。", "联动活动启动。", "新增中文配音。", "限时免费。", "\nhttps://studio.example/news/1"]:
+            self.assertIsNone(check(event), event)
+        self.assertIsNone(q.quality(url, body.replace("开放免费试玩", "公布新地区的开发计划") + " " + url, "game"))
+
     def test_window(self):
         t = 1800000000
         self.assertEqual(
@@ -224,6 +239,17 @@ class Queue(unittest.TestCase):
             ),
         ):
             return p.main(["publish"])
+
+    def test_routine_listing_is_screened_before_network_and_queue(self):
+        url = "https://store.steampowered.com/app/98765/"
+        draft = "独立游戏《晴空》今天在 Steam 发售。主角收集弹珠，按颜色摆在架子上，可以分别体验五个地区的不同关卡。\n" + url
+        for mode in ["screen", "publish"]:
+            data = dict(story="steam:98765:release", desk="game", source=url, text=draft)
+            with patch("sys.stdin", io.StringIO(json.dumps(data))), patch.object(p, "token_for") as token, patch.object(p, "lookup", return_value=None), patch.object(p, "report") as report:
+                p.main([mode])
+                report.assert_called_once_with("needs_review", reason="game_store_listing")
+                token.assert_not_called()
+        self.assertEqual(self.db.execute("select count(*) from claims").fetchone()[0], 0)
 
     def test_retry(self):
         note = dict(

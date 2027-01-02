@@ -229,7 +229,7 @@ test('Chinese wrapped searches use the plain title and preserve usable results o
 	await view.findByText(i18n.ts._communitySearch.searchFailed);
 	expect(findWorks).toHaveBeenCalledWith('晴空', expect.any(AbortSignal));
 	expect(view.getByTitle('晴空')).toBeTruthy();
-	expect(view.getByText(discussionLabel('晴空_ep6'))).toBeTruthy();
+	expect(view.getByText('#' + discussionLabel('晴空_ep6'))).toBeTruthy();
 	expect(view.getAllByText('晴空')).toHaveLength(1);
 	await fireEvent.click(view.getByText(i18n.ts.retry));
 	await waitFor(() => expect(findWorks).toHaveBeenCalledTimes(2));
@@ -248,7 +248,7 @@ test('an old search cannot overwrite a new query and an empty result can return 
 	stale.resolve(['星空']);
 	await stale.promise;
 	expect(findTags.mock.calls[0][1].aborted).toBe(true);
-	expect(view.queryByText('星空')).toBeNull();
+	expect(view.queryByText('#星空')).toBeNull();
 	await fireEvent.click(view.getByRole('button', { name: i18n.ts._communitySearch.clearInput }));
 	expect(view.getByTitle('晴空')).toBeTruthy();
 	expect(document.activeElement).toBe(field);
@@ -276,10 +276,10 @@ test('only the active shelf suppresses a duplicate topic, changing batch preserv
 	findWorks.mockResolvedValue([1, 2, 3, 4, 5].map(n => ({ title: '群星 ' + n, tag: '群星' + n, cover: '' })));
 	const view = await mount();
 	await fireEvent.update(view.getByRole('searchbox'), '群星');
-	await fireEvent.click(await view.findByText('群星5'));
-	await waitFor(() => expect(view.getByText('群星5').getAttribute('aria-pressed')).toBe('true'));
+	await fireEvent.click(await view.findByText('#群星5'));
+	await waitFor(() => expect(view.getByText('#群星5').getAttribute('aria-pressed')).toBe('true'));
 	await fireEvent.click(view.getByText(i18n.ts._communityGrowth.next));
-	expect(view.queryByText('群星5')).toBeNull();
+	expect(view.queryByText('#群星5')).toBeNull();
 	expect(view.getByTitle('群星 5').getAttribute('aria-pressed')).toBe('true');
 	await fireEvent.click(view.getByTitle('群星 5'));
 	await waitFor(() => expect(remove).toHaveBeenCalledWith('tag:群星5'));

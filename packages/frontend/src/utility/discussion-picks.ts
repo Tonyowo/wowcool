@@ -243,46 +243,6 @@ export function editorialRun(notes: readonly TimelinePost[]) {
 	return notes.length >= 4 && notes.slice(0, 4).every(n => isEditorial(n.user) && !n.renoteId && !n.replyId);
 }
 
-type NewsPost = TimelinePost & Post & {
-	createdAt: string; visibility: string; privateAudience?: unknown; isHidden?: boolean;
-	deletedAt?: string | null; _shouldInsertAd_?: boolean;
-};
-
-// Keep a complete sentence, even on a narrow screen. Don't print markup as a title.
-export function newsTitle(text?: string | null) {
-	const first = text?.trim().split(/\r?\n/u, 1)[0].trim() ?? '';
-	if (first.length < 8 || /https?:\/\/|\$\[|[#＃@＠`]|:[\w+-]+:/iu.test(first)) return '';
-	const sentence = first.match(/^.{8,}?[。！](?![」』”》])/u)?.[0] ?? first;
-	return sentence.length <= 110 ? sentence : '';
-}
-
-// Keep one anchor per post. Appending an older page cannot change an existing
-// item's presentation. Keep short bursts together, never across a calendar day.
-export function newsRows(notes: readonly NewsPost[], viewer?: string, breakAfter = -1, hasAds = false) {
-	const rows = new Set<string>();
-	let lead: NewsPost | undefined;
-	let count = 0;
-	for (const [index, note] of notes.entries()) {
-		if (!isEditorial(note.user) || note.userId === viewer || note.visibility !== 'public' ||
-			note.channelId || note.renoteId || note.replyId || note.cw != null || note.hasReplyVisibleContent ||
-			note.privateAudience || note.isHidden || note.deletedAt || note.poll || note.fileIds?.length ||
-			note.repliesCount || (hasAds && note._shouldInsertAd_) || !newsTitle(note.text)) {
-			lead = undefined;
-			continue;
-		}
-		const elapsed = lead ? Date.parse(lead.createdAt) - Date.parse(note.createdAt) : NaN;
-		if (lead && count < 5 && index !== breakAfter + 1 &&
-			elapsed >= 0 && elapsed <= 120 * 60000 && new Date(lead.createdAt).toDateString() === new Date(note.createdAt).toDateString()) {
-			rows.add(note.id);
-			count++;
-		} else {
-			lead = note;
-			count = 1;
-		}
-	}
-	return rows;
-}
-
 export const plazaPageSize = 20;
 
 // Only move a single already delivered post within its own date section.

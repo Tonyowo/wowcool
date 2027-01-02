@@ -100,6 +100,27 @@ describe('message destination', () => {
 		expect(view.queryByText(i18n.ts._messageCenter.emptyInteractions)).toBeNull();
 	});
 
+	test('a hidden conversation sidebar defers its unread breakdown until returning to the inbox', async () => {
+		vi.useFakeTimers();
+		$i!.hasUnreadNotification = true;
+		$i!.unreadNotificationsCount = 1;
+		try {
+			vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue([] as unknown as DOMRectList);
+			const view = render(Messages, { ...options, props: { roomId: 'anime' } });
+			await vi.advanceTimersByTimeAsync(600);
+			const requests = () => vi.mocked(misskeyApi).mock.calls.filter(([endpoint]) => endpoint === 'i/notifications');
+			expect(requests()).toHaveLength(0);
+			vi.mocked(misskeyApi).mockResolvedValueOnce([] as never);
+			await view.rerender({ roomId: undefined });
+			await vi.advanceTimersByTimeAsync(600);
+			expect(requests()).toHaveLength(1);
+		} finally {
+			vi.restoreAllMocks();
+			$i!.unreadNotificationsCount = 0;
+			vi.useRealTimers();
+		}
+	});
+
 	test('reading interactions acknowledges both IDs without clearing security alerts', async () => {
 		vi.useFakeTimers();
 		$i!.policies.chatAvailability = 'unavailable';
