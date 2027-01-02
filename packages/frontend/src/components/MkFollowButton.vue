@@ -229,8 +229,8 @@ async function onClick() {
 			const { canceled } = await os.confirm({
 				type: 'question',
 				text: i18n.tsx.cancelFollowRequestConfirm({ name: props.user.host ? `@${acct(props.user)}` : props.user.name || props.user.username }),
-				okText: i18n.ts.yes,
-				cancelText: i18n.ts.no,
+				okText: i18n.ts._communityRelations.withdrawRequest,
+				cancelText: i18n.ts.cancel,
 			});
 
 			if (canceled) return;

@@ -17697,6 +17697,34 @@ export interface Locale extends ILocale {
     };
     "_communityPanel": {
         /**
+         * プッシュ通知の公開鍵
+         */
+        "pushPublicKey": string;
+        /**
+         * プッシュ通知の秘密鍵
+         */
+        "pushPrivateKey": string;
+        /**
+         * このサイト
+         */
+        "localOrigin": string;
+        /**
+         * 他のサイト
+         */
+        "remoteOrigin": string;
+        /**
+         * ファイルの提供元
+         */
+        "fileOrigin": string;
+        /**
+         * お知らせはありません
+         */
+        "emptyAnnouncements": string;
+        /**
+         * 絞り込みを閉じる
+         */
+        "collapseFilters": string;
+        /**
          * カテゴリーと作品同期
          */
         "categoriesSync": string;
@@ -18647,6 +18675,10 @@ export interface Locale extends ILocale {
     };
     "_communityPreferences": {
         /**
+         * キャッシュの削除後、このブラウザのすべての wowcool タブが再読み込みされます。作業内容を先に保存してください。
+         */
+        "clearCacheConfirm": string;
+        /**
          * 表示モード
          */
         "colorMode": string;
@@ -18751,7 +18783,7 @@ export interface Locale extends ILocale {
          */
         "accountHub": string;
         /**
-         * このブラウザの全アカウントからログアウトし、端末の設定を消去します。必要な設定は先にバックアップしてください。アカウントは削除されません。
+         * このブラウザの全アカウントからログアウトし、端末の下書きと設定を消去します。先に下書きの内容を保存し、設定をバックアップしてください。アカウントは削除されません。
          */
         "browserLogout": string;
         /**
@@ -19438,6 +19470,14 @@ export interface Locale extends ILocale {
         "historyMonths": string;
     };
     "_communityProtection": {
+        /**
+         * 通報を破棄
+         */
+        "abandonReport": string;
+        /**
+         * 入力を続ける
+         */
+        "keepWriting": string;
         /**
          * 確認待ち
          */
@@ -22645,6 +22685,18 @@ export interface Locale extends ILocale {
     };
     "_community": {
         /**
+         * 端末の下書き
+         */
+        "useLocalDraft": string;
+        /**
+         * クラウドの下書き
+         */
+        "useCloudDraft": string;
+        /**
+         * 最新の投稿を編集
+         */
+        "useCurrentPost": string;
+        /**
          * ショートカットを表示
          */
         "showShortcuts": string;
@@ -23081,7 +23133,7 @@ export interface Locale extends ILocale {
          */
         "cloudDraftChanged": string;
         /**
-         * この下書きには端末に保存された変更があります。端末の内容を復元しますか？
+         * 端末とクラウドの下書きが異なります。どちらを開きますか？
          */
         "draftConflict": string;
         /**
@@ -23273,7 +23325,7 @@ export interface Locale extends ILocale {
          */
         "missingMedia": string;
         /**
-         * この下書きは現在の投稿より古い可能性があります。下書きを復元しますか？ キャンセルすると現在の投稿を編集できます。
+         * この下書きは投稿より古い可能性があります。下書きを復元しますか？ 最新の投稿を編集しますか？
          */
         "restoreOlderDraft": string;
         /**

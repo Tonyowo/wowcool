@@ -114,6 +114,8 @@ async function handle(req: Request, action: 'accept' | 'reject' | 'cancel') {
 		if (action !== 'accept') {
 			const { canceled } = await os.confirm({
 				type: 'question',
+				okText: action === 'reject' ? i18n.ts.reject : labels.withdrawRequest,
+				cancelText: i18n.ts.cancel,
 				text: action === 'reject' ? i18n.tsx.rejectFollowRequestConfirm({ name }) : i18n.tsx.cancelFollowRequestConfirm({ name }),
 			});
 			if (canceled || paginator.value !== source || !source.items.value.some(item => item.id === req.id)) return;

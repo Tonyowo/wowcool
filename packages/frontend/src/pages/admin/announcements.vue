@@ -136,7 +136,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</MkFolder>
 				<MkLoading v-if="loadingMore"/>
 				<MkError v-else-if="failed" @retry="refresh(hasMore)"/>
-				<MkResult v-else-if="!announcements.length" type="empty" :text="i18n.ts.nothing"/>
+				<MkResult v-else-if="!announcements.length" type="empty" :text="i18n.ts._communityPanel.emptyAnnouncements"/>
 				<MkButton v-else-if="hasMore" rounded full @click="refresh(true)">
 					<i class="ti ti-reload"></i>{{ i18n.ts.more }}
 				</MkButton>

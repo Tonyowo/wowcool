@@ -10,11 +10,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div :class="$style.quick">
 				<button class="_button" :aria-pressed="viewMode === 'grid'" @click="viewMode = 'grid'">{{ i18n.ts._communityPanel.gridView }}</button>
 				<button class="_button" :aria-pressed="viewMode === 'list'" @click="viewMode = 'list'">{{ i18n.ts._communityPanel.fileList }}</button>
-				<button class="_button" style="margin-inline-start: auto;" @click="reset">{{ i18n.ts.reset }}</button>
+				<button v-if="origin !== 'local' || userId || type || searchHost" class="_button" style="margin-inline-start: auto;" @click="reset">{{ i18n.ts.reset }}</button>
 			</div>
 			<div :key="resetKey" :class="$style.filters">
 				<MkSelect v-model="origin" :items="originDef">
-					<template #label>{{ i18n.ts.instance }}</template>
+					<template #label>{{ i18n.ts._communityPanel.fileOrigin }}</template>
 				</MkSelect>
 				<MkInput v-if="origin !== 'local'" v-model="searchHost" debounce type="search">
 					<template #label>{{ i18n.ts.host }}</template>
@@ -54,8 +54,8 @@ const {
 } = useMkSelect({
 	items: [
 		{ label: i18n.ts.all, value: 'combined' },
-		{ label: i18n.ts.local, value: 'local' },
-		{ label: i18n.ts.remote, value: 'remote' },
+		{ label: i18n.ts._communityPanel.localOrigin, value: 'local' },
+		{ label: i18n.ts._communityPanel.remoteOrigin, value: 'remote' },
 	],
 	initialValue: 'local',
 });

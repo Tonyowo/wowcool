@@ -55,3 +55,16 @@ test('an in-app window uses its own search target', () => {
 	expect(view.getByTestId('data').hasAttribute('open')).toBe(true);
 	expect(view.getByTestId('advanced').hasAttribute('open')).toBe(false);
 });
+
+test('a matching folder distinguishes its own search link from unrelated sections', async () => {
+	const { default: SearchMarker } = await import('@/components/global/SearchMarker.vue');
+	for (const id of ['closeAccount', 'logout']) {
+		const view = render(defineComponent({
+			setup() { provide(DI.inAppSearchMarkerId, ref(id)); },
+			components: { SearchMarker },
+			template: '<SearchMarker v-slot="section" markerId="closeAccount"><details :open="section.isTarget"><summary>Account deletion</summary></details></SearchMarker>',
+		}));
+		expect(view.container.querySelector('details')?.open).toBe(id === 'closeAccount');
+		view.unmount();
+	}
+});

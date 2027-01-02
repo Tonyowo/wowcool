@@ -27,7 +27,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</MkPreferenceContainer>
 	</SearchMarker>
 	<h2 :class="ui.sectionTitle"><i class="ti ti-photo-video" aria-hidden="true"></i>{{ labels.mediaMotion }}</h2>
-	<SearchMarker :keywords="['url', 'preview', 'autoplay', 'player', 'embed']">
+	<SearchMarker markerId="autoplay" data-in-app-search-marker-id="autoplay" :keywords="['url', 'preview', 'autoplay', 'player', 'embed']">
 		<MkPreferenceContainer k="autoplayEmbededPlayerOfUrlPreview" :menuLabel="i18n.ts._communityPreferences.autoplay">
 			<label :class="ui.toggle"><SearchLabel>{{ i18n.ts._communityPreferences.autoplay }}</SearchLabel><input v-model="autoplayEmbededPlayerOfUrlPreview" :disabled="!instance.enableUrlPreview || dataSaver.disableUrlPreview" type="checkbox" role="switch"/></label>
 		</MkPreferenceContainer>

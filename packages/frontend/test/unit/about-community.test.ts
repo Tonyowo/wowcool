@@ -43,7 +43,7 @@ test.each(['overview', 'emojis', 'charts', 'federation'])('an old #%s link opens
 	const view = render(AboutPage, {
 		props: { initialTab },
 		global: { stubs: {
-			PageWithHeader: { props: ['tabs'], template: '<header v-if="tabs.length"/><slot/>' },
+			PageWithHeader: { props: ['tabs'], template: '<header v-if="tabs?.length"/><slot/>' },
 			XOverview: { template: '<p>Overview content</p>' },
 			XFederation: true,
 		} },
@@ -52,18 +52,19 @@ test.each(['overview', 'emojis', 'charts', 'federation'])('an old #%s link opens
 	expect(view.getByText('Overview content')).toBeDefined();
 });
 
-test('sites that offer federation retain only the overview and federation tabs', () => {
+test('limited federation also routes legacy federation links to the public overview', () => {
 	site.federation = 'specified';
 	const view = render(AboutPage, {
 		props: { initialTab: 'federation' },
 		global: { stubs: {
 			PageWithHeader: { props: ['tabs'], template: '<header v-for="tab of tabs" :key="tab.key">{{ tab.key }}</header><slot/>' },
-			XOverview: true,
+			XOverview: { template: '<p>Overview content</p>' },
 			XFederation: { template: '<p>Federation content</p>' },
 		} },
 	});
-	expect(Array.from(view.container.querySelectorAll('header'), el => el.textContent)).toEqual(['overview', 'federation']);
-	expect(view.getByText('Federation content')).toBeDefined();
+	expect(view.container.querySelector('header')).toBeNull();
+	expect(view.getByText('Overview content')).toBeDefined();
+	expect(view.queryByText('Federation content')).toBeNull();
 });
 
 test('the overview shows the product version and keeps the site identity, credits and source', () => {

@@ -9,7 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<section class="_panel _gaps" :class="$style.overview" :aria-label="labels.panel">
 			<div :class="$style.heading">
 				<h2>{{ labels.panel }}</h2>
-				<MkA v-if="iAmAdmin" to="/admin/abuse-report-notification-recipient" class="_link">{{ i18n.ts.notificationSetting }}</MkA>
+				<MkA v-if="iAmAdmin" to="/admin/abuse-report-notification-recipient" class="_link">{{ i18n.ts._communityPanel.recipients }}</MkA>
 			</div>
 			<div :class="$style.tasks">
 				<button
@@ -41,9 +41,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 		<div class="_panel _gaps_s" :class="$style.controls">
 			<div :class="$style.heading">
-				<h2>{{ stateDef.find(item => item.value === state)?.label }}</h2>
+				<h2>{{ expanded ? i18n.ts.filter : stateDef.find(item => item.value === state)?.label }}</h2>
 				<button type="button" class="_button" :class="$style.toggle" :aria-expanded="expanded" @click="expanded = !expanded">
-					<i class="ti ti-filter" aria-hidden="true"></i>{{ i18n.ts.filter }}
+					<i class="ti ti-filter" aria-hidden="true"></i>{{ expanded ? i18n.ts._communityPanel.collapseFilters : i18n.ts.filter }}
 				</button>
 			</div>
 			<div v-if="selectedFilters.length" :class="$style.heading">
@@ -114,8 +114,8 @@ const { model: state, def: stateDef } = useMkSelect({
 });
 const origins = [
 	{ label: i18n.ts.all, value: 'combined' },
-	{ label: i18n.ts.local, value: 'local' },
-	{ label: i18n.ts.remote, value: 'remote' },
+	{ label: i18n.ts._communityPanel.localOrigin, value: 'local' },
+	{ label: i18n.ts._communityPanel.remoteOrigin, value: 'remote' },
 ] as const;
 const { model: reporterOrigin, def: reporterOriginDef } = useMkSelect({ items: [...origins], initialValue: 'combined' });
 const { model: targetUserOrigin, def: targetUserOriginDef } = useMkSelect({ items: [...origins], initialValue: 'combined' });

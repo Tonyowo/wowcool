@@ -6,8 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <PageWithHeader>
 	<div class="_spacer">
-		<MkResult type="notFound" :text="i18n.ts._communityEditor.missing">
-			<p>{{ i18n.ts.notFoundDescription }}</p>
+		<MkResult type="notFound" :text="i18n.ts.notFoundDescription">
 			<MkButton type="routerLink" to="/explore" primary rounded style="margin-inline: auto;">{{ i18n.ts.explore }}</MkButton>
 			<MkA to="/" class="_link">{{ i18n.ts.home }}</MkA>
 		</MkResult>

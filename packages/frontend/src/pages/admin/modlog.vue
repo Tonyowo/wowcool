@@ -22,7 +22,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 				<MkError v-else-if="paginator.error.value" @retry="paginator.init()"/>
 
-				<MkResult v-else-if="!timeline.length" type="empty" :text="i18n.ts.nothing"/>
+				<MkResult v-else-if="!timeline.length" type="empty" :text="i18n.ts._communityLibrary.noResults"/>
 
 				<MkTl v-else :events="timeline" groupBy="d">
 					<template #left="{ event }">

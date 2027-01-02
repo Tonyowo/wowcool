@@ -35,7 +35,12 @@ function openRemoteFilters() {
 	const view = render(Users, { global: { stubs: { MkA: true, PageWithHeader: { template: '<div><slot/></div>' } } } });
 	return {
 		...view,
-		toggle: () => fireEvent.click(view.getByText(i18n.ts.filter)),
+		toggle: async () => {
+			const expanded = view.queryByRole('button', { expanded: true }) != null;
+			const button = view.getByRole('button', { name: expanded ? i18n.ts._communityPanel.collapseFilters : i18n.ts.filter, expanded });
+			await fireEvent.click(button);
+			expect(button.getAttribute('aria-expanded')).toBe(String(!expanded));
+		},
 		query: () => JSON.parse(view.container.querySelector('output')!.textContent!),
 	};
 }

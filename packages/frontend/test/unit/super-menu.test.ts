@@ -197,3 +197,51 @@ test('a task shortcut still opens its page when a child field contains the same 
 	await fireEvent.update(input, '合并提醒');
 	expect(page.getByRole('link').getAttribute('href')).toBe(path + '#merge');
 });
+
+test('everyday Chinese queries go directly to the matching control, including a nested account section', async () => {
+	const base = { texts: [], keywords: [] };
+	const page = render(MkSuperMenu, { global, props: {
+		def: [{ items: [{ text: '导航与布局', to: '/settings/navbar' }] }],
+		searchIndex: [
+			{ ...base, path: '/settings/security', id: 'security', label: '账号安全' },
+			{ ...base, parentId: 'security', id: 'password', label: '修改密码' },
+			{ ...base, path: '/settings/accounts', id: 'accounts', label: '账号管理' },
+			{ ...base, parentId: 'accounts', id: 'info', label: '账号信息与注销' },
+			{ ...base, parentId: 'info', id: 'closeAccount', label: '永久注销账号' },
+			{ ...base, path: '/settings/privacy', id: 'privacy', label: '隐私与私聊' },
+			{ ...base, parentId: 'privacy', id: 'chatScope', label: '谁能私聊我' },
+		],
+	} });
+	const input = page.getByRole('searchbox');
+	for (const [query, target] of [
+		['换密码', '/settings/security#password'],
+		['谁可以私信我', '/settings/privacy#chatScope'],
+		['设置首页', '/settings/navbar'],
+		['注销', '/settings/accounts#closeAccount'],
+		['删除账号', '/settings/accounts#closeAccount'],
+	]) {
+		await fireEvent.update(input, query);
+		expect(page.getByRole('link').getAttribute('href')).toBe(target);
+	}
+	expect(navigate).not.toHaveBeenCalled();
+});
+
+test('task phrases cannot create admin destinations that disappear after a role change', async () => {
+	const items = [
+		{ text: '账号认证', to: '/admin/verification' },
+		{ text: '管理团队', to: '/admin/team' },
+		{ text: '举报处理', to: '/admin/abuses' },
+	];
+	const page = render(MkSuperMenu, { global, props: { def: [{ items }], searchIndex: [] } });
+	const input = page.getByRole('searchbox');
+	for (const [query, target] of [['查举报', '/admin/abuses'], ['加v', '/admin/verification'], ['任命站务', '/admin/team']]) {
+		await fireEvent.update(input, query);
+		expect(page.getByRole('link').getAttribute('href')).toBe(target);
+	}
+	await page.rerender({ def: [{ items: items.slice(2) }] });
+	expect(page.queryByRole('link')).toBeNull();
+	await fireEvent.update(input, '加V');
+	expect(page.queryByRole('link')).toBeNull();
+	await fireEvent.update(input, '查举报');
+	expect(page.getByRole('link').getAttribute('href')).toBe('/admin/abuses');
+});

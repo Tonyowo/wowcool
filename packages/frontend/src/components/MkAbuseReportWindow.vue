@@ -118,7 +118,13 @@ async function close() {
 	if (!sent.value && (reason.value || details.value.trim() || alsoHide.value)) {
 		confirming.value = true;
 		try {
-			const { canceled } = await os.confirm({ type: 'warning', text: i18n.ts._communityProtection.discardReport, danger: true, okText: i18n.ts.discard });
+			const { canceled } = await os.confirm({
+				type: 'warning',
+				text: i18n.ts._communityProtection.discardReport,
+				danger: true,
+				okText: i18n.ts._communityProtection.abandonReport,
+				cancelText: i18n.ts._communityProtection.keepWriting,
+			});
 			if (canceled) return;
 		} finally {
 			confirming.value = false;

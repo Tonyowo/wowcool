@@ -2186,7 +2186,12 @@ async function restoreDeviceDraft({ data }: StoredDrafts[string]) {
 async function restoreCloudDraft(draft: Misskey.entities.NoteDraft) {
 	if (!isRestorableDraft(draft, $i.id) || isEditing.value || draft.fileIds.some((id, index) => draft.files?.[index]?.id !== id)) throw new Error('Unavailable draft');
 	const source = await chooseDraftSource(draft, async () =>
-		!(await os.confirm({ type: 'question', text: i18n.ts._community.draftConflict })).canceled);
+		!(await os.confirm({
+			type: 'question',
+			text: i18n.ts._community.draftConflict,
+			okText: i18n.ts._community.useLocalDraft,
+			cancelText: i18n.ts._community.useCloudDraft,
+		})).canceled);
 	const copy = source.local ?? (source.baseline?.data.attachedWorks?.length ? source.baseline : undefined);
 	if (copy) {
 		// A newer cloud revision must never redirect local text to a different conversation.
@@ -2432,6 +2437,8 @@ async function initializeDraft() {
 					type: 'warning',
 					title: i18n.ts._drafts.restoreFromDraft,
 					text: i18n.ts._community.restoreOlderDraft,
+					okText: i18n.ts._drafts.restoreFromDraft,
+					cancelText: i18n.ts._community.useCurrentPost,
 				})).canceled) {
 					await restoreDeviceDraft(saved);
 					draftSession.restored(key, saved);

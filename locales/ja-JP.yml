@@ -4691,6 +4691,13 @@ _discipline:
   reviewHint: "通報者と元の担当者は審査できません。異議が認められると制限は直ちに解除されます。"
 
 _communityPanel:
+  pushPublicKey: "プッシュ通知の公開鍵"
+  pushPrivateKey: "プッシュ通知の秘密鍵"
+  localOrigin: "このサイト"
+  remoteOrigin: "他のサイト"
+  fileOrigin: "ファイルの提供元"
+  emptyAnnouncements: "お知らせはありません"
+  collapseFilters: "絞り込みを閉じる"
   categoriesSync: "カテゴリーと作品同期"
 
   subtitleGrant: "字幕の公開権限"
@@ -4935,6 +4942,7 @@ _communityTools:
   requests: "連合リクエスト"
 
 _communityPreferences:
+  clearCacheConfirm: "キャッシュの削除後、このブラウザのすべての wowcool タブが再読み込みされます。作業内容を先に保存してください。"
   colorMode: "表示モード"
   tonePlayback: "再生設定"
   toneEvents: "通知音の選択"
@@ -4961,7 +4969,7 @@ _communityPreferences:
   backupFiles: "設定名の変更・インポート・エクスポート"
   accountDevice: "アカウントの切り替えとログアウトはこのブラウザだけに適用されます。"
   accountHub: "アカウント管理"
-  browserLogout: "このブラウザの全アカウントからログアウトし、端末の設定を消去します。必要な設定は先にバックアップしてください。アカウントは削除されません。"
+  browserLogout: "このブラウザの全アカウントからログアウトし、端末の下書きと設定を消去します。先に下書きの内容を保存し、設定をバックアップしてください。アカウントは削除されません。"
   closePermanently: "アカウントを完全に削除"
   developerTools: "開発者向け設定"
   senderName: "個別チャットで相手の名前を表示"
@@ -5136,6 +5144,8 @@ _communityAccount:
   historyMonths: "月数（1か月は30日）"
 
 _communityProtection:
+  abandonReport: "通報を破棄"
+  keepWriting: "入力を続ける"
   verify: "確認待ち"
   discardReport: "入力した通報内容を破棄しますか？"
   blockEffect: "双方のフォローが解除されます。解除後も自動では復元されません。"
@@ -5955,6 +5965,9 @@ _communitySearch:
   shortHint: "投稿、トピック、ユーザーを検索"
 
 _community:
+  useLocalDraft: "端末の下書き"
+  useCloudDraft: "クラウドの下書き"
+  useCurrentPost: "最新の投稿を編集"
   showShortcuts: "ショートカットを表示"
   fallbackLocal: "おすすめがないため、ローカルの新着投稿を表示しています。"
   manageFavorite: "お気に入りを確認・変更"
@@ -6064,7 +6077,7 @@ _community:
   newGroup: "グループ作成"
   groupError: "グループの取得に失敗しました"
   cloudDraftChanged: "別の端末で下書きが更新されました。変更を保護するため、操作を中止しました。最新のクラウド下書きを開き直してください。"
-  draftConflict: "この下書きには端末に保存された変更があります。端末の内容を復元しますか？"
+  draftConflict: "端末とクラウドの下書きが異なります。どちらを開きますか？"
   mobileNavigation: "モバイル用コミュニティナビゲーション"
   following: "フォロー中"
   local: "ローカル"
@@ -6112,7 +6125,7 @@ _community:
   history: "編集履歴"
   historyNotice: "アップグレード後に保存された版のみ表示します。以前の編集は復元できません。"
   missingMedia: "この添付ファイルは削除されています"
-  restoreOlderDraft: "この下書きは現在の投稿より古い可能性があります。下書きを復元しますか？ キャンセルすると現在の投稿を編集できます。"
+  restoreOlderDraft: "この下書きは投稿より古い可能性があります。下書きを復元しますか？ 最新の投稿を編集しますか？"
   versionConflict: "投稿は別の場所で更新されました。下書きは保存されています。投稿を再読み込みしてください。"
   publishUnknown: "投稿の状態を確認できません。自分の投稿を確認してから再送してください。"
   switchReaction: "現在のリアクションをいいねに変更しますか？"

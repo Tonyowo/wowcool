@@ -255,7 +255,9 @@ function execSearch(value: string) {
 		// the aliases of its containing page.
 		const items = Array.from(searchIndexItemById.values());
 		for (const item of items) {
-			const parentPath = item.parentId && searchIndexItemById.get(item.parentId)?.path;
+			let parent = item.parentId ? searchIndexItemById.get(item.parentId) : undefined;
+			while (parent?.parentId && !parent.path) parent = searchIndexItemById.get(parent.parentId);
+			const parentPath = parent?.path;
 			const anchor = parentPath && parentPath + '#' + item.id;
 			if (compareStringIncludes(item.label, value) || (item.path && targets.includes(item.path)) ||
 				(anchor && (targets.includes(anchor) || matchesMenuAlias(anchor, value)))) {

@@ -25,7 +25,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 				</div>
 			</div>
-			<SearchMarker :keywords="['name']">
+			<SearchMarker markerId="nickname" data-in-app-search-marker-id="nickname" :keywords="['name']">
 				<MkInput v-model="basic.name" :ariaLabel="i18n.ts._profile.name" :disabled="saving" :mfmAutocomplete="['emoji']">
 					<template #label><SearchLabel>{{ i18n.ts._profile.name }}</SearchLabel></template>
 				</MkInput>

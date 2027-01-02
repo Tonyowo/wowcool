@@ -1,5 +1,7 @@
 # wowcool 会话交接
 
+**产品路线**　后续社区体验优化按[第 100～110 轮产品体验与正式运营计划](ROADMAP-100-110.md)推进。轮次、优先级及验收以该表为准，下方早期候选版本和进度仅供历史参考。
+
 **长期界面要求**　所有新增和修改的界面（含酷评、管理后台）都要与当前社区 UI 的设计、排版和配色保持一致。开发和验收时遵循[双端设计规范](DESIGN.md)。
 
 **仓库与分支**　[哇酷](https://github.com/Tonyowo/wowcool) 使用 `main`（原 `custom`）。与 Misskey 比较时使用 `upstream/master`，参见 [README](../../README.md)。新发布脚本和新 Git 包使用 `refs/heads/main`。历史归档按其原始分支名校验。文档和开发工具更新无需部署，运行版本以实际构建的 `RELEASE_SHA` 为准。

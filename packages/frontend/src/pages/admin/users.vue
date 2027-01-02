@@ -11,8 +11,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkInput v-model="searchUsername" type="search" :ariaLabel="i18n.ts.username" :placeholder="i18n.ts._communityPanel.usernameHint" autocapitalize="off" :spellcheck="false">
 					<template #prefix><i class="ti ti-search" aria-hidden="true"></i></template>
 				</MkInput>
-				<button type="button" class="_button" :class="$style.toggle" :aria-label="i18n.ts.filter" :title="i18n.ts.filter" :aria-expanded="expanded" @click="expanded = !expanded">
-					<i class="ti ti-filter" aria-hidden="true"></i><span>{{ i18n.ts.filter }}</span>
+				<button type="button" class="_button" :class="$style.toggle" :aria-label="filterLabel" :title="filterLabel" :aria-expanded="expanded" @click="expanded = !expanded">
+					<i class="ti ti-filter" aria-hidden="true"></i><span>{{ filterLabel }}</span>
 				</button>
 			</div>
 			<div v-if="expanded" class="_panel _gaps_s" :class="$style.options">
@@ -34,7 +34,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<small :class="$style.scope">{{ iAmAdmin ? i18n.ts._communityPanel.adminAccess : i18n.ts._communityPanel.staffAccess }}</small>
 			</div>
 			<div v-if="!expanded || filters.length || searchUsername.trim()" :class="$style.current">
-				<small>{{ [activeOrigin === 'local' ? i18n.ts.local : '', ...filters].filter(Boolean).join(' · ') }}</small>
+				<small v-if="!expanded || parsedAccount">{{ [activeOrigin === 'local' ? i18n.ts._communityPanel.localOrigin : '', ...filters].filter(Boolean).join(' · ') }}</small>
 				<button v-if="filters.length || searchUsername.trim()" type="button" class="_textButton" @click="resetQuery">{{ i18n.ts.reset }}</button>
 			</div>
 
@@ -112,14 +112,15 @@ const {
 } = useMkSelect({
 	items: [
 		{ label: i18n.ts.all, value: 'combined' },
-		{ label: i18n.ts.local, value: 'local' },
-		{ label: i18n.ts.remote, value: 'remote' },
+		{ label: i18n.ts._communityPanel.localOrigin, value: 'local' },
+		{ label: i18n.ts._communityPanel.remoteOrigin, value: 'remote' },
 	],
 	initialValue: storedQuery.origin ?? 'local',
 });
 const searchUsername = ref(storedQuery.username ?? '');
 const searchHost = ref(storedQuery.hostname ?? '');
 const expanded = ref(false);
+const filterLabel = computed(() => expanded.value ? i18n.ts._communityPanel.collapseFilters : i18n.ts.filter);
 const parsedAccount = computed(() => parseUserFilter(searchUsername.value, host));
 const activeOrigin = computed(() => parsedAccount.value?.origin ?? origin.value);
 const activeHost = computed(() => parsedAccount.value?.hostname ?? (origin.value === 'local' ? '' : searchHost.value.trim().replace(/^@/, '')));

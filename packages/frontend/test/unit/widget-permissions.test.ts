@@ -11,7 +11,8 @@ import register, { widgets } from '@/widgets/index.js';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
 
-vi.mock('@/i.js', () => ({ iAmAdmin: false, iAmModerator: true }));
+const viewer = vi.hoisted(() => ({ isAdmin: false, isModerator: true }));
+vi.mock('@/i.js', () => ({ $i: viewer, iAmAdmin: false, iAmModerator: true }));
 vi.mock('@/instance.js', () => ({ instance: { federation: 'none' } }));
 vi.mock('@/os.js', () => ({ contextMenu: vi.fn() }));
 vi.mock('@/components/MkSelect.vue', () => ({
@@ -24,6 +25,7 @@ vi.mock('@/components/MkButton.vue', () => ({ default: { template: '<button><slo
 
 afterEach(() => {
 	cleanup();
+	viewer.isAdmin = false;
 	instance.federation = 'none';
 });
 
@@ -76,17 +78,18 @@ describe('widget permissions', () => {
 		expect(view.emitted('removeWidget')).toEqual([[stored[0]]]);
 	});
 
-	test('preserves federation widgets in limited federation mode', async () => {
+	test.each([false, true])('limited federation widgets require admin access (admin: %s)', async isAdmin => {
+		viewer.isAdmin = isAdmin;
 		instance.federation = 'specified';
 		const view = render(MkWidgets, {
 			props: { widgets: [{ name: 'federation', id: 'f', data: {} }], edit: false },
 			global: { components: { WidgetFederation: { template: '<div>Federation preview</div>' } } },
 		});
-		expect(view.getByText('Federation preview')).toBeDefined();
+		expect(view.queryByText('Federation preview') != null).toBe(isAdmin);
 		await view.rerender({ edit: true });
-		expect(view.getByText('Federation preview')).toBeDefined();
-		expect(view.getByRole('option', { name: i18n.ts._widgets.federation })).toBeDefined();
-		expect(view.getByRole('option', { name: i18n.ts._widgets.instanceCloud })).toBeDefined();
+		expect(view.queryByText('Federation preview') != null).toBe(isAdmin);
+		expect(view.queryByRole('option', { name: i18n.ts._widgets.federation }) != null).toBe(isAdmin);
+		expect(view.queryByRole('option', { name: i18n.ts._widgets.instanceCloud }) != null).toBe(isAdmin);
 	});
 
 	test('registers and lists both server widgets for admins', async () => {

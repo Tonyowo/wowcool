@@ -16,7 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</MkA>
 	</details>
 	<h2 :class="ui.sectionTitle"><i class="ti ti-tool" aria-hidden="true"></i>{{ labels.deviceTools }}</h2>
-	<SearchMarker :keywords="['cache', 'clear']" icon="ti ti-trash">
+	<SearchMarker markerId="clearCache" data-in-app-search-marker-id="clearCache" :keywords="['cache', 'clear']" icon="ti ti-trash">
 		<button class="_button" :class="ui.row" @click="confirmClearCache">
 			<i class="ti ti-trash" aria-hidden="true"></i><span><SearchLabel>{{ i18n.ts.clearCache }}</SearchLabel></span>
 		</button>
@@ -99,7 +99,7 @@ watch(skipNoteRender, () => {
 });
 
 async function confirmClearCache() {
-	const { canceled } = await os.confirm({ type: 'question', title: i18n.ts.clearCache, text: i18n.ts.reloadConfirm });
+	const { canceled } = await os.confirm({ type: 'question', title: i18n.ts.clearCache, text: i18n.ts._communityPreferences.clearCacheConfirm, okText: i18n.ts.clearCache });
 	if (!canceled) await clearCache();
 }
 

@@ -145,17 +145,14 @@ test('Opening a drive folder by ID loads its files instead of the root', async (
 	expect(drive.emitted('cd')?.at(-1)).toEqual([subfolder]);
 });
 
-test.each(['cancel', 'failure', 'success'])('Deleting a composer attachment keeps it until Drive confirms deletion (%s)', async outcome => {
+async function openAttachmentMenu(composer: boolean) {
 	vi.mocked(popupMenu).mockResolvedValue(undefined);
-	vi.mocked(confirm).mockResolvedValue({ canceled: outcome === 'cancel' });
-	if (outcome === 'failure') vi.mocked(apiWithDialog).mockRejectedValueOnce(new Error('Offline'));
-
 	const view = render(MkPostFormAttaches, {
-		props: { modelValue: [rootFile], composer: true },
+		props: { modelValue: [rootFile], composer },
 		global: {
 			stubs: {
 				MkDriveFileThumbnail: true,
-				MkDraggable: { props: ['modelValue'], template: '<slot :item="modelValue[0]" :index="0"/>' },
+				MkDraggable: { inheritAttrs: false, props: ['modelValue'], template: '<slot :item="modelValue[0]" :index="0"/>' },
 			},
 		},
 	});
@@ -166,6 +163,23 @@ test.each(['cancel', 'failure', 'success'])('Deleting a composer attachment keep
 	expect(popupMenu).not.toHaveBeenCalled();
 	await fireEvent.click(menuButton);
 	expect(popupMenu).toHaveBeenCalledOnce();
+	return view;
+}
+
+test('composer removal detaches the file without offering permanent deletion', async () => {
+	const view = await openAttachmentMenu(true);
+	const menu = vi.mocked(popupMenu).mock.lastCall![0];
+	expect(menu.some(item => item && 'text' in item && item.text === i18n.ts.deleteFile)).toBe(false);
+	await fireEvent.click(view.getByRole('button', { name: i18n.ts.remove + ' ' + rootFile.name }));
+	expect(view.emitted('detach')).toEqual([[rootFile.id]]);
+	expect(confirm).not.toHaveBeenCalled();
+	expect(apiWithDialog).not.toHaveBeenCalled();
+});
+
+test.each(['cancel', 'failure', 'success'])('outside the composer, permanent deletion waits for Drive confirmation (%s)', async outcome => {
+	vi.mocked(confirm).mockResolvedValue({ canceled: outcome === 'cancel' });
+	if (outcome === 'failure') vi.mocked(apiWithDialog).mockRejectedValueOnce(new Error('Offline'));
+	const view = await openAttachmentMenu(false);
 	const remove = vi.mocked(popupMenu).mock.lastCall?.[0].find(item => item && 'action' in item && 'text' in item && item.text === i18n.ts.deleteFile);
 	if (!remove || !('action' in remove)) throw new Error('Delete action is missing');
 	remove.action(new PointerEvent('click'));

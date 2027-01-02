@@ -54,9 +54,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </div>
 <MkLoading v-else-if="pending"/>
 <MkError v-else-if="failed" @retry="load"/>
-<MkResult v-else-if="!posts.length" type="empty" :text="topics.boardEmpty">
-	<button class="_textButton" @click="browse = true">{{ i18n.ts._community.findTopics }}</button>
-</MkResult>
+<MkResult v-else-if="!posts.length" type="empty" emptyIcon="ti-messages" :text="topics.boardEmpty"/>
 <template v-else>
 	<strong :class="$style.discussions">{{ i18n.ts._communityLayout.nowDiscussing }}</strong>
 	<MkNote v-for="post in posts.slice(0, count)" :key="post.id" :note="post" :data-scroll-anchor="post.id" :homeCard="communityHome" class="_panel" withHardMute/>

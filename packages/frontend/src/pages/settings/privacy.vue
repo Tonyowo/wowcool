@@ -22,7 +22,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</SearchMarker>
 			<p :class="ui.hint">{{ labels.approvalHint }}</p>
 			<h2 :class="ui.sectionTitle"><i class="ti ti-message-user" aria-hidden="true"></i>{{ labels.contactPrivacy }}</h2>
-			<SearchMarker :keywords="['chat', 'messaging', i18n.ts._chat.chatAllowedUsers]">
+			<SearchMarker markerId="chatScope" data-in-app-search-marker-id="chatScope" :keywords="['chat', 'messaging', i18n.ts._chat.chatAllowedUsers]">
 				<MkInfo v-if="$i.policies.chatAvailability === 'unavailable'">{{ i18n.ts._chat.chatNotAvailableForThisAccountOrServer }}</MkInfo>
 				<label v-else :class="ui.choice">
 					<SearchLabel>{{ i18n.ts._communityAccount.chat }}</SearchLabel>

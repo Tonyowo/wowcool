@@ -82,8 +82,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 							</MkFolder>
 						</SearchMarker>
 
-						<SearchMarker v-slot="slotProps" :keywords="['account', 'close', 'delete', i18n.ts.closeAccount]">
-							<MkFolder :canPage="!slotProps.isParentOfTarget" :defaultOpen="slotProps.isParentOfTarget">
+						<SearchMarker v-slot="slotProps" markerId="closeAccount" data-in-app-search-marker-id="closeAccount" :keywords="['account', 'close', 'delete', i18n.ts.closeAccount]">
+							<MkFolder :canPage="!slotProps.isTarget && !slotProps.isParentOfTarget" :defaultOpen="slotProps.isTarget || slotProps.isParentOfTarget">
 								<template #icon><SearchIcon><i class="ti ti-alert-triangle"></i></SearchIcon></template>
 								<template #label><SearchLabel>{{ i18n.ts._communityPreferences.closePermanently }}</SearchLabel></template>
 
@@ -148,6 +148,7 @@ async function deleteAccount() {
 			type: 'warning',
 			danger: true,
 			okText: i18n.ts.continue,
+			title: prefs.closePermanently + ' · @' + $i.username,
 			text: i18n.ts.deleteAccountConfirm,
 		});
 		if (canceled || !checkSession()) return;
