@@ -38,6 +38,7 @@ describe('management stream permissions', () => {
 	});
 
 	beforeEach(() => {
+		vi.mocked(app.get(ChatService).getChatAvailability).mockResolvedValue({ read: true, write: true });
 		vi.spyOn(app.get(RoleService), 'getUserRoles').mockImplementation(async id => [
 			mock<MiRole>({
 				target: id === 'conditional' ? 'conditional' : 'manual',
@@ -114,21 +115,24 @@ describe('management stream permissions', () => {
 		const params = { otherId: 'friend' };
 		expect(await connect('chatUser', 'member', ['read:account', 'read:chat'], params)).toEqual([connected]);
 		expect(await connect('chatUser', 'member', ['read:account'], params)).toEqual([]);
+		vi.mocked(app.get(ChatService).getChatAvailability).mockResolvedValueOnce({ read: false, write: false });
+		expect(await connect('chatUser', 'member', ['read:account', 'read:chat'], params)).toEqual([]);
 	});
 
 	test.each([
 		{ scopes: undefined, expected: true },
 		{ scopes: ['read:account'], expected: false },
 		{ scopes: ['read:account', 'read:chat'], expected: true },
-	])('main stream respects chat scope for approval changes ($scopes)', async ({ scopes, expected }) => {
+	])('main stream respects chat scope for private updates ($scopes)', async ({ scopes, expected }) => {
 		const { connection, ws, events } = await session('member', scopes);
 		try {
 			await connection.connectChannel('a', undefined, 'main');
 			expect(events.listenerCount('mainStream:member')).toBe(1);
-			const event = { type: 'chatApprovalChanged', body: { roomId: 'room' } };
-			events.emit('mainStream:member', event);
+			const updates = ['chatApprovalChanged', 'chatRoomLeft', 'chatRoomMuteChanged', 'chatRead', 'newChatMessage', 'chatHistoryChanged']
+				.map(type => ({ type, body: { roomId: 'room' } }));
+			for (const event of updates) events.emit('mainStream:member', event);
 			expect(ws.send.mock.calls.map(([data]) => JSON.parse(data.toString()))).toEqual(expected
-				? [{ type: 'channel', body: { id: 'a', ...event } }]
+				? updates.map(event => ({ type: 'channel', body: { id: 'a', ...event } }))
 				: []);
 		} finally {
 			connection.dispose();
@@ -161,6 +165,7 @@ describe('Connection credential revalidation', () => {
 				userFollowingsCache: cache({}),
 				userMutingsCache: cache(new Set()),
 				userBlockedCache: cache(new Set()),
+				userBlockingCache: cache(new Set()),
 				renoteMutingsCache: cache(new Set()),
 			} as unknown as CacheService,
 			{ userFollowingChannelsCache: cache(new Set()) } as unknown as ChannelFollowingService,

@@ -13,14 +13,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkA :class="$style.name" :to="userPage(user)"><MkUserName :user="user" :nowrap="false"/></MkA>
 		<p :class="$style.username"><MkAcct :user="user"/></p>
 	</div>
-	<span v-if="$i && $i.id !== user.id && user.isFollowed" :class="$style.followed">{{ i18n.ts.followsYou }}</span>
-	<div :class="$style.description">
+	<span v-if="$i && $i.id !== user.id && !isProfileRestricted(user) && user.isFollowed" :class="$style.followed">{{ i18n.ts.followsYou }}</span>
+	<div v-if="isProfileRestricted(user)" :class="$style.description">{{ user.isBlocking ? i18n.ts._communityRelations.blockedAccount : i18n.ts._communityRelations.unavailableProfile }}</div>
+	<div v-else :class="$style.description">
 		<div v-if="user.description" :class="$style.mfm">
 			<Mfm :text="user.description" :author="user"/>
 		</div>
 		<span v-else style="opacity: 0.7;">{{ i18n.ts.noAccountDescription }}</span>
 	</div>
-	<div :class="$style.status">
+	<div v-if="!isProfileRestricted(user)" :class="$style.status">
 		<MkA :class="$style.statusItem" :to="userPage(user, instance.federation === 'none' && user.host == null ? undefined : 'notes')">
 			<p :class="$style.statusItemLabel">{{ i18n.ts.notes }}</p><span :class="$style.statusItemValue">{{ number(user.notesCount) }}</span>
 		</MkA>
@@ -31,7 +32,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<p :class="$style.statusItemLabel">{{ i18n.ts.followers }}</p><span :class="$style.statusItemValue">{{ number(user.followersCount) }}</span>
 		</MkA>
 	</div>
-	<MkFollowButton v-if="user.id != $i?.id" :class="$style.follow" :user="user" mini/>
+	<MkFollowButton v-if="!user.isBlocking && !user.isBlocked && user.id != $i?.id" :class="$style.follow" :user="user" mini/>
 </div>
 </template>
 
@@ -43,7 +44,7 @@ import { instance } from '@/instance.js';
 import { userPage } from '@@/js/user.js';
 import { i18n } from '@/i18n.js';
 import { $i } from '@/i.js';
-import { isFollowingVisibleForMe, isFollowersVisibleForMe } from '@/utility/isFfVisibleForMe.js';
+import { isProfileRestricted, isFollowingVisibleForMe, isFollowersVisibleForMe } from '@/utility/isFfVisibleForMe.js';
 import { getStaticImageUrl } from '@/utility/media-proxy.js';
 import { prefer } from '@/preferences.js';
 

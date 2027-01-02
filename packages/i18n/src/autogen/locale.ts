@@ -19415,9 +19415,17 @@ export interface Locale extends ILocale {
          */
         "blockEffect": string;
         /**
-         * フォロー関係を変えずに投稿を非表示にします。
+         * フォローやチャットには影響せず、投稿を非表示にします。
          */
         "muteHint": string;
+        /**
+         * ブロック中です。過去のメッセージは引き続き確認できます。
+         */
+        "blockedChat": string;
+        /**
+         * 現在メッセージを送信できません。過去のメッセージは確認できます。
+         */
+        "unavailableChat": string;
         /**
          * ブーストを隠し、本人の投稿は表示します。
          */
@@ -19512,6 +19520,22 @@ export interface Locale extends ILocale {
         "spam": string;
     };
     "_communityRelations": {
+        /**
+         * このプロフィールの内容は現在表示できません。
+         */
+        "unavailableProfile": string;
+        /**
+         * 投稿をミュート中
+         */
+        "mutedPosts": string;
+        /**
+         * ブロック中
+         */
+        "blockedAccount": string;
+        /**
+         * 入力すると公開
+         */
+        "publicDetails": string;
         /**
          * フォローとフォロワー
          */

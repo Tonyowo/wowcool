@@ -47,7 +47,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<div :class="$style.pinnedTitle"><i class="ti ti-pin"></i> {{ i18n.ts._communityContent.chatPinGroup }}</div>
 							<XMessage
 								:message="pinnedMessage"
-								:canReply="canUseChatForm && !room?.isSpeakMuted"
+								:canReply="canUseChatForm && !room?.isSpeakMuted && canInteract(pinnedMessage.fromUserId)"
 								canLocate
 								:allowPin="canUseChatForm && !!room?.canPinMessages"
 								:isPinned="true"
@@ -127,7 +127,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 									<XMessage
 										:message="item.data" :sources="messageIndex"
 										:previous="locatedMessageId === item.data.id ? undefined : previousMessage(index)"
-										:canReply="canUseChatForm && !room?.isSpeakMuted"
+										:canReply="canUseChatForm && !room?.isSpeakMuted && canInteract(item.data.fromUserId)"
 										canLocate
 										:ownerId="room?.ownerId"
 										:allowPin="canUseChatForm && !!room?.canPinMessages"
@@ -206,7 +206,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 			<template #footer>
 				<MkInfo v-if="tab === 'chat' && room?.isJoined && room.isPaused" role="status" warn>{{ i18n.ts._roomModeration.paused }}</MkInfo>
-				<MkInfo v-if="tab === 'chat' && user && !canUseChatForm && $i.policies.chatAvailability === 'available'" role="status" warn>{{ userChatScopeLabel ?? i18n.ts._communityContent.chatForbidden }}</MkInfo>
+				<div v-if="tab === 'chat' && user && !canUseChatForm && $i.policies.chatAvailability === 'available'" role="status" :class="$style.readOnly">
+					<template v-if="user.isBlocking">
+						{{ i18n.ts._communityProtection.blockedChat }}
+						<MkA to="/settings/mute-block#blocked" class="_link">{{ i18n.ts._communityProtection.blocked }}</MkA>
+					</template>
+					<template v-else>{{ userChatScopeLabel ?? i18n.ts._communityProtection.unavailableChat }}</template>
+				</div>
 				<div v-show="tab === 'chat'" :class="$style.footer">
 					<div :class="$style.composer">
 						<Transition name="fade">
@@ -220,8 +226,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 								</button>
 							</div>
 						</Transition>
-						<MkInfo v-if="room?.isSpeakMuted" role="status" warn>{{ speakMuteNotice }}</MkInfo>
-						<XForm v-if="canUseChatForm && initialized && (user || room)" :key="user ? 'user:' + user.id : 'room:' + room?.id" ref="formEl" :user="user" :room="room" :class="$style.form" @confirmed="onConfirmed" @permissionChanged="refreshPermission"/>
+						<div v-if="room?.isSpeakMuted" role="status" :class="$style.readOnly">{{ speakMuteNotice }}</div>
+						<XForm v-if="canUseChatForm && initialized && (user || room)" v-show="!room?.isSpeakMuted" :key="user ? 'user:' + user.id : 'room:' + room?.id" ref="formEl" :user="user" :room="room" :class="$style.form" @confirmed="onConfirmed" @permissionChanged="refreshPermission"/>
 					</div>
 				</div>
 			</template>
@@ -250,7 +256,6 @@ import type { ComponentPublicInstance } from 'vue';
 import * as os from '@/os.js';
 import { useInterval } from '@@/js/use-interval.js';
 import { useStream } from '@/stream.js';
-import * as sound from '@/utility/sound.js';
 import { i18n } from '@/i18n.js';
 import { ensureSignin } from '@/i.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -291,6 +296,7 @@ export type NormalizedChatMessage = Omit<Misskey.entities.ChatMessageLite, 'from
 const requestRejected = ref(false);
 let disposed = false;
 let roomVersion = 0;
+let membershipRevision = 0;
 let recheckMembership = false;
 let refreshingRoom = false;
 const initializing = ref(false);
@@ -585,10 +591,16 @@ async function initialize() {
 			canFetchMore.value = true;
 		}
 	} else if (props.roomId) {
+		const revision = membershipRevision;
 		const r = await misskeyApi('chat/rooms/show', { roomId: props.roomId }, undefined, AbortSignal.timeout?.(15000)).catch(err => {
 			fetchError.value = toFetchError(err);
 			return null;
 		});
+		if (revision !== membershipRevision) {
+			initializing.value = false;
+			if (!disposed) void initialize();
+			return;
+		}
 		if (disposed || r == null) {
 			initializing.value = false;
 			return;
@@ -617,6 +629,11 @@ async function initialize() {
 		}
 
 		if (disposed) return;
+		if (revision !== membershipRevision) {
+			initializing.value = false;
+			void initialize();
+			return;
+		}
 		room.value = r;
 		if (r.isJoined) {
 			requestRejected.value = false;
@@ -624,6 +641,11 @@ async function initialize() {
 				fetchError.value = toFetchError(err);
 				return null;
 			});
+			if (revision !== membershipRevision) {
+				initializing.value = false;
+				if (!disposed) void initialize();
+				return;
+			}
 			if (disposed || timeline == null) {
 				initializing.value = false;
 				return;
@@ -714,7 +736,57 @@ async function loadPinnedMessage() {
 }
 
 let directRequest = 0;
-if (props.userId) useRelationshipRefresh(() => { void refreshPermission(); }, true);
+// Look up only new authors, once per batch of room history. Keep shared
+// messages readable even when a block prevents personal interactions.
+const allowedAuthors = ref(new Set<string>());
+
+function canInteract(authorId: string) {
+	return !props.roomId || authorId === $i.id || allowedAuthors.value.has(authorId);
+}
+
+if (props.userId) {
+	useRelationshipRefresh(() => { void refreshPermission(); }, true);
+} else if (props.roomId) {
+	let checked = new Set<string>();
+	const authors = computed(() => {
+		const ids = new Set(messages.value.filter(m => m.type === 'message').map(m => m.fromUserId));
+		if (pinnedMessage.value) ids.add(pinnedMessage.value.fromUserId);
+		ids.delete($i.id);
+		return [...ids];
+	});
+
+	async function checkAuthors() {
+		const batch = checked;
+		const ids = authors.value.filter(id => !batch.has(id)).slice(0, 100);
+		if (!ids.length) return;
+		for (const id of ids) batch.add(id);
+		try {
+			const result = await misskeyApi('users/relation', { userId: ids }, undefined, AbortSignal.timeout?.(15000));
+			if (batch !== checked || disposed) return;
+			for (const relation of Array.isArray(result) ? result : [result]) {
+				if (relation.isBlocked || relation.isBlocking) {
+					for (const message of messages.value) {
+						if (message.fromUserId === relation.id) formEl.value?.replyDeleted(message.id);
+					}
+					if (pinnedMessage.value?.fromUserId === relation.id) formEl.value?.replyDeleted(pinnedMessage.value.id);
+				} else {
+					allowedAuthors.value.add(relation.id);
+				}
+			}
+		} catch {
+			for (const id of ids) batch.delete(id);
+			return;
+		}
+		if (ids.length === 100) void checkAuthors();
+	}
+
+	watch(authors, checkAuthors);
+	useRelationshipRefresh(() => {
+		checked = new Set();
+		allowedAuthors.value.clear();
+		void checkAuthors();
+	}, true, true);
+}
 
 async function refreshPermission() {
 	if (!props.userId) return refreshRoomState();
@@ -750,6 +822,7 @@ function clearRoomTimeline() {
 	clearConnectionNotice();
 	pendingRead = null;
 	messages.value = [];
+	pinVersion++;
 	pinnedMessage.value = null;
 	returnStack.value = [];
 	fromSearch.value = awayFromLatest.value = showIndicator.value = false;
@@ -807,11 +880,7 @@ let anchoring = false;
 function onMessage(message: Misskey.entities.ChatMessageLite) {
 	if (user.value && message.fromUserId === user.value.id) hasApprovalFromOtherUser.value = true;
 	if (deletedMessageIds.has(message.id) || !insertChatMessage(messages.value, normalizeMessage(message), canFetchMore.value)) return;
-	if (message.type === 'message' && message.fromUserId !== $i.id &&
-		(!room.value?.isMuted || message.mentionAll || message.mentions.includes($i.id))) {
-		sound.playMisskeySfx('chatMessage');
-	}
-
+	// Only the main channel knows whether this unread message should make a sound.
 	if (room.value != null && message.type === 'system') {
 		const event = message.systemEvent?.type;
 		const ownRoleChange = (event === 'member_demoted' || event === 'member_promoted' || event === 'owner_transferred') &&
@@ -823,7 +892,7 @@ function onMessage(message: Misskey.entities.ChatMessageLite) {
 	}
 
 	const scroller = getScrollContainer(timelineEl.value);
-	if (message.fromUserId !== $i.id && messages.value[0]?.id === message.id) {
+	if (message.type === 'message' && message.fromUserId !== $i.id && (!pendingRead || message.id > pendingRead)) {
 		pendingRead = message.id;
 		showIndicator.value = true;
 	}
@@ -869,19 +938,21 @@ function onDeleted(id: string) {
 type ReactionEvent = Parameters<Misskey.Channels['chatUser']['events']['react']>[0];
 
 function onReact(ctx: ReactionEvent) {
-	const message = messageIndex.value.get(ctx.messageId);
+	const message = messageIndex.value.get(ctx.messageId) ?? (pinnedMessage.value?.id === ctx.messageId ? pinnedMessage.value : null);
 	if (!message) return;
 	const actor = reactionUser(message.fromUserId, ctx.user);
-	if (!actor || message.reactions.some(row => row.reaction === ctx.reaction && row.user.id === actor.id)) return;
+	if (!actor || message.reactions.some(row => row.reaction === ctx.reaction && row.user?.id === actor.id)) return;
 	message.reactions = [...message.reactions, { reaction: ctx.reaction, user: actor }];
+	if (pinnedMessage.value?.id === ctx.messageId) pinnedMessage.value.reactions = message.reactions;
 }
 
 function onUnreact(ctx: ReactionEvent) {
-	const message = messageIndex.value.get(ctx.messageId);
+	const message = messageIndex.value.get(ctx.messageId) ?? (pinnedMessage.value?.id === ctx.messageId ? pinnedMessage.value : null);
 	if (!message) return;
 	const actor = reactionUser(message.fromUserId, ctx.user);
 	if (!actor) return;
-	message.reactions = message.reactions.filter(row => row.reaction !== ctx.reaction || row.user.id !== actor.id);
+	message.reactions = message.reactions.filter(row => row.reaction !== ctx.reaction || row.user?.id !== actor.id);
+	if (pinnedMessage.value?.id === ctx.messageId) pinnedMessage.value.reactions = message.reactions;
 }
 
 function startReply(message: NormalizedChatMessage) {
@@ -948,7 +1019,8 @@ async function recoverMessages(current: NormalizedChatMessage[], valid: () => bo
 		const top = anchor?.getBoundingClientRect().top;
 		for (const row of rows) {
 			if (deletedMessageIds.has(row.id) || !insertChatMessage(current, normalizeMessage(row), canFetchMore.value)) continue;
-			if (row.fromUserId !== $i.id && (!pendingRead || row.id > pendingRead)) {
+			if (row.type === 'system' && room.value) recheckMembership = true;
+			if (row.type === 'message' && row.fromUserId !== $i.id && (!pendingRead || row.id > pendingRead)) {
 				pendingRead = row.id;
 				showIndicator.value = true;
 			}
@@ -963,7 +1035,13 @@ async function recoverMessages(current: NormalizedChatMessage[], valid: () => bo
 		if (!valid()) return;
 		if (scroller && anchor?.isConnected && top != null && !locating) scroller.scrollTop += anchor.getBoundingClientRect().top - top;
 		catchUp();
-		if (!more) return;
+		if (!more) {
+			if (recheckMembership && !refreshingRoom) {
+				recheckMembership = false;
+				void refreshRoomState();
+			}
+			return;
+		}
 	}
 }
 
@@ -1103,6 +1181,7 @@ async function refreshReplies(retry = false, initial = false) {
 		for (let i = 0; i < ids.length && valid(); i += 100) {
 			const messageIds = ids.slice(i, i + 100);
 			const previous = new Map(messageIds.map(id => [id, messageIndex.value.get(id)?.reactions]));
+			const pinReactions = pinnedMessage.value?.reactions;
 			const page = { messageIds, limit: messageIds.length };
 			const found = props.userId
 				? await misskeyApi('chat/messages/user-timeline', { userId: props.userId, ...page }, undefined, AbortSignal.timeout?.(15000))
@@ -1115,8 +1194,10 @@ async function refreshReplies(retry = false, initial = false) {
 			for (const row of found) {
 				const item = messageIndex.value.get(row.id);
 				// A live reaction received during this read wins over its snapshot.
-				if (!item || item.reactions !== previous.get(row.id)) continue;
-				item.reactions = normalizeMessage(row).reactions;
+				if (item && item.reactions === previous.get(row.id)) item.reactions = normalizeMessage(row).reactions;
+				if (pinnedMessage.value?.id === row.id && pinnedMessage.value.reactions === pinReactions) {
+					pinnedMessage.value.reactions = normalizeMessage(row).reactions;
+				}
 			}
 			for (const id of messageIds) {
 				if (!present.has(id)) onDeleted(id);
@@ -1380,8 +1461,35 @@ function onRoomUpdated(updated: Misskey.entities.ChatRoom) {
 	emitChatRoomUpdated(updated.id, updated);
 }
 
+useGlobalEvent('chatHomeInvalidated', ({ roomId, reason }) => {
+	if (!roomId || roomId !== props.roomId || (reason !== 'room-left' && reason !== 'room-deleted')) return;
+	membershipRevision++;
+	roomVersion++;
+	clearRoomTimeline();
+	tab.value = 'chat';
+	if (room.value) room.value = {
+		...room.value,
+		isJoined: false,
+		announcement: '',
+		isMuted: false,
+		isSpeakMuted: false,
+		canPinMessages: false,
+	};
+	if (reason === 'room-deleted') {
+		room.value = null;
+		initialized.value = false;
+		fetchError.value = 'notFound';
+	} else {
+		void refreshRoomState();
+	}
+});
+
 useGlobalEvent('chatRoomUpdated', ({ roomId, patch }) => {
 	if (room.value == null || room.value.id !== roomId) return;
+	if (refreshingRoom && patch.isMuted != null && Object.keys(patch).length === 1) {
+		roomVersion++;
+		recheckMembership = true;
+	}
 
 	room.value = {
 		...room.value,
@@ -1776,6 +1884,23 @@ definePage(computed(() => {
 
 .more {
 	margin: 0 auto;
+}
+
+.readOnly {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: center;
+	gap: 4px 8px;
+	min-height: 44px;
+	box-sizing: border-box;
+	padding: 10px 16px;
+	background: var(--MI_THEME-panel);
+	color: var(--MI_THEME-fg);
+	font-size: .9em;
+	line-height: 1.6;
+	text-align: center;
+	overflow-wrap: anywhere;
 }
 
 .footer {

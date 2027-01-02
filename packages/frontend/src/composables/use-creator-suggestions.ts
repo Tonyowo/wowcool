@@ -5,6 +5,7 @@
 
 import { computed, onActivated, onDeactivated, onUnmounted, ref, shallowRef, watch } from 'vue';
 import type { entities } from 'misskey-js';
+import { useRelationshipRefresh } from '@/pages/user/relationship-cache.js';
 import { useGlobalEvent } from '@/events.js';
 import { $i } from '@/i.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -66,7 +67,15 @@ export function useCreatorSuggestions(source: () => readonly string[] | null, st
 		busy.value = !background || !items.value.length;
 		try {
 			const result = await misskeyApi('users/discovery', { interests: interests.value, onlyInterests, limit: 16 }, undefined, controller.signal);
-			if (request === controller) items.value = result;
+			if (request !== controller) return;
+			// An unblock or unmute may have happened on another device. Only a
+			// current, explicit server result can clear a local exclusion.
+			for (const { user } of result) {
+				if (!authorFilter.excludes(user.id)) continue;
+				if (user.isMuted === false) authorFilter.setMuted(user.id, false);
+				if (user.isBlocking === false && user.isBlocked === false) authorFilter.setBlocked(user.id, false);
+			}
+			items.value = result;
 		} catch {
 			if (request === controller) {
 				items.value = [];
@@ -128,7 +137,9 @@ export function useCreatorSuggestions(source: () => readonly string[] | null, st
 	const timer = window.setInterval(() => {
 		if (!request && items.value.length) resume();
 	}, 120000);
-	window.document.addEventListener('visibilitychange', resume);
+	// Other sessions can change eligibility while this screen stays open.
+	if ($i && !keepSelection) useRelationshipRefresh(resume, true);
+	else window.document.addEventListener('visibilitychange', resume);
 	onUnmounted(() => {
 		stop();
 		window.clearInterval(timer);

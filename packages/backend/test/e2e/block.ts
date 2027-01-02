@@ -32,6 +32,44 @@ describe('Block', () => {
 		assert.strictEqual(res.status, 200);
 	});
 
+	test('block boundaries apply to ordinary profiles, both lists and membership searches, with staff review preserved', async () => {
+		// The first signup is the site owner. Exercise both directions with non-staff users.
+		const viewer = await signup();
+		const owner = await signup();
+		const third = await signup();
+		await api('i/update', { description: 'profile', fields: [{ name: 'interest', value: 'art' }], followingVisibility: 'public', followersVisibility: 'public' }, owner);
+		for (const [a, b] of [[viewer, owner], [owner, viewer], [third, owner], [owner, third]]) {
+			const result = await api('following/create', { userId: b.id }, a);
+			assert.strictEqual(result.status, 200, JSON.stringify(result.body));
+		}
+		assert.strictEqual((await api('blocking/create', { userId: viewer.id }, owner)).status, 200);
+		for (const endpoint of ['users/following', 'users/followers'] as const) {
+			assert.strictEqual((await api(endpoint, { userId: owner.id }, viewer)).status, 400);
+			assert.strictEqual((await api(endpoint, { userId: viewer.id }, owner)).status, 400);
+			assert.deepStrictEqual((await api(endpoint, { userId: third.id, search: owner.username }, viewer)).body, []);
+			assert.strictEqual((await api(endpoint, { userId: owner.id }, owner)).body.length, 1);
+			const setting = endpoint === 'users/following' ? 'followingVisibility' : 'followersVisibility';
+			await api('i/update', { [setting]: 'private' }, owner);
+			assert.strictEqual((await api(endpoint, { userId: owner.id }, third)).status, 400);
+			assert.strictEqual((await api(endpoint, { userId: owner.id }, alice)).body.length, 1);
+		}
+		assert.deepStrictEqual((await api('users/search', { query: owner.username }, viewer)).body, []);
+		assert.deepStrictEqual((await api('users/search-by-username-and-host', { username: viewer.username, detail: false }, owner)).body, []);
+		assert.deepStrictEqual((await api('users/achievements', { userId: owner.id }, viewer)).body, []);
+		const profile = (await api('users/show', { userId: owner.id }, viewer)).body;
+		assert.strictEqual(profile.description, null);
+		assert.deepStrictEqual(profile.fields, []);
+		assert.strictEqual(profile.followersCount, 0);
+		assert.strictEqual(profile.followingCount, 0);
+		assert.strictEqual((await api('blocking/delete', { userId: viewer.id }, owner)).status, 200);
+		const restored = (await api('users/show', { userId: owner.id }, viewer)).body;
+		assert.strictEqual((await api('users/search', { query: owner.username }, viewer)).body.length, 1);
+		assert.strictEqual(restored.description, 'profile');
+		assert.strictEqual(restored.isFollowing, false);
+		assert.strictEqual(restored.isFollowed, false);
+		assert.strictEqual((await api('users/followers', { userId: third.id, search: owner.username }, viewer)).body.length, 1);
+	});
+
 	test('ブロックされているユーザーをフォローできない', async () => {
 		const res = await api('following/create', { userId: alice.id }, bob);
 

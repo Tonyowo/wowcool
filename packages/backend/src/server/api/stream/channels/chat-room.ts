@@ -44,6 +44,7 @@ export class ChatRoomChannel extends Channel {
 
 		this.subscriber.on(`chatRoomStream:${this.roomId}`, this.onEvent);
 		try {
+			if (!(await this.chatService.getChatAvailability(this.user.id)).read || this.closed) return false;
 			const room = await this.chatRoomsRepository.findOneBy({ id: this.roomId });
 			if (!room || !(await this.chatService.hasPermissionToViewRoomTimeline(this.user.id, room)) || this.closed) return false;
 			this.active = true;

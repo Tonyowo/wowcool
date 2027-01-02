@@ -56,7 +56,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				:i="$i"
 				:nyaize="'respect'"
 				:enableEmojiMenu="true"
-				:enableEmojiMenuReaction="true"
+				:enableEmojiMenuReaction="canReact"
 			/>
 		</div>
 		<MkMediaList v-if="message.file" :class="$style.media" :mediaList="[message.file]" :user="message.fromUser"/>
@@ -76,7 +76,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:moveClass="prefer.s.animation ? $style.transition_reaction_move : ''"
 			tag="div" :class="$style.reactions"
 		>
-			<button v-for="record in message.reactions" :key="record.reaction + record.user.id" class="_button" :aria-pressed="record.user.id === $i.id" :disabled="isMe || $i.policies.chatAvailability !== 'available' || pendingReactions.has(record.reaction)" :class="[$style.reaction, record.user.id === $i.id ? $style.reactionMy : null]" @click="onReactionClick(record)">
+			<button v-for="record in visibleReactions" :key="record.reaction + record.user.id" class="_button" :aria-pressed="record.user.id === $i.id" :disabled="isMe || isSearchResult || (!canReact && record.user.id !== $i.id) || $i.policies.chatAvailability !== 'available' || pendingReactions.has(record.reaction)" :class="[$style.reaction, record.user.id === $i.id ? $style.reactionMy : null]" @click="onReactionClick(record)">
 				<MkAvatar :user="record.user" :link="false" :class="$style.reactionAvatar"/>
 				<MkReactionIcon
 					:withTooltip="true"
@@ -195,6 +195,9 @@ const searchResultLabel = computed(() => {
 	return i18n.ts._toolbox.openChat;
 });
 
+// Historical messages may reference a reactor whose account is gone.
+const visibleReactions = computed(() => props.message.reactions.filter(row => row.user != null));
+const canReact = computed(() => !!props.canReply && !isMe.value && !isSystemMessage.value && $i.policies.chatAvailability === 'available');
 const canMention = computed(() => props.canReply && !props.isSearchResult && !props.standalone && isRoomMessage.value && !isMe.value && props.message.fromUser != null && $i.policies.chatAvailability === 'available');
 let avatarLongPressTimer = 0;
 let avatarOrigin: { x: number; y: number } | null = null;
@@ -207,9 +210,9 @@ const pendingReactions = ref(new Set<string>());
 provide(DI.mfmEmojiReactCallback, reaction => void changeReaction(reaction));
 
 async function changeReaction(value: string, remove = false) {
-	if (isMe.value || isSystemMessage.value || $i.policies.chatAvailability !== 'available') return;
+	if (props.isSearchResult || (!remove && !canReact.value) || isMe.value || isSystemMessage.value || $i.policies.chatAvailability !== 'available') return;
 	const reaction = value.includes('\u200d') ? value : value.replace(/\ufe0f/g, '').replace(/@\.:$/, ':');
-	const mine = props.message.reactions.some(row => row.user.id === $i.id && row.reaction === reaction);
+	const mine = visibleReactions.value.some(row => row.user.id === $i.id && row.reaction === reaction);
 	if (mine !== remove || pendingReactions.value.has(reaction)) return;
 	pendingReactions.value.add(reaction);
 	try {
@@ -297,7 +300,7 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 		});
 	}
 
-	if (!isMe.value && $i.policies.chatAvailability === 'available') {
+	if (canReact.value) {
 		if (canMention.value) {
 			menu.push({
 				text: '@TA',

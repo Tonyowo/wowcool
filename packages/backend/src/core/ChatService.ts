@@ -20,7 +20,8 @@ import { ChatEntityService } from '@/core/entities/ChatEntityService.js';
 import { ApRendererService } from '@/core/activitypub/ApRendererService.js';
 import { PushNotificationService } from '@/core/PushNotificationService.js';
 import { bindThis } from '@/decorators.js';
-import type { ChatApprovalsRepository, ChatMessagesRepository, ChatRoomBansRepository, ChatRoomInviteLinksRepository, ChatRoomInvitationsRepository, ChatRoomJoinRequestsRepository, ChatRoomMembershipsRepository, ChatRoomsRepository, MiChatRoom, MiChatRoomBan, MiChatRoomInviteLink, MiChatRoomMembership, MiDriveFile, MiUser, MutingsRepository, UsersRepository } from '@/models/_.js';
+import type { ChatApprovalsRepository, ChatMessagesRepository, ChatRoomBansRepository, ChatRoomInviteLinksRepository, ChatRoomInvitationsRepository, ChatRoomJoinRequestsRepository, ChatRoomMembershipsRepository, ChatRoomsRepository, MiChatRoom, MiChatRoomBan, MiChatRoomInviteLink, MiChatRoomMembership, MiDriveFile, MiUser, UsersRepository } from '@/models/_.js';
+import { CacheService } from '@/core/CacheService.js';
 import { UserBlockingService } from '@/core/UserBlockingService.js';
 import { QueryService } from '@/core/QueryService.js';
 import { RoleService } from '@/core/RoleService.js';
@@ -148,9 +149,7 @@ export class ChatService implements OnApplicationShutdown {
 		@Inject(DI.chatRoomMembershipsRepository)
 		private chatRoomMembershipsRepository: ChatRoomMembershipsRepository,
 
-		@Inject(DI.mutingsRepository)
-		private mutingsRepository: MutingsRepository,
-
+		private cacheService: CacheService,
 		private userEntityService: UserEntityService,
 		private chatEntityService: ChatEntityService,
 		private idService: IdService,
@@ -279,6 +278,7 @@ export class ChatService implements OnApplicationShutdown {
 					lock: { mode: 'pessimistic_read' },
 				});
 				if (!original || !canQuoteMessage(message, original)) throw new ChatReplyUnavailableError();
+				if (message.toRoomId && await this.isBlockedPair(message.fromUserId, original.fromUserId)) throw new ChatReplyUnavailableError();
 			}
 			await manager.insert(MiChatMessage, message);
 			const inserted = await manager.findOneByOrFail(MiChatMessage, { id: message.id });
@@ -351,11 +351,7 @@ export class ChatService implements OnApplicationShutdown {
 			throw new ChatNotAllowedError();
 		}
 
-		const [blocked, blocking] = await Promise.all([
-			this.userBlockingService.checkBlocked(toUser.id, fromUser.id),
-			this.userBlockingService.checkBlocked(fromUser.id, toUser.id),
-		]);
-		if (blocked || blocking) {
+		if (await this.isBlockedPair(fromUser.id, toUser.id)) {
 			throw new ChatNotAllowedError();
 		}
 
@@ -377,11 +373,11 @@ export class ChatService implements OnApplicationShutdown {
 
 		// 相手を許可しておく
 		if (!iApprovedOther) {
-			this.chatApprovalsRepository.insertOne({
+			await this.chatApprovalsRepository.createQueryBuilder().insert().values({
 				id: this.idService.gen(),
 				userId: fromUser.id,
 				otherId: toUser.id,
-			});
+			}).orIgnore().execute();
 		}
 
 		const packedMessage = await this.chatEntityService.packMessageLiteFor1on1(inserted);
@@ -410,6 +406,7 @@ export class ChatService implements OnApplicationShutdown {
 
 				if (marker !== message.id || !await this.chatMessagesRepository.existsBy({ id: message.id })) return;
 
+				if (await this.isBlockedPair(fromUser.id, toUser.id)) return;
 				const packedMessageForTo = await this.chatEntityService.packMessageDetailed(inserted, toUser);
 				this.globalEventService.publishMainStream(toUser.id, 'newChatMessage', packedMessageForTo);
 				await this.pushNotificationService.pushNotification(toUser.id, 'newChatMessage', packedMessageForTo);
@@ -419,16 +416,24 @@ export class ChatService implements OnApplicationShutdown {
 		return packedMessage;
 	}
 
+	private async isBlockedPair(userId: string, otherId: string) {
+		const [blocking, blocked] = await Promise.all([
+			this.cacheService.userBlockingCache.fetch(userId),
+			this.cacheService.userBlockedCache.fetch(userId),
+		]);
+		return blocking.has(otherId) || blocked.has(otherId);
+	}
+
 	private resolveRoomMentionIds(text: string | null | undefined, members: { userId: MiUser['id']; user?: MiUser | null }[], fromUser: { host: MiUser['host']; }) {
 		if (!text) return [];
 
 		const memberByAcct = new Map<string, MiUser['id']>();
 		for (const member of members) {
 			if (member.user == null) continue;
-			const host = member.user.host ?? fromUser.host ?? '';
+			const host = member.user.host ?? '';
 			memberByAcct.set(`${member.user.username.toLowerCase()}@${host.toLowerCase()}`, member.userId);
 			if (member.user.host == null) {
-				memberByAcct.set(member.user.username.toLowerCase(), member.userId);
+				memberByAcct.set(`${member.user.username.toLowerCase()}@${this.config.host.toLowerCase()}`, member.userId);
 			}
 		}
 
@@ -436,7 +441,7 @@ export class ChatService implements OnApplicationShutdown {
 		const mentionIds = extractMentions(tokens)
 			.map(mention => {
 				const host = mention.host ?? fromUser.host ?? '';
-				return memberByAcct.get(`${mention.username.toLowerCase()}@${host.toLowerCase()}`) ?? memberByAcct.get(mention.username.toLowerCase()) ?? null;
+				return memberByAcct.get(`${mention.username.toLowerCase()}@${host.toLowerCase()}`) ?? null;
 			})
 			.filter((id): id is MiUser['id'] => id != null);
 
@@ -503,6 +508,13 @@ export class ChatService implements OnApplicationShutdown {
 		if (mentionAll && !this.canMentionAll(memberships, fromUser.id)) {
 			throw new Error('mention all is forbidden');
 		}
+		// Shared group history stays intact. A personal mention must not bypass
+		// a block; authorized whole-group announcements retain their usual scope.
+		const [blocking, blocked] = await Promise.all([
+			this.cacheService.userBlockingCache.fetch(fromUser.id),
+			this.cacheService.userBlockedCache.fetch(fromUser.id),
+		]);
+		const silent = (id: string) => !mentionAll && (blocking.has(id) || blocked.has(id));
 		const mentionIds = !lookupMentions ? [] : this.resolveRoomMentionIds(params.text, memberships, fromUser).filter(id => id !== fromUser.id);
 		const mentionTargetIds = new Set(mentionAll ? membershipsOtherThanMe.map(member => member.userId) : mentionIds);
 
@@ -536,7 +548,7 @@ export class ChatService implements OnApplicationShutdown {
 		};
 		for (const { userId, isMuted } of membershipsOtherThanMe) {
 			const mentioned = mentionTargetIds.has(userId);
-			if (isMuted && !mentioned) continue;
+			if (silent(userId) || (isMuted && !mentioned)) continue;
 			recipients.push(userId);
 			const keys = this.unreadKeys(userId, this.getRoomUnreadMarkerKey(userId, toRoom.id),
 				mentioned ? this.getRoomMentionUnreadMarkerKey(userId, toRoom.id) : undefined);
@@ -564,9 +576,13 @@ export class ChatService implements OnApplicationShutdown {
 			const markers = await this.redisClient.mget(...recipients.map(id => this.getRoomUnreadMarkerKey(id, message.toRoomId!)));
 			if (!markers.includes(message.id) || !await this.chatMessagesRepository.existsBy({ id: message.id })) return;
 
-			const packed = await this.chatEntityService.packMessageDetailed(message);
+			const [packed, blocking, blocked] = await Promise.all([
+				this.chatEntityService.packMessageDetailed(message),
+				this.cacheService.userBlockingCache.fetch(message.fromUserId),
+				this.cacheService.userBlockedCache.fetch(message.fromUserId),
+			]);
 			for (const [i, userId] of recipients.entries()) {
-				if (markers[i] !== message.id) continue;
+				if (markers[i] !== message.id || (!message.mentionAll && (blocking.has(userId) || blocked.has(userId)))) continue;
 				this.globalEventService.publishMainStream(userId, 'newChatMessage', packed);
 				this.pushNotificationService.pushNotification(userId, 'newChatMessage', packed)
 					.catch(() => logger.warn('Unable to dispatch room push notification'));
@@ -781,10 +797,7 @@ export class ChatService implements OnApplicationShutdown {
 
 	@bindThis
 	public async userHistory(meId: MiUser['id'], limit: number, untilId?: string): Promise<MiChatMessage[]> {
-		const mutingQuery = this.mutingsRepository.createQueryBuilder('muting')
-			.select('muting.muteeId')
-			.where('muting.muterId = :muterId', { muterId: meId });
-
+		// Post mutes do not disable direct messages. Keep every unread conversation reachable.
 		const latestPerConversation = await this.chatMessagesRepository.createQueryBuilder('message')
 			.select('MAX(message.id)', 'id')
 			.addSelect('CASE WHEN message."fromUserId" = :meId THEN message."toUserId" ELSE message."fromUserId" END', 'otherId')
@@ -794,12 +807,7 @@ export class ChatService implements OnApplicationShutdown {
 					.orWhere('message.toUserId = :meId');
 			}))
 			.andWhere('message.toRoomId IS NULL')
-			.andWhere(`message.fromUserId NOT IN (${mutingQuery.getQuery()})`)
-			.andWhere(`message.toUserId NOT IN (${mutingQuery.getQuery()})`)
-			.setParameters({
-				meId,
-				...mutingQuery.getParameters(),
-			})
+			.setParameter('meId', meId)
 			.groupBy('CASE WHEN message."fromUserId" = :meId THEN message."toUserId" ELSE message."fromUserId" END')
 			// Apply the cursor after grouping so old messages cannot revive newer conversations.
 			.having(untilId ? 'MAX(message.id) < :untilId' : 'TRUE', { untilId })
@@ -1088,6 +1096,7 @@ export class ChatService implements OnApplicationShutdown {
 		const results = await transaction.exec();
 		if (!results) throw new Error('redis error');
 		for (const [index, userId] of userIds.entries()) {
+			this.globalEventService.publishMainStream(userId, 'chatRoomLeft', { roomId, deleted });
 			const count = results[index * 3 + 2][1];
 			if (typeof count === 'number') this.globalEventService.publishMainStream(userId, 'chatRead', { hasUnread: count > 0 });
 		}
@@ -1874,6 +1883,7 @@ export class ChatService implements OnApplicationShutdown {
 	@bindThis
 	public async muteRoom(userId: MiUser['id'], roomId: MiChatRoom['id'], mute: boolean) {
 		const result = await this.chatRoomMembershipsRepository.update({ roomId, userId }, { isMuted: mute });
+		if (result.affected) this.globalEventService.publishMainStream(userId, 'chatRoomMuteChanged', { roomId, isMuted: mute });
 		return !!result.affected;
 	}
 
@@ -2338,22 +2348,26 @@ export class ChatService implements OnApplicationShutdown {
 		const room = message.toRoomId ? await this.chatRoomsRepository.findOneByOrFail({ id: message.toRoomId }) : null;
 
 		if (room) {
-			if (!(await this.isRoomMember(room, userId))) {
-				throw new ChatMessageAccessError('cannot react to others message');
+			const membership = room.ownerId === userId ? null : await this.chatRoomMembershipsRepository.findOneBy({ roomId: room.id, userId });
+			if (room.isArchived || (room.ownerId !== userId && (!membership || this.isRoomSpeakMuted(membership)))) {
+				throw new ChatMessageAccessError('cannot interact in room');
 			}
 		}
+		if (await this.isBlockedPair(userId, message.fromUserId)) throw new ChatMessageAccessError('cannot interact');
 
-		if (message.reactions.length >= MAX_REACTIONS_PER_MESSAGE) {
-			throw new Error('too many reactions');
-		}
-
-		await this.chatMessagesRepository.createQueryBuilder().update()
-			.set({
-				reactions: () => `array_append("reactions", :pair)`,
-			})
+		// A simultaneous tap from another device must not append the same pair twice.
+		const result = await this.chatMessagesRepository.createQueryBuilder().update()
+			.set({ reactions: () => `array_append("reactions", :pair)` })
 			.where('id = :id', { id: message.id })
+			.andWhere('NOT (:pair = ANY("reactions")) AND cardinality("reactions") < :limit', { limit: MAX_REACTIONS_PER_MESSAGE })
 			.setParameter('pair', `${userId}/${reaction}`)
 			.execute();
+		if (!result.affected) {
+			if (message.reactions.length >= MAX_REACTIONS_PER_MESSAGE && !message.reactions.includes(`${userId}/${reaction}`)) {
+				throw new ChatMessageAccessError('too many reactions');
+			}
+			return;
+		}
 
 		if (room) {
 			this.globalEventService.publishChatRoomStream(room.id, 'react', {
@@ -2402,15 +2416,14 @@ export class ChatService implements OnApplicationShutdown {
 			throw new ChatMessageAccessError('cannot unreact to others message');
 		}
 
-		await this.chatMessagesRepository.createQueryBuilder().update()
-			.set({
-				reactions: () => `array_remove("reactions", :pair)`,
-			})
+		// Removing one's own existing reaction remains possible. Do not emit
+		// a phantom reaction removal when the pair never existed.
+		const result = await this.chatMessagesRepository.createQueryBuilder().update()
+			.set({ reactions: () => `array_remove("reactions", :pair)` })
 			.where('id = :id', { id: message.id })
-			.setParameter('pair', `${userId}/${reaction}`)
+			.andWhere(':pair = ANY("reactions")', { pair: `${userId}/${reaction}` })
 			.execute();
-
-		// TODO: 実際に削除が行われたときのみイベントを発行する
+		if (!result.affected) return;
 
 		if (room) {
 			this.globalEventService.publishChatRoomStream(room.id, 'unreact', {

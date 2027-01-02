@@ -289,7 +289,10 @@ onActivated(activate);
 onDeactivated(deactivate);
 onBeforeUnmount(deactivate);
 
-useGlobalEvent('chatHomeInvalidated', ({ reason, deletedMessageId }) => {
+useGlobalEvent('chatHomeInvalidated', ({ reason, roomId, deletedMessageId }) => {
+	if (roomId && (reason === 'room-left' || reason === 'room-deleted')) {
+		searchResults.value = searchResults.value.filter(row => row.toRoomId !== roomId);
+	}
 	if (deletedMessageId) searchResults.value = visibleMessageResults(searchResults.value, new Set([deletedMessageId]));
 	// A busy room must not continually cancel a search the user just started.
 	if (reason !== 'chat-unread-changed' && active && searchMode.value) scheduleSearch();

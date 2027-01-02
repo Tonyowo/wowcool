@@ -10,6 +10,8 @@ import { type FollowingsRepository, type MiMeta, MiUser, type MutingsRepository,
 import { bindThis } from '@/decorators.js';
 import { sqlLikeEscape } from '@/misc/sql-like-escape.js';
 import type { Config } from '@/config.js';
+import { QueryService } from '@/core/QueryService.js';
+import { RoleService } from '@/core/RoleService.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { Packed } from '@/misc/json-schema.js';
 
@@ -39,6 +41,8 @@ export class UserSearchService {
 		private mutingsRepository: MutingsRepository,
 
 		private userEntityService: UserEntityService,
+		private queryService: QueryService,
+		private roleService: RoleService,
 	) {
 	}
 
@@ -90,7 +94,9 @@ export class UserSearchService {
 
 		let resultSet = new Set<MiUser['id']>();
 		const limit = opts?.limit ?? 10;
+		const filterBlocks = me && !await this.roleService.isModerator(me);
 		for (const query of queries) {
+			if (filterBlocks) this.queryService.generateBlockQueryForUsers(query, me);
 			const ids = await query
 				.select('user.id')
 				.limit(limit - resultSet.size)
@@ -272,6 +278,10 @@ export class UserSearchService {
 					.orWhere('user.updatedAt > :activeThreshold', { activeThreshold: activeThreshold });
 			}))
 			.andWhere('user.isSuspended = FALSE');
+
+		if (meId && !await this.roleService.isModerator({ id: meId })) {
+			this.queryService.generateBlockQueryForUsers(nameQuery, { id: meId });
+		}
 
 		if (mutingQuery) {
 			nameQuery.andWhere(`user.id NOT IN (${mutingQuery.getQuery()})`);

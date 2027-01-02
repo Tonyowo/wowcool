@@ -30,7 +30,7 @@ export class StreamingApiServerService {
 	#connections = new Map<WebSocket.WebSocket, number>();
 	#cleanConnectionsIntervalId: NodeJS.Timeout | null = null;
 	#activeUsers = new Map<MiLocalUser['id'], { connections: number; intervalId: NodeJS.Timeout; }>();
-	#userConnections = new Map<MiLocalUser['id'], Map<WebSocket.WebSocket, { user: MiLocalUser; app: MiAccessToken | null; }>>();
+	#userConnections = new Map<MiLocalUser['id'], Map<WebSocket.WebSocket, { stream: MainStreamConnection; user: MiLocalUser; app: MiAccessToken | null; }>>();
 
 	constructor(
 		@Inject(DI.redisForSub)
@@ -167,7 +167,7 @@ export class StreamingApiServerService {
 
 			stream.listen(ev, connection);
 			this.#connections.set(connection, Date.now());
-			if (user) this.onUserConnected(user, connection, app);
+			if (user) this.onUserConnected(user, connection, app, stream);
 
 			connection.on('pong', () => {
 				if (this.#connections.has(connection)) this.#connections.set(connection, Date.now());
@@ -191,6 +191,15 @@ export class StreamingApiServerService {
 	@bindThis
 	private onInternalEvent(message: GlobalEvents['internal']['payload']): void {
 		switch (message.type) {
+			case 'blockingCreated':
+			case 'blockingDeleted':
+			case 'mutingChanged': {
+				const ids = message.type === 'mutingChanged' ? [message.body.muterId] : [message.body.blockerId, message.body.blockeeId];
+				for (const id of ids) {
+					for (const { stream } of this.#userConnections.get(id)?.values() ?? []) stream.refreshFilters();
+				}
+				break;
+			}
 			case 'userChangeSuspendedState': {
 				if (message.body.isSuspended) {
 					this.closeUserConnections(message.body.id, () => true);
@@ -234,13 +243,13 @@ export class StreamingApiServerService {
 	}
 
 	@bindThis
-	private onUserConnected(user: MiLocalUser, connection: WebSocket.WebSocket, app: MiAccessToken | null): void {
+	private onUserConnected(user: MiLocalUser, connection: WebSocket.WebSocket, app: MiAccessToken | null, stream: MainStreamConnection): void {
 		let connections = this.#userConnections.get(user.id);
 		if (!connections) {
 			connections = new Map();
 			this.#userConnections.set(user.id, connections);
 		}
-		connections.set(connection, { user, app });
+		connections.set(connection, { stream, user, app });
 
 		const activeUser = this.#activeUsers.get(user.id);
 		if (activeUser) {

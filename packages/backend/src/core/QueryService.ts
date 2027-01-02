@@ -92,6 +92,23 @@ export class QueryService {
 		if (this.meta.federation === 'none') query.andWhere(keepProfileNote);
 	}
 
+	public hasBlockBetween(userId: string, viewerId: string): Promise<boolean> {
+		return this.blockingsRepository.existsBy([
+			{ blockerId: userId, blockeeId: viewerId },
+			{ blockerId: viewerId, blockeeId: userId },
+		]);
+	}
+
+	// Read the current relationship for both lists, including after an unfollow or block.
+	// The caller handles self access and the existing moderator exception.
+	public async canViewRelationList(userId: string, viewerId: string | undefined, visibility: 'public' | 'followers' | 'private'): Promise<boolean> {
+		if (!viewerId) return visibility === 'public';
+		if (visibility === 'private') return false;
+		if (await this.hasBlockBetween(userId, viewerId)) return false;
+		return visibility === 'public' || (visibility === 'followers' &&
+			await this.followingsRepository.existsBy({ followeeId: userId, followerId: viewerId }));
+	}
+
 	public restrictProfileRelations(query: SelectQueryBuilder<any>, peer: 'follower' | 'followee', user: MiUser, viewer: MiUser | null, search?: string): void {
 		const term = search?.trim();
 		if (term) {
@@ -193,7 +210,7 @@ export class QueryService {
 	}
 
 	@bindThis
-	public generateBlockQueryForUsers(q: SelectQueryBuilder<any>, me: { id: MiUser['id'] }): void {
+	public generateBlockQueryForUsers(q: SelectQueryBuilder<any>, me: { id: MiUser['id'] }, alias: 'user' | 'followee' | 'follower' = 'user'): void {
 		const blockingQuery = this.blockingsRepository.createQueryBuilder('blocking')
 			.select('blocking.blockeeId')
 			.where('blocking.blockerId = :blockerId', { blockerId: me.id });
@@ -202,10 +219,10 @@ export class QueryService {
 			.select('blocking.blockerId')
 			.where('blocking.blockeeId = :blockeeId', { blockeeId: me.id });
 
-		q.andWhere(`user.id NOT IN (${ blockingQuery.getQuery() })`);
+		q.andWhere(`${alias}.id NOT IN (${ blockingQuery.getQuery() })`);
 		q.setParameters(blockingQuery.getParameters());
 
-		q.andWhere(`user.id NOT IN (${ blockedQuery.getQuery() })`);
+		q.andWhere(`${alias}.id NOT IN (${ blockedQuery.getQuery() })`);
 		q.setParameters(blockedQuery.getParameters());
 	}
 

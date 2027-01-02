@@ -79,9 +79,11 @@ export default class Connection {
 	public followingChannels: Set<string> = new Set();
 	public mutingChannels: Set<string> = new Set();
 	public userIdsWhoMeMuting: Set<string> = new Set();
+	public userIdsWhoMeBlocking: Set<string> = new Set();
 	public userIdsWhoBlockingMe: Set<string> = new Set();
 	public userIdsWhoMeMutingRenotes: Set<string> = new Set();
 	public userMutedInstances: Set<string> = new Set();
+	private filterRevision = 0;
 	private fetchIntervalId: NodeJS.Timeout | null = null;
 	private credential: string | null = null;
 	private createdAt = Date.now();
@@ -112,12 +114,14 @@ export default class Connection {
 			this.credential = null;
 			this.revalidateCredential(credential);
 		}
+		const revision = this.filterRevision;
 		const [
 			userProfile,
 			following,
 			followingChannels,
 			mutingChannels,
 			userIdsWhoMeMuting,
+			userIdsWhoMeBlocking,
 			userIdsWhoBlockingMe,
 			userIdsWhoMeMutingRenotes,
 		] = await Promise.all([
@@ -126,17 +130,27 @@ export default class Connection {
 			this.channelFollowingService.userFollowingChannelsCache.fetch(this.user.id),
 			this.channelMutingService.mutingChannelsCache.fetch(this.user.id),
 			this.cacheService.userMutingsCache.fetch(this.user.id),
+			this.cacheService.userBlockingCache.fetch(this.user.id),
 			this.cacheService.userBlockedCache.fetch(this.user.id),
 			this.cacheService.renoteMutingsCache.fetch(this.user.id),
 		]);
+		if (revision !== this.filterRevision) return;
 		this.userProfile = userProfile;
 		this.following = following;
 		this.followingChannels = followingChannels;
 		this.mutingChannels = mutingChannels;
 		this.userIdsWhoMeMuting = userIdsWhoMeMuting;
+		this.userIdsWhoMeBlocking = userIdsWhoMeBlocking;
 		this.userIdsWhoBlockingMe = userIdsWhoBlockingMe;
 		this.userIdsWhoMeMutingRenotes = userIdsWhoMeMutingRenotes;
 		this.userMutedInstances = new Set(userProfile.mutedInstances);
+	}
+
+	// Apply privacy changes on timeline-only sockets too. A slower periodic read
+	// must never overwrite the newer filters.
+	public refreshFilters(): void {
+		this.filterRevision++;
+		void this.fetch().catch(() => this.wsConnection.close(1011));
 	}
 
 	@bindThis

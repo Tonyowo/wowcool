@@ -51,6 +51,7 @@ describe('Streaming', () => {
 			expect(sockets[1].url).not.toBe(sockets[0].url);
 			expect(new URL(sockets[1].url).searchParams.get('i')).toBe('a+b');
 			sockets[1].open();
+			expect(JSON.parse(sockets[1].messages[0]).body).toMatchObject({ channel: 'main', pong: true });
 			expect(sockets[1].messages.map(m => JSON.parse(m).body.params?.other ?? 'main')).toEqual(['main', 'alice', 'bob']);
 			sockets[1].close();
 			await vi.advanceTimersByTimeAsync(1599);
@@ -70,10 +71,11 @@ describe('Streaming', () => {
 		try {
 			const confirmed = vi.fn();
 			stream.on('connected', confirmed);
+			const main = stream.useChannel('main');
 			const room = stream.useChannel('chatRoom', { roomId: 'room' });
 			const peer = stream.useChannel('chatUser', { otherId: 'peer' });
 			await server.connected;
-			for (const channel of [room, peer]) {
+			for (const channel of [main, room, peer]) {
 				const msg = JSON.parse(await server.nextMessage as string);
 				expect(msg.body).toMatchObject({ id: channel.id, pong: true });
 				server.send(JSON.stringify({ type: 'connected', body: { id: channel.id } }));

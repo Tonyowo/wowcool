@@ -117,6 +117,19 @@ describe('StreamingApiServerService', () => {
 		expect(client.readyState).toBe(WebSocket.WebSocket.OPEN);
 	}
 
+	test('privacy changes refresh every affected socket without notifying unrelated sessions', async () => {
+		const filters = [vi.fn(), vi.fn(), vi.fn(), vi.fn()];
+		for (const [i, id] of ['alice', 'alice', 'bob', 'other'].entries()) {
+			credentials.set(id, [createUser(id, id), null]);
+			moduleRef.create.mockResolvedValueOnce({ init: vi.fn(), listen: vi.fn(), dispose: vi.fn(), refreshFilters: filters[i] });
+			await connect(id);
+		}
+		publishInternalEvent('blockingCreated', { blockerId: 'alice', blockeeId: 'bob' });
+		publishInternalEvent('blockingDeleted', { blockerId: 'alice', blockeeId: 'bob' });
+		publishInternalEvent('mutingChanged', { muterId: 'alice' });
+		expect(filters.map(fn => fn.mock.calls.length)).toEqual([3, 3, 2, 0]);
+	});
+
 	test('a failed initial cache fetch rejects the upgrade and permits a retry', async () => {
 		credentials.set('aliceToken', [createUser('alice', 'aliceToken'), null]);
 		moduleRef.create.mockResolvedValueOnce({ init: vi.fn().mockRejectedValue(new Error('unavailable')) });

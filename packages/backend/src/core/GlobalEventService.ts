@@ -77,6 +77,8 @@ export interface MainEventTypes {
 	unreadAntenna: MiAntenna;
 	newChatMessage: Packed<'ChatMessage'>;
 	chatHistoryChanged: undefined;
+	chatRoomMuteChanged: { roomId: string; isMuted: boolean };
+	chatRoomLeft: { roomId: string; deleted: boolean };
 	chatRead: { hasUnread: boolean };
 	chatApprovalChanged: { roomId: string };
 	chatJoinRequestResolved: { roomId: string; accepted: boolean };
@@ -254,6 +256,7 @@ export interface InternalEventTypes {
 	localUserUpdated: { id: MiUser['id']; };
 	follow: { followerId: MiUser['id']; followeeId: MiUser['id']; };
 	unfollow: { followerId: MiUser['id']; followeeId: MiUser['id']; };
+	mutingChanged: { muterId: MiUser['id']; };
 	blockingCreated: { blockerId: MiUser['id']; blockeeId: MiUser['id']; };
 	blockingDeleted: { blockerId: MiUser['id']; blockeeId: MiUser['id']; };
 	policiesUpdated: MiRole['policies'];

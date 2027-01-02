@@ -11,7 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkA v-if="canManage" to="/admin" :aria-label="i18n.ts.controlPanel"><i class="ti ti-dashboard" aria-hidden="true"></i></MkA>
 				<MkA to="/settings" :aria-label="i18n.ts.settings"><i class="ti ti-settings" aria-hidden="true"></i></MkA>
 			</div>
-			<button v-else-if="user" class="_button" :aria-label="i18n.ts.share" @click="shareUrl(userPage(user, undefined, true))"><i class="ti ti-share" aria-hidden="true"></i></button>
+			<button v-else-if="user && !isProfileRestricted(user)" class="_button" :aria-label="i18n.ts.share" @click="shareUrl(userPage(user, undefined, true))"><i class="ti ti-share" aria-hidden="true"></i></button>
 		</MkProfileHeader>
 	</template>
 	<XHome v-if="user" :key="user.id" :user="user" :refreshUser="refreshUser" :timelineControls="timelineControls" :aboutOnly="tab === 'about'" :showTimeline="tab === 'home'" @showMoreFiles="tab = 'files'" @mediaLoaded="hasMedia = $event">
@@ -63,6 +63,7 @@ import { shareUrl } from '@/utility/share-url.js';
 import { mainRouter, useRouter } from '@/router.js';
 import { acct as getAcct, userPage } from '@@/js/user.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { isProfileRestricted } from '@/utility/isFfVisibleForMe.js';
 import { definePage } from '@/page.js';
 import { useGlobalEvent } from '@/events.js';
 import { i18n } from '@/i18n.js';
@@ -233,7 +234,7 @@ if (me) {
 	useGlobalEvent('notePosted', note => {
 		if (active.value && own.value && note?.userId === me.id) void refreshUser(false).catch(() => undefined);
 	});
-	watch(() => [me.name, me.description, me.avatarUrl, me.bannerUrl, me.location, me.birthday, me.fields, me.followedMessage, me.isCat, me.isBot], () => {
+	watch(() => [me.name, me.description, me.avatarUrl, me.bannerUrl, me.location, me.birthday, me.fields, me.followedMessage, me.isCat, me.isBot, me.followersVisibility, me.followingVisibility, me.isLocked], () => {
 		if (own.value) refreshProfile();
 	});
 	useRelationshipRefresh(refreshProfile, true);
@@ -305,7 +306,7 @@ const sorting = computed({
 });
 
 const headerTabs = computed(() => {
-	if (user.value?.isBlocking) return [];
+	if (user.value && isProfileRestricted(user.value)) return [];
 	const localTabs = ['home', 'replies', 'files', 'achievements'];
 	const primary = local.value ? allTabs.value.filter(item => localTabs.includes(item.key)) : allTabs.value.filter(item => item.key === 'home' || item.key === 'achievements' ||
 		(item.key === 'files' && (user.value?.host == null || hasMedia.value !== false || $i?.id === user.value?.id || tab.value === 'files')));

@@ -301,6 +301,7 @@ class Pool {
 		this.stream.send('connect', {
 			channel: this.channel,
 			id: this.id,
+			...(this.channel === 'main' ? { pong: true } : {}),
 		});
 	}
 

@@ -9,7 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkAvatar :link="false" :user="user" :class="$style.avatar"/>
 		<span :class="$style.identity">
 			<strong class="_nowrap"><MkUserName :user="user" :interactiveBadge="false"/></strong>
-			<small dir="ltr" :title="'@' + acct(user)">@{{ user.username }}<span v-if="user.host"><wbr/>@{{ user.host }}</span></small>
+			<small :class="{ _nowrap: !user.host }" dir="ltr" :title="'@' + acct(user)">@{{ user.username }}<span v-if="user.host"><wbr/>@{{ user.host }}</span></small>
 			<small v-if="user.host == null && user.verification" :class="$style.verification">{{ user.verification.description ? displayVerification(user.verification.kind, user.verification.description) : i18n.ts._accountVerification[user.verification.kind] }}</small>
 		</span>
 	</MkA>
@@ -44,6 +44,18 @@ defineProps<{ user: entities.UserLite }>();
 	.person { gap: 8px; }
 	.row { gap: 2px; }
 	.row .identity small { font-size: .86rem; line-height: 1.45; }
+}
+
+@media (max-width: 359px) {
+	.row {
+		flex-wrap: wrap;
+		justify-content: flex-end;
+		padding-block: 8px;
+	}
+	.row .person {
+		flex: 0 0 100%;
+		min-height: 48px;
+	}
 }
 
 .person {

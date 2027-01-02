@@ -18,7 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, onActivated, onDeactivated, ref, watch } from 'vue';
+import { computed, onActivated, onBeforeUnmount, onDeactivated, ref, watch } from 'vue';
 import type * as Misskey from 'misskey-js';
 import XMessage from './XMessage.vue';
 import tools from '../tools.module.scss';
@@ -26,6 +26,8 @@ import MkInfo from '@/components/MkInfo.vue';
 import MkButton from '@/components/MkButton.vue';
 import { i18n } from '@/i18n.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { onAppResume } from '@/utility/app-resume.js';
+import { useGlobalEvent } from '@/events.js';
 import { definePage } from '@/page.js';
 
 const props = defineProps<{
@@ -60,6 +62,17 @@ async function load() {
 	}
 }
 
+useGlobalEvent('chatHomeInvalidated', ({ reason, roomId, deletedMessageId }) => {
+	if (deletedMessageId === props.messageId) {
+		request++;
+		loading.value = false;
+		onDeleted(deletedMessageId);
+	} else if (reason === 'visible' || ((reason === 'room-left' || reason === 'room-deleted') && (loading.value || roomId === message.value?.toRoomId))) {
+		void load();
+	}
+});
+
+onBeforeUnmount(onAppResume(() => { void load(); }));
 watch(() => props.messageId, load, { immediate: true });
 
 onDeactivated(() => {

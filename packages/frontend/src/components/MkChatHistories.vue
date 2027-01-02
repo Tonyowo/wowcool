@@ -130,7 +130,7 @@ import { computed, onActivated, onDeactivated, onMounted, onBeforeUnmount, ref, 
 import { useInterval } from '@@/js/use-interval.js';
 import type { ChatConversationFilter, ChatHistoryItem, ChatHistoryStats } from '@/pages/chat/history-items.js';
 import { collectChatHistory, conversationKey, filterChatHistoryItems, getChatHistoryStats, matchingDirectChats, pinnedFirst } from '@/pages/chat/history-items.js';
-import { emitChatHomeInvalidated, emitChatRoomUpdated } from '@/pages/chat/state.js';
+import { emitChatRoomUpdated } from '@/pages/chat/state.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { hideList } from '@/utility/temporary-hide.js';
 import { broadcastBody, formatChatMessagePreviewText, isSystemChatMessage, shouldShowChatHistorySenderSubline } from '@/utility/chat-system-event-text.js';
@@ -189,7 +189,7 @@ const emit = defineEmits<{
 	(ev: 'matches', value: boolean): void;
 	(ev: 'emptyAction'): void;
 	(ev: 'action', payload: {
-		type: 'muteRoom' | 'unmuteRoom' | 'open';
+		type: 'muteRoom' | 'unmuteRoom';
 		item: ChatHistoryItem;
 	}): void;
 }>();
@@ -280,7 +280,7 @@ function applyFilter() {
 const offline = useComposerOffline();
 const historyEl = useTemplateRef('historyEl');
 let refreshQueued = false;
-let deletionRevision = 0;
+let historyRevision = 0;
 
 async function fetchHistory() {
 	if (offline.value) return;
@@ -293,13 +293,13 @@ async function fetchHistory() {
 	fetching.value = true;
 
 	try {
-		const revision = deletionRevision;
+		const revision = historyRevision;
 		const load = (room: boolean) => collectChatHistory(
 			untilId => misskeyApi('chat/history', { room, limit: 100, untilId }, undefined, AbortSignal.timeout?.(15000)),
 			$i.id, () => isActivated,
 		);
 		const [direct, groups] = await Promise.allSettled([load(false), load(true)]);
-		if (!isActivated || offline.value || revision !== deletionRevision) return;
+		if (!isActivated || offline.value || revision !== historyRevision) return;
 
 		const cached = (room: boolean) => conversationItems.value.filter(item => Boolean(item.message.toRoomId) === room).map(item => item.message);
 		const userMessages = direct.status === 'fulfilled' ? direct.value : cached(false);
@@ -326,33 +326,22 @@ async function fetchHistory() {
 	}
 }
 
+const mutingRooms = new Set<string>();
+
 async function toggleRoomMute(item: ChatHistoryItem) {
-	if (item.message.toRoomId == null || item.message.toRoom == null) return;
-
-	const mute = !(item.message.toRoom.isMuted ?? false);
-	await os.apiWithDialog('chat/rooms/mute', {
-		roomId: item.message.toRoomId,
-		mute,
-	});
-
-	conversationItems.value = conversationItems.value.map(historyItem => historyItem.message.toRoomId === item.message.toRoomId ? {
-		...historyItem,
-		message: {
-			...historyItem.message,
-			toRoom: historyItem.message.toRoom ? {
-				...historyItem.message.toRoom,
-				isMuted: mute,
-			} : historyItem.message.toRoom,
-		},
-	} : historyItem);
-	applyFilter();
-	emitChatRoomUpdated(item.message.toRoomId, {
-		isMuted: mute,
-	});
-	emitChatHomeInvalidated({
-		reason: mute ? 'chat-room-muted-from-history-item' : 'chat-room-unmuted-from-history-item',
-		roomId: item.message.toRoomId,
-	});
+	const { toRoomId: roomId, toRoom } = item.message;
+	if (!roomId || !toRoom || mutingRooms.has(roomId)) return;
+	const mute = !toRoom.isMuted;
+	mutingRooms.add(roomId);
+	try {
+		await os.apiWithDialog('chat/rooms/mute', { roomId, mute });
+	} catch {
+		// apiWithDialog already displayed the error.
+		return;
+	} finally {
+		mutingRooms.delete(roomId);
+	}
+	emitChatRoomUpdated(roomId, { isMuted: mute });
 	emit('action', {
 		type: mute ? 'muteRoom' : 'unmuteRoom',
 		item,
@@ -366,33 +355,11 @@ function showItemMenu(ev: MouseEvent, item: ChatHistoryItem) {
 		text: pinned ? i18n.ts._communityContent.unpin : i18n.ts._communityContent.pin,
 		icon: pinned ? 'ti ti-pinned-off' : 'ti ti-pin',
 		action: () => togglePin(key),
-	}, {
-			text: i18n.ts.details,
-			icon: 'ti ti-arrow-right',
-			action: () => {
-				if (item.message.toRoomId) {
-					router.push('/chat/room/:roomId', {
-						params: {
-							roomId: item.message.toRoomId,
-						},
-					});
-				} else if (item.other) {
-					router.push('/chat/user/:userId', {
-						params: {
-							userId: item.other.id,
-						},
-					});
-				}
-				emit('action', {
-					type: 'open',
-					item,
-				});
-			},
-		}];
+	}];
 
-	if ($i.policies.chatAvailability === 'available' && item.message.toRoomId != null && item.message.toRoom != null) {
+	if ($i.policies.chatAvailability === 'available' && item.message.toRoomId != null && item.message.toRoom != null && item.message.toRoom.ownerId !== $i.id) {
 		menu.push({
-			text: item.message.toRoom.isMuted ? i18n.tsx.unmuteX({ x: item.message.toRoom.name }) : i18n.tsx.muteX({ x: item.message.toRoom.name }),
+			text: item.message.toRoom.isMuted ? i18n.ts._roomDaily.notify : i18n.ts._roomDaily.quiet,
 			icon: item.message.toRoom.isMuted ? 'ti ti-bell' : 'ti ti-bell-off',
 			action: () => { void toggleRoomMute(item); },
 		});
@@ -441,17 +408,22 @@ useInterval(() => {
 	afterMounted: true,
 });
 
-useGlobalEvent('chatHomeInvalidated', ({ deletedMessageId }) => {
-	if (deletedMessageId) {
+useGlobalEvent('chatHomeInvalidated', ({ reason, roomId, deletedMessageId }) => {
+	const removed = roomId && (reason === 'room-left' || reason === 'room-deleted');
+	if (deletedMessageId || removed) {
 		// A failed refresh must not restore a deleted last-message preview.
-		deletionRevision++;
-		conversationItems.value = conversationItems.value.filter(item => item.id !== deletedMessageId);
+		historyRevision++;
+		conversationItems.value = conversationItems.value.filter(item => item.id !== deletedMessageId && (!removed || item.message.toRoomId !== roomId));
 		applyFilter();
 	}
 	if (isActivated) void fetchHistory();
 });
 
 useGlobalEvent('chatRoomUpdated', ({ roomId, patch }) => {
+	if (fetching.value && patch.isMuted != null) {
+		historyRevision++;
+		refreshQueued = true;
+	}
 	conversationItems.value = conversationItems.value.map(item => item.message.toRoomId === roomId ? {
 		...item,
 		message: {

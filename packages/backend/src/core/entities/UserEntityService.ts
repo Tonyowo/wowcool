@@ -443,8 +443,9 @@ export class UserEntityService implements OnModuleInit {
 			}
 		}
 
+		const restricted = !iAmModerator && (relation?.isBlocking || relation?.isBlocked);
 		let pins: MiUserNotePining[] = [];
-		if (isDetailed) {
+		if (isDetailed && !restricted) {
 			if (opts.pinNotes) {
 				pins = opts.pinNotes.get(user.id) ?? [];
 			} else {
@@ -461,12 +462,12 @@ export class UserEntityService implements OnModuleInit {
 			pins = pins.filter(({ note }) => note && !note.replyId && (note.renoteUserHost == null || !isRenote(note) || isQuote(note)));
 		}
 
-		const followingCount = profile == null ? null :
+		const followingCount = restricted || profile == null ? null :
 			(profile.followingVisibility === 'public') || isMe || iAmModerator ? counts.followingCount :
 			(profile.followingVisibility === 'followers') && (relation && relation.isFollowing) ? counts.followingCount :
 			null;
 
-		const followersCount = profile == null ? null :
+		const followersCount = restricted || profile == null ? null :
 			(profile.followersVisibility === 'public') || isMe || iAmModerator ? counts.followersCount :
 			(profile.followersVisibility === 'followers') && (relation && relation.isFollowing) ? counts.followersCount :
 			null;
@@ -513,12 +514,12 @@ export class UserEntityService implements OnModuleInit {
 				themeColor: instance.themeColor,
 			} : undefined) : undefined,
 			emojis: this.customEmojiService.populateEmojis(user.emojis, user.host),
-			onlineStatus: this.getOnlineStatus(user),
+			onlineStatus: restricted ? 'unknown' : this.getOnlineStatus(user),
 			// Keep the legacy field for clients without exposing role icons in feeds.
 			badgeRoles: [],
 
 			...(isDetailed ? {
-				displayedAchievements: user.host == null && !user.isDeleted
+				displayedAchievements: !restricted && user.host == null && !user.isDeleted
 					? (profile!.honorSettings?.worn ?? []).slice(0, 3).flatMap(name => {
 						if (profile!.honorSettings?.hidden.includes(name)) return [];
 						return profile!.achievements.find(item => item.name === name) ?? [];
@@ -541,21 +542,21 @@ export class UserEntityService implements OnModuleInit {
 				isLocked: user.isLocked,
 				isSilenced: this.roleService.getUserPolicies(user.id).then(r => !r.canPublicNote),
 				isSuspended: user.isSuspended,
-				description: profile!.description,
-				location: profile!.location,
-				birthday: profile!.birthday,
+				description: restricted ? null : profile!.description,
+				location: restricted ? null : profile!.location,
+				birthday: restricted ? null : profile!.birthday,
 				lang: profile!.lang,
-				fields: profile!.fields,
-				verifiedLinks: profile!.verifiedLinks,
+				fields: restricted ? [] : profile!.fields,
+				verifiedLinks: restricted ? [] : profile!.verifiedLinks,
 				followersCount: followersCount ?? 0,
 				followingCount: followingCount ?? 0,
-				notesCount: counts.notesCount,
+				notesCount: restricted ? 0 : counts.notesCount,
 				pinnedNoteIds: pins.map(pin => pin.noteId),
 				pinnedNotes: this.noteEntityService.packMany(pins.map(pin => pin.note!), me, {
 					detail: true,
 				}),
-				pinnedPageId: profile!.pinnedPageId,
-				pinnedPage: profile!.pinnedPageId ? this.pageEntityService.pack(profile!.pinnedPageId, me) : null,
+				pinnedPageId: restricted ? null : profile!.pinnedPageId,
+				pinnedPage: !restricted && profile!.pinnedPageId ? this.pageEntityService.pack(profile!.pinnedPageId, me) : null,
 				publicReactions: this.isLocalUser(user) ? profile!.publicReactions : false, // https://github.com/misskey-dev/misskey/issues/12964
 				followersVisibility: profile!.followersVisibility,
 				followingVisibility: profile!.followingVisibility,
@@ -662,7 +663,7 @@ export class UserEntityService implements OnModuleInit {
 				isRenoteMuted: relation.isRenoteMuted,
 				notify: relation.following?.notify ?? 'none',
 				withReplies: relation.following?.withReplies ?? false,
-				followedMessage: relation.isFollowing ? profile!.followedMessage : undefined,
+				followedMessage: !restricted && relation.isFollowing ? profile!.followedMessage : undefined,
 			} : {}),
 		} as Promiseable<Packed<S>>;
 

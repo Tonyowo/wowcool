@@ -103,3 +103,36 @@ test('deletion only removes the affected unread messages and restores earlier me
 	await remove(direct.id);
 	expect(await summary()).toMatchObject({ unreadConversations: 0 });
 });
+
+test('personal mentions respect account and block boundaries, reactions respect moderation and retries', async () => {
+	const owner = await signup();
+	const member = await signup();
+	const userId = member.id;
+	const { id: roomId } = await successfulApiCall({ endpoint: 'chat/rooms/create', parameters: { name: '放映室' }, user: owner });
+	await successfulApiCall({ endpoint: 'chat/rooms/invitations/create', parameters: { roomId, userId }, user: owner });
+	await successfulApiCall({ endpoint: 'chat/rooms/join', parameters: { roomId }, user: member });
+	await successfulApiCall({ endpoint: 'chat/rooms/mute', parameters: { roomId, mute: true }, user: member });
+	const send = (text: string) => successfulApiCall({ endpoint: 'chat/messages/create-to-room', parameters: { toRoomId: roomId, text }, user: owner });
+	const unread = async () => (await api('chat/summary', {}, member)).body.unreadMentionConversations;
+	await api('chat/read-all', {}, member);
+	const message = await send(`@${member.username}@example.org 晚上好`);
+	expect(await unread()).toBe(0);
+	await send(`@${member.username} 你好`);
+	expect(await unread()).toBe(1);
+	await api('chat/read-all', {}, member);
+	const react = () => api('chat/messages/react', { messageId: message.id, reaction: '🍓' }, member);
+	await successfulApiCall({ endpoint: 'chat/rooms/members/mute', parameters: { roomId, userId }, user: owner });
+	expect((await react()).status).toBe(400);
+	await successfulApiCall({ endpoint: 'chat/rooms/members/unmute', parameters: { roomId, userId }, user: owner });
+	await successfulApiCall({ endpoint: 'blocking/create', parameters: { userId: owner.id }, user: member });
+	await send(`@${member.username} 你好`);
+	expect(await unread()).toBe(0);
+	expect((await react()).status).toBe(400);
+	expect((await api('chat/messages/create-to-room', { toRoomId: roomId, text: '回复', replyId: message.id }, member)).body)
+		.toMatchObject({ error: { code: 'CHAT_REPLY_UNAVAILABLE' } });
+	await send('@全体成员 开始放映');
+	expect(await unread()).toBe(1);
+	await successfulApiCall({ endpoint: 'blocking/delete', parameters: { userId: owner.id }, user: member });
+	await Promise.all([react(), react()]);
+	expect((await api('chat/messages/show', { messageId: message.id }, member)).body.reactions).toHaveLength(1);
+});

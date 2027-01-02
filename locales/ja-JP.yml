@@ -5130,7 +5130,9 @@ _communityProtection:
   verify: "確認待ち"
   discardReport: "入力した通報内容を破棄しますか？"
   blockEffect: "双方のフォローが解除されます。解除後も自動では復元されません。"
-  muteHint: "フォロー関係を変えずに投稿を非表示にします。"
+  muteHint: "フォローやチャットには影響せず、投稿を非表示にします。"
+  blockedChat: "ブロック中です。過去のメッセージは引き続き確認できます。"
+  unavailableChat: "現在メッセージを送信できません。過去のメッセージは確認できます。"
   renoteHint: "ブーストを隠し、本人の投稿は表示します。"
   showIp: "IPアドレスを表示"
   hideIp: "IPアドレスを隠す"
@@ -5156,6 +5158,10 @@ _communityProtection:
   spam: "スパム"
 
 _communityRelations:
+  unavailableProfile: "このプロフィールの内容は現在表示できません。"
+  mutedPosts: "投稿をミュート中"
+  blockedAccount: "ブロック中"
+  publicDetails: "入力すると公開"
   title: "フォローとフォロワー"
   preferences: "フォロー設定"
   privateMemo: "自分だけのメモ"

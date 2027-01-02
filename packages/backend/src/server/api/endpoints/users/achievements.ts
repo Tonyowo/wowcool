@@ -4,6 +4,8 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common';
+import { QueryService } from '@/core/QueryService.js';
+import { RoleService } from '@/core/RoleService.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import type { UserProfilesRepository } from '@/models/_.js';
 import { DI } from '@/di-symbols.js';
@@ -32,8 +34,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 	constructor(
 		@Inject(DI.userProfilesRepository)
 		private userProfilesRepository: UserProfilesRepository,
+		private queryService: QueryService,
+		private roleService: RoleService,
 	) {
 		super(meta, paramDef, async (ps, me, token) => {
+			if (me && me.id !== ps.userId && await this.queryService.hasBlockBetween(ps.userId, me.id) && !await this.roleService.isModerator(me)) return [];
 			const profile = await this.userProfilesRepository.findOneByOrFail({ userId: ps.userId });
 
 			if ((!token && me?.id === ps.userId) || !profile.honorSettings?.hidden.length) return profile.achievements;

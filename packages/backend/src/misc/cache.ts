@@ -64,6 +64,12 @@ export class RedisKVCache<T> {
 		return value;
 	}
 
+	// The writer has already refreshed Redis. Evict only this worker's snapshot.
+	@bindThis
+	public evictLocal(key: string): void {
+		this.memoryCache.delete(key);
+	}
+
 	@bindThis
 	public async delete(key: string): Promise<void> {
 		this.memoryCache.delete(key);

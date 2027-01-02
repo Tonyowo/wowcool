@@ -96,13 +96,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			if (ps.withReplies && ps.withFiles) throw new ApiError(meta.errors.bothWithRepliesAndWithFiles);
 
-			// early return if me is blocked by requesting user
-			if (me != null) {
-				const userIdsWhoBlockingMe = await this.cacheService.userBlockedCache.fetch(me.id);
-				if (userIdsWhoBlockingMe.has(ps.userId)) {
-					return [];
-				}
-			}
+			if (me && !isSelf && await this.queryService.hasBlockBetween(ps.userId, me.id)) return [];
 
 			// The fanout timeline is mixed. Filter before applying the page limit.
 			if (ps.repliesOnly && !isSelf) return [];

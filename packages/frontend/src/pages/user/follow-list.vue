@@ -19,7 +19,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div :class="$style.tools">
 					<label :class="$style.search">
 						<i class="ti ti-search" aria-hidden="true"></i>
-						<input v-model="query" type="search" maxlength="320" :placeholder="labels.search" :title="labels.search" :aria-label="labels.search" @keydown.esc="query = ''"/>
+						<input v-model="query" type="search" maxlength="320" :placeholder="i18n.ts.searchUser" :title="labels.search" :aria-label="labels.search" @keydown.esc="query = ''"/>
 					</label>
 					<MkA v-if="mine && current !== 'mutual'" :class="$style.scope" to="/settings/privacy" :aria-label="labels.visibility + ' · ' + visibilityLabel" :title="labels.visibility + ' · ' + visibilityLabel">
 						<i class="ti" :class="scope === 'public' ? 'ti-world' : scope === 'followers' ? 'ti-users' : 'ti-lock'" aria-hidden="true"></i>
@@ -85,7 +85,10 @@ const query = ref('');
 const oldest = ref(false);
 const mine = computed(() => !!$i && user.value?.id === $i.id);
 const current = computed(() => mine.value && props.type === 'following' && props.section === 'mutual' ? 'mutual' : props.type);
-const scope = computed(() => props.type === 'followers' ? user.value?.followersVisibility : user.value?.followingVisibility);
+const scope = computed(() => {
+	const owner = mine.value ? $i : user.value;
+	return props.type === 'followers' ? owner?.followersVisibility : owner?.followingVisibility;
+});
 const visibilityLabel = computed(() => scope.value === 'public' ? i18n.ts.public : scope.value === 'followers' ? labels.onlyFans : i18n.ts._communityAccount.onlyMe);
 const visible = computed(() => !!user.value && (props.type === 'followers' ? isFollowersVisibleForMe(user.value) : isFollowingVisibleForMe(user.value)));
 const search = ref('');
@@ -242,9 +245,8 @@ a.scope:hover, .manage:hover { color: var(--MI_THEME-accent); text-decoration: n
 .scope {
 	justify-content: center;
 	min-width: 44px;
-	@container (max-width: 400px) {
-		span { display: none; }
-		i { font-size: 18px; }
+	@container (max-width: 320px) {
+		i { display: none; }
 	}
 }
 
@@ -272,6 +274,11 @@ a.scope:hover, .manage:hover { color: var(--MI_THEME-accent); text-decoration: n
 }
 
 .sort {
+	@container (max-width: 320px) {
+		width: 44px;
+		justify-content: center;
+		span { display: none; }
+	}
 	min-height: 44px;
 	font-size: .9rem;
 	&:hover, &[aria-pressed=true] { color: var(--MI_THEME-accent); }

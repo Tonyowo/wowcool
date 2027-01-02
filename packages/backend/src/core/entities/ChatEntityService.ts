@@ -121,7 +121,7 @@ export class ChatEntityService {
 		// userは削除されている可能性があるのでnull許容
 		const reactions: { user: Packed<'UserLite'> | null; reaction: string; }[] = [];
 
-		for (const record of message.reactions) {
+		for (const record of new Set(message.reactions)) {
 			const [userId, reaction] = record.split('/');
 			reactions.push({
 				user: packedUsers?.get(userId) ?? (await this.userEntityService.pack(userId).catch(() => null)),
@@ -215,7 +215,7 @@ export class ChatEntityService {
 
 		const reactions: { reaction: string; }[] = [];
 
-		for (const record of message.reactions) {
+		for (const record of new Set(message.reactions)) {
 			const [, reaction] = record.split('/');
 			reactions.push({
 				reaction,
@@ -273,7 +273,7 @@ export class ChatEntityService {
 		// userは削除されている可能性があるのでnull許容
 		const reactions: { user: Packed<'UserLite'> | null; reaction: string; }[] = [];
 
-		for (const record of message.reactions) {
+		for (const record of new Set(message.reactions)) {
 			const [userId, reaction] = record.split('/');
 			reactions.push({
 				user: packedUsers?.get(userId) ?? (await this.userEntityService.pack(userId).catch(() => null)),

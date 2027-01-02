@@ -14,6 +14,8 @@ import { authorFilter } from '@/utility/author-filter.js';
 import { useCreatorSuggestions } from '@/composables/use-creator-suggestions.js';
 
 const { api, post, recent } = vi.hoisted(() => ({ api: vi.fn(), post: vi.fn(), recent: new Set<string>() }));
+const refresh = vi.hoisted(() => vi.fn());
+vi.mock('@/pages/user/relationship-cache.js', () => ({ useRelationshipRefresh: refresh }));
 vi.mock('@/os.js', () => ({ post }));
 vi.mock('@/i.js', () => ({ $i: { id: 'me' } }));
 vi.mock('@/composables/use-discovery-exposure.js', () => ({ vExposure: {}, recentDiscovery: () => new Set(recent) }));
@@ -159,6 +161,19 @@ test('suggestions skip blocked and duplicate accounts and remove pending applica
 	globalEvents.emit('followConfirmed', 'two');
 	await nextTick();
 	expect(view.queryByText('creator')).toBeNull();
+});
+
+test('an empty recommendation list recovers after another session unblocks an author', async () => {
+	authorFilter.setBlocked('blocked', true);
+	api.mockResolvedValueOnce([]).mockResolvedValueOnce([{ user: { id: 'blocked', isBlocking: false, isBlocked: false } }]);
+	const view = render({
+		setup: () => useCreatorSuggestions(() => []),
+		template: '<div v-for="item in people" :key="item.user.id">{{ item.user.id }}</div>',
+	});
+	await nextTick();
+	expect(view.queryByText('blocked')).toBeNull();
+	refresh.mock.calls.at(-1)![0]();
+	expect(await view.findByText('blocked')).toBeTruthy();
 });
 
 test('the setup step keeps selected rows in place across background changes but still removes excluded users', async () => {

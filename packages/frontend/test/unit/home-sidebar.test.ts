@@ -20,6 +20,7 @@ vi.mock('@/i.js', () => ({ $i: { id: 'viewer', mutedWords: [], hardMutedWords: [
 vi.mock('@/composables/use-note.js', () => ({ checkNoteWordMute: () => false }));
 vi.mock('@/composables/use-note-capture.js', () => ({ useNoteCapture: () => ({ subscribe: vi.fn() }) }));
 vi.mock('@/composables/use-watchlist.js', () => ({ useEpisodeWarning: () => false }));
+vi.mock('@/pages/user/relationship-cache.js', () => ({ useRelationshipRefresh: vi.fn() }));
 vi.mock('@/os.js', () => ({ alert: vi.fn() }));
 vi.mock('@/utility/temporary-hide.js', () => ({ hideList: () => null, matchHiddenNote: () => null }));
 vi.mock('@/instance.js', () => ({ instance: { repositoryUrl: 'https://example.org/source' } }));

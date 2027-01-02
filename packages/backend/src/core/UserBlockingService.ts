@@ -20,6 +20,7 @@ import { LoggerService } from '@/core/LoggerService.js';
 import { UserWebhookService } from '@/core/UserWebhookService.js';
 import { bindThis } from '@/decorators.js';
 import { CacheService } from '@/core/CacheService.js';
+import type { ChatService } from '@/core/ChatService.js';
 import { UserFollowingService } from '@/core/UserFollowingService.js';
 import { UserListService } from '@/core/UserListService.js';
 
@@ -83,14 +84,28 @@ export class UserBlockingService implements OnModuleInit {
 
 		await this.blockingsRepository.insert(blocking);
 
-		this.cacheService.userBlockingCache.refresh(blocker.id);
-		this.cacheService.userBlockedCache.refresh(blockee.id);
+		await Promise.all([
+			this.cacheService.userBlockingCache.refresh(blocker.id),
+			this.cacheService.userBlockedCache.refresh(blockee.id),
+		]);
 
-		if (!silent && this.userEntityService.isLocalUser(blocker)) this.globalEventService.publishMainStream(blocker.id, 'relationshipsChanged');
+		// Retire only this pair's pending alerts; leave message history and other conversations intact.
+		if (blocker.host == null && blockee.host == null) {
+			const chat = this.moduleRef.get<ChatService>('ChatService');
+			await Promise.all([blocker, blockee].map(async reader => {
+				const senderId = reader.id === blocker.id ? blockee.id : blocker.id;
+				const marker = await chat.getUnreadMarker(reader.id, 'user', senderId);
+				if (marker) await chat.readUserChatMessage(reader.id, senderId, marker);
+			})).catch(() => this.logger.warn('Could not retire pending direct chat reminders'));
+		}
+
 		this.globalEventService.publishInternalEvent('blockingCreated', {
 			blockerId: blocker.id,
 			blockeeId: blockee.id,
 		});
+		// Invalidate open views without identifying the other account or creating an alert.
+		if (!silent && this.userEntityService.isLocalUser(blocker)) this.globalEventService.publishMainStream(blocker.id, 'relationshipsChanged');
+		if (!silent && this.userEntityService.isLocalUser(blockee)) this.globalEventService.publishMainStream(blockee.id, 'relationshipsChanged');
 
 		if (this.userEntityService.isLocalUser(blocker) && this.userEntityService.isRemoteUser(blockee)) {
 			const content = this.apRendererService.addContext(this.apRendererService.renderBlock(blocking));
@@ -176,14 +191,18 @@ export class UserBlockingService implements OnModuleInit {
 
 		await this.blockingsRepository.delete(blocking.id);
 
-		this.cacheService.userBlockingCache.refresh(blocker.id);
-		this.cacheService.userBlockedCache.refresh(blockee.id);
+		await Promise.all([
+			this.cacheService.userBlockingCache.refresh(blocker.id),
+			this.cacheService.userBlockedCache.refresh(blockee.id),
+		]);
 
-		if (this.userEntityService.isLocalUser(blocker)) this.globalEventService.publishMainStream(blocker.id, 'relationshipsChanged');
 		this.globalEventService.publishInternalEvent('blockingDeleted', {
 			blockerId: blocker.id,
 			blockeeId: blockee.id,
 		});
+		// Invalidate open views without identifying the other account or creating an alert.
+		if (this.userEntityService.isLocalUser(blocker)) this.globalEventService.publishMainStream(blocker.id, 'relationshipsChanged');
+		if (this.userEntityService.isLocalUser(blockee)) this.globalEventService.publishMainStream(blockee.id, 'relationshipsChanged');
 
 		// deliver if remote bloking
 		if (this.userEntityService.isLocalUser(blocker) && this.userEntityService.isRemoteUser(blockee)) {

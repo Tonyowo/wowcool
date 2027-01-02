@@ -309,14 +309,6 @@ export async function mainBoot() {
 			const stream = useStream();
 
 			let disconnected = false;
-			stream.on('_connected_', () => {
-				if (disconnected && !window.document.hidden) {
-					void refreshCurrentAccount(true);
-					globalEvents.emit('chatRoomCollectionsInvalidated', { scopes: ['requests', 'counts'] });
-					scheduleChatRefresh();
-				}
-				disconnected = false;
-			});
 			let reloadDialogShowing = false;
 			stream.on('_disconnected_', async () => {
 				disconnected = true;
@@ -413,7 +405,32 @@ export async function mainBoot() {
 				}, 250);
 			}
 
+			// A socket can reconnect before the main channel can receive updates.
+			let resumePending = false;
+
+			function refreshAfterReconnect() {
+				if (!resumePending || disconnected || window.document.hidden || navigator.onLine === false) return;
+				resumePending = false;
+				void refreshCurrentAccount(true);
+				globalEvents.emit('chatRoomCollectionsInvalidated', { scopes: ['requests', 'counts', 'joiningRooms', 'ownedRooms'] });
+				globalEvents.emit('chatHomeInvalidated', { reason: 'visible' });
+			}
+
+			onAppResume(refreshAfterReconnect);
+			stream.on('connected', ({ id }) => {
+				if (!disconnected || id !== main.id) return;
+				disconnected = false;
+				resumePending = true;
+				refreshAfterReconnect();
+			});
 			main.on('chatHistoryChanged', scheduleChatRefresh);
+			main.on('chatRoomMuteChanged', ({ roomId, isMuted }) => {
+				globalEvents.emit('chatRoomUpdated', { roomId, patch: { isMuted } });
+			});
+			main.on('chatRoomLeft', ({ roomId, deleted }) => {
+				globalEvents.emit('chatRoomCollectionsInvalidated', { roomId, scopes: ['requests', 'counts', 'joiningRooms', 'ownedRooms'] });
+				globalEvents.emit('chatHomeInvalidated', { reason: deleted ? 'room-deleted' : 'room-left', roomId });
+			});
 
 			main.on('chatRead', ({ hasUnread }) => {
 				updateCurrentAccount({ hasUnreadChatMessages: hasUnread });

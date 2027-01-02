@@ -11,6 +11,8 @@ import { FollowingsRepository, MiUser, UserProfilesRepository, UsersRepository }
 import { IdService } from '@/core/IdService.js';
 import { GlobalModule } from '@/GlobalModule.js';
 import { DI } from '@/di-symbols.js';
+import { QueryService } from '@/core/QueryService.js';
+import { RoleService } from '@/core/RoleService.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 
 describe('UserSearchService', () => {
@@ -91,6 +93,8 @@ describe('UserSearchService', () => {
 				],
 				providers: [
 					UserSearchService,
+					QueryService,
+					{ provide: RoleService, useValue: { isModerator: async () => false } },
 					{
 						provide: UserEntityService, useFactory: vi.fn(() => ({
 							// とりあえずIDが返れば確認が出来るので

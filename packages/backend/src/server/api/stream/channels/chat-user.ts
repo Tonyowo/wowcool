@@ -18,6 +18,7 @@ export class ChatUserChannel extends Channel {
 	public static requireCredential = true as const;
 	public static kind = 'read:chat';
 	private otherId: string;
+	private closed = false;
 
 	constructor(
 		@Inject(REQUEST)
@@ -33,6 +34,7 @@ export class ChatUserChannel extends Channel {
 		if (typeof params.otherId !== 'string') return false;
 		if (!this.user) return false;
 		if (params.otherId === this.user.id) return false;
+		if (!(await this.chatService.getChatAvailability(this.user.id)).read || this.closed) return false;
 
 		this.otherId = params.otherId;
 
@@ -59,6 +61,7 @@ export class ChatUserChannel extends Channel {
 
 	@bindThis
 	public dispose() {
-		this.subscriber.off(`chatUserStream:${this.user!.id}-${this.otherId}`, this.onEvent);
+		this.closed = true;
+		if (this.otherId) this.subscriber.off(`chatUserStream:${this.user!.id}-${this.otherId}`, this.onEvent);
 	}
 }

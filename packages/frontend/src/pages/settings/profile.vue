@@ -39,7 +39,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div :class="$style.publicDetails">
 				<details v-reveal-search :class="[ui.details, $style.optional]" :open="initialDetails">
 					<summary>
-						<span>{{ labels.location }} · {{ i18n.ts.birthday }} <small>{{ i18n.ts.optional }}</small></span>
+						<span>{{ labels.location }} · {{ i18n.ts.birthday }} <small>{{ i18n.ts._communityRelations.publicDetails }}</small></span>
 						<small v-if="'location' in changes || 'birthday' in changes" :class="$style.pending">{{ i18n.ts.modified }}</small>
 					</summary>
 					<p :class="ui.hint">{{ labels.publicHint }}</p>

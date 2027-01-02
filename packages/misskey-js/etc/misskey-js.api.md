@@ -781,6 +781,14 @@ export type Channels = {
             unreadAntenna: (payload: Antenna) => void;
             newChatMessage: (payload: ChatMessage) => void;
             chatHistoryChanged: () => void;
+            chatRoomMuteChanged: (payload: {
+                roomId: string;
+                isMuted: boolean;
+            }) => void;
+            chatRoomLeft: (payload: {
+                roomId: string;
+                deleted: boolean;
+            }) => void;
             chatRead: (payload: {
                 hasUnread: boolean;
             }) => void;
@@ -4461,8 +4469,8 @@ type WorksVolumeResponse = operations['works___volume']['responses']['200']['con
 // Warnings were encountered during analysis:
 //
 // src/streaming.ts:68:3 - (ae-forgotten-export) The symbol "ReconnectingWebSocket" needs to be exported by the entry point index.d.ts
-// src/streaming.types.ts:245:4 - (ae-forgotten-export) The symbol "ReversiUpdateKey" needs to be exported by the entry point index.d.ts
-// src/streaming.types.ts:260:4 - (ae-forgotten-export) The symbol "ReversiUpdateSettings" needs to be exported by the entry point index.d.ts
+// src/streaming.types.ts:247:4 - (ae-forgotten-export) The symbol "ReversiUpdateKey" needs to be exported by the entry point index.d.ts
+// src/streaming.types.ts:262:4 - (ae-forgotten-export) The symbol "ReversiUpdateSettings" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

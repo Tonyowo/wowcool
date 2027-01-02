@@ -90,8 +90,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					throw new ApiError(meta.errors.reactionsNotPublic);
 				}
 
-				// early return if me is blocked by requesting user
-				if (userIdsWhoBlockingMe.has(ps.userId)) {
+				if (userIdsWhoBlockingMe.has(ps.userId) || (me && (await this.cacheService.userBlockingCache.fetch(me.id)).has(ps.userId))) {
 					return [];
 				}
 			}

@@ -18,6 +18,7 @@ import { instance } from '@/instance.js';
 import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { isProfileRestricted } from '@/utility/isFfVisibleForMe.js';
 import { authorFilter } from '@/utility/author-filter.js';
 import { $i, iAmAdmin, iAmModerator } from '@/i.js';
 import { canKeepPanelOpen } from '@/utility/admin-access.js';
@@ -283,7 +284,7 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 		});
 	}
 
-	if (!user.isBlocking && notesSearchAvailable.value && (user.host == null || canSearchNonLocalNotes.value)) {
+	if (!isProfileRestricted(user) && notesSearchAvailable.value && (user.host == null || canSearchNonLocalNotes.value)) {
 		menuItems.push({
 			icon: 'ti ti-search',
 			text: meId === user.id ? i18n.ts._community.searchMine : i18n.ts.searchThisUsersNotes,

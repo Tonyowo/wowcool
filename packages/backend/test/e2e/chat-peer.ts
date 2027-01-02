@@ -30,3 +30,22 @@ test('reply permission is directional, survives deleted messages and never bypas
 	expect((await api('chat/messages/create-to-user', { toUserId: bob.id, text: '！' }, alice)).status).toBe(400);
 	expect((await api('chat/messages/create-to-user', { toUserId: alice.id, text: '！' }, bob)).status).toBe(400);
 });
+
+test('post mute keeps the chat discoverable, block clears only this conversation and keeps its history', async () => {
+	const reader = await signup();
+	const author = await signup();
+	const other = await signup();
+	const send = (user: typeof reader) => successfulApiCall({ endpoint: 'chat/messages/create-to-user', parameters: { toUserId: reader.id, text: '周末见' }, user });
+	await successfulApiCall({ endpoint: 'i/update', parameters: { chatScope: 'everyone' }, user: reader });
+	await successfulApiCall({ endpoint: 'mute/create', parameters: { userId: author.id }, user: reader });
+	const message = await send(author);
+	expect((await api('chat/history', {}, reader)).body).toMatchObject([{ id: message.id }]);
+	await send(other);
+	const unread = async () => (await api('chat/summary', {}, reader)).body.unreadDirectConversations;
+	expect(await unread()).toBe(2);
+	await successfulApiCall({ endpoint: 'blocking/create', parameters: { userId: author.id }, user: reader });
+	expect(await unread()).toBe(1);
+	expect((await api('chat/messages/react', { messageId: message.id, reaction: '🍓' }, reader)).status).toBe(400);
+	expect((await api('chat/messages/user-timeline', { userId: author.id }, reader)).body).toMatchObject([{ id: message.id }]);
+	expect(await unread()).toBe(1);
+});

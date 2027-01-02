@@ -19,6 +19,12 @@ test('only following the owner grants followers-only access, independently for e
 	expect(isFollowingVisibleForMe({ ...owner, followingVisibility: 'public' })).toBe(true);
 	expect(isFollowingVisibleForMe({ id: 'unknown' } as entities.UserDetailed)).toBe(false);
 	expect(isFollowingVisibleForMe({ ...owner, id: viewer.id })).toBe(true);
+	for (const block of [{ isBlocking: true }, { isBlocked: true }]) {
+		const blocked = { ...owner, ...block, followingVisibility: 'public' as const };
+		expect(isFollowersVisibleForMe(blocked)).toBe(false);
+		expect(isFollowingVisibleForMe(blocked)).toBe(false);
+	}
 	viewer.isModerator = true;
+	expect(isFollowersVisibleForMe({ ...owner, isBlocked: true })).toBe(true);
 	expect(isFollowingVisibleForMe(owner)).toBe(true);
 });

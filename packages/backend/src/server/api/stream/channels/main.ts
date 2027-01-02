@@ -39,7 +39,8 @@ export class MainChannel extends Channel {
 
 	@bindThis
 	private async onData(data: EventTypesToEventPayload<MainEventTypes>) {
-		if (data.type === 'chatApprovalChanged' && this.connection.token && !this.connection.token.permission.includes('read:chat')) return;
+		if (this.connection.token && !this.connection.token.permission.includes('read:chat') &&
+			(data.type === 'newChatMessage' || data.type.startsWith('chat'))) return;
 		switch (data.type) {
 			case 'notification': {
 				// Ignore notifications from instances the user has muted

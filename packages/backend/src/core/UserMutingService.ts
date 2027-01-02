@@ -10,6 +10,7 @@ import { IdService } from '@/core/IdService.js';
 import type { MiUser } from '@/models/User.js';
 import { DI } from '@/di-symbols.js';
 import { bindThis } from '@/decorators.js';
+import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { CacheService } from '@/core/CacheService.js';
 
 @Injectable()
@@ -20,7 +21,15 @@ export class UserMutingService {
 
 		private idService: IdService,
 		private cacheService: CacheService,
+		private globalEventService: GlobalEventService,
 	) {
+	}
+
+	@bindThis
+	private async refresh(muterId: string): Promise<void> {
+		await this.cacheService.userMutingsCache.refresh(muterId);
+		this.globalEventService.publishInternalEvent('mutingChanged', { muterId });
+		this.globalEventService.publishMainStream(muterId, 'relationshipsChanged');
 	}
 
 	@bindThis
@@ -32,7 +41,7 @@ export class UserMutingService {
 			muteeId: target.id,
 		});
 
-		this.cacheService.userMutingsCache.refresh(user.id);
+		await this.refresh(user.id);
 	}
 
 	@bindThis
@@ -44,8 +53,12 @@ export class UserMutingService {
 		});
 
 		const muterIds = [...new Set(mutings.map(m => m.muterId))];
-		for (const muterId of muterIds) {
-			this.cacheService.userMutingsCache.refresh(muterId);
+		// An expired batch has already been deleted. Invalidate every affected account.
+		const failures: unknown[] = [];
+		for (let i = 0; i < muterIds.length; i += 16) {
+			const results = await Promise.allSettled(muterIds.slice(i, i + 16).map(id => this.refresh(id)));
+			for (const result of results) if (result.status === 'rejected') failures.push(result.reason);
 		}
+		if (failures.length) throw new AggregateError(failures, 'Failed to refresh mute lists');
 	}
 }

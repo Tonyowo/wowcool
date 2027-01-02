@@ -30,11 +30,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div :class="$style.username"><MkAcct :user="user"/></div>
 				<div v-if="user.host == null && user.verification" :class="$style.identity">{{ user.verification.description ? displayVerification(user.verification.kind, user.verification.description) : i18n.ts._accountVerification[user.verification.kind] }}</div>
 			</div>
-			<div :class="$style.description">
+			<div v-if="isProfileRestricted(user)" :class="$style.description">{{ user.isBlocking ? i18n.ts._communityRelations.blockedAccount : i18n.ts._communityRelations.unavailableProfile }}</div>
+			<div v-else :class="$style.description">
 				<Mfm v-if="user.description" :class="$style.mfm" :text="user.description" :author="user"/>
 				<div v-else style="opacity: 0.7;">{{ i18n.ts.noAccountDescription }}</div>
 			</div>
-			<div :class="$style.status">
+			<div v-if="!isProfileRestricted(user)" :class="$style.status">
 				<MkA :class="$style.statusItem" :to="userPage(user, instance.federation === 'none' && user.host == null ? undefined : 'notes')">
 					<div :class="$style.statusItemLabel">{{ i18n.ts.notes }}</div>
 					<div>{{ number(user.notesCount) }}</div>
@@ -49,7 +50,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</MkA>
 			</div>
 			<button class="_button" :class="$style.menu" :aria-label="i18n.ts.more" aria-haspopup="menu" @click="showMenu"><i class="ti ti-dots" aria-hidden="true"></i></button>
-			<MkFollowButton v-if="$i && user.id != $i.id" v-model:user="user" :class="$style.follow" mini/>
+			<MkFollowButton v-if="!user.isBlocking && !user.isBlocked && $i && user.id != $i.id" v-model:user="user" :class="$style.follow" mini/>
 		</div>
 		<div v-else>
 			<MkLoading/>
@@ -72,7 +73,7 @@ import number from '@/filters/number.js';
 import { i18n } from '@/i18n.js';
 import { prefer } from '@/preferences.js';
 import { $i } from '@/i.js';
-import { isFollowingVisibleForMe, isFollowersVisibleForMe } from '@/utility/isFfVisibleForMe.js';
+import { isProfileRestricted, isFollowingVisibleForMe, isFollowersVisibleForMe } from '@/utility/isFfVisibleForMe.js';
 import { getStaticImageUrl } from '@/utility/media-proxy.js';
 
 const props = defineProps<{

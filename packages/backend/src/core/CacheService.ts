@@ -175,6 +175,15 @@ export class CacheService implements OnApplicationShutdown {
 					this.localUserByNativeTokenCache.set(body.newToken, user);
 					break;
 				}
+				case 'blockingCreated':
+				case 'blockingDeleted':
+					this.userBlockingCache.evictLocal(body.blockerId);
+					this.userBlockedCache.evictLocal(body.blockeeId);
+					break;
+				case 'mutingChanged':
+					this.userMutingsCache.evictLocal(body.muterId);
+					this.renoteMutingsCache.evictLocal(body.muterId);
+					break;
 				case 'follow':
 				case 'unfollow': {
 					this.userByIdCache.delete(body.followerId);

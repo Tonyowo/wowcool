@@ -6,6 +6,7 @@
 import { EventEmitter } from 'eventemitter3';
 import { cleanup, render } from '@testing-library/vue';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { globalEvents } from '@/events.js';
 import ChatRoom from '@/pages/chat/room.vue';
 
 const channel = Object.assign(new EventEmitter(), { id: 'active', send: vi.fn(), dispose: vi.fn() });
@@ -446,4 +447,28 @@ test('offers manual recovery after history retries fail without losing the open 
 	expect(view.container.querySelector('[role="status"] button')).toBeNull();
 	expect(view.container.querySelector('[data-message-id="a"]')).toBeNull();
 	expect(view.container.querySelector('[data-chat-form]')).toBe(form);
+});
+
+test('a late incoming message still gets a receipt after a newer local echo', async () => {
+	const view = await openConversation({ userId: 'peer' });
+	timeline.mockResolvedValueOnce([]);
+	connect(true);
+	await flush();
+	channel.send.mockClear();
+	channel.emit('message', { ...message('c'), fromUserId: 'me' });
+	channel.emit('message', message('b'));
+	await flush();
+	expect(view.container.querySelectorAll('[data-message-id]')).toHaveLength(3);
+	expect(channel.send).toHaveBeenCalledExactlyOnceWith('read', { id: 'b' });
+});
+
+test('losing membership on another device immediately removes history during a failed reload', async () => {
+	const view = await openConversation({ roomId: 'room' });
+	expect(view.container.querySelector('[data-message-id]')).not.toBeNull();
+	showRoom.mockRejectedValueOnce(new TypeError('offline'));
+	globalEvents.emit('chatHomeInvalidated', { reason: 'room-left', roomId: 'room' });
+	await flush();
+	expect(view.container.querySelector('[data-message-id]')).toBeNull();
+	expect(view.container.querySelector('[data-chat-form]')).toBeNull();
+	expect(channel.dispose).toHaveBeenCalled();
 });

@@ -18,7 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<div class="banner" :style="style"></div>
 						</div>
 						<div :class="card.top">
-							<div :class="card.portrait"><MkAvatar :class="card.avatar" :user="user" indicator/></div>
+							<div :class="card.portrait"><MkAvatar :class="card.avatar" :user="user" :indicator="!restricted"/></div>
 							<div :class="card.actions">
 								<button class="_button" :class="card.action" aria-haspopup="menu" :title="i18n.ts.more" :aria-label="i18n.ts.more" @click="menu"><i class="ti ti-dots" aria-hidden="true"></i></button>
 								<template v-if="$i?.id === user.id">
@@ -46,10 +46,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</div>
 						<div v-if="user.host == null && user.verification" :class="$style.verification">
 							<strong>{{ i18n.ts._accountVerification[user.verification.kind] }}</strong>
-							<span v-if="user.verification.description" aria-hidden="true">·</span>
 							<span v-if="user.verification.description" :class="$style.identityText">{{ displayVerification(user.verification.kind, user.verification.description) }}</span>
 						</div>
-						<div v-if="user.followedMessage?.trim()" class="followedMessage">
+						<div v-if="!restricted && user.followedMessage?.trim()" class="followedMessage">
 							<MkFukidashi class="fukidashi" :tail="narrow ? 'none' : 'left'" negativeMargin>
 								<div class="messageHeader">{{ i18n.ts.messageToFollower }}</div>
 								<div><MkSparkle><Mfm :plain="true" :text="user.followedMessage" :author="user" class="_selectable"/></MkSparkle></div>
@@ -68,24 +67,27 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<div class="heading">{{ i18n.ts._communityRelations.privateMemo }}</div>
 							<span class="_selectable">{{ user.memo }}</span>
 						</div>
-						<div v-if="user.isLocked || user.isBot || user.isMuted || user.isBlocking" :class="$style.status">
-							<span v-if="user.isBlocking"><i class="ti ti-ban" aria-hidden="true"></i> {{ i18n.ts._communityProtection.blocked }}</span>
-							<span v-else-if="user.isMuted"><i class="ti ti-eye-off" aria-hidden="true"></i> {{ i18n.ts._communityProtection.muted }}</span>
-							<span v-if="user.isLocked">{{ i18n.ts._honors.approval }}</span>
+						<div v-if="restricted" :class="$style.restricted" role="status">
+							<span v-if="user.isBlocking"><i class="ti ti-ban" aria-hidden="true"></i> {{ i18n.ts._communityRelations.blockedAccount }}</span>
+							<template v-else>{{ i18n.ts._communityRelations.unavailableProfile }}</template>
+						</div>
+						<div v-else-if="showApproval || user.isBot || user.isMuted" :class="$style.status">
+							<span v-if="user.isMuted"><i class="ti ti-eye-off" aria-hidden="true"></i> {{ i18n.ts._communityRelations.mutedPosts }}</span>
+							<span v-if="showApproval">{{ i18n.ts._honors.approval }}</span>
 							<span v-if="user.isBot">{{ i18n.ts._honors.bot }}</span>
 						</div>
-						<div v-if="user.description?.trim()" :class="card.bio">
+						<div v-if="!restricted && user.description?.trim()" :class="card.bio">
 							<MkOmit>
 								<Mfm :text="user.description" :isNote="false" :author="user" class="_selectable"/>
 							</MkOmit>
 						</div>
-						<dl v-if="highlights.length" :class="card.highlights" class="_selectable">
+						<dl v-if="!restricted && highlights.length" :class="card.highlights" class="_selectable">
 							<div v-for="(field, i) in highlights" :key="i">
 								<dt>{{ field.name }}</dt>
 								<dd><Mfm :text="field.value" :author="user" :colored="false"/></dd>
 							</div>
 						</dl>
-						<details v-if="extraFields.length" :class="card.fields">
+						<details v-if="!restricted && extraFields.length" :class="card.fields">
 							<summary>{{ i18n.ts._communityProfile.fieldsTitle }} <i class="ti ti-chevron-down" aria-hidden="true"></i></summary>
 							<dl v-for="(field, i) in extraFields" :key="i" class="field">
 								<dt class="name">
@@ -97,13 +99,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 								</dd>
 							</dl>
 						</details>
-						<div v-if="showcase.length" :class="$style.showcase">
+						<div v-if="!restricted && showcase.length" :class="$style.showcase">
 							<button v-for="item in showcase" :key="item.name" class="_button" @click="showAchievement(item)">
 								<img :src="ACHIEVEMENT_BADGES[item.name].img" alt=""/>
 								<span class="_nowrap">{{ titles[`_${item.name}`].title }}</span>
 							</button>
 						</div>
-						<div :class="card.stats">
+						<div v-if="!restricted" :class="card.stats">
 							<span v-if="showTimeline && instance.federation === 'none' && user.host == null">
 								<b>{{ number(user.notesCount) }}</b>
 								<span>{{ i18n.ts.notes }}</span>
@@ -128,9 +130,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 				</div>
 
-				<slot v-if="!user.isBlocking" name="tabs"/>
-				<slot v-if="!user.isBlocking"/>
-				<div v-if="aboutOnly && !user.isBlocking" class="_panel _gaps" :class="$style.details">
+				<slot v-if="!restricted" name="tabs"/>
+				<slot v-if="!restricted"/>
+				<div v-if="aboutOnly && !restricted" class="_panel _gaps" :class="$style.details">
 					<div class="fields system">
 						<dl v-if="user.location" class="field">
 							<dt class="name"><i class="ti ti-map-pin ti-fw"></i> {{ i18n.ts.location }}</dt>
@@ -146,7 +148,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</dl>
 					</div>
 				</div>
-				<div v-if="showTimeline && !aboutOnly && !user.isBlocking" :key="visibilityKey" class="contents _gaps">
+				<div v-if="showTimeline && !aboutOnly && !restricted" :key="visibilityKey" class="contents _gaps">
 					<XPortfolio v-if="!user.host && !disableNotes" :key="'portfolio-' + user.id" :user="user"/>
 					<XShowcase v-if="!user.host && !disableNotes" :key="user.id" :userId="user.id"/>
 					<div v-if="user.pinnedNotes.length > 0" class="_gaps">
@@ -158,9 +160,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</MkLazy>
 					</div>
 				</div>
-				<XActivity v-else-if="aboutOnly && narrow && !user.isBlocking" :key="user.id" :user="user"/>
+				<XActivity v-else-if="aboutOnly && narrow && !restricted" :key="user.id" :user="user"/>
 			</div>
-			<div v-if="!user.isBlocking && !narrow && (aboutOnly || showTimeline)" class="sub _gaps" style="container-type: inline-size;">
+			<div v-if="!restricted && !narrow && (aboutOnly || showTimeline)" class="sub _gaps" style="container-type: inline-size;">
 				<XFiles :key="visibilityKey" :user="user" @showMore="emit('showMoreFiles')" @loaded="emit('mediaLoaded', $event)"/>
 				<XActivity v-if="aboutOnly" :key="user.id" :user="user"/>
 			</div>
@@ -205,7 +207,7 @@ import { dateString } from '@/filters/date.js';
 import { ACHIEVEMENT_BADGES, ACHIEVEMENT_TYPES } from '@/utility/achievements.js';
 import { confetti } from '@/utility/confetti.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { isFollowingVisibleForMe, isFollowersVisibleForMe } from '@/utility/isFfVisibleForMe.js';
+import { isProfileRestricted, isFollowingVisibleForMe, isFollowersVisibleForMe } from '@/utility/isFfVisibleForMe.js';
 import { shareUrl } from '@/utility/share-url.js';
 import { useRouter } from '@/router.js';
 import { getStaticImageUrl } from '@/utility/media-proxy.js';
@@ -258,6 +260,8 @@ const router = useRouter();
 const mobile = inject('communityMobileLayout', ref(false));
 
 const user = ref(props.user);
+const restricted = computed(() => isProfileRestricted(user.value));
+const showApproval = computed(() => user.value.isLocked && (!$i || $i.id === user.value.id || user.value.host != null));
 const highlights = computed(() => profileHighlights(user.value));
 const extraFields = computed(() => user.value.fields.slice(highlights.value.length));
 // Refresh restricted media and posts only when the viewer's access changes.
@@ -404,7 +408,7 @@ onMounted(() => {
 	narrow.value = rootEl.value!.clientWidth < 1000;
 	layout.observe(rootEl.value!);
 
-	if (isBirthday(user.value)) {
+	if (!restricted.value && isBirthday(user.value)) {
 		confetti({
 			duration: 1000 * 4,
 		});
@@ -522,6 +526,14 @@ onDeactivated(disposeBannerParallaxResizeObserver);
 </style>
 
 <style lang="scss" module>
+.restricted {
+	padding: 10px var(--inset) 18px;
+	color: var(--MI_THEME-muted, var(--MI_THEME-fg));
+	font-size: .94rem;
+	line-height: 1.6;
+	@container (max-width: 520px) { padding-inline: 16px; }
+}
+
 .status, .showcase {
 	display: flex;
 	flex-wrap: wrap;
@@ -586,7 +598,15 @@ onDeactivated(disposeBannerParallaxResizeObserver);
 	font-size: .94rem;
 	line-height: 1.6;
 	overflow-wrap: anywhere;
-	strong { font-weight: 600; flex: none; }
+	strong {
+		align-self: flex-start;
+		flex: none;
+		padding-inline: .55em;
+		border-radius: 6px;
+		background: var(--MI_THEME-accentedBg);
+		color: var(--MI_THEME-accent);
+		font-weight: 600;
+	}
 }
 .identityText { white-space: pre-line; min-width: 0; }
 .details {
