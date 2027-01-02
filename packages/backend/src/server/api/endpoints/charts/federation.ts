@@ -12,10 +12,11 @@ import { schema } from '@/core/chart/charts/entities/federation.js';
 export const meta = {
 	tags: ['charts'],
 
-	res: getJsonSchema(schema),
+	requireCredential: true,
+	requireAdmin: true,
+	kind: 'read:federation',
 
-	allowGet: true,
-	cacheSec: 60 * 60,
+	res: getJsonSchema(schema),
 } as const;
 
 export const paramDef = {

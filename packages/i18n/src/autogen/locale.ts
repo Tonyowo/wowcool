@@ -17741,6 +17741,18 @@ export interface Locale extends ILocale {
          */
         "postsIncluded": string;
         /**
+         * サーバー情報を更新
+         */
+        "refreshSite": string;
+        /**
+         * 元データ
+         */
+        "rawSite": string;
+        /**
+         * サーバー関連リンク
+         */
+        "siteResources": string;
+        /**
          * 限定連合
          */
         "limitedMode": string;
@@ -19356,6 +19368,30 @@ export interface Locale extends ILocale {
          * 過去の投稿の公開範囲は「保存」で確定します。その他の設定は自動保存されます。
          */
         "immediate": string;
+        /**
+         * 承認が必要な登録期間
+         */
+        "approvalAge": string;
+        /**
+         * 登録から指定期間が経っていない人のみ承認が必要です。既存のフォロワーと自動承認の設定には影響しません。
+         */
+        "approvalAgeHint": string;
+        /**
+         * 投稿や画像を AI の学習に使わないよう求めます。すべての収集ツールが従うとは限りません。
+         */
+        "aiHint": string;
+        /**
+         * 投稿の公開範囲
+         */
+        "postAccess": string;
+        /**
+         * 投稿の閲覧にはログインが必要になり、リンクのプレビューや埋め込みが制限されます。
+         */
+        "signinHint": string;
+        /**
+         * 他のサイトに届いた投稿や保存済みのコピーには適用されません。
+         */
+        "outsideCopies": string;
         /**
          * コミュニティの設定に従う
          */

@@ -26,9 +26,12 @@ import MkButton from '@/components/MkButton.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
+import { instance } from '@/instance.js';
+import { $i } from '@/i.js';
+import { canShowFederationWidgets } from '@/utility/admin-access.js';
 import { prefer } from '@/preferences.js';
 
-const statusbars = prefer.r.statusbars;
+const statusbars = computed(() => prefer.r.statusbars.value.filter(x => x.type !== 'federation' || canShowFederationWidgets($i, instance.federation)));
 
 const userLists = ref<Misskey.entities.UserList[] | null>(null);
 
@@ -39,7 +42,7 @@ onMounted(() => {
 });
 
 async function add() {
-	prefer.commit('statusbars', [...statusbars.value, {
+	prefer.commit('statusbars', [...prefer.r.statusbars.value, {
 		id: genId(),
 		name: null,
 		type: null,

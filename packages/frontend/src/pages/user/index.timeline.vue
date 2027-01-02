@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <MkStickyContainer>
-	<template v-if="!local" #header>
+	<template v-if="!community" #header>
 		<MkTab
 			v-model="tab"
 			:tabs="[
@@ -19,7 +19,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</MkTab>
 	</template>
 	<div ref="rootEl">
-		<MkNotesTimeline :key="tab === 'featured' ? 'featured' : 'notes'" :noGap="!local" :homeCard="local" :withControl="!local || withControl" :paginator="paginator" :pullToRefresh="false" :class="$style.tl">
+		<MkNotesTimeline :key="tab === 'featured' ? 'featured' : 'notes'" :noGap="!community" :homeCard="community" :withControl="!community || withControl" :paginator="paginator" :pullToRefresh="false" :class="$style.tl">
 			<template v-if="firstPost" #empty>
 				<MkResult type="empty" emptyIcon="ti-message-circle" :text="i18n.ts._communityLayout.firstHint">
 					<button type="button" class="_button _link" @click="os.post({}, $event.currentTarget)"><i class="_publishIcon" aria-hidden="true"></i> {{ i18n.ts._communityLayout.firstPost }}</button>
@@ -51,7 +51,8 @@ const props = defineProps<{
 	view?: 'replies' | 'featured';
 }>();
 
-const local = computed(() => props.user.host == null && instance.federation === 'none');
+const community = computed(() => instance.federation === 'none');
+const local = computed(() => props.user.host == null && community.value);
 const tab = ref<'featured' | 'notes' | 'all' | 'files'>((props.view === 'featured') ? 'featured' : 'all');
 
 const featuredPaginator = markRaw(new Paginator('users/featured-notes', {
@@ -76,7 +77,7 @@ const notesPaginator = markRaw(new Paginator('users/notes', {
 }));
 
 const paginator = computed(() => tab.value === 'featured' ? featuredPaginator : notesPaginator);
-useLibraryFilters(paginator, computed(() => !local.value || !!props.withControl));
+useLibraryFilters(paginator, computed(() => !community.value || !!props.withControl));
 
 const rootEl = useTemplateRef('rootEl');
 const ownFeed = computed(() => $i?.id === userId.value && tab.value === 'all' && !props.withControl &&

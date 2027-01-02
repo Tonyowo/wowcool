@@ -14,10 +14,9 @@ import { DI } from '@/di-symbols.js';
 export const meta = {
 	tags: ['federation'],
 
-	requireCredential: false,
-
-	allowGet: true,
-	cacheSec: 60 * 60,
+	requireCredential: true,
+	requireAdmin: true,
+	kind: 'read:federation',
 
 	res: {
 		type: 'object',

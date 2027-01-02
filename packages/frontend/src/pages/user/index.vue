@@ -16,14 +16,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</template>
 	<XHome v-if="user" :key="user.id" :user="user" :refreshUser="refreshUser" :timelineControls="timelineControls" :aboutOnly="tab === 'about'" :showTimeline="tab === 'home'" @showMoreFiles="tab = 'files'" @mediaLoaded="hasMedia = $event">
 		<template #tabs>
-			<div v-if="!prefer.s.showPageTabBarBottom || sortable" :class="[feed.tabs, { [$style.local]: local }]">
+			<div v-if="!prefer.s.showPageTabBarBottom || sortable" :class="[feed.tabs, { [$style.local]: instance.federation === 'none' }]">
 				<button v-for="item in prefer.s.showPageTabBarBottom ? [] : headerTabs" :key="item.key" class="_button" :aria-pressed="tab === item.key" @click="tab = item.key">
 					{{ item.title }}
 				</button>
 				<button v-if="sortable" type="button" class="_button" :class="$style.sort" :title="i18n.ts.filter" :aria-label="i18n.ts.filter" :aria-expanded="sorting" @click="sorting = !sorting">
 					<i class="ti ti-adjustments" aria-hidden="true"></i>
 				</button>
-				<span v-else-if="local" :class="$style.sort" aria-hidden="true"></span>
+				<span v-else-if="instance.federation === 'none'" :class="$style.sort" aria-hidden="true"></span>
 			</div>
 		</template>
 		<XTimeline v-if="local && (tab === 'replies' || tab === 'featured')" ref="subTimeline" :key="tab + visibilityKey" :withControl="timelineControls" :user="user" :view="tab"/>
@@ -248,7 +248,7 @@ const allTabs = computed(() => user.value ? [{
 }, local.value ? { key: 'replies', title: i18n.ts.replies, icon: 'ti ti-message-circle' }
 		: { key: 'notes', title: i18n.ts.notes, icon: 'ti ti-notes' }, {
 	key: 'files',
-	title: local.value ? i18n.ts._communityLayout.mediaTab : labels.works,
+	title: instance.federation === 'none' ? i18n.ts._communityLayout.mediaTab : labels.works,
 	icon: 'ti ti-photo',
 }, ...(local.value ? [{
 	key: 'featured',
@@ -296,7 +296,7 @@ const allTabs = computed(() => user.value ? [{
 	icon: 'ti ti-code',
 }] : []);
 
-const sortable = computed(() => tab.value === 'files' || (local.value && ['home', 'replies', 'featured'].includes(tab.value)));
+const sortable = computed(() => tab.value === 'files' || (instance.federation === 'none' && ['home', 'replies', 'featured'].includes(tab.value)));
 const sorting = computed({
 	get: () => tab.value === 'files' ? showSort.value : timelineControls.value,
 	set: value => {

@@ -57,7 +57,7 @@ export const Default = {
 						return new HttpResponse(null, { status: 404 });
 					}
 				}),
-				http.get('/api/charts/instance', getChartResolver(['requests.received'])),
+				http.post('/api/charts/instance', getChartResolver(['requests.received'])),
 			],
 		},
 	},

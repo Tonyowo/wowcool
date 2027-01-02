@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader v-model:tab="tab" :actions="headerActions" :tabs="headerTabs" :swipable="true">
+<PageWithHeader v-if="$i?.isAdmin" v-model:tab="tab" :actions="headerActions" :tabs="headerTabs" :swipable="true">
 	<div v-if="instance" class="_spacer" style="--MI_SPACER-w: 600px; --MI_SPACER-min: 16px; --MI_SPACER-max: 32px;">
 		<div v-if="tab === 'overview'" class="_gaps_m">
 			<div :class="$style.faviconAndName">
@@ -13,7 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 			<div style="display: flex; flex-direction: column; gap: 1em;">
 				<MkKeyValue :copy="host" oneline>
-					<template #key>Host</template>
+					<template #key>{{ i18n.ts.host }}</template>
 					<template #value><span class="_monospace"><MkLink :url="`https://${host}`">{{ host }}</MkLink></span></template>
 				</MkKeyValue>
 				<MkKeyValue oneline>
@@ -31,7 +31,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</MkKeyValue>
 
 			<FormSection v-if="iAmAdmin">
-				<template #label>Moderation</template>
+				<template #label>{{ i18n.ts.moderation }}</template>
 				<div class="_gaps_s">
 					<MkKeyValue>
 						<template #key>
@@ -46,11 +46,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkSwitch v-model="isBlocked" :disabled="!meta || !instance" @update:modelValue="toggleBlock">{{ i18n.ts.blockThisInstance }}</MkSwitch>
 					<MkSwitch v-model="isSilenced" :disabled="!meta || !instance" @update:modelValue="toggleSilenced">{{ i18n.ts.silenceThisInstance }}</MkSwitch>
 					<MkSwitch v-model="isMediaSilenced" :disabled="!meta || !instance" @update:modelValue="toggleMediaSilenced">{{ i18n.ts.mediaSilenceThisInstance }}</MkSwitch>
-					<MkButton @click="refreshMetadata"><i class="ti ti-refresh"></i> Refresh metadata</MkButton>
-					<MkTextarea v-model="moderationNote" manualSave>
+					<MkButton @click="refreshMetadata"><i class="ti ti-refresh"></i> {{ i18n.ts._communityPanel.refreshSite }}</MkButton>
+					<MkTextarea v-model="moderationNote" :disabled="savingNote">
 						<template #label>{{ i18n.ts.moderationNote }}</template>
 						<template #caption>{{ i18n.ts.moderationNoteDescription }}</template>
 					</MkTextarea>
+					<MkButton v-if="moderationNote !== (instance.moderationNote ?? '')" primary :disabled="savingNote" @click="saveModerationNote">{{ i18n.ts.save }}</MkButton>
 				</div>
 			</FormSection>
 
@@ -71,17 +72,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 			<FormSection>
 				<MkKeyValue oneline style="margin: 1em 0;">
-					<template #key>Following (Pub)</template>
+					<template #key>{{ i18n.ts.following }} (Pub)</template>
 					<template #value>{{ number(instance.followingCount) }}</template>
 				</MkKeyValue>
 				<MkKeyValue oneline style="margin: 1em 0;">
-					<template #key>Followers (Sub)</template>
+					<template #key>{{ i18n.ts.followers }} (Sub)</template>
 					<template #value>{{ number(instance.followersCount) }}</template>
 				</MkKeyValue>
 			</FormSection>
 
 			<FormSection>
-				<template #label>Well-known resources</template>
+				<template #label>{{ i18n.ts._communityPanel.siteResources }}</template>
 				<FormLink :to="`https://${host}/.well-known/host-meta`" external style="margin-bottom: 8px;">host-meta</FormLink>
 				<FormLink :to="`https://${host}/.well-known/host-meta.json`" external style="margin-bottom: 8px;">host-meta.json</FormLink>
 				<FormLink :to="`https://${host}/.well-known/nodeinfo`" external style="margin-bottom: 8px;">nodeinfo</FormLink>
@@ -106,7 +107,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div v-else-if="tab === 'users'" class="_gaps_m">
 			<MkPagination v-slot="{ items }" :paginator="usersPaginator">
 				<div :class="$style.users">
-					<MkA v-for="user in items" :key="user.id" v-tooltip.mfm="`Last posted: ${user.updatedAt ? dateString(user.updatedAt) : 'unknown'}`" :to="`/admin/user/${user.id}`">
+					<MkA v-for="user in items" :key="user.id" v-tooltip.mfm="`${i18n.ts.updatedAt} · ${user.updatedAt ? dateString(user.updatedAt) : i18n.ts.unknown}`" :to="`/admin/user/${user.id}`">
 						<MkUserCardMini :user="user"/>
 					</MkA>
 				</div>
@@ -121,7 +122,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref, computed, watch, markRaw } from 'vue';
+import { ref, computed, markRaw } from 'vue';
 import * as Misskey from 'misskey-js';
 import type { ChartSrc } from '@/components/MkChart.vue';
 import MkChart from '@/components/MkChart.vue';
@@ -136,7 +137,7 @@ import MkSwitch from '@/components/MkSwitch.vue';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import number from '@/filters/number.js';
-import { iAmModerator, iAmAdmin } from '@/i.js';
+import { $i, iAmAdmin } from '@/i.js';
 import { definePage } from '@/page.js';
 import { i18n } from '@/i18n.js';
 import MkUserCardMini from '@/components/MkUserCardMini.vue';
@@ -181,15 +182,7 @@ const isMediaSilenced = ref(false);
 const faviconUrl = ref<string | null>(null);
 const moderationNote = ref('');
 
-const usersPaginator = iAmModerator ? markRaw(new Paginator('admin/show-users', {
-	limit: 10,
-	params: {
-		sort: '+updatedAt',
-		state: 'all',
-		hostname: props.host,
-	},
-	offsetMode: true,
-})) : markRaw(new Paginator('users', {
+const usersPaginator = markRaw(new Paginator('admin/show-users', {
 	limit: 10,
 	params: {
 		sort: '+updatedAt',
@@ -199,17 +192,26 @@ const usersPaginator = iAmModerator ? markRaw(new Paginator('admin/show-users', 
 	offsetMode: true,
 }));
 
-if (iAmAdmin) {
-	watch(moderationNote, async () => {
-		if (instance.value == null) return;
-		await misskeyApi('admin/federation/update-instance', { host: instance.value.host, moderationNote: moderationNote.value });
-	});
+const savingNote = ref(false);
+
+async function saveModerationNote() {
+	const target = instance.value;
+	const text = moderationNote.value;
+	if (!$i?.isAdmin || !target || savingNote.value || text === (target.moderationNote ?? '')) return;
+	savingNote.value = true;
+	try {
+		await os.apiWithDialog('admin/federation/update-instance', { host: target.host, moderationNote: text });
+		target.moderationNote = text;
+	} catch {
+		// apiWithDialog displays the error. Keep the unsaved text available for retry.
+	} finally {
+		savingNote.value = false;
+	}
 }
 
 async function _fetch_(): Promise<void> {
-	if (iAmAdmin) {
-		meta.value = await misskeyApi('admin/meta');
-	}
+	if (!$i?.isAdmin) return;
+	meta.value = await misskeyApi('admin/meta');
 	instance.value = await misskeyApi('federation/show-instance', {
 		host: props.host,
 	});
@@ -273,14 +275,10 @@ async function resumeDelivery(): Promise<void> {
 	});
 }
 
-function refreshMetadata(): void {
-	if (!iAmAdmin) return;
-	if (!instance.value) throw new Error('No instance?');
-	misskeyApi('admin/federation/refresh-remote-instance-metadata', {
+async function refreshMetadata(): Promise<void> {
+	if (!$i?.isAdmin || !instance.value) return;
+	await os.apiWithDialog('admin/federation/refresh-remote-instance-metadata', {
 		host: instance.value.host,
-	});
-	os.alert({
-		text: 'Refresh requested',
 	});
 }
 
@@ -308,7 +306,7 @@ const headerTabs = computed(() => [{
 	icon: 'ti ti-users',
 }] : []), {
 	key: 'raw',
-	title: 'Raw',
+	title: i18n.ts._communityPanel.rawSite,
 	icon: 'ti ti-code',
 }]);
 

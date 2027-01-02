@@ -12,8 +12,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button class="_button" :aria-pressed="showDiscover" @click="emit('focus', 'discover')">{{ i18n.ts._community.publicRooms }}</button>
 		</div>
 		<strong v-else>{{ labels.groupHub }}</strong>
-		<button v-if="showDirectoryActions" type="button" class="_button" :title="i18n.ts._community.newGroup" :aria-label="i18n.ts._community.newGroup" @click="openGroupDialog($event, createRoom)"><i class="ti ti-users-plus" aria-hidden="true"></i></button>
-		<button v-if="showDirectoryActions" type="button" class="_button" :title="i18n.ts._community.joinLink" :aria-label="i18n.ts._community.joinLink" @click="openGroupDialog($event, joinByLink)"><i class="ti ti-link" aria-hidden="true"></i></button>
+	</div>
+	<div v-if="!focusTarget && !showDiscover && canManageGroups" :class="$style.directoryActions">
+		<button type="button" class="_button" @click="openGroupDialog($event, createRoom)"><i class="ti ti-users-plus" aria-hidden="true"></i> {{ i18n.ts._community.newGroup }}</button>
+		<button type="button" class="_button" @click="openGroupDialog($event, joinByLink)"><i class="ti ti-link" aria-hidden="true"></i> {{ i18n.ts._community.joinLink }}</button>
 	</div>
 	<MkInfo v-if="!canManageGroups">{{ i18n.ts._chat.chatIsReadOnlyForThisAccountOrServer }}</MkInfo>
 
@@ -41,7 +43,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<div v-if="suggestions.length" class="_gaps_s">
 			<h3 :class="$style.sectionTitle"><i class="ti ti-sparkles" aria-hidden="true"></i> {{ daily.suggested }}</h3>
-			<small>{{ daily.suggestionHint }}</small>
 			<div :class="$style.rooms">
 				<XRoom v-for="room in suggestions" :key="room.id" :room="room"/>
 			</div>
@@ -163,12 +164,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div v-if="filteredRooms.length > 0" :class="$style.rooms">
 			<XRoom v-for="room in filteredRooms" :key="room.id" inDirectory :room="room"/>
 		</div>
-		<MkResult v-else-if="emptyDirectory" type="empty" emptyIcon="ti-users-group" :text="i18n.ts._groupChat.noGroups">
-			<div v-if="canManageGroups" :class="$style.emptyActions">
-				<button type="button" class="_button" @click="openGroupDialog($event, createRoom)"><i class="ti ti-users-plus" aria-hidden="true"></i> {{ i18n.ts._community.newGroup }}</button>
-				<button type="button" class="_button" @click="openGroupDialog($event, joinByLink)"><i class="ti ti-link" aria-hidden="true"></i> {{ i18n.ts._community.joinLink }}</button>
-			</div>
-		</MkResult>
+		<MkResult v-else-if="emptyDirectory" type="empty" emptyIcon="ti-users-group" :text="i18n.ts._groupChat.noGroups"/>
 		<MkLoading v-if="fetching && !emptyDirectory"/>
 	</section>
 	<MkButton v-if="hasMore && (!showDiscover || submittedQuery) && !fetchError" rounded :disabled="fetching" @click="fetchAll(true)">{{ i18n.ts.loadMore }}</MkButton>
@@ -300,7 +296,6 @@ function isManaged(room: Misskey.entities.ChatRoom) {
 }
 
 const emptyDirectory = computed(() => loaded.value && !fetchError.value && !hasMore.value && !allRooms.value.length);
-const showDirectoryActions = computed(() => canManageGroups.value && !showDiscover.value && !emptyDirectory.value && loaded.value);
 const showRoleFilters = computed(() => hasMore.value || (allRooms.value.length > 5 && allRooms.value.some(isManaged) && allRooms.value.some(room => !isManaged(room))));
 watch(showRoleFilters, visible => {
 	if (!visible) roomFilter.value = 'all';
@@ -733,7 +728,7 @@ useGlobalEvent('chatRoomCollectionsInvalidated', (payload) => {
 </script>
 
 <style lang="scss" module>
-.emptyActions {
+.directoryActions {
 	display: flex;
 	flex-wrap: wrap;
 	justify-content: center;
@@ -750,7 +745,9 @@ useGlobalEvent('chatRoomCollectionsInvalidated', (payload) => {
 }
 
 .groupActions {
-	display: flex;
+	display: grid;
+	grid-template-columns: 44px minmax(0, 1fr) 44px;
+	text-align: center;
 	align-items: center;
 	border-bottom: 1px solid var(--MI_THEME-divider);
 
@@ -771,7 +768,7 @@ useGlobalEvent('chatRoomCollectionsInvalidated', (payload) => {
 
 .destinations {
 	display: flex;
-	flex: 1;
+	width: 100%;
 	max-width: 20rem;
 	margin-inline: auto;
 }

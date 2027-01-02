@@ -26,7 +26,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div v-else-if="room.memberCount >= room.maxMembers" :class="$style.badge">{{ i18n.ts._roomDaily.full }}</div>
 			<div v-else-if="room.invitationExists" :class="[$style.badge, $style.stateInvited]">{{ i18n.ts._groupChat.invited }}</div>
 			<div v-else-if="room.joinRequestExists || requestedAt" :class="[$style.badge, $style.stateRequested]">{{ i18n.ts._groupChat.applied }}</div>
-			<div v-else-if="room.allowJoinRequest && room.joinPolicy !== 'invite_only'" :class="$style.badge">{{ i18n.ts._groupChat.request }}</div>
+			<div v-else-if="room.allowJoinRequest && room.joinPolicy !== 'invite_only'" :class="$style.joinPolicy">{{ i18n.ts._groupChat.approval }} <i class="ti ti-chevron-right" aria-hidden="true"></i></div>
 		</template>
 	</div>
 	<div v-if="requestMessage" :class="$style.requestMessage">{{ requestMessage }}</div>
@@ -52,6 +52,12 @@ defineProps<{
 </script>
 
 <style lang="scss" module>
+.joinPolicy {
+	flex: none;
+	color: var(--MI_THEME-muted);
+	font-size: var(--MI-captionSize);
+}
+
 .root {
 	min-width: 0;
 	overflow-wrap: anywhere;

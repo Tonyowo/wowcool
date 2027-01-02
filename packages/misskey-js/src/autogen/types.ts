@@ -1500,7 +1500,7 @@ export type paths = {
          * charts/ap-request
          * @description No description provided.
          *
-         *     **Credential required**: *No*
+         *     **Credential required**: *Yes* / **Permission**: *read:federation*
          */
         post: operations['charts___ap-request'];
     };
@@ -1518,7 +1518,7 @@ export type paths = {
          * charts/federation
          * @description No description provided.
          *
-         *     **Credential required**: *No*
+         *     **Credential required**: *Yes* / **Permission**: *read:federation*
          */
         post: operations['charts___federation'];
     };
@@ -1527,7 +1527,7 @@ export type paths = {
          * charts/instance
          * @description No description provided.
          *
-         *     **Credential required**: *No*
+         *     **Credential required**: *Yes* / **Permission**: *read:federation*
          */
         post: operations['charts___instance'];
     };
@@ -2411,7 +2411,7 @@ export type paths = {
          * federation/followers
          * @description No description provided.
          *
-         *     **Credential required**: *No*
+         *     **Credential required**: *Yes* / **Permission**: *read:federation*
          */
         post: operations['federation___followers'];
     };
@@ -2420,7 +2420,7 @@ export type paths = {
          * federation/following
          * @description No description provided.
          *
-         *     **Credential required**: *No*
+         *     **Credential required**: *Yes* / **Permission**: *read:federation*
          */
         post: operations['federation___following'];
     };
@@ -2429,7 +2429,7 @@ export type paths = {
          * federation/instances
          * @description No description provided.
          *
-         *     **Credential required**: *No*
+         *     **Credential required**: *Yes* / **Permission**: *read:federation*
          */
         post: operations['federation___instances'];
     };
@@ -2438,7 +2438,7 @@ export type paths = {
          * federation/show-instance
          * @description No description provided.
          *
-         *     **Credential required**: *No*
+         *     **Credential required**: *Yes* / **Permission**: *read:federation*
          */
         post: operations['federation___show-instance'];
     };
@@ -2447,7 +2447,7 @@ export type paths = {
          * federation/stats
          * @description No description provided.
          *
-         *     **Credential required**: *No*
+         *     **Credential required**: *Yes* / **Permission**: *read:federation*
          */
         post: operations['federation___stats'];
     };
@@ -2456,7 +2456,7 @@ export type paths = {
          * federation/update-remote-user
          * @description No description provided.
          *
-         *     **Credential required**: *Yes* / **Permission**: *read:account*
+         *     **Credential required**: *Yes* / **Permission**: *write:admin:federation*
          */
         post: operations['federation___update-remote-user'];
     };
@@ -2465,7 +2465,7 @@ export type paths = {
          * federation/users
          * @description No description provided.
          *
-         *     **Credential required**: *No*
+         *     **Credential required**: *Yes* / **Permission**: *read:federation*
          */
         post: operations['federation___users'];
     };

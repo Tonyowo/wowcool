@@ -129,3 +129,12 @@ test('explicit interest group searches include existing groups exactly once, whi
 	expect(directoryRooms(mine, results, [], 'acg').map(r => r.id)).toEqual(['own', 'joined', 'new', 'other']);
 	expect(directoryRooms(mine, [], [], '不存在')).toEqual([]);
 });
+
+test('short mixed inboxes keep unread and active filters without redundant type tabs', () => {
+	const stats = { all: 5, direct: 3, group: 2, unread: 1 };
+	expect(showChatFilter('group', 'all', stats)).toBe(false);
+	expect(showChatFilter('direct', 'all', stats)).toBe(false);
+	expect(showChatFilter('group', 'group', stats)).toBe(true);
+	expect(showChatFilter('unread', 'all', stats)).toBe(true);
+	expect(showChatFilter('direct', 'all', { ...stats, all: 6, group: 3 })).toBe(true);
+});

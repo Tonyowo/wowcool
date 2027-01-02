@@ -78,6 +78,14 @@ function formatAdminPermissions(permissions: string[] | null | undefined): strin
 	return permissions.map(permission => adminPermissionLabels[permission] ?? permission).join(lang.startsWith('en') ? ', ' : '、');
 }
 
+export function chatTimeBreak(current: string, previous?: string): boolean {
+	if (!previous) return true;
+	const now = new Date(current);
+	const last = new Date(previous);
+	const gap = now.getTime() - last.getTime();
+	return gap < 0 || gap >= 5 * 60_000 || now.toDateString() !== last.toDateString();
+}
+
 type TimelineMessage = ChatMessageLike & { createdAt: string; fromUserId: string; replyId?: string | null; mentionAll?: boolean };
 
 // Only group short, adjacent messages in the same minute. Keep context on replies and attachments.

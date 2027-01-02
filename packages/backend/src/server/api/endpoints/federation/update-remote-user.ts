@@ -13,7 +13,8 @@ export const meta = {
 	tags: ['federation'],
 
 	requireCredential: true,
-	kind: 'read:account',
+	requireAdmin: true,
+	kind: 'write:admin:federation',
 
 	limit: {
 		duration: ms('1hour'),

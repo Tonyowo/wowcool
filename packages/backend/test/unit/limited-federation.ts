@@ -10,7 +10,23 @@ import type { QueueService } from '@/core/QueueService.js';
 import type { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { limitedFederation } from '@/misc/limited-federation.js';
 import type { FollowingsRepository, MiFollowing } from '@/models/_.js';
+import * as endpoints from '@/server/api/endpoint-list.js';
 import type { MiRemoteUser } from '@/models/User.js';
+
+it.each([
+	'federation/instances', 'federation/show-instance', 'federation/users', 'federation/stats',
+	'federation/following', 'federation/followers', 'federation/update-remote-user',
+	'charts/instance', 'charts/ap-request', 'charts/federation',
+] as const)('limits %s to authenticated administrators without public caching', name => {
+	const { meta } = endpoints[name];
+	expect(meta).toMatchObject({
+		requireCredential: true,
+		requireAdmin: true,
+		kind: name === 'federation/update-remote-user' ? 'write:admin:federation' : 'read:federation',
+	});
+	expect(meta).not.toHaveProperty('allowGet');
+	expect(meta).not.toHaveProperty('cacheSec');
+});
 
 it.each([
 	['none', '1', true],

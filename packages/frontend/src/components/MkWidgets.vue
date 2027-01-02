@@ -60,6 +60,8 @@ import { widgets as widgetDefs, federationWidgets } from '@/widgets/index.js';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
+import { $i } from '@/i.js';
+import { canShowFederationWidgets } from '@/utility/admin-access.js';
 import { useMkSelect } from '@/composables/use-mkselect.js';
 
 const props = defineProps<{
@@ -68,7 +70,7 @@ const props = defineProps<{
 }>();
 
 const _widgetDefs = computed(() => {
-	if (instance.federation === 'none') {
+	if (!canShowFederationWidgets($i, instance.federation)) {
 		return widgetDefs.filter(x => !federationWidgets.some(name => name === x));
 	} else {
 		return widgetDefs;

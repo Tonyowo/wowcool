@@ -1825,7 +1825,7 @@ declare module '../api.js' {
     /**
      * No description provided.
      *
-     * **Credential required**: *No*
+     * **Credential required**: *Yes* / **Permission**: *read:federation*
      */
     request<E extends 'charts/ap-request', P extends Endpoints[E]['req']>(
       endpoint: E,
@@ -1847,7 +1847,7 @@ declare module '../api.js' {
     /**
      * No description provided.
      *
-     * **Credential required**: *No*
+     * **Credential required**: *Yes* / **Permission**: *read:federation*
      */
     request<E extends 'charts/federation', P extends Endpoints[E]['req']>(
       endpoint: E,
@@ -1858,7 +1858,7 @@ declare module '../api.js' {
     /**
      * No description provided.
      *
-     * **Credential required**: *No*
+     * **Credential required**: *Yes* / **Permission**: *read:federation*
      */
     request<E extends 'charts/instance', P extends Endpoints[E]['req']>(
       endpoint: E,
@@ -2938,7 +2938,7 @@ declare module '../api.js' {
     /**
      * No description provided.
      *
-     * **Credential required**: *No*
+     * **Credential required**: *Yes* / **Permission**: *read:federation*
      */
     request<E extends 'federation/followers', P extends Endpoints[E]['req']>(
       endpoint: E,
@@ -2949,7 +2949,7 @@ declare module '../api.js' {
     /**
      * No description provided.
      *
-     * **Credential required**: *No*
+     * **Credential required**: *Yes* / **Permission**: *read:federation*
      */
     request<E extends 'federation/following', P extends Endpoints[E]['req']>(
       endpoint: E,
@@ -2960,7 +2960,7 @@ declare module '../api.js' {
     /**
      * No description provided.
      *
-     * **Credential required**: *No*
+     * **Credential required**: *Yes* / **Permission**: *read:federation*
      */
     request<E extends 'federation/instances', P extends Endpoints[E]['req']>(
       endpoint: E,
@@ -2971,7 +2971,7 @@ declare module '../api.js' {
     /**
      * No description provided.
      *
-     * **Credential required**: *No*
+     * **Credential required**: *Yes* / **Permission**: *read:federation*
      */
     request<E extends 'federation/show-instance', P extends Endpoints[E]['req']>(
       endpoint: E,
@@ -2982,7 +2982,7 @@ declare module '../api.js' {
     /**
      * No description provided.
      *
-     * **Credential required**: *No*
+     * **Credential required**: *Yes* / **Permission**: *read:federation*
      */
     request<E extends 'federation/stats', P extends Endpoints[E]['req']>(
       endpoint: E,
@@ -2993,7 +2993,7 @@ declare module '../api.js' {
     /**
      * No description provided.
      *
-     * **Credential required**: *Yes* / **Permission**: *read:account*
+     * **Credential required**: *Yes* / **Permission**: *write:admin:federation*
      */
     request<E extends 'federation/update-remote-user', P extends Endpoints[E]['req']>(
       endpoint: E,
@@ -3004,7 +3004,7 @@ declare module '../api.js' {
     /**
      * No description provided.
      *
-     * **Credential required**: *No*
+     * **Credential required**: *Yes* / **Permission**: *read:federation*
      */
     request<E extends 'federation/users', P extends Endpoints[E]['req']>(
       endpoint: E,

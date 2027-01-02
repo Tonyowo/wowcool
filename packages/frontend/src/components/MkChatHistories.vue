@@ -34,8 +34,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div :class="$style.line">
 				<span class="_nowrap">
 					<i v-if="item.message.replyId && !hiddenMessages.has(item.message.id)" class="ti ti-corner-up-left" :aria-label="i18n.ts.reply"></i>
-					<span v-if="item.isMe && !isSystemChatMessage(item.message)">{{ i18n.ts.you }}: </span>
-					<span v-else-if="shouldShowChatHistorySenderSubline(item.message)">{{ item.message.fromUser.name ?? item.message.fromUser.username }}: </span>
+					<span v-if="item.isMe && !isSystemChatMessage(item.message)">{{ i18n.ts.you }}{{ senderSeparator }}</span>
+					<span v-else-if="shouldShowChatHistorySenderSubline(item.message)">{{ item.message.fromUser.name ?? item.message.fromUser.username }}{{ senderSeparator }}</span>
 					<template v-if="hiddenMessages.has(item.message.id)">{{ i18n.ts._communitySafety.hidden }}</template>
 					<Mfm v-else :text="previewText(item)" :plain="true" :nowrap="true"/>
 				</span>
@@ -127,6 +127,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { computed, onActivated, onDeactivated, onMounted, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
+import { lang } from '@@/js/config.js';
 import { useInterval } from '@@/js/use-interval.js';
 import type { ChatConversationFilter, ChatHistoryItem, ChatHistoryStats } from '@/pages/chat/history-items.js';
 import { collectChatHistory, conversationKey, filterChatHistoryItems, getChatHistoryStats, matchingDirectChats, pinnedFirst } from '@/pages/chat/history-items.js';
@@ -250,6 +251,7 @@ function decorateItem(item: ChatHistoryItem): ChatHistoryViewItem {
 	};
 }
 
+const senderSeparator = /^(zh|ja)\b/.test(lang) ? '：' : ': ';
 const clock = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const day = new Intl.DateTimeFormat(undefined, { month: 'numeric', day: 'numeric' });
 

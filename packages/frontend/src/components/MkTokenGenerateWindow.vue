@@ -36,7 +36,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div class="_gaps_s">
 				<MkSwitch v-for="kind in Object.keys(permissionSwitches)" :key="kind" v-model="permissionSwitches[kind as keyof typeof permissionSwitches]">{{ i18n.ts._permissions[kind as keyof typeof permissionSwitches] }}</MkSwitch>
 			</div>
-			<div v-if="iAmAdmin" :class="$style.adminPermissions">
+			<div v-if="$i?.isAdmin" :class="$style.adminPermissions">
 				<div :class="$style.adminPermissionsHeader"><b>{{ i18n.ts.adminPermission }}</b></div>
 				<div class="_gaps_s">
 					<MkSwitch v-for="kind in Object.keys(permissionSwitchesForAdmin)" :key="kind" v-model="permissionSwitchesForAdmin[kind as keyof typeof permissionSwitchesForAdmin]">{{ i18n.ts._permissions[kind as keyof typeof permissionSwitchesForAdmin] }}</MkSwitch>
@@ -56,7 +56,7 @@ import MkButton from './MkButton.vue';
 import MkInfo from './MkInfo.vue';
 import MkModalWindow from '@/components/MkModalWindow.vue';
 import { i18n } from '@/i18n.js';
-import { iAmAdmin } from '@/i.js';
+import { $i } from '@/i.js';
 
 const props = withDefaults(defineProps<{
 	title?: string | null;
@@ -75,27 +75,18 @@ const emit = defineEmits<{
 	(ev: 'done', result: { name: string | null, permissions: string[] }): void;
 }>();
 
-const defaultPermissions = Misskey.permissions.filter(p => !p.startsWith('read:admin') && !p.startsWith('write:admin'));
-const adminPermissions = Misskey.permissions.filter(p => p.startsWith('read:admin') || p.startsWith('write:admin'));
-
 const dialog = useTemplateRef('dialog');
 const name = ref(props.initialName);
 const permissionSwitches = ref({} as Record<(typeof Misskey.permissions)[number], boolean>);
 const permissionSwitchesForAdmin = ref({} as Record<(typeof Misskey.permissions)[number], boolean>);
 
-if (props.initialPermissions) {
-	for (const kind of props.initialPermissions) {
-		permissionSwitches.value[kind] = true;
-	}
-} else {
-	for (const kind of defaultPermissions) {
-		permissionSwitches.value[kind] = false;
-	}
-
-	if (iAmAdmin) {
-		for (const kind of adminPermissions) {
-			permissionSwitchesForAdmin.value[kind] = false;
-		}
+for (const kind of props.initialPermissions ?? Misskey.permissions) {
+	// Keep non-federation scopes explicitly requested by plugins available to moderators.
+	const federation = kind === 'read:federation' || kind === 'write:admin:federation';
+	if (federation || (!props.initialPermissions && (kind.startsWith('read:admin') || kind.startsWith('write:admin')))) {
+		if ($i?.isAdmin) permissionSwitchesForAdmin.value[kind] = props.initialPermissions != null;
+	} else {
+		permissionSwitches.value[kind] = props.initialPermissions != null;
 	}
 }
 
@@ -104,7 +95,7 @@ function ok(): void {
 		name: name.value,
 		permissions: [
 			...Object.keys(permissionSwitches.value).filter(p => permissionSwitches.value[p as (typeof Misskey.permissions)[number]]),
-			...(iAmAdmin ? Object.keys(permissionSwitchesForAdmin.value).filter(p => permissionSwitchesForAdmin.value[p as (typeof Misskey.permissions)[number]]) : []),
+			...($i?.isAdmin ? Object.keys(permissionSwitchesForAdmin.value).filter(p => permissionSwitchesForAdmin.value[p as (typeof Misskey.permissions)[number]]) : []),
 		],
 	});
 	dialog.value?.close();
@@ -114,7 +105,7 @@ function disableAll(): void {
 	for (const p in permissionSwitches.value) {
 		permissionSwitches.value[p as (typeof Misskey.permissions)[number]] = false;
 	}
-	if (iAmAdmin) {
+	if ($i?.isAdmin) {
 		for (const p in permissionSwitchesForAdmin.value) {
 			permissionSwitchesForAdmin.value[p as (typeof Misskey.permissions)[number]] = false;
 		}
@@ -125,7 +116,7 @@ function enableAll(): void {
 	for (const p in permissionSwitches.value) {
 		permissionSwitches.value[p as (typeof Misskey.permissions)[number]] = true;
 	}
-	if (iAmAdmin) {
+	if ($i?.isAdmin) {
 		for (const p in permissionSwitchesForAdmin.value) {
 			permissionSwitchesForAdmin.value[p as (typeof Misskey.permissions)[number]] = true;
 		}

@@ -5,15 +5,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <strong v-if="standalone && !hidden">{{ searchResultLabel }}</strong>
-<div v-if="isSystemMessage" :class="$style.systemRoot">
-	<div :class="$style.systemChip">{{ systemEventText }}</div>
-	<MkTime :class="$style.systemTime" :time="message.createdAt"/>
+<div v-if="isSystemMessage" :class="$style.systemRoot" :title="sentAt">
+	<div :class="$style.systemChip">
+		{{ systemEventText }}
+		<time v-if="timeline" :class="$style.systemTime" :datetime="message.createdAt">{{ time }}</time>
+	</div>
+	<MkTime v-if="!timeline" :class="$style.systemTime" :time="message.createdAt"/>
 </div>
 
 <MkContentHidden v-else-if="hidden" :rule="hidden" @reveal="reveal"/>
-<div v-else :class="[$style.root, { [$style.isMe]: isMe && !standalone, [$style.result]: isSearchResult, [$style.standalone]: standalone }]">
+<div v-else :class="[$style.root, { [$style.timeline]: timeline, [$style.isMe]: isMe && !standalone, [$style.result]: isSearchResult, [$style.standalone]: standalone }]">
 	<MkAvatar
-		:class="[$style.avatar, canMention ? $style.mentionable : null, prefer.s.useStickyIcons ? $style.useSticky : null]"
+		:class="[$style.avatar, timeline && continued ? $style.repeatAvatar : null, canMention ? $style.mentionable : null, prefer.s.useStickyIcons ? $style.useSticky : null]"
 		:user="message.fromUser!"
 		:link="!isMe"
 		:preview="false"
@@ -33,7 +36,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkAcct v-if="isSearchResult || message.fromUser.host" :class="$style.senderAcct" :user="message.fromUser"/>
 			</template>
 		</div>
-		<div v-if="message.text || isMentionAll || message.replyId" :class="$style.bubble">
+		<div
+			v-if="hasBubble"
+			:class="$style.bubble"
+			:title="timeline ? sentAt : undefined"
+			@pointerdown="onBubbleDown"
+			@pointermove="onBubbleMove"
+			@pointercancel="clearBubbleHold"
+			@pointerleave="clearBubbleHold"
+			@pointerup="clearBubbleHold"
+		>
 			<div v-if="message.replyId" :class="$style.quote">
 				<button v-if="chain.length > 1" class="_button" :class="$style.expand" :aria-expanded="expanded" :aria-label="expanded ? i18n.ts._community.collapseReplies : i18n.ts._messageCenter.replyChain" :title="expanded ? i18n.ts._community.collapseReplies : i18n.ts._messageCenter.replyChain" @click="expanded = !expanded">
 					<i class="ti" :class="expanded ? 'ti-chevron-up' : 'ti-chevron-down'" aria-hidden="true"></i>
@@ -59,11 +71,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 				:enableEmojiMenuReaction="canReact"
 			/>
 		</div>
+		<div v-else-if="!message.file" :class="$style.missing">{{ i18n.ts._community.missingMedia }}</div>
 		<MkMediaList v-if="message.file" :class="$style.media" :mediaList="[message.file]" :user="message.fromUser"/>
-		<div :class="$style.footer">
-			<time v-if="!isSearchResult" :datetime="message.createdAt" :title="new Date(message.createdAt).toLocaleString()">{{ time }}</time>
-			<button v-if="canReply && !isSearchResult" class="_button" :aria-label="i18n.ts.reply" :title="i18n.ts.reply" @mousedown.prevent @click="emit('reply')"><i class="ti ti-arrow-back-up" aria-hidden="true"></i></button>
-			<button v-if="hasMenu" class="_button" :aria-label="i18n.ts.more" :title="new Date(message.createdAt).toLocaleString()" @click="showMenu"><i class="ti ti-dots"></i></button>
+		<div :class="[$style.footer, { [$style.showActions]: message.file || !hasBubble || message.replyId }]">
+			<time v-if="!isSearchResult" :datetime="message.createdAt" :title="sentAt">{{ time }}</time>
+			<button v-if="canReply && !isSearchResult" :class="$style.quickReply" class="_button" :aria-label="i18n.ts.reply" :title="i18n.ts.reply" @mousedown.prevent @click="emit('reply')"><i class="ti ti-arrow-back-up" aria-hidden="true"></i></button>
+			<button v-if="hasMenu" class="_button" :aria-label="i18n.ts.more" :title="i18n.ts.more" @click="showMenu($event.currentTarget)"><i class="ti ti-dots"></i></button>
 			<MkTime v-if="isSearchResult" :class="$style.time" :time="message.createdAt"/>
 			<button v-if="isSearchResult && canLocate" class="_button _link" @click="emit('locate', message.id)">{{ i18n.ts._roomDaily.showContext }}</button>
 			<MkA v-else-if="isSearchResult && !standalone && searchResultTarget != null" :to="searchResultTarget">{{ searchResultLabel }}</MkA>
@@ -122,6 +135,7 @@ const $i = ensureSignin();
 const props = defineProps<{
 	message: NormalizedChatMessage | Misskey.entities.ChatMessage;
 	previous?: NormalizedChatMessage;
+	timeline?: boolean;
 	isSearchResult?: boolean;
 	standalone?: boolean;
 	ownerId?: string;
@@ -146,15 +160,17 @@ const expanded = ref(false);
 const rules = hideList();
 const chain = computed(() => chatReplyChain(props.message, props.sources ?? new Map(),
 	new Set(rules?.rules.value.filter(rule => rule.kind === 'message').map(rule => rule.value))));
+const sentAt = computed(() => new Date(props.message.createdAt).toLocaleString());
 const time = computed(() => new Date(props.message.createdAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }));
 const { hidden, reveal } = useTemporaryHide(() => props.message.id);
 const isMe = computed(() => props.message.fromUserId === $i.id);
 const bodyText = computed(() => props.message.mentionAll ? broadcastBody(props.message.text ?? '') : props.message.text);
 const isMentionAll = computed(() => props.message.mentionAll);
+const hasBubble = computed(() => !!(bodyText.value?.trim() || isMentionAll.value || props.message.replyId));
 const isRoomMessage = computed(() => {
 	return 'toRoomId' in props.message && props.message.toRoomId != null;
 });
-const hasMenu = computed(() => !!props.message.text?.trim() || (props.canReply && props.isSearchResult) ||
+const hasMenu = computed(() => !!props.message.text?.trim() || props.canReply ||
 	(props.allowPin && isRoomMessage.value) || $i.policies.chatAvailability === 'available' || (!isMe.value && props.message.fromUser != null));
 const showSenderHeader = computed(() => {
 	if (isSystemMessage.value) return false;
@@ -237,12 +253,46 @@ function onReactionClick(record: Misskey.entities.ChatMessage['reactions'][0]) {
 	void changeReaction(record.reaction, record.user.id === $i.id);
 }
 
+let hold: { x: number; y: number; timer: number } | undefined;
+let menuOpen = false;
+
+function clearBubbleHold() {
+	if (hold) window.clearTimeout(hold.timer);
+	hold = undefined;
+}
+
+onBeforeUnmount(clearBubbleHold);
+onDeactivated(clearBubbleHold);
+
+function onBubbleDown(ev: PointerEvent) {
+	clearBubbleHold();
+	if (!props.timeline || !hasMenu.value || ev.pointerType !== 'touch' || !ev.isPrimary) return;
+	if ((ev.target as Element).closest('a, button, input, [role="button"]')) return;
+	const anchor = ev.currentTarget;
+	hold = {
+		x: ev.clientX,
+		y: ev.clientY,
+		timer: window.setTimeout(() => {
+			hold = undefined;
+			showMenu(anchor);
+		}, 480),
+	};
+}
+
+function onBubbleMove(ev: PointerEvent) {
+	if (hold && Math.hypot(ev.clientX - hold.x, ev.clientY - hold.y) > 8) clearBubbleHold();
+}
+
 function onContextmenu(ev: PointerEvent) {
 	if (isSystemMessage.value) return;
 	if (ev.target && isLink(ev.target as HTMLElement)) return;
 	if (window.getSelection()?.toString() !== '') return;
 
-	showMenu(ev, true);
+	if (hold || menuOpen || (props.timeline && ev.pointerType === 'touch')) {
+		ev.preventDefault();
+		return;
+	}
+	showMenu(ev.currentTarget, ev);
 }
 
 function mentionSender() {
@@ -284,15 +334,15 @@ function clearAvatarLongPress() {
 	avatarLongPressTimer = 0;
 }
 
-function showMenu(ev: PointerEvent, contextmenu = false) {
-	if (isSystemMessage.value) return;
+function showMenu(anchor: EventTarget | null, contextmenu?: PointerEvent) {
+	if (isSystemMessage.value || menuOpen) return;
 
 	const menu: MenuItem[] = [{
 		type: 'label',
-		text: new Date(props.message.createdAt).toLocaleString(),
+		text: sentAt.value,
 	}];
 
-	if (props.canReply && (contextmenu || props.isSearchResult)) {
+	if (props.canReply && (props.timeline || contextmenu || props.isSearchResult)) {
 		menu.push({
 			text: i18n.ts.reply,
 			icon: 'ti ti-corner-up-left',
@@ -376,11 +426,9 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 	}
 
 	if (menu.length === 1) return;
-	if (contextmenu) {
-		os.contextMenu(menu, ev);
-	} else {
-		os.popupMenu(menu, ev.currentTarget ?? ev.target);
-	}
+	menuOpen = true;
+	const closed = contextmenu ? os.contextMenu(menu, contextmenu) : os.popupMenu(menu, anchor);
+	void closed.finally(() => { menuOpen = false; });
 }
 </script>
 
@@ -410,10 +458,7 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 .systemChip {
 	box-sizing: border-box;
 	max-width: min(100%, 560px);
-	padding: 10px 14px;
-	border-radius: 999px;
-	background: color-mix(in srgb, var(--MI_THEME-panel) 78%, var(--MI_THEME-accent) 22%);
-	color: var(--MI_THEME-fg);
+	color: var(--MI_THEME-muted);
 	font-size: 0.9em;
 	line-height: 1.5;
 	text-align: center;
@@ -421,7 +466,12 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 	overflow-wrap: anywhere;
 }
 
-.systemTime {
+.systemChip .systemTime {
+	margin-inline-start: 4px;
+	font-variant-numeric: tabular-nums;
+}
+
+.missing, .systemTime {
 	font-size: var(--MI-captionSize);
 	color: var(--MI_THEME-muted);
 }
@@ -625,11 +675,55 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 	}
 }
 
-@media (hover: hover) and (pointer: fine) {
-	.root:not(.result, .standalone) .footer {
-		button { width: 30px; height: 28px; }
+.timeline {
+	.repeatAvatar { visibility: hidden; }
+	.body { max-width: min(38rem, calc(100% - 104px)); }
+	.footer {
+		position: absolute;
+		inset-inline-start: 100%;
+		bottom: 0;
+		flex-wrap: nowrap;
+		padding-inline-start: 4px;
+		time {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+		}
+		&:not(:focus-within) { opacity: 0; pointer-events: none; }
 	}
-	.root:not(.result, .standalone):not(:hover, :focus-within) .footer button { opacity: 0; }
+	&.isMe .footer {
+		inset-inline: auto 100%;
+		padding-inline: 0 4px;
+	}
+	.quickReply { display: none; }
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.timeline {
+		&:hover .footer { opacity: 1; pointer-events: auto; }
+		&:not(.result) .footer button { width: 32px; height: 32px; }
+		@container (min-width: 460px) {
+			.body { max-width: min(38rem, calc(100% - 124px)); }
+			.quickReply { display: block; }
+		}
+	}
+}
+
+@media (hover: none), (pointer: coarse) {
+	.timeline {
+		.bubble {
+			-webkit-touch-callout: none;
+			> :global(._selectable) { -webkit-user-select: none; user-select: none; }
+			a { -webkit-touch-callout: default; }
+		}
+		.showActions:not(:focus-within),
+		.body:has(.bubble a, .bubble [role="button"]) .footer {
+			opacity: 1;
+			pointer-events: auto;
+		}
+	}
 }
 
 @container (max-width: 580px) {

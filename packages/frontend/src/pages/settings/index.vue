@@ -81,9 +81,12 @@ import { filterSearchIndexes, genSearchIndexes } from '@/utility/inapp-search.js
 const allSettings = await import('search-index:settings').then(({ searchIndexes }) => {
 	let items = genSearchIndexes(searchIndexes);
 	if (instance.federation === 'none') {
-		const remoteTerms = new Set<string>([i18n.ts._followApproval.remote, i18n.ts._followApproval.remoteDescription]);
+		const hiddenTerms = new Set<string>([
+			i18n.ts._followApproval.local, i18n.ts._followApproval.localDescription,
+			i18n.ts._followApproval.remote, i18n.ts._followApproval.remoteDescription,
+		]);
 		items = filterSearchIndexes(items, item => !item.keywords.includes('federation'))
-			.map(item => ({ ...item, keywords: item.keywords.filter(term => !remoteTerms.has(term)) }));
+			.map(item => ({ ...item, keywords: item.keywords.filter(term => !hiddenTerms.has(term)) }));
 	}
 	if (!$i?.isAdmin) return filterSearchIndexes(items, item => !item.keywords.includes('drive-upload-folder'));
 	return items;

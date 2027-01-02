@@ -5,14 +5,14 @@
 
 import { describe, expect, test } from 'vitest';
 import { filterSearchIndexes } from '@/utility/inapp-search.js';
-import { canKeepPanelOpen, canOpenPanel, showPanelEntry } from '@/utility/admin-access.js';
+import { canShowFederationWidgets, canKeepPanelOpen, canOpenPanel, showPanelEntry } from '@/utility/admin-access.js';
 
 describe('control panel navigation for staff', () => {
 	test.each([
 		'settings', 'moderation', 'email-settings', 'security', 'branding', 'database', 'modlog',
 		'performance', 'object-storage', 'storage', 'external-services', 'team', 'verification',
 		'interests', 'work-links', 'work-scores', 'roles/new',
-		'job-queue', 'federation-job-queue', 'system-webhook', 'relays', 'abuse-report-notification-recipient', 'ads', 'system-webhook/new', 'job-queue/123', 'roles/123/edit',
+		'job-queue', 'federation', 'federation-job-queue', 'system-webhook', 'relays', 'abuse-report-notification-recipient', 'ads', 'system-webhook/new', 'job-queue/123', 'roles/123/edit',
 	])('limits %s to administrators including search deep links', section => {
 		const path = '/admin/' + section + '?q=test#options';
 		expect(canOpenPanel(path, false)).toBe(false);
@@ -71,4 +71,13 @@ test('a restored privileged screen closes if its original access level was lost'
 	expect(canKeepPanelOpen({ isModerator: true, isAdmin: false }, true)).toBe(false);
 	expect(canKeepPanelOpen({ isModerator: true }, false)).toBe(true);
 	expect(canKeepPanelOpen({ isAdmin: true }, true)).toBe(true);
+});
+
+test('legacy federation widgets need both administrator access and active federation', () => {
+	const staff = { isAdmin: false, isModerator: true };
+	for (const mode of ['all', 'specified', 'none']) {
+		expect(canShowFederationWidgets(null, mode)).toBe(false);
+		expect(canShowFederationWidgets(staff, mode)).toBe(false);
+		expect(canShowFederationWidgets({ isAdmin: true }, mode)).toBe(mode !== 'none');
+	}
 });

@@ -15,6 +15,7 @@ import type { MenuItem } from '@/types/menu.js';
 import { globalEvents } from '@/events.js';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
+import { remoteSource } from '@/utility/archived-content.js';
 import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -251,13 +252,13 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 		},
 	});
 
-	if (user.host != null && user.url != null) {
+	const source = remoteSource(user.url ?? user.uri);
+	if (!profile && user.host != null && source) {
 		menuItems.push({
 			icon: 'ti ti-external-link',
-			text: i18n.ts.showOnRemote,
+			text: i18n.ts._communityViewing.openSourcePage,
 			action: () => {
-				if (user.url == null) return;
-				window.open(user.url, '_blank', 'noopener');
+				window.open(source, '_blank', 'noopener,noreferrer');
 			},
 		});
 	} else if (prefer.s.devMode && user.host == null) {
@@ -381,7 +382,7 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 		});
 	}
 
-	if ($i != null && user.host !== null && instance.federation !== 'none') {
+	if ($i?.isAdmin && user.host !== null && instance.federation !== 'none') {
 		menuItems.push({ type: 'divider' }, {
 			icon: 'ti ti-refresh',
 			text: i18n.ts.updateRemoteUser,

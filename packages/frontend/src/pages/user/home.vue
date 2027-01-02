@@ -106,11 +106,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 							</button>
 						</div>
 						<div v-if="!restricted" :class="card.stats">
-							<span v-if="showTimeline && instance.federation === 'none' && user.host == null">
+							<span v-if="showTimeline && instance.federation === 'none'">
 								<b>{{ number(user.notesCount) }}</b>
 								<span>{{ i18n.ts.notes }}</span>
 							</span>
-							<MkA v-else :to="userPage(user, instance.federation === 'none' && user.host == null ? undefined : 'notes')">
+							<MkA v-else :to="userPage(user, instance.federation === 'none' ? undefined : 'notes')">
 								<b>{{ number(user.notesCount) }}</b>
 								<span>{{ i18n.ts.notes }}</span>
 							</MkA>

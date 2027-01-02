@@ -42,7 +42,7 @@ const Base = {
 		msw: {
 			handlers: [
 				...commonHandlers,
-				http.get('/api/charts/federation', getChartResolver(
+				http.post('/api/charts/federation', getChartResolver(
 					['deliveredInstances', 'inboxInstances', 'stalled', 'sub', 'pub', 'pubsub', 'subActive', 'pubActive'],
 				)),
 				http.get('/api/charts/notes', getChartResolver(

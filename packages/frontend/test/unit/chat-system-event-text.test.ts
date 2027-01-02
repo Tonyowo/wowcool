@@ -5,7 +5,16 @@
 
 import { describe, expect, test } from 'vitest';
 import { i18n } from '@/i18n.js';
-import { attachmentLabel, broadcastBody, continuesChatSender, mentionsEveryone, formatChatMessagePreviewText, shouldShowChatHistorySenderSubline } from '@/utility/chat-system-event-text.js';
+import { attachmentLabel, broadcastBody, chatTimeBreak, continuesChatSender, mentionsEveryone, formatChatMessagePreviewText, shouldShowChatHistorySenderSubline } from '@/utility/chat-system-event-text.js';
+
+test('marks the start of a conversation, idle gaps and local midnight', () => {
+	const first = '2026-02-02T12:00:00';
+	expect(chatTimeBreak(first)).toBe(true);
+	expect(chatTimeBreak('2026-02-02T12:04:59', first)).toBe(false);
+	expect(chatTimeBreak('2026-02-02T12:05:00', first)).toBe(true);
+	expect(chatTimeBreak('2026-02-03T00:00:01', '2026-02-02T23:59:59')).toBe(true);
+	expect(chatTimeBreak('2026-02-02T11:59:59', first)).toBe(true);
+});
 
 describe('chat excerpts', () => {
 	test('keeps the line break between a quotation and a named link', () => {
@@ -71,7 +80,7 @@ test('attachment labels match the conversation preview with and without a captio
 describe('broadcast mentions', () => {
 	test.each(['全体成员', '全員', '全體成員', '全员', 'All', 'EVERYONE'])('recognizes @%s without repeating the prefix', token => {
 		expect(mentionsEveryone(`@${token} 明天见`)).toBe(true);
-		expect(broadcastBody(`  @${token}　明天见 :wave:`)).toBe('明天见 :wave:');
+		expect(broadcastBody(`  @${token}\u3000明天见 :wave:`)).toBe('明天见 :wave:');
 		expect(broadcastBody(`@${token}`)).toBe('');
 	});
 	test('preserves inline mentions and similar usernames', () => {

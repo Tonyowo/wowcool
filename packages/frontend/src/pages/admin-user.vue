@@ -56,7 +56,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 				<MkInfo v-if="isSystem">{{ i18n.ts.isSystemAccount }}</MkInfo>
 				<MkInfo v-else-if="!canModerate">{{ t.protectedAccount }}</MkInfo>
-				<FormLink v-if="user.host" :to="'/instance-info/' + user.host">{{ i18n.ts.instanceInfo }}</FormLink>
+				<FormLink v-if="user.host && iAmAdmin && $i.isAdmin" :to="'/instance-info/' + user.host">{{ i18n.ts.instanceInfo }}</FormLink>
 			</section>
 
 			<MkFolder v-if="canModerate" :canPage="false" :defaultOpen="!!moderationNote">

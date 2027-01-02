@@ -26,10 +26,12 @@ function getChartArray(seed: string, limit: number, option?: { accumulate?: bool
 }
 
 export function getChartResolver(fields: string[], option?: { accumulate?: boolean, mulMap?: Record<string, number> }): HttpResponseResolver<PathParams, DefaultBodyType, JsonBodyType> {
-	return ({ request }) => {
-		action(`GET ${request.url}`)();
-		const limitParam = new URL(request.url).searchParams.get('limit');
-		const limit = limitParam ? parseInt(limitParam) : 30;
+	return async ({ request }) => {
+		action(`${request.method} ${request.url}`)();
+		const limitParam = request.method === 'POST'
+			? (await request.json() as { limit?: number }).limit
+			: new URL(request.url).searchParams.get('limit');
+		const limit = limitParam ? Number(limitParam) : 30;
 		const res = {};
 		for (const field of fields) {
 			const layers = field.split('.');

@@ -108,9 +108,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</MkResult>
 
 					<div v-else ref="timelineEl" class="_gaps">
-						<div v-if="!canFetchMore && messages.length" :class="$style.stamp">
-							{{ firstMessageTime }}
-						</div>
 						<div v-if="canFetchMore">
 							<MkButton :class="$style.more" :wait="moreFetching" primary rounded @click="fetchMore">{{ i18n.ts._groupChat.more }}</MkButton>
 						</div>
@@ -123,32 +120,27 @@ SPDX-License-Identifier: AGPL-3.0-only
 							:moveClass="prefer.s.animation && !awayFromLatest ? $style.transition_x_move : ''"
 							tag="div" :class="$style.messages"
 						>
-							<template v-for="(item, index) in chronological" :key="item.id">
-								<div
-									v-if="item.type === 'item'"
-									:ref="setMessageRef(item.data.id)" :data-message-id="item.data.id"
-									:class="[$style.messageItem, highlightedMessageId === item.data.id ? $style.messageItemHighlighted : null]"
-								>
-									<XMessage
-										:message="item.data" :sources="messageIndex"
-										:previous="locatedMessageId === item.data.id ? undefined : previousMessage(index)"
-										:canReply="canUseChatForm && !room?.isSpeakMuted && canInteract(item.data.fromUserId)"
-										canLocate
-										:ownerId="room?.ownerId"
-										:allowPin="canUseChatForm && !!room?.canPinMessages"
-										:isPinned="room?.pinnedMessageId === item.data.id"
-										@reply="startReply(item.data)"
-										@locate="ensureMessageVisible($event, item.data.id)" @deleted="onDeleted"
-										@togglePin="togglePinnedMessage"
-										@mentionUser="mentionUser"
-									/>
-								</div>
-								<div v-else-if="item.type === 'date'" :class="$style.dateDivider">
-									<span><i class="ti ti-chevron-up"></i> {{ item.nextText }}</span>
-									<span style="height: 1em; width: 1px; background: var(--MI_THEME-divider);"></span>
-									<span>{{ item.prevText }} <i class="ti ti-chevron-down"></i></span>
-								</div>
-							</template>
+							<div
+								v-for="(message, index) in chronological" :key="message.id"
+								:ref="setMessageRef(message.id)" :data-message-id="message.id"
+								:class="[$style.messageItem, highlightedMessageId === message.id ? $style.messageItemHighlighted : null]"
+							>
+								<time v-if="chatTimeBreak(message.createdAt, chronological[index - 1]?.createdAt)" :class="$style.stamp" :datetime="message.createdAt">{{ stamp(message.createdAt) }}</time>
+								<XMessage
+									timeline
+									:message="message" :sources="messageIndex"
+									:previous="locatedMessageId === message.id ? undefined : chronological[index - 1]"
+									:canReply="canUseChatForm && !room?.isSpeakMuted && canInteract(message.fromUserId)"
+									canLocate
+									:ownerId="room?.ownerId"
+									:allowPin="canUseChatForm && !!room?.canPinMessages"
+									:isPinned="room?.pinnedMessageId === message.id"
+									@reply="startReply(message)"
+									@locate="ensureMessageVisible($event, message.id)" @deleted="onDeleted"
+									@togglePin="togglePinnedMessage"
+									@mentionUser="mentionUser"
+								/>
+							</div>
 						</TransitionGroup>
 					</div>
 
@@ -279,7 +271,7 @@ import { mainRouter, useRouter } from '@/router.js';
 import { nearLatest } from './mobile-layout.js';
 import { useRelationshipRefresh } from '../user/relationship-cache.js';
 import { useGlobalEvent } from '@/events.js';
-import { makeDateSeparatedTimelineComputedRef } from '@/utility/timeline-date-separate.js';
+import { chatTimeBreak } from '@/utility/chat-system-event-text.js';
 import { canWriteInDirectChat } from './direct-chat-availability.js';
 import { hiddenTopics } from '@/composables/use-search-suggestions.js';
 import { roomTopic, topicPath } from '@/utility/community-topics.js';
@@ -329,21 +321,14 @@ const fromSearch = ref(false);
 const showIndicator = ref(false);
 const timelineEl = useTemplateRef('timelineEl');
 const formEl = useTemplateRef<InstanceType<typeof XForm>>('formEl');
-const timeline = makeDateSeparatedTimelineComputedRef(messages);
-const chronological = computed(() => timeline.value.toReversed());
+const chronological = computed(() => messages.value.toReversed());
+const clock = new Intl.DateTimeFormat(lang, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
-function previousMessage(index: number) {
-	const previous = chronological.value[index - 1];
-	return previous?.type === 'item' ? previous.data : undefined;
+function stamp(createdAt: string): string {
+	const time = new Date(createdAt);
+	return time.toDateString() === new Date().toDateString() ? clock.format(time) : time.toLocaleDateString(lang) + '　' + clock.format(time);
 }
 
-const firstMessageTime = computed(() => {
-	const first = messages.value.at(-1);
-	if (!first) return '';
-	const time = new Date(first.createdAt);
-	const day = time.toDateString() === new Date().toDateString() ? i18n.ts.today : time.toLocaleDateString();
-	return day + '　' + time.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-});
 const isJoinedRoom = computed(() => room.value?.isJoined ?? false);
 const handledInviteCodeKey = ref<string | null>(null);
 // Keep the located sender visible after the highlight fades to avoid shifting the timeline.
@@ -1815,15 +1800,15 @@ definePage(computed(() => {
 	}
 }
 
-.stamp { color: var(--MI_THEME-muted, var(--MI_THEME-fg)); font-size: .86rem; text-align: center; }
+.stamp { display: block; margin-block: 4px 14px; color: var(--MI_THEME-muted, var(--MI_THEME-fg)); font-size: .86rem; text-align: center; }
 .stream { padding: 18px 24px; }
-.messages { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.messages { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 
 @container (max-width: 580px) {
 	.bar { padding-inline: 4px; }
 	.bulletin { padding-inline: 16px; }
 	.stream { padding: 16px 14px; }
-	.messages { gap: 6px; }
+	.messages { gap: 10px; }
 }
 
 .details {
@@ -2060,19 +2045,5 @@ definePage(computed(() => {
 .fade-enter-from, .fade-leave-to {
 	transition: opacity 0.5s;
 	opacity: 0;
-}
-
-.dateDivider {
-	display: flex;
-	font-size: var(--MI-captionSize);
-	align-items: center;
-	justify-content: center;
-	gap: 0.5em;
-	color: var(--MI_THEME-muted);
-	border: solid 0.5px var(--MI_THEME-divider);
-	border-radius: 999px;
-	width: fit-content;
-	padding: 0.5em 1em;
-	margin: 0 auto;
 }
 </style>

@@ -88,6 +88,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<SearchMarker
 						:keywords="[
 							'follow', 'request', 'approval', 'age',
+							i18n.ts._communityAccount.approvalAge,
+							i18n.ts._communityAccount.approvalAgeHint,
 							i18n.ts._followApproval.local,
 							i18n.ts._followApproval.localDescription,
 							i18n.ts._followApproval.remote,
@@ -97,7 +99,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<FormSlot>
 							<template #label><SearchLabel>{{ i18n.ts._followApproval.title }}</SearchLabel></template>
 							<div class="_gaps_m">
-								<div><SearchText>{{ i18n.ts._followApproval.description }}</SearchText></div>
+								<div v-if="instance.federation !== 'none'"><SearchText>{{ i18n.ts._followApproval.description }}</SearchText></div>
 								<MkInfo v-if="$i.isLocked"><SearchText>{{ i18n.ts._followApproval.inactiveDescription }}</SearchText></MkInfo>
 								<MkDisableSection :disabled="$i.isLocked">
 									<div class="_gaps_m">
@@ -128,21 +130,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<SearchMarker :keywords="['crawle', 'ai']">
 						<MkSwitch v-model="preventAiLearning" @update:modelValue="save()">
 							<template #label><SearchLabel>{{ i18n.ts.preventAiLearning }}</SearchLabel></template>
-							<template #caption><SearchText>{{ i18n.ts.preventAiLearningDescription }}</SearchText></template>
+							<template #caption><SearchText>{{ i18n.ts._communityAccount.aiHint }}</SearchText></template>
 						</MkSwitch>
 					</SearchMarker>
 
 					<SearchMarker :keywords="['lockdown']">
 						<FormSection>
-							<template #label><SearchLabel>{{ i18n.ts.lockdown }}</SearchLabel></template>
+							<template #label><SearchLabel>{{ i18n.ts._communityAccount.postAccess }}</SearchLabel></template>
 
 							<div class="_gaps_m">
 								<SearchMarker :keywords="['login', 'signin']">
 									<MkSwitch :modelValue="requireSigninToViewContents" @update:modelValue="update_requireSigninToViewContents">
 										<template #label><SearchLabel>{{ i18n.ts._accountSettings.requireSigninToViewContents }}</SearchLabel></template>
 										<template #caption>
-											<div>{{ i18n.ts._accountSettings.requireSigninToViewContentsDescription1 }}</div>
-											<div><i class="ti ti-alert-triangle" style="color: var(--MI_THEME-warn);"></i> {{ i18n.ts._accountSettings.requireSigninToViewContentsDescription2 }}</div>
+											{{ i18n.ts._communityAccount.signinHint }}
 										</template>
 									</MkSwitch>
 								</SearchMarker>
@@ -190,7 +191,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 									</div>
 								</SearchMarker>
 
-								<MkInfo warn>{{ i18n.ts._accountSettings.mayNotEffectSomeSituations }}</MkInfo>
+								<MkInfo warn>{{ accountLabels.outsideCopies }}</MkInfo>
 							</div>
 						</FormSection>
 					</SearchMarker>
@@ -252,8 +253,8 @@ const followApprovalSettings = ref<FollowApprovalSetting[]>([
 		key: 'followApprovalLocalSeconds',
 		mode: $i.followApprovalLocalSeconds == null ? 'default' : $i.followApprovalLocalSeconds === 0 ? 'disabled' : 'custom',
 		...followApprovalPeriodFromSeconds($i.followApprovalLocalSeconds || 7 * 86400),
-		label: i18n.ts._followApproval.local,
-		caption: i18n.ts._followApproval.localDescription,
+		label: instance.federation === 'none' ? accountLabels.approvalAge : i18n.ts._followApproval.local,
+		caption: instance.federation === 'none' ? accountLabels.approvalAgeHint : i18n.ts._followApproval.localDescription,
 	},
 	{
 		key: 'followApprovalRemoteSeconds',

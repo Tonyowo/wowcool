@@ -3,6 +3,10 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+export function canShowFederationWidgets(user: { isAdmin?: boolean } | null, federation: string) {
+	return user?.isAdmin === true && federation !== 'none';
+}
+
 // Routes are built at boot. A cached admin route must close on a downgrade
 // even if the operator still has moderator access to other pages.
 export function canKeepPanelOpen(user: { isAdmin?: boolean; isModerator?: boolean } | null, wasAdmin: boolean) {

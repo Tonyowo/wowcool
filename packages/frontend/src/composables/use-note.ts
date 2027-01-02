@@ -227,7 +227,7 @@ export function useNote(
 		(!appearNote.channel || appearNote.channel.allowRenoteToExternal) &&
 		(appearNote.visibility === 'public' || appearNote.visibility === 'home' ||
 			(appearNote.visibility === 'followers' && !appearNote.audienceOwnerId && appearNote.userId === $i?.id)));
-	const showTicker = (instance.federation !== 'none' && prefer.s.instanceTicker === 'always') || (prefer.s.instanceTicker === 'remote' && appearNote.user.instance);
+	const showTicker = instance.federation !== 'none' && (prefer.s.instanceTicker === 'always' || (prefer.s.instanceTicker === 'remote' && appearNote.user.instance));
 	const renoteCollapsed = ref(prefer.s.collapseRenotes && isRenote && (($i && ($i.id === rawNote.userId || $i.id === appearNote.userId)) || ($appearNote.myReaction != null)));
 
 	const pleaseLoginContext: OpenOnRemoteOptions = {

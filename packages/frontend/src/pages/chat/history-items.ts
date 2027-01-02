@@ -49,6 +49,8 @@ export function directoryRooms(mine: Misskey.entities.ChatRoom[], results: Missk
 
 export function showChatFilter(filter: ChatConversationFilter, current: ChatConversationFilter, stats?: ChatHistoryStats): boolean {
 	if (filter === 'all' || filter === current) return true;
+	// Small inboxes fit at a glance. Never hide the current filter or the way back.
+	if (filter !== 'unread' && stats && stats.all <= 5) return false;
 	return stats != null && stats[filter] > 0 && stats[filter] < stats.all;
 }
 

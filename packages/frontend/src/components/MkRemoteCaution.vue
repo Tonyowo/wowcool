@@ -13,7 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</template>
 		<template v-else-if="limited">{{ i18n.ts._communityViewing.limited }}</template>
 		<template v-else>{{ i18n.ts.remoteUserCaution }}</template>
-		<a v-if="source" :class="$style.link" :href="source" rel="nofollow noopener noreferrer" target="_blank">{{ archived ? i18n.ts._communityViewing.openSourcePage : i18n.ts.showOnRemote }}</a>
+		<a v-if="source" :class="$style.link" :href="source" rel="nofollow noopener noreferrer" target="_blank">{{ i18n.ts._communityViewing.openSourcePage }}</a>
 	</div>
 </div>
 </template>

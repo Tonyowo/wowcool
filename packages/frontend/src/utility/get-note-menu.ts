@@ -16,6 +16,7 @@ import type { MenuItem } from '@/types/menu.js';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
+import { remoteSource } from '@/utility/archived-content.js';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
@@ -201,19 +202,20 @@ function getNoteEmbedCodeMenu(note: Misskey.entities.Note, text: string): MenuIt
 }
 
 export function getNoteShareMenu(appearNote: Misskey.entities.Note, shareId = appearNote.id): MenuItem[] {
-	const link = appearNote.url ?? appearNote.uri;
+	const link = remoteSource(appearNote.url ?? appearNote.uri);
 	const actions: MenuItem[] = [getCopyNoteLinkMenu({ id: shareId }, i18n.ts.copyLink)];
 	if (appearNote.text) actions.push({ icon: 'ti ti-copy', text: i18n.ts.copyContent, action: () => { void copyToClipboard(appearNote.text); } });
 	if (isSupportShare()) actions.push({ icon: 'ti ti-share', text: i18n.ts.share, action: () => { void shareNote(shareId); } });
 	if (link) {
-		actions.push({
+		if (instance.federation !== 'none') actions.push({
 			icon: 'ti ti-link',
 			text: i18n.ts.copyRemoteLink,
 			action: () => { copyToClipboard(link); },
-		}, {
+		});
+		actions.push({
 			icon: 'ti ti-external-link',
-			text: i18n.ts.showOnRemote,
-			action: () => { window.open(link, '_blank', 'noopener'); },
+			text: i18n.ts._communityViewing.openSourcePage,
+			action: () => { window.open(link, '_blank', 'noopener,noreferrer'); },
 		});
 	} else {
 		const embedMenu = getNoteEmbedCodeMenu(appearNote, i18n.ts.embed);

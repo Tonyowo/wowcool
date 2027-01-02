@@ -96,6 +96,8 @@ import MkButton from '@/components/MkButton.vue';
 import MkRange from '@/components/MkRange.vue';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
+import { $i } from '@/i.js';
+import { canShowFederationWidgets } from '@/utility/admin-access.js';
 import { deepClone } from '@/utility/clone.js';
 import { prefer } from '@/preferences.js';
 import type { MkSelectItem } from '@/components/MkSelect.vue';
@@ -112,7 +114,7 @@ const statusbarTypeDef = computed(() => {
 	const items = [
 		{ label: 'RSS', value: 'rss' },
 	] satisfies MkSelectItem[];
-	if (instance.federation !== 'none') {
+	if (canShowFederationWidgets($i, instance.federation)) {
 		items.push({ label: i18n.ts.federation, value: 'federation' });
 	}
 	if (props.userLists != null) {

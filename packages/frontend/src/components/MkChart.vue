@@ -49,7 +49,7 @@ export type ChartSrc =
 import { onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue';
 import { Chart } from 'chart.js';
 import * as Misskey from 'misskey-js';
-import { misskeyApiGet } from '@/utility/misskey-api.js';
+import { misskeyApi, misskeyApiGet } from '@/utility/misskey-api.js';
 import { store } from '@/store.js';
 import { useChartTooltip } from '@/composables/use-chart-tooltip.js';
 import { chartVLine } from '@/utility/chart-vline.js';
@@ -300,7 +300,7 @@ const exportData = () => {
 };
 
 const fetchFederationChart = async (): Promise<typeof chartData> => {
-	const raw = await misskeyApiGet('charts/federation', { limit: props.limit, span: props.span });
+	const raw = await misskeyApi('charts/federation', { limit: props.limit, span: props.span });
 	return {
 		series: [{
 			name: 'Received',
@@ -350,7 +350,7 @@ const fetchFederationChart = async (): Promise<typeof chartData> => {
 };
 
 const fetchApRequestChart = async (): Promise<typeof chartData> => {
-	const raw = await misskeyApiGet('charts/ap-request', { limit: props.limit, span: props.span });
+	const raw = await misskeyApi('charts/ap-request', { limit: props.limit, span: props.span });
 	return {
 		series: [{
 			name: 'In',
@@ -592,7 +592,7 @@ const fetchInstanceRequestsChart = async (): Promise<typeof chartData> => {
 	const host = props.args?.host;
 	if (host == null) return { series: [] };
 
-	const raw = await misskeyApiGet('charts/instance', { host: host, limit: props.limit, span: props.span });
+	const raw = await misskeyApi('charts/instance', { host: host, limit: props.limit, span: props.span });
 	return {
 		series: [{
 			name: 'In',
@@ -617,7 +617,7 @@ const fetchInstanceUsersChart = async (total: boolean): Promise<typeof chartData
 	const host = props.args?.host;
 	if (host == null) return { series: [] };
 
-	const raw = await misskeyApiGet('charts/instance', { host: host, limit: props.limit, span: props.span });
+	const raw = await misskeyApi('charts/instance', { host: host, limit: props.limit, span: props.span });
 	return {
 		series: [{
 			name: 'Users',
@@ -635,7 +635,7 @@ const fetchInstanceNotesChart = async (total: boolean): Promise<typeof chartData
 	const host = props.args?.host;
 	if (host == null) return { series: [] };
 
-	const raw = await misskeyApiGet('charts/instance', { host: host, limit: props.limit, span: props.span });
+	const raw = await misskeyApi('charts/instance', { host: host, limit: props.limit, span: props.span });
 	return {
 		series: [{
 			name: 'Notes',
@@ -653,7 +653,7 @@ const fetchInstanceFfChart = async (total: boolean): Promise<typeof chartData> =
 	const host = props.args?.host;
 	if (host == null) return { series: [] };
 
-	const raw = await misskeyApiGet('charts/instance', { host: host, limit: props.limit, span: props.span });
+	const raw = await misskeyApi('charts/instance', { host: host, limit: props.limit, span: props.span });
 	return {
 		series: [{
 			name: 'Following',
@@ -679,7 +679,7 @@ const fetchInstanceDriveUsageChart = async (total: boolean): Promise<typeof char
 	const host = props.args?.host;
 	if (host == null) return { series: [] };
 
-	const raw = await misskeyApiGet('charts/instance', { host: host, limit: props.limit, span: props.span });
+	const raw = await misskeyApi('charts/instance', { host: host, limit: props.limit, span: props.span });
 	return {
 		bytes: true,
 		series: [{
@@ -698,7 +698,7 @@ const fetchInstanceDriveFilesChart = async (total: boolean): Promise<typeof char
 	const host = props.args?.host;
 	if (host == null) return { series: [] };
 
-	const raw = await misskeyApiGet('charts/instance', { host: host, limit: props.limit, span: props.span });
+	const raw = await misskeyApi('charts/instance', { host: host, limit: props.limit, span: props.span });
 	return {
 		series: [{
 			name: 'Drive files',
